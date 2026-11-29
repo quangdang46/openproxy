@@ -2314,6 +2314,20 @@ async fn forward_with_provider_fallback(
             continue;
         };
 
+        let cb_guard = if connection.id.starts_with("sim-stub-") {
+            None
+        } else {
+            let cb_key =
+                crate::core::health::daemon::breaker_key(&connection.provider, &connection.id);
+            match state.circuit_breaker.try_acquire(&cb_key) {
+                Some(guard) => Some(guard),
+                None => {
+                    excluded.insert(connection.id.clone());
+                    continue;
+                }
+            }
+        };
+
         let dashboard_stream = request_body
             .get("__dashboard_stream")
             .and_then(Value::as_bool)
@@ -3391,6 +3405,9 @@ async fn forward_with_provider_fallback(
                 }
                 let status = result.response.status();
                 if status.is_success() {
+                    if let Some(guard) = cb_guard {
+                        guard.record_success();
+                    }
                     if let Some(retry_after) = retry_after_from_headers(result.response.headers()) {
                         let remaining = 0;
                         let reset = retry_after.timestamp();
@@ -3529,6 +3546,13 @@ async fn forward_with_provider_fallback(
                 } else {
                     status.as_u16()
                 };
+                if let Some(guard) = cb_guard {
+                    if error_status >= 500 {
+                        guard.record_failure();
+                    } else {
+                        guard.record_client_error();
+                    }
+                }
                 let retry_after = header_retry_after
                     .or(body_retry_after)
                     .or_else(|| codebuddy_limit.and_then(|e| e.resets_at));
@@ -3721,6 +3745,9 @@ async fn forward_with_provider_fallback(
                 }));
             }
             Err(error) => {
+                if let Some(guard) = cb_guard {
+                    guard.record_failure();
+                }
                 let message = format!("{:?}", error);
                 state
                     .usage_live

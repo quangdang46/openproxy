@@ -20,19 +20,20 @@
 ///    └─────────┘
 /// ```
 ///
-/// # Limitation: half-open state liveness
+/// # Half-open liveness and probe guards
 ///
-/// The half-open state does **not** have an independent timeout. After all probe
-/// slots (`half_open_max_probes`) are consumed via `allow_request()`, the
-/// circuit remains half-open indefinitely unless `record()` is called with a
-/// `Success` or `Failure` outcome. If a dispatched probe never produces a
-/// corresponding `record()` call (e.g., because of a dropped connection,
-/// a lost response, or a code path that bypasses `record()`), the circuit
-/// will reject all subsequent requests until manually reset via `reset()`.
+/// The half-open state enforces a bounded [`CircuitBreakerConfig::half_open_timeout`]
+/// (default 30s). If all probe slots (`half_open_max_probes`) are consumed and no
+/// outcome is recorded within `half_open_timeout`, the next `state()`,
+/// `allow_request()`, or `try_acquire()` call trips the breaker back to `Open`
+/// so a stalled or unrecorded probe can never leave the entry permanently wedged
+/// in `HalfOpen`.
 ///
-/// A future enhancement should add a `half_open_timeout` that transitions the
-/// circuit back to Open when probes go unrecorded, and/or a mechanism to
-/// trigger automatic re-probing after a delay.
+/// Prefer [`CircuitBreakerRegistry::try_acquire`], which returns an RAII
+/// [`CircuitProbeGuard`]. If the guard is dropped before calling
+/// [`CircuitProbeGuard::record_success`], [`CircuitProbeGuard::record_failure`],
+/// or [`CircuitProbeGuard::record_client_error`], any consumed `HalfOpen` probe
+/// slot is immediately released back to the current half-open window.
 ///
 /// The breaker is thread-safe and uses `DashMap` for O(1) lookups per
 /// provider+endpoint key, with `Mutex`-guarded per-entry state to allow
@@ -70,6 +71,9 @@ pub struct CircuitBreakerConfig {
     pub open_timeout: Duration,
     /// Number of probe requests allowed in the half-open state.
     pub half_open_max_probes: usize,
+    /// Maximum time a half-open window with exhausted probe slots can wait for
+    /// a recorded outcome before transitioning back to open.
+    pub half_open_timeout: Duration,
 }
 
 impl Default for CircuitBreakerConfig {
@@ -78,6 +82,7 @@ impl Default for CircuitBreakerConfig {
             failure_threshold: 5,
             open_timeout: Duration::from_secs(30),
             half_open_max_probes: 1,
+            half_open_timeout: Duration::from_secs(30),
         }
     }
 }
@@ -103,6 +108,11 @@ struct Entry {
     failure_count: usize,
     /// When the circuit transitioned to Open.
     opened_at: Option<Instant>,
+    /// When the circuit entered HalfOpen (or started its first active probe).
+    half_open_since: Option<Instant>,
+    /// Monotonic counter identifying each distinct HalfOpen window so a late
+    /// dropped guard from an earlier window cannot release a newer probe's slot.
+    half_open_epoch: u64,
     /// How many probes have been issued in the current half-open window.
     probes_used: usize,
     /// Config for this entry (falls back to global defaults).
@@ -119,6 +129,8 @@ impl Entry {
             state: CircuitState::Closed,
             failure_count: 0,
             opened_at: None,
+            half_open_since: None,
+            half_open_epoch: 0,
             probes_used: 0,
             config,
             open_override: None,
@@ -132,11 +144,14 @@ impl Entry {
     fn transition_to_open(&mut self, now: Instant) {
         self.state = CircuitState::Open;
         self.opened_at = Some(now);
+        self.half_open_since = None;
         self.probes_used = 0;
     }
 
-    fn transition_to_half_open(&mut self) {
+    fn transition_to_half_open(&mut self, now: Instant) {
         self.state = CircuitState::HalfOpen;
+        self.half_open_since = Some(now);
+        self.half_open_epoch = self.half_open_epoch.wrapping_add(1);
         self.probes_used = 0;
     }
 
@@ -144,6 +159,7 @@ impl Entry {
         self.state = CircuitState::Closed;
         self.failure_count = 0;
         self.opened_at = None;
+        self.half_open_since = None;
         self.probes_used = 0;
         self.open_override = None;
     }
@@ -187,18 +203,18 @@ impl CircuitBreakerRegistry {
 
     /// Return the current state for a given key.
     ///
-    /// Before returning, the method checks whether an Open circuit has timed out
-    /// and automatically transitions it to HalfOpen. This is the only place the
-    /// time-dependent Open→HalfOpen transition happens.
+    /// Before returning, the method advances any elapsed time-dependent
+    /// transitions (`Open` → `HalfOpen` after `open_timeout`, and stalled
+    /// `HalfOpen` → `Open` after `half_open_timeout`).
     pub fn state(&self, key: &str) -> CircuitState {
-        let mut entry = match self.entries.get(key) {
+        let entry = match self.entries.get(key) {
             Some(e) => e,
             None => return CircuitState::Closed, // unknown = closed
         };
 
         let now = Instant::now();
         let mut entry = entry.lock();
-        self.maybe_transition_to_half_open(&mut entry, now);
+        self.maybe_advance_timed_state(&mut entry, now);
         entry.state
     }
 
@@ -207,34 +223,50 @@ impl CircuitBreakerRegistry {
     /// Returns `true` if the request is allowed, `false` if the circuit is open
     /// and the request should be fast-rejected.
     pub fn allow_request(&self, key: &str) -> bool {
-        let mut entry = match self.entries.get(key) {
+        let entry = match self.entries.get(key) {
             Some(e) => e,
             None => return true, // unknown key = allow
         };
 
-        let now = Instant::now();
         let mut entry = entry.lock();
+        self.try_acquire_entry(&mut entry, Instant::now()).is_some()
+    }
 
-        // Check for timed-out Open → HalfOpen transition.
-        self.maybe_transition_to_half_open(&mut entry, now);
-
-        match entry.state {
-            CircuitState::Closed => true,
-            CircuitState::Open => false,
-            CircuitState::HalfOpen => {
-                if entry.probes_used < entry.config.half_open_max_probes {
-                    entry.probes_used += 1;
-                    true
-                } else {
-                    false
-                }
+    /// Atomically check circuit state (advancing timed transitions first) and
+    /// acquire an RAII [`CircuitProbeGuard`] for `key`.
+    ///
+    /// Unknown keys are registered with the default configuration so subsequent
+    /// outcomes recorded through the guard count toward `failure_threshold`.
+    /// Returns `None` if the circuit is `Open` or `HalfOpen` probe capacity is
+    /// exhausted.
+    pub fn try_acquire(self: &Arc<Self>, key: &str) -> Option<CircuitProbeGuard> {
+        let entry_ref = match self.entries.get(key) {
+            Some(e) => e,
+            None => {
+                self.register(key, None);
+                self.entries.get(key)?
             }
-        }
+        };
+
+        let mut entry = entry_ref.lock();
+        let half_open_epoch = self.try_acquire_entry(&mut entry, Instant::now())?;
+        let was_half_open_probe = half_open_epoch.is_some();
+        let half_open_epoch = half_open_epoch.unwrap_or(0);
+        drop(entry);
+        drop(entry_ref);
+
+        Some(CircuitProbeGuard {
+            registry: Arc::clone(self),
+            key: key.to_string(),
+            was_half_open_probe,
+            half_open_epoch,
+            recorded: false,
+        })
     }
 
     /// Record the outcome of a request for the given key.
     pub fn record(&self, key: &str, outcome: RequestOutcome) {
-        let mut entry = match self.entries.get(key) {
+        let entry = match self.entries.get(key) {
             Some(e) => e,
             None => return, // not tracked – ignore
         };
@@ -282,7 +314,12 @@ impl CircuitBreakerRegistry {
 
             RequestOutcome::ClientError => {
                 // Client errors do NOT affect the failure count (they're the caller's fault).
-                // But they also don't reset the count – they're neutral.
+                // But they also don't reset the count – they're neutral. If a HalfOpen
+                // probe received a 4xx (e.g. an expired token before refresh), release its
+                // probe slot so the retry can re-probe cleanly.
+                if entry.state == CircuitState::HalfOpen {
+                    entry.probes_used = entry.probes_used.saturating_sub(1);
+                }
             }
         }
     }
@@ -365,11 +402,46 @@ impl CircuitBreakerRegistry {
 
     // ---- internal ----
 
-    fn maybe_transition_to_half_open(&self, entry: &mut Entry, now: Instant) {
-        if entry.state == CircuitState::Open {
-            if let Some(opened_at) = entry.opened_at {
-                if now.duration_since(opened_at) >= entry.open_timeout() {
-                    entry.transition_to_half_open();
+    fn maybe_advance_timed_state(&self, entry: &mut Entry, now: Instant) {
+        match entry.state {
+            CircuitState::Open => {
+                if let Some(opened_at) = entry.opened_at {
+                    if now.duration_since(opened_at) >= entry.open_timeout() {
+                        entry.transition_to_half_open(now);
+                    }
+                }
+            }
+            CircuitState::HalfOpen => {
+                if entry.probes_used >= entry.config.half_open_max_probes {
+                    if let Some(since) = entry.half_open_since {
+                        if now.duration_since(since) >= entry.config.half_open_timeout {
+                            entry.transition_to_open(now);
+                        }
+                    }
+                }
+            }
+            CircuitState::Closed => {}
+        }
+    }
+
+    /// Returns `Some(None)` if allowed in `Closed`, `Some(Some(epoch))` if
+    /// allowed as a `HalfOpen` probe, or `None` if rejected.
+    fn try_acquire_entry(&self, entry: &mut Entry, now: Instant) -> Option<Option<u64>> {
+        self.maybe_advance_timed_state(entry, now);
+        match entry.state {
+            CircuitState::Closed => Some(None),
+            CircuitState::Open => None,
+            CircuitState::HalfOpen => {
+                if entry.probes_used < entry.config.half_open_max_probes {
+                    if entry.probes_used == 0 {
+                        // Anchor timeout to when active probing starts so an
+                        // earlier idle `state()` check cannot starve the probe.
+                        entry.half_open_since = Some(now);
+                    }
+                    entry.probes_used += 1;
+                    Some(Some(entry.half_open_epoch))
+                } else {
+                    None
                 }
             }
         }
@@ -379,6 +451,56 @@ impl CircuitBreakerRegistry {
 impl Default for CircuitBreakerRegistry {
     fn default() -> Self {
         Self::new(CircuitBreakerConfig::default())
+    }
+}
+
+/// RAII guard returned by [`CircuitBreakerRegistry::try_acquire`].
+///
+/// Tracks an in-flight request against the circuit breaker and automatically
+/// releases its `HalfOpen` probe slot on drop if the caller drops or cancels
+/// the request before calling [`Self::record_success`],
+/// [`Self::record_failure`], or [`Self::record_client_error`].
+#[must_use = "circuit probe guard must be recorded or kept alive across the request"]
+pub struct CircuitProbeGuard {
+    registry: Arc<CircuitBreakerRegistry>,
+    key: String,
+    was_half_open_probe: bool,
+    half_open_epoch: u64,
+    recorded: bool,
+}
+
+impl CircuitProbeGuard {
+    /// Record a successful request outcome and consume the guard.
+    pub fn record_success(mut self) {
+        self.recorded = true;
+        self.registry.record(&self.key, RequestOutcome::Success);
+    }
+
+    /// Record a transient failure outcome and consume the guard.
+    pub fn record_failure(mut self) {
+        self.recorded = true;
+        self.registry.record(&self.key, RequestOutcome::Failure);
+    }
+
+    /// Record a client error (4xx) outcome and consume the guard.
+    pub fn record_client_error(mut self) {
+        self.recorded = true;
+        self.registry.record(&self.key, RequestOutcome::ClientError);
+    }
+}
+
+impl Drop for CircuitProbeGuard {
+    fn drop(&mut self) {
+        if !self.recorded && self.was_half_open_probe {
+            if let Some(entry_ref) = self.registry.entries.get(&self.key) {
+                let mut entry = entry_ref.lock();
+                if entry.state == CircuitState::HalfOpen
+                    && entry.half_open_epoch == self.half_open_epoch
+                {
+                    entry.probes_used = entry.probes_used.saturating_sub(1);
+                }
+            }
+        }
     }
 }
 
@@ -396,6 +518,7 @@ mod tests {
             failure_threshold: 3,
             open_timeout: Duration::from_secs(60),
             half_open_max_probes: 1,
+            half_open_timeout: Duration::from_secs(30),
         })
     }
 
@@ -472,6 +595,7 @@ mod tests {
             failure_threshold: 1,
             open_timeout: Duration::from_millis(10),
             half_open_max_probes: 1,
+            half_open_timeout: Duration::from_secs(30),
         };
         let fast_registry = CircuitBreakerRegistry::new(cfg);
         fast_registry.register(key2, None);
@@ -502,6 +626,7 @@ mod tests {
             failure_threshold: 1,
             open_timeout: Duration::from_millis(10),
             half_open_max_probes: 1,
+            half_open_timeout: Duration::from_secs(30),
         };
         let fast_registry = CircuitBreakerRegistry::new(cfg);
         fast_registry.register(key, None);
@@ -601,6 +726,7 @@ mod tests {
             failure_threshold: 5,
             open_timeout: Duration::from_millis(10),
             half_open_max_probes: 1,
+            half_open_timeout: Duration::from_secs(30),
         });
         let key = "provider:conn";
         registry.record_status(key, Some(503));
@@ -613,5 +739,116 @@ mod tests {
         assert_eq!(registry.state(fast_key), CircuitState::Open);
         std::thread::sleep(Duration::from_millis(30));
         assert_eq!(registry.state(fast_key), CircuitState::HalfOpen);
+    }
+
+    #[test]
+    fn dropped_probe_guard_releases_half_open_slot() {
+        let registry = Arc::new(CircuitBreakerRegistry::new(CircuitBreakerConfig {
+            failure_threshold: 1,
+            open_timeout: Duration::from_millis(10),
+            half_open_max_probes: 1,
+            half_open_timeout: Duration::from_secs(30),
+        }));
+        let key = "provider:conn";
+
+        let guard = registry.try_acquire(key).expect("closed key acquires");
+        guard.record_failure();
+        assert_eq!(registry.state(key), CircuitState::Open);
+        assert!(registry.try_acquire(key).is_none());
+
+        std::thread::sleep(Duration::from_millis(20));
+
+        // First half-open probe is acquired, then dropped without recording.
+        let probe = registry.try_acquire(key).expect("half-open allows probe");
+        assert_eq!(registry.state(key), CircuitState::HalfOpen);
+        assert!(
+            registry.try_acquire(key).is_none(),
+            "in-flight probe consumes the only half-open slot"
+        );
+        drop(probe);
+
+        // Slot must be released immediately so a subsequent probe can run.
+        let next_probe = registry
+            .try_acquire(key)
+            .expect("dropping unrecorded probe must release half-open slot");
+        next_probe.record_success();
+        assert_eq!(registry.state(key), CircuitState::Closed);
+    }
+
+    #[test]
+    fn unrecorded_raw_probe_recovers_after_half_open_timeout() {
+        let registry = CircuitBreakerRegistry::new(CircuitBreakerConfig {
+            failure_threshold: 1,
+            open_timeout: Duration::from_millis(10),
+            half_open_max_probes: 1,
+            half_open_timeout: Duration::from_millis(10),
+        });
+        let key = "provider:raw";
+        registry.register(key, None);
+        registry.record(key, RequestOutcome::Failure);
+        assert_eq!(registry.state(key), CircuitState::Open);
+
+        std::thread::sleep(Duration::from_millis(30));
+        assert!(registry.allow_request(key));
+        assert_eq!(registry.state(key), CircuitState::HalfOpen);
+        assert!(!registry.allow_request(key));
+
+        // Never call record(); after half_open_timeout it must trip back to Open.
+        std::thread::sleep(Duration::from_millis(30));
+        assert_eq!(registry.state(key), CircuitState::Open);
+        assert!(!registry.allow_request(key));
+
+        // After another open_timeout, it transitions back to HalfOpen and accepts a probe.
+        std::thread::sleep(Duration::from_millis(30));
+        assert!(registry.allow_request(key));
+        assert_eq!(registry.state(key), CircuitState::HalfOpen);
+    }
+
+    #[test]
+    fn probe_guard_record_success_closes_and_failure_reopens() {
+        let registry = Arc::new(CircuitBreakerRegistry::new(CircuitBreakerConfig {
+            failure_threshold: 1,
+            open_timeout: Duration::from_millis(10),
+            half_open_max_probes: 1,
+            half_open_timeout: Duration::from_secs(30),
+        }));
+        let key = "provider:outcomes";
+
+        registry.try_acquire(key).unwrap().record_failure();
+        assert_eq!(registry.state(key), CircuitState::Open);
+
+        std::thread::sleep(Duration::from_millis(20));
+        registry.try_acquire(key).unwrap().record_failure();
+        assert_eq!(
+            registry.state(key),
+            CircuitState::Open,
+            "failed half-open probe must re-open circuit"
+        );
+
+        std::thread::sleep(Duration::from_millis(20));
+        registry.try_acquire(key).unwrap().record_success();
+        assert_eq!(
+            registry.state(key),
+            CircuitState::Closed,
+            "successful half-open probe must close circuit"
+        );
+    }
+
+    #[test]
+    fn try_acquire_registers_unknown_key_and_trips_after_five_failures() {
+        let registry = Arc::new(CircuitBreakerRegistry::default());
+        let key = "oauth-provider:conn-new";
+        assert!(registry.is_empty());
+
+        for i in 0..5 {
+            assert_eq!(registry.state(key), CircuitState::Closed);
+            let guard = registry
+                .try_acquire(key)
+                .unwrap_or_else(|| panic!("attempt {i} should be allowed while closed"));
+            guard.record_failure();
+        }
+
+        assert_eq!(registry.state(key), CircuitState::Open);
+        assert!(registry.try_acquire(key).is_none());
     }
 }
