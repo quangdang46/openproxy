@@ -167,10 +167,11 @@ impl TunnelManager {
         Ok(())
     }
 
-    /// Kill the child process and clear runtime status, without mutating
-    /// persisted "desired enabled" settings. Used by `start` so a no-op stop
-    /// cannot wipe resume flags before the new process is spawned.
-    async fn stop_process_only(&self) -> anyhow::Result<()> {
+    /// Kill the tunnel child process and clear runtime status without clearing
+    /// desired-enabled flags in SQLite, so boot-resume works on restart.
+    /// Used both by `start` (before spawning a new process) and during
+    /// graceful server shutdown.
+    pub async fn stop_process_only(&self) -> anyhow::Result<()> {
         if let Some(mut child) = self.process.write().await.take() {
             child.kill().await.ok();
         }
