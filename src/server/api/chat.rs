@@ -2365,11 +2365,22 @@ async fn forward_with_provider_fallback(
             WindsurfExecutor, XaiExecutionRequest, XaiExecutor,
         };
 
+        fn record_cb_error(guard: crate::core::circuit_breaker::CircuitProbeGuard, status: u16) {
+            if status >= 500 {
+                guard.record_failure();
+            } else {
+                guard.record_client_error();
+            }
+        }
+
         let is_codex_model = model.starts_with("codex/") || provider == "codex";
         let is_cursor_model =
             model.starts_with("cursor/") || provider == "cu" || provider == "cursor";
-        let executor_result: Result<KiroExecutorResponse, ComboAttemptError> =
-            if mock_active {
+        let dispatch_outcome: Result<
+            Result<KiroExecutorResponse, ComboAttemptError>,
+            ComboAttemptError,
+        > = async {
+            let res: Result<KiroExecutorResponse, ComboAttemptError> = if mock_active {
                 // Bead openproxy-umtq: simulation short-circuit. When the
                 // effective mode is `mock`, route EVERY provider through
                 // `DefaultExecutor` — the only executor that implements the
@@ -3385,8 +3396,19 @@ async fn forward_with_provider_fallback(
                     transport: result.transport,
                 })
             };
+            Ok::<_, ComboAttemptError>(res)
+        }
+        .await;
 
-        let execution = executor_result;
+        let execution = match dispatch_outcome {
+            Ok(execution) => execution,
+            Err(early_err) => {
+                if let Some(guard) = cb_guard {
+                    record_cb_error(guard, early_err.status);
+                }
+                return Err(early_err);
+            }
+        };
 
         match execution {
             Ok(result) => {
@@ -3547,11 +3569,7 @@ async fn forward_with_provider_fallback(
                     status.as_u16()
                 };
                 if let Some(guard) = cb_guard {
-                    if error_status >= 500 {
-                        guard.record_failure();
-                    } else {
-                        guard.record_client_error();
-                    }
+                    record_cb_error(guard, error_status);
                 }
                 let retry_after = header_retry_after
                     .or(body_retry_after)
@@ -3746,7 +3764,7 @@ async fn forward_with_provider_fallback(
             }
             Err(error) => {
                 if let Some(guard) = cb_guard {
-                    guard.record_failure();
+                    record_cb_error(guard, error.status);
                 }
                 let message = format!("{:?}", error);
                 state

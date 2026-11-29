@@ -314,12 +314,7 @@ impl CircuitBreakerRegistry {
 
             RequestOutcome::ClientError => {
                 // Client errors do NOT affect the failure count (they're the caller's fault).
-                // But they also don't reset the count – they're neutral. If a HalfOpen
-                // probe received a 4xx (e.g. an expired token before refresh), release its
-                // probe slot so the retry can re-probe cleanly.
-                if entry.state == CircuitState::HalfOpen {
-                    entry.probes_used = entry.probes_used.saturating_sub(1);
-                }
+                // But they also don't reset the count – they're neutral.
             }
         }
     }
@@ -446,6 +441,15 @@ impl CircuitBreakerRegistry {
             }
         }
     }
+
+    fn release_half_open_slot(&self, key: &str, epoch: u64) {
+        if let Some(entry_ref) = self.entries.get(key) {
+            let mut entry = entry_ref.lock();
+            if entry.state == CircuitState::HalfOpen && entry.half_open_epoch == epoch {
+                entry.probes_used = entry.probes_used.saturating_sub(1);
+            }
+        }
+    }
 }
 
 impl Default for CircuitBreakerRegistry {
@@ -486,20 +490,18 @@ impl CircuitProbeGuard {
     pub fn record_client_error(mut self) {
         self.recorded = true;
         self.registry.record(&self.key, RequestOutcome::ClientError);
+        if self.was_half_open_probe {
+            self.registry
+                .release_half_open_slot(&self.key, self.half_open_epoch);
+        }
     }
 }
 
 impl Drop for CircuitProbeGuard {
     fn drop(&mut self) {
         if !self.recorded && self.was_half_open_probe {
-            if let Some(entry_ref) = self.registry.entries.get(&self.key) {
-                let mut entry = entry_ref.lock();
-                if entry.state == CircuitState::HalfOpen
-                    && entry.half_open_epoch == self.half_open_epoch
-                {
-                    entry.probes_used = entry.probes_used.saturating_sub(1);
-                }
-            }
+            self.registry
+                .release_half_open_slot(&self.key, self.half_open_epoch);
         }
     }
 }
@@ -850,5 +852,70 @@ mod tests {
 
         assert_eq!(registry.state(key), CircuitState::Open);
         assert!(registry.try_acquire(key).is_none());
+    }
+
+    #[test]
+    fn out_of_band_client_error_does_not_release_half_open_slot() {
+        let registry = Arc::new(CircuitBreakerRegistry::new(CircuitBreakerConfig {
+            failure_threshold: 1,
+            open_timeout: Duration::from_millis(10),
+            half_open_max_probes: 1,
+            half_open_timeout: Duration::from_secs(30),
+        }));
+        let key = "provider:oob-client-err";
+
+        let closed_guard = registry.try_acquire(key).expect("closed key acquires");
+        registry.try_acquire(key).unwrap().record_failure();
+        assert_eq!(registry.state(key), CircuitState::Open);
+
+        std::thread::sleep(Duration::from_millis(30));
+
+        let half_open_probe = registry.try_acquire(key).expect("half-open allows probe");
+        assert_eq!(registry.state(key), CircuitState::HalfOpen);
+        assert!(registry.try_acquire(key).is_none());
+
+        // Out-of-band ClientError and Closed-acquired guard must not release the slot.
+        registry.record(key, RequestOutcome::ClientError);
+        assert_eq!(registry.state(key), CircuitState::HalfOpen);
+        assert!(registry.try_acquire(key).is_none());
+
+        registry.record_status(key, Some(401));
+        assert_eq!(registry.state(key), CircuitState::HalfOpen);
+        assert!(registry.try_acquire(key).is_none());
+
+        closed_guard.record_client_error();
+        assert_eq!(registry.state(key), CircuitState::HalfOpen);
+        assert!(registry.try_acquire(key).is_none());
+
+        half_open_probe.record_success();
+        assert_eq!(registry.state(key), CircuitState::Closed);
+    }
+
+    #[test]
+    fn half_open_guard_record_client_error_releases_slot_for_retry() {
+        let registry = Arc::new(CircuitBreakerRegistry::new(CircuitBreakerConfig {
+            failure_threshold: 1,
+            open_timeout: Duration::from_millis(10),
+            half_open_max_probes: 1,
+            half_open_timeout: Duration::from_secs(30),
+        }));
+        let key = "provider:half-open-client-err";
+
+        registry.try_acquire(key).unwrap().record_failure();
+        assert_eq!(registry.state(key), CircuitState::Open);
+
+        std::thread::sleep(Duration::from_millis(30));
+
+        let probe = registry.try_acquire(key).expect("half-open allows probe");
+        assert!(registry.try_acquire(key).is_none());
+
+        probe.record_client_error();
+        assert_eq!(registry.state(key), CircuitState::HalfOpen);
+
+        let retry_probe = registry
+            .try_acquire(key)
+            .expect("record_client_error on half-open guard must release slot for retry");
+        retry_probe.record_success();
+        assert_eq!(registry.state(key), CircuitState::Closed);
     }
 }
