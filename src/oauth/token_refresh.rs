@@ -676,10 +676,13 @@ async fn refresh_kiro_token_with_client(
     // clientId+clientSecret OIDC branch, because external_idp also carries
     // clientId (without clientSecret) in PSD.
     if crate::oauth::kiro::is_external_idp_auth(provider_specific_data) {
-        let poll =
-            crate::oauth::kiro::refresh_external_idp_token(refresh_token, provider_specific_data)
-                .await
-                .map_err(|e| e.to_string())?;
+        let poll = crate::oauth::kiro::refresh_external_idp_token_with_client(
+            client,
+            refresh_token,
+            provider_specific_data,
+        )
+        .await
+        .map_err(|e| e.to_string())?;
 
         let access_token = poll
             .access_token
@@ -1403,7 +1406,7 @@ async fn refresh_nous_token_with_client(
         .or_else(|| Some(refresh_token.to_string()));
 
     // Minting is best-effort: upstream falls back to the OAuth access token.
-    let agent_key = crate::oauth::nous::mint_agent_key(&access_token)
+    let agent_key = crate::oauth::nous::mint_agent_key_with_client(client, &access_token)
         .await
         .ok()
         .flatten();
@@ -1895,18 +1898,22 @@ mod tests {
         );
     }
 
-    #[tokio::test]
-    async fn refresh_client_times_out_on_hanging_tcp_listener() {
+    async fn spawn_hanging_listener() -> (std::net::SocketAddr, tokio::task::JoinHandle<()>) {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
             .await
             .expect("bind local listener");
         let addr = listener.local_addr().expect("listener local addr");
-
         let server = tokio::spawn(async move {
             if let Ok((_socket, _)) = listener.accept().await {
                 tokio::time::sleep(Duration::from_secs(5)).await;
             }
         });
+        (addr, server)
+    }
+
+    #[tokio::test]
+    async fn refresh_client_times_out_on_hanging_tcp_listener() {
+        let (addr, server) = spawn_hanging_listener().await;
 
         let client = build_refresh_client_with_timeouts(
             None,
@@ -1929,6 +1936,86 @@ mod tests {
         assert!(
             err.contains("Refresh request failed"),
             "unexpected timeout error: {err}"
+        );
+
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn kiro_external_idp_refresh_with_client_times_out_on_hanging_listener() {
+        let (addr, server) = spawn_hanging_listener().await;
+        let proxy = crate::core::proxy::ProxyTarget {
+            url: format!("http://{addr}"),
+            ..Default::default()
+        };
+        let client = build_refresh_client_with_timeouts(
+            Some(&proxy),
+            Duration::from_millis(100),
+            Duration::from_millis(150),
+        )
+        .expect("short-timeout proxy client builds");
+
+        let mut psd = std::collections::BTreeMap::new();
+        psd.insert(
+            "authMethod".to_string(),
+            Value::String("external_idp".into()),
+        );
+        psd.insert(
+            "clientId".to_string(),
+            Value::String("test-client-id".into()),
+        );
+        psd.insert(
+            "tokenEndpoint".to_string(),
+            Value::String("https://login.microsoftonline.com/common/oauth2/v2.0/token".into()),
+        );
+        psd.insert(
+            "scope".to_string(),
+            Value::String("openid offline_access".into()),
+        );
+
+        let started = std::time::Instant::now();
+        let err =
+            crate::oauth::kiro::refresh_external_idp_token_with_client(&client, "rt-ext", &psd)
+                .await
+                .expect_err("hanging proxy listener must time out");
+
+        assert!(
+            started.elapsed() < Duration::from_secs(3),
+            "kiro external_idp refresh timed out too slowly: {:?} ({err})",
+            started.elapsed()
+        );
+        assert_eq!(err.error, "request_failed", "unexpected kiro error: {err}");
+
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn nous_mint_agent_key_with_client_times_out_on_hanging_listener() {
+        let (addr, server) = spawn_hanging_listener().await;
+        let proxy = crate::core::proxy::ProxyTarget {
+            url: format!("http://{addr}"),
+            ..Default::default()
+        };
+        let client = build_refresh_client_with_timeouts(
+            Some(&proxy),
+            Duration::from_millis(100),
+            Duration::from_millis(150),
+        )
+        .expect("short-timeout proxy client builds");
+
+        let started = std::time::Instant::now();
+        let err = crate::oauth::nous::mint_agent_key_with_client(&client, "nous-access-token")
+            .await
+            .expect_err("hanging proxy listener must time out");
+
+        assert!(
+            started.elapsed() < Duration::from_secs(3),
+            "nous mint_agent_key timed out too slowly: {:?} ({err})",
+            started.elapsed()
+        );
+        assert!(
+            err.contains("Nous agent key request failed"),
+            "unexpected nous error: {err}"
         );
 
         server.abort();

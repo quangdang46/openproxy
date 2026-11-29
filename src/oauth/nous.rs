@@ -31,12 +31,20 @@ pub struct AgentKey {
 /// Failures are non-fatal for callers: the OAuth access token remains a
 /// valid fallback credential, matching `postExchange`'s null-agent path.
 pub async fn mint_agent_key(access_token: &str) -> Result<Option<AgentKey>, String> {
+    let client = crate::oauth::token_refresh::build_refresh_client(None)?;
+    mint_agent_key_with_client(&client, access_token).await
+}
+
+/// Mint the short-lived inference key using a caller-supplied HTTP client.
+pub async fn mint_agent_key_with_client(
+    client: &reqwest::Client,
+    access_token: &str,
+) -> Result<Option<AgentKey>, String> {
     let access_token = access_token.trim();
     if access_token.is_empty() {
         return Ok(None);
     }
 
-    let client = reqwest::Client::new();
     let response = client
         .post(AGENT_KEY_URL)
         .header(CONTENT_TYPE, "application/json")
