@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { cn } from "@/shared/utils/cn";
-import { APP_CONFIG, UPDATER_CONFIG } from "@/shared/constants/config";
+import { APP_CONFIG, UPDATER_CONFIG, fetchRuntimeVersion } from "@/shared/constants/config";
 import { MEDIA_PROVIDER_KINDS } from "@/shared/constants/providers";
 import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
 import Button from "./Button";
@@ -91,6 +91,7 @@ export default function Sidebar({ onClose }: SidebarProps) {
   const [mediaOpen, setMediaOpen] = useState(false);
   const [showRemoteModal, setShowRemoteModal] = useState(false);
   const [isDisconnected, setIsDisconnected] = useState(false);
+  const [currentVersion, setCurrentVersion] = useState(APP_CONFIG.version);
   const [updateInfo, setUpdateInfo] = useState<{ latestVersion: string } | null>(null);
   const [showUpdateModal, setShowUpdateModal] = useState(false);
   const [isUpdating, setIsUpdating] = useState(false);
@@ -109,12 +110,21 @@ export default function Sidebar({ onClose }: SidebarProps) {
       .catch(() => {});
   }, []);
 
-  // Lazy check for new npm version on mount
+  // Sync displayed binary version and check for updates on mount
   useEffect(() => {
-    fetch("/api/version")
-      .then(res => res.json())
-      .then(data => { if (data.hasUpdate) setUpdateInfo(data); })
-      .catch(() => {});
+    let active = true;
+    fetchRuntimeVersion().then((data) => {
+      if (!active || !data) return;
+      if (data.currentVersion) {
+        setCurrentVersion(data.currentVersion);
+      }
+      if (data.hasUpdate && data.latestVersion) {
+        setUpdateInfo({ latestVersion: data.latestVersion });
+      }
+    });
+    return () => {
+      active = false;
+    };
   }, []);
 
   const isActive = (href: string) => {
@@ -184,7 +194,7 @@ export default function Sidebar({ onClose }: SidebarProps) {
                 {APP_CONFIG.name}
               </h1>
               <span className="text-[11px] text-muted-soft tracking-wide">
-                v{APP_CONFIG.version}
+                v{currentVersion}
               </span>
             </div>
           </a>

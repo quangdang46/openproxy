@@ -511,8 +511,15 @@ async fn api_catalog() -> Response {
         .into_response()
 }
 
+/// Returns the runtime binary version resolved at build time without a leading `v` prefix.
+fn current_binary_version() -> String {
+    env!("OPENPROXY_VERSION")
+        .trim_start_matches(['v', 'V'])
+        .to_string()
+}
+
 async fn get_version_api() -> Response {
-    let current_version = env!("CARGO_PKG_VERSION").to_string();
+    let current_version = current_binary_version();
     let latest_version = fetch_latest_release_version().await;
     let has_update = latest_version
         .as_deref()
@@ -575,7 +582,7 @@ async fn fetch_latest_dashboard_version() -> Option<String> {
 async fn fetch_latest_release_version() -> Option<String> {
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(4))
-        .user_agent(concat!("openproxy/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!("openproxy/", env!("OPENPROXY_VERSION")))
         .build()
         .ok()?;
 
@@ -588,37 +595,30 @@ async fn fetch_latest_release_version() -> Option<String> {
         .await
         .ok()?;
     let tag = body.get("tag_name").and_then(Value::as_str)?;
-    Some(tag.trim_start_matches('v').to_string())
+    Some(tag.trim_start_matches(['v', 'V']).to_string())
 }
 
 fn compare_semver_like(a: &str, b: &str) -> i32 {
-    let parse = |input: &str| {
-        input
-            .split('.')
-            .take(3)
-            .map(|part| part.parse::<u32>().unwrap_or(0))
-            .collect::<Vec<_>>()
+    let parse = |input: &str| -> [u32; 3] {
+        // Strip leading v/V and trailing pre-release/build metadata before parsing numeric segments.
+        let core = input
+            .trim()
+            .trim_start_matches(['v', 'V'])
+            .split(['-', '+'])
+            .next()
+            .unwrap_or("");
+        let mut parts = [0u32; 3];
+        for (slot, part) in parts.iter_mut().zip(core.split('.')) {
+            *slot = part.parse::<u32>().unwrap_or(0);
+        }
+        parts
     };
 
-    let mut a_parts = parse(a);
-    let mut b_parts = parse(b);
-    while a_parts.len() < 3 {
-        a_parts.push(0);
+    match parse(a).cmp(&parse(b)) {
+        std::cmp::Ordering::Greater => 1,
+        std::cmp::Ordering::Less => -1,
+        std::cmp::Ordering::Equal => 0,
     }
-    while b_parts.len() < 3 {
-        b_parts.push(0);
-    }
-
-    for (left, right) in a_parts.iter().zip(b_parts.iter()) {
-        if left > right {
-            return 1;
-        }
-        if left < right {
-            return -1;
-        }
-    }
-
-    0
 }
 
 pub(super) fn require_management_api_key(
@@ -4394,5 +4394,30 @@ mod apikey_name_collapse_tests {
             !matches(&apikey, "apikey", "staging"),
             "a different name is a different connection"
         );
+    }
+}
+
+#[cfg(test)]
+mod version_tests {
+    use super::*;
+
+    #[test]
+    fn compare_semver_like_handles_v_prefix_and_prerelease_metadata() {
+        assert_eq!(compare_semver_like("v0.3.7", "0.3.7"), 0);
+        assert_eq!(compare_semver_like("V0.3.7", "0.3.7"), 0);
+        assert_eq!(compare_semver_like("v1.2.3", "1.2.3"), 0);
+        assert!(compare_semver_like("0.3.8", "0.3.7") > 0);
+        assert!(compare_semver_like("0.3.10", "0.3.7") > 0);
+        assert!(compare_semver_like("0.3.0", "v0.3.7") < 0);
+        assert_eq!(compare_semver_like("v0.3.7-beta.1", "0.3.7"), 0);
+        assert_eq!(compare_semver_like("0.3.7+build.42", "0.3.7"), 0);
+    }
+
+    #[test]
+    fn current_binary_version_is_non_empty_and_normalized() {
+        let ver = current_binary_version();
+        assert!(!ver.is_empty());
+        assert!(!ver.starts_with('v'));
+        assert!(!ver.starts_with('V'));
     }
 }
