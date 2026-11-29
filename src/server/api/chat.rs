@@ -3593,12 +3593,16 @@ async fn forward_with_provider_fallback(
                 {
                     if let Some(ref rt) = connection.refresh_token.clone() {
                         let refresh_provider = plan.provider.as_str();
-                        if let Ok(result) = crate::oauth::token_refresh::dispatch_oauth_refresh(
-                            refresh_provider,
-                            rt,
-                            &connection.provider_specific_data,
-                        )
-                        .await
+                        let refresh_proxy =
+                            resolve_proxy_target(&snapshot, &connection, &snapshot.settings);
+                        if let Ok(result) =
+                            crate::oauth::token_refresh::dispatch_oauth_refresh_with_proxy(
+                                refresh_provider,
+                                rt,
+                                &connection.provider_specific_data,
+                                refresh_proxy.as_ref(),
+                            )
+                            .await
                         {
                             let conn_id = connection.id.clone();
                             let new_access = result.access_token.clone();

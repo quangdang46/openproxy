@@ -150,10 +150,12 @@ async fn run_tick(state: &crate::server::state::AppState) {
         let Some(refresh_token) = conn.refresh_token.clone() else {
             continue;
         };
-        match crate::oauth::token_refresh::dispatch_oauth_refresh(
+        let proxy = crate::core::proxy::resolve_proxy_target(&snapshot, conn, &snapshot.settings);
+        match crate::oauth::token_refresh::dispatch_oauth_refresh_with_proxy(
             &conn.provider,
             &refresh_token,
             &conn.provider_specific_data,
+            proxy.as_ref(),
         )
         .await
         {
