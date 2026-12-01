@@ -52,6 +52,7 @@ pub mod v1_api_chat;
 pub mod v1_models;
 pub mod v1beta;
 pub mod web_fetch;
+pub mod web_login;
 
 use std::collections::BTreeMap;
 
@@ -453,6 +454,11 @@ pub fn routes(state: AppState) -> Router<AppState> {
         .merge(auth::routes())
         .merge(a2a::routes(state.clone()))
         .merge(provider_validate::routes())
+        // /api/providers/web-login authenticates per-handler like
+        // provider_validate (dashboard session or management API key) —
+        // it launches a local browser, so it stays out of the admin
+        // middleware's blanket tier only by convention, not by accident.
+        .merge(web_login::routes())
         .merge(pxpipe::routes());
 
     // ── Assemble ──

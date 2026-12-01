@@ -26,6 +26,7 @@ pub mod oauth;
 pub mod payload_rules;
 pub mod server;
 pub mod types;
+pub mod web_login;
 
 use axum::Router;
 use tower_http::cors::{Any, CorsLayer};

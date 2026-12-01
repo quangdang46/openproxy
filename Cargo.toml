@@ -44,6 +44,11 @@ bcrypt = "0.19"
 bytes = "1"
 futures-util = "0.3"
 tokio-tungstenite = { version = "0.28", features = ["rustls-tls-webpki-roots"] }
+# CDP client for the web-login headed-Chrome capture (docs/design/web-login-service.md
+# owner decision). We spawn system Chrome ourselves (`--user-data-dir` +
+# `--remote-debugging-port=0`) and attach via `Browser::connect`, so the
+# fetcher feature stays off — no bundled browser download, ever.
+chromiumoxide = { version = "0.9", default-features = false }
 http-body-util = "0.1"
 # http-body 1.x Frame type — needed to replay buffered SSE head bytes AND
 # trailers when reconstructing a peeked combo stream (emptyFailover.js

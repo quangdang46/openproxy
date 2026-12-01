@@ -20,6 +20,7 @@ use crate::server::auth::login_limiter::LoginLimiter;
 use crate::server::auth::oidc::OidcClient;
 use crate::server::console_logs::{shared_console_log_buffer, ConsoleLogBuffer};
 use crate::server::usage_live::UsageLiveState;
+use crate::web_login::WebLoginService;
 
 /// Session info stored server-side
 #[derive(Debug, Clone)]
@@ -107,6 +108,11 @@ pub struct AppState {
     /// successful miss (MISS). `Arc` because `ResponseCache` is shared across
     /// request tasks via interior mutability.
     pub response_cache: Arc<ResponseCache>,
+
+    /// Web-login service: headed-Chrome credential capture for web-cookie
+    /// providers (`/api/providers/web-login`). Owns the in-memory session
+    /// map; browser profiles live under `<data_dir>/browser-profiles/`.
+    pub web_login: Arc<WebLoginService>,
 }
 
 impl AppState {
@@ -137,6 +143,7 @@ impl AppState {
             a2a_task_store: TaskStore::new(),
             health: health_registry(),
             response_cache: Arc::new(ResponseCache::default()),
+            web_login: Arc::new(WebLoginService::new(db.data_dir.clone())),
         }
     }
 
