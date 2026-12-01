@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { Card, Badge, Button, Modal, Select, Toggle, EditConnectionModal } from "@/shared/components";
 import { getStatusVariant as getConnectionStatusVariant } from "@/shared/utils/connectionStatus";
 import { ConfirmModal } from "@/shared/components/Modal";
+import WebLoginButton from "./WebLoginButton";
 import { useNotificationStore } from "@/store/notificationStore";
 import { fetchSettingsStrict } from "@/shared/utils/api";
 
@@ -320,10 +321,11 @@ function AddApiKeyModal({ isOpen, provider, providerName, proxyPools, onSave, on
 interface ConnectionsCardProps {
   providerId: string;
   isOAuth?: boolean;
+  loginProviderId?: string | null;
 }
 
 // Self-contained card: fetches, displays and manages all connections for a provider.
-export default function ConnectionsCard({ providerId, isOAuth = false }: ConnectionsCardProps) {
+export default function ConnectionsCard({ providerId, isOAuth = false, loginProviderId = null }: ConnectionsCardProps) {
   const [connections, setConnections] = useState<Connection[]>([]);
   const [proxyPools, setProxyPools] = useState<ProxyPool[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
@@ -478,7 +480,12 @@ export default function ConnectionsCard({ providerId, isOAuth = false }: Connect
         {connections.length === 0 ? (
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-sm text-text-muted">No connections yet</p>
-            <Button size="sm" icon="add" onClick={() => setShowAddModal(true)}>Add Connection</Button>
+            <div className="flex flex-wrap gap-2">
+              {loginProviderId && (
+                <WebLoginButton providerId={loginProviderId} onConnected={fetch_} />
+              )}
+              <Button size="sm" icon="add" onClick={() => setShowAddModal(true)}>Add Connection</Button>
+            </div>
           </div>
         ) : (
           <>
@@ -500,8 +507,11 @@ export default function ConnectionsCard({ providerId, isOAuth = false }: Connect
                 />
               ))}
             </div>
-            <div className="mt-4 flex justify-stretch sm:justify-start">
+            <div className="mt-4 flex justify-stretch gap-2 sm:justify-start">
               <Button size="sm" icon="add" onClick={() => setShowAddModal(true)}>Add</Button>
+              {loginProviderId && (
+                <WebLoginButton providerId={loginProviderId} onConnected={fetch_} />
+              )}
             </div>
           </>
         )}

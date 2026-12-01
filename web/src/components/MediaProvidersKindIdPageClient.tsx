@@ -5,6 +5,7 @@ import { Card, Badge, Button, AddCustomEmbeddingModal, NoAuthProxyCard, Provider
 import ProviderIcon from "@/shared/components/ProviderIcon";
 import { MEDIA_PROVIDER_KINDS, AI_PROVIDERS, OAUTH_PROVIDERS, isCustomEmbeddingProvider } from "@/shared/constants/providers";
 import ConnectionsCard from "@/components/providers/ConnectionsCard";
+import { WEB_LOGIN_PROVIDERS } from "@/components/providers/WebLoginButton";
 import ModelsCard from "@/components/providers/ModelsCard";
 import { KIND_EXAMPLE_CONFIG } from "@/components/media-providers/exampleShared";
 import { EmbeddingExampleCard } from "@/components/media-providers/EmbeddingExampleCard";
@@ -214,7 +215,11 @@ function MediaProviderDetailPage({ kind, id }: { kind: string; id: string }) {
           <a href={`/dashboard/providers/${id}`} className="text-primary hover:underline">Manage OAuth connections →</a>
         </Card>
       ) : (
-        <ConnectionsCard providerId={id} isOAuth={false} />
+        <ConnectionsCard
+          providerId={id}
+          isOAuth={false}
+          loginProviderId={!isCustom && WEB_LOGIN_PROVIDERS.has(id) ? id : null}
+        />
       )}
 
       {kind !== "tts" && kind !== "webSearch" && kind !== "webFetch" && (

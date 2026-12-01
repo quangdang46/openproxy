@@ -29,6 +29,7 @@ import AddCustomModelModal from "./AddCustomModelModal";
 import BulkImportCodexModal from "./BulkImportCodexModal";
 import BulkImportGrokCliModal from "./BulkImportGrokCliModal";
 import MinimaxLeaseButton from "./MinimaxLeaseButton";
+import WebLoginButton, { WEB_LOGIN_PROVIDERS } from "./WebLoginButton";
 import AutoPingScheduleModal from "@/components/usage/AutoPingScheduleModal";
 import { getScheduleSlotLabels, type PingSchedule } from "@/shared/services/quotaPingSchedule";
 import { fetchSettingsStrict } from "@/shared/utils/api";
@@ -1769,6 +1770,9 @@ export default function ProviderDetailPageClient() {
                   </>
                 ) : (
                   <>
+                    {!isCompatible && WEB_LOGIN_PROVIDERS.has(providerId) && (
+                      <WebLoginButton providerId={providerId} onConnected={fetchConnections} />
+                    )}
                     {!isCompatible && providerId === "iflow" && (
                       <Button size="sm" icon="cookie" variant="secondary" onClick={() => setShowIFlowCookieModal(true)}>
                         Cookie
@@ -1854,6 +1858,9 @@ export default function ProviderDetailPageClient() {
                     </>
                   ) : (
                     <>
+                      {WEB_LOGIN_PROVIDERS.has(providerId) && (
+                        <WebLoginButton providerId={providerId} onConnected={fetchConnections} />
+                      )}
                       {providerId === "iflow" && (
                         <Button
                           size="sm"
