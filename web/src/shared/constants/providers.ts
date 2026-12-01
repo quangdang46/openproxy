@@ -307,6 +307,10 @@ export const APIKEY_PROVIDERS: Record<string, Provider & ProviderRegionConfig> =
   // System One protocol — drex-max (accepts a top-level `images` array) and
   // text-only drex-v2.0. `drex` is the public model prefix alias.
   nace: { id: "nace", alias: "nace", aliases: ["drex"], name: "Nace Drex", icon: "psychology", color: "#1D1D16", textIcon: "DX", website: "https://console.nace.ai", notice: { apiKeyUrl: "https://console.nace.ai/dashboard/api-keys", text: "Drex decision models on the System One protocol (noul / choice / score questions, calibrated probabilities). drex-max also accepts a top-level `images` array; drex-v2.0 is text-only. Paste a console.nace.ai API key (sent as a Bearer token)." }, serviceKinds: ["systemone"], hasProviderSpecificData: true },
+  // 9router registry/veoaifree-web.js — no-auth free media generator
+  // (image + video). Backend lists it in API_KEY_PROVIDERS
+  // (src/server/api/mod.rs) and short-circuits validation as no-auth.
+  "veoaifree-web": { id: "veoaifree-web", alias: "veo-free", name: "Veo AI Free Web", icon: "movie", color: "#EA4335", textIcon: "VF", website: "https://veoaifree.com", notice: { text: "No credentials needed — veoaifree.com free tier (about 6 requests/hour per IP)" }, noAuth: true, serviceKinds: ["image", "video"] },
 };
 
 // Web Cookie Providers (use browser session cookie instead of API key)
@@ -314,6 +318,11 @@ export const WEB_COOKIE_PROVIDERS: Record<string, Provider> = {
   "grok-web": { id: "grok-web", alias: "gw", name: "Grok Web (Subscription)", icon: "auto_awesome", color: "#1DA1F2", textIcon: "GW", website: "https://grok.com", authType: "cookie", authHint: "Paste your sso= cookie value from grok.com", passthroughModels: true, serviceKinds: ["llm"] },
   "perplexity-web": { id: "perplexity-web", alias: "pw", name: "Perplexity Web (Pro/Max)", icon: "search", color: "#20808D", textIcon: "PW", website: "https://www.perplexity.ai", authType: "cookie", authHint: "Paste your __Secure-next-auth.session-token cookie value from perplexity.ai", serviceKinds: ["llm"] },
   "deepseek-web": { id: "deepseek-web", alias: "ds-web", name: "DeepSeek Web", icon: "auto_awesome", color: "#4D6BFE", textIcon: "DS", website: "https://chat.deepseek.com", authType: "cookie", authHint: "Paste your userToken from DeepSeek localStorage (DevTools → Application → Local Storage → chat.deepseek.com → userToken)", serviceKinds: ["llm"] },
+  // 9router registry/uc-web.js + registry/chatgpt-web.js — web-cookie
+  // providers. Backend accepts both via is_web_cookie_provider
+  // (src/server/api/mod.rs) and probes them in provider_validate.rs.
+  "uc-web": { id: "uc-web", alias: "uc", name: "UC Web", icon: "explicit", color: "#F43F5E", textIcon: "UC", website: "https://uncensored.com", authType: "cookie", authHint: "Paste your full uncensored.com Cookie header (must include the __client cookie) from a logged-in session — image + video are un-metered on the web plan", serviceKinds: ["image", "video"] },
+  "chatgpt-web": { id: "chatgpt-web", alias: "chatgpt-web", aliases: ["cg"], name: "ChatGPT Web", icon: "auto_awesome", color: "#10A37F", textIcon: "CG", website: "https://chatgpt.com", authType: "cookie", authHint: "Paste your chatgpt.com cookie header containing __Secure-next-auth.session-token (or a full Playwright storage-state JSON)", serviceKinds: ["image"] },
 };
 
 // Media provider kinds — each kind maps to a route and endpoint config
