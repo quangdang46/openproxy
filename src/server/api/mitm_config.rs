@@ -1498,6 +1498,568 @@ async fn deno_deploy(
     }
 }
 
+// ── POST /api/proxy-pools/netlify-deploy ─────────────────────────────
+//
+// Port of 9router `src/app/api/proxy-pools/netlify-deploy/route.js` +
+// `src/lib/network/netlifyRelay.js`. Deploy model (digest deploy, no build
+// step — the function is served from its default endpoint
+// `<site>/.netlify/functions/relay`):
+//   1. POST /api/v1/sites                              → { id, ssl_url }
+//   2. POST /api/v1/sites/{site_id}/deploys { files, functions }
+//      → { id, required[], required_functions[] } (SHA1 for files, SHA256
+//        for functions)
+//   3. PUT  /api/v1/deploys/{id}/files/{path}          (only SHAs in `required`)
+//      PUT  /api/v1/deploys/{id}/functions/{name}?runtime=js
+//   4. Poll GET /api/v1/deploys/{id} until state === "ready".
+//
+// The relay speaks the same header spec as the Vercel/Cloudflare/Deno
+// relays (x-relay-target + x-relay-path), so proxyAwareFetch needs no
+// changes. Digest-deployed functions run on the Lambda-compatible runtime,
+// so the bundle must use exports.handler(event) with a string body — live-
+// verified failure modes in 9router: ESM syntax → Runtime.UserCodeSyntaxError
+// (502); stream body → cannot-unmarshal-object (502).
+
+const NETLIFY_API: &str = "https://api.netlify.com/api/v1";
+const NETLIFY_FUNCTION_NAME: &str = "relay";
+const NETLIFY_FUNCTION_PATH: &str = "/.netlify/functions/relay";
+const NETLIFY_DEPLOY_POLL_INTERVAL_MS: u64 = 3_000;
+const NETLIFY_DEPLOY_POLL_MAX_MS: u64 = 120_000;
+
+const NETLIFY_RELAY_FUNCTION_CODE: &str = r#"exports.handler = async (event) => {
+  const headers = {};
+  for (const [k, v] of Object.entries(event.headers || {})) {
+    headers[k.toLowerCase()] = v;
+  }
+
+  const target = headers["x-relay-target"];
+  const relayPath = headers["x-relay-path"] || "/";
+
+  if (!target) {
+    return {
+      statusCode: 400,
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ error: "Missing x-relay-target header" }),
+    };
+  }
+
+  const targetUrl = target.replace(/\/$/, "") + relayPath;
+  const forwardHeaders = { ...event.headers };
+  for (const k of Object.keys(forwardHeaders)) {
+    const lower = k.toLowerCase();
+    if (lower === "x-relay-target" || lower === "x-relay-path" || lower === "host") {
+      delete forwardHeaders[k];
+    }
+  }
+
+  try {
+    const upstream = await fetch(targetUrl, {
+      method: event.httpMethod,
+      headers: forwardHeaders,
+      body: event.httpMethod !== "GET" && event.httpMethod !== "HEAD" && event.body
+        ? event.isBase64Encoded
+          ? Buffer.from(event.body, "base64")
+          : event.body
+        : undefined,
+    });
+    // Lambda response body must be a string: returning the stream object
+    // fails with cannot-unmarshal-object-into-Go-struct-field (live 502).
+    // So buffer here: text for API payloads (JSON/SSE), base64 for binary.
+    // Tradeoff vs the other relays: SSE arrives buffered, stays valid SSE.
+    const responseHeaders = {};
+    upstream.headers.forEach((value, key) => {
+      responseHeaders[key] = value;
+    });
+    const contentType = upstream.headers.get("content-type") || "";
+    const isText = new RegExp("^(text/|[^;]*json|[^;]*event-stream|[^;]*javascript|[^;]*xml|[^;]*urlencoded)", "i").test(contentType);
+    const rawBody = await upstream.arrayBuffer();
+    const responseBody = isText
+      ? Buffer.from(rawBody).toString("utf8")
+      : Buffer.from(rawBody).toString("base64");
+    return {
+      statusCode: upstream.status,
+      headers: responseHeaders,
+      body: responseBody,
+      isBase64Encoded: !isText,
+    };
+  } catch (error) {
+    return {
+      statusCode: 502,
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ error: error.message || "Relay fetch failed" }),
+    };
+  }
+};
+"#;
+
+const NETLIFY_INDEX_HTML: &str = r#"<!doctype html>
+<html><head><meta charset="utf-8"><title>9Router Relay</title></head>
+<body><p>9Router relay function lives at <code>/.netlify/functions/relay</code>.</p></body></html>
+"#;
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct NetlifyDeployRequest {
+    netlify_token: Option<String>,
+    project_name: Option<String>,
+    site_name: Option<String>,
+}
+
+fn netlify_api_base_url() -> String {
+    std::env::var("OPENPROXY_NETLIFY_API_BASE_URL")
+        .ok()
+        .filter(|value| !value.is_empty())
+        .unwrap_or_else(|| NETLIFY_API.to_string())
+}
+
+fn default_netlify_site_name() -> String {
+    let now_ms = chrono::Utc::now().timestamp_millis().max(0) as u64;
+    format!("relay-{}", to_base36(now_ms))
+}
+
+/// netlifyRelay.js `sanitizeSiteName`: trim + lowercase, then keep only
+/// [a-z0-9-] (everything else becomes `-`, runs collapsed, edges trimmed).
+/// Empty result falls back to `relay-<base36 timestamp>`.
+fn sanitize_netlify_site_name(raw: Option<&str>) -> String {
+    let name = raw.unwrap_or_default().trim().to_lowercase();
+    if name.is_empty() {
+        return default_netlify_site_name();
+    }
+
+    let mut cleaned = String::with_capacity(name.len());
+    let mut last_was_dash = false;
+    for ch in name.chars() {
+        if ch.is_ascii_lowercase() || ch.is_ascii_digit() || ch == '-' {
+            cleaned.push(ch);
+            last_was_dash = ch == '-';
+        } else if !last_was_dash {
+            cleaned.push('-');
+            last_was_dash = true;
+        }
+    }
+    let cleaned = cleaned.trim_matches('-');
+    if cleaned.is_empty() {
+        default_netlify_site_name()
+    } else {
+        cleaned.to_string()
+    }
+}
+
+fn netlify_sha1_hex(data: &[u8]) -> String {
+    use sha1::Digest as _;
+    hex::encode(sha1::Sha1::digest(data))
+}
+
+fn netlify_sha256_hex(data: &[u8]) -> String {
+    use sha2::Digest as _;
+    hex::encode(sha2::Sha256::digest(data))
+}
+
+/// netlifyRelay.js `buildStoredZip` — minimal stored (uncompressed) ZIP
+/// writer. No compression dependency needed: the relay bundle is ~1.5 KB.
+/// Stored entries are plain CRC32 + headers, verifiable with any unzip tool.
+fn build_stored_zip(files: &[(&str, &[u8])]) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut central = Vec::new();
+    let mut offset: u32 = 0;
+
+    for (name, data) in files {
+        let name_bytes = name.as_bytes();
+        let crc = crc32fast::hash(data);
+        let size = data.len() as u32;
+
+        // Local file header (30 bytes) + name + content.
+        out.extend_from_slice(&0x0403_4b50u32.to_le_bytes()); // local file header sig
+        out.extend_from_slice(&20u16.to_le_bytes()); // version needed
+        out.extend_from_slice(&0x0800u16.to_le_bytes()); // UTF-8 filename flag
+        out.extend_from_slice(&0u16.to_le_bytes()); // method: stored
+        out.extend_from_slice(&0u16.to_le_bytes()); // mod time
+        out.extend_from_slice(&0u16.to_le_bytes()); // mod date
+        out.extend_from_slice(&crc.to_le_bytes());
+        out.extend_from_slice(&size.to_le_bytes()); // compressed size
+        out.extend_from_slice(&size.to_le_bytes()); // uncompressed size
+        out.extend_from_slice(&(name_bytes.len() as u16).to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes()); // extra field len
+        out.extend_from_slice(name_bytes);
+        out.extend_from_slice(data);
+
+        // Central directory header (46 bytes) + name. Version fields stay 0,
+        // matching the JS writer byte-for-byte.
+        central.extend_from_slice(&0x0201_4b50u32.to_le_bytes()); // central dir sig
+        central.extend_from_slice(&[0u8; 4]); // version made by / needed
+        central.extend_from_slice(&0x0800u16.to_le_bytes()); // UTF-8 flag
+        central.extend_from_slice(&0u16.to_le_bytes()); // method: stored
+        central.extend_from_slice(&[0u8; 4]); // mod time + mod date
+        central.extend_from_slice(&crc.to_le_bytes()); // crc @16
+        central.extend_from_slice(&size.to_le_bytes()); // comp size @20
+        central.extend_from_slice(&size.to_le_bytes()); // uncomp size @24
+        central.extend_from_slice(&(name_bytes.len() as u16).to_le_bytes()); // @28
+        central.extend_from_slice(&[0u8; 8]); // extra/comment len + disk + int attr
+        central.extend_from_slice(&0u32.to_le_bytes()); // external attrs @38
+        central.extend_from_slice(&offset.to_le_bytes()); // local header offset @42
+        central.extend_from_slice(name_bytes);
+
+        offset += 30 + name_bytes.len() as u32 + size;
+    }
+
+    let central_start = offset;
+    let central_size = central.len() as u32;
+    out.extend_from_slice(&central);
+
+    // End of central directory (22 bytes).
+    out.extend_from_slice(&0x0605_4b50u32.to_le_bytes());
+    out.extend_from_slice(&0u16.to_le_bytes()); // disk number
+    out.extend_from_slice(&0u16.to_le_bytes()); // central dir disk
+    out.extend_from_slice(&(files.len() as u16).to_le_bytes()); // entries on disk
+    out.extend_from_slice(&(files.len() as u16).to_le_bytes()); // total entries
+    out.extend_from_slice(&central_size.to_le_bytes());
+    out.extend_from_slice(&central_start.to_le_bytes());
+    out.extend_from_slice(&0u16.to_le_bytes()); // comment len
+
+    out
+}
+
+/// netlifyRelay.js `buildRelayFunctionZip` + `buildIndexFile`: returns
+/// (function zip bytes, zip sha256, index.html bytes, index sha1).
+fn build_netlify_deploy_assets() -> (Vec<u8>, String, Vec<u8>, String) {
+    let zip = build_stored_zip(&[("relay.js", NETLIFY_RELAY_FUNCTION_CODE.as_bytes())]);
+    let zip_sha256 = netlify_sha256_hex(&zip);
+    let index_bytes = NETLIFY_INDEX_HTML.as_bytes();
+    let index_sha1 = netlify_sha1_hex(index_bytes);
+    (zip, zip_sha256, index_bytes.to_vec(), index_sha1)
+}
+
+fn build_netlify_relay_url(site_url: &str) -> String {
+    format!(
+        "{}{}",
+        site_url.trim_end_matches('/'),
+        NETLIFY_FUNCTION_PATH
+    )
+}
+
+/// netlifyRelay.js `readError` helper inlined in the route:
+/// `data.message || data.error || fallback` (empty strings are falsy).
+async fn netlify_read_error(response: reqwest::Response, fallback: &str) -> String {
+    let data: Value = response
+        .json()
+        .await
+        .unwrap_or_else(|_| serde_json::json!({}));
+    ["message", "error"]
+        .iter()
+        .filter_map(|key| data.get(*key).and_then(Value::as_str))
+        .find(|value| !value.is_empty())
+        .unwrap_or(fallback)
+        .to_string()
+}
+
+/// netlifyRelay.js `pollDeployReady`: poll GET /deploys/{id} every 3s,
+/// up to 120s, until state === "ready" ("error" throws).
+async fn poll_netlify_deploy_ready(
+    client: &reqwest::Client,
+    api_base_url: &str,
+    deploy_id: &str,
+    netlify_token: &str,
+) -> Result<(), String> {
+    let started_at = std::time::Instant::now();
+
+    loop {
+        let response = client
+            .get(format!("{api_base_url}/deploys/{deploy_id}"))
+            .bearer_auth(netlify_token)
+            .send()
+            .await
+            .map_err(|error| error.to_string())?;
+        let data: Value = response
+            .json()
+            .await
+            .unwrap_or_else(|_| serde_json::json!({}));
+
+        match data.get("state").and_then(Value::as_str) {
+            Some("ready") => return Ok(()),
+            Some("error") => {
+                return Err(data
+                    .get("error_message")
+                    .and_then(Value::as_str)
+                    .filter(|value| !value.is_empty())
+                    .unwrap_or("Netlify deploy failed")
+                    .to_string());
+            }
+            _ => {}
+        }
+
+        if started_at.elapsed().as_millis() > u128::from(NETLIFY_DEPLOY_POLL_MAX_MS) {
+            return Err("Netlify deploy timed out".to_string());
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(
+            NETLIFY_DEPLOY_POLL_INTERVAL_MS,
+        ))
+        .await;
+    }
+}
+
+fn netlify_deploy_failed_response(message: String) -> axum::response::Response {
+    (
+        StatusCode::INTERNAL_SERVER_ERROR,
+        Json(serde_json::json!({
+            "error": if message.is_empty() { "Deploy failed" } else { &message }
+        })),
+    )
+        .into_response()
+}
+
+async fn netlify_deploy(
+    State(state): State<AppState>,
+    headers: axum::http::HeaderMap,
+    Json(body): Json<NetlifyDeployRequest>,
+) -> axum::response::Response {
+    use crate::types::ProxyPool;
+
+    if let Err(response) = super::require_dashboard_or_management_api_key(&headers, &state) {
+        return response;
+    }
+
+    // route.js: `body.netlifyToken?.trim?.() ?? body.netlifyToken`
+    let netlify_token = body
+        .netlify_token
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty());
+    let Some(netlify_token) = netlify_token else {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({
+                "error": "Netlify API token is required"
+            })),
+        )
+            .into_response();
+    };
+
+    // route.js: `sanitizeSiteName(body.projectName ?? body.siteName)` —
+    // projectName wins even when it is an empty string.
+    let site_name =
+        sanitize_netlify_site_name(body.project_name.as_deref().or(body.site_name.as_deref()));
+
+    let client = reqwest::Client::new();
+    let api_base_url = netlify_api_base_url();
+
+    // 1. Create site (name → <name>.netlify.app; random suffix handled by
+    //    sanitize fallback when taken → Netlify answers 422).
+    let site_res = match client
+        .post(format!("{api_base_url}/sites"))
+        .bearer_auth(netlify_token)
+        .json(&serde_json::json!({ "name": site_name }))
+        .send()
+        .await
+    {
+        Ok(response) => response,
+        Err(error) => return netlify_deploy_failed_response(error.to_string()),
+    };
+
+    if !site_res.status().is_success() {
+        let upstream_status = site_res.status();
+        let message = netlify_read_error(site_res, "Failed to create Netlify site").await;
+        // route.js: 422 (name taken) is surfaced as 409 with a hint suffix.
+        let status = if upstream_status == StatusCode::UNPROCESSABLE_ENTITY {
+            StatusCode::CONFLICT
+        } else {
+            StatusCode::from_u16(upstream_status.as_u16())
+                .unwrap_or(StatusCode::INTERNAL_SERVER_ERROR)
+        };
+        let hint = if upstream_status == StatusCode::UNPROCESSABLE_ENTITY {
+            format!(" Site name \"{site_name}\" is taken — choose a different name.")
+        } else {
+            String::new()
+        };
+        return (
+            status,
+            Json(serde_json::json!({
+                "error": format!("{message}.{hint}")
+            })),
+        )
+            .into_response();
+    }
+
+    let site: Value = match site_res.json().await {
+        Ok(value) => value,
+        Err(error) => return netlify_deploy_failed_response(error.to_string()),
+    };
+    let site_id = site
+        .get("id")
+        .or_else(|| site.get("site_id"))
+        .and_then(Value::as_str)
+        .filter(|value| !value.is_empty());
+    let site_url = site
+        .get("ssl_url")
+        .or_else(|| site.get("url"))
+        .and_then(Value::as_str)
+        .filter(|value| !value.is_empty());
+    let (Some(site_id), Some(site_url)) = (site_id, site_url) else {
+        return (
+            StatusCode::BAD_GATEWAY,
+            Json(serde_json::json!({
+                "error": "Netlify site created but no site URL returned"
+            })),
+        )
+            .into_response();
+    };
+    let site_url = site_url.to_string();
+
+    // 2. Digest deploy: index.html (SHA1) + relay function bundle (SHA256).
+    let (zip, zip_sha256, index_bytes, index_sha1) = build_netlify_deploy_assets();
+
+    let deploy_res = match client
+        .post(format!("{api_base_url}/sites/{site_id}/deploys"))
+        .bearer_auth(netlify_token)
+        .json(&serde_json::json!({
+            "files": { "/index.html": index_sha1 },
+            "functions": { NETLIFY_FUNCTION_NAME: zip_sha256 },
+        }))
+        .send()
+        .await
+    {
+        Ok(response) => response,
+        Err(error) => return netlify_deploy_failed_response(error.to_string()),
+    };
+
+    if !deploy_res.status().is_success() {
+        let status = StatusCode::from_u16(deploy_res.status().as_u16())
+            .unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+        let error = netlify_read_error(deploy_res, "Failed to create Netlify deploy").await;
+        return (status, Json(serde_json::json!({ "error": error }))).into_response();
+    }
+
+    let deploy: Value = match deploy_res.json().await {
+        Ok(value) => value,
+        Err(error) => return netlify_deploy_failed_response(error.to_string()),
+    };
+    let Some(deploy_id) = deploy
+        .get("id")
+        .and_then(Value::as_str)
+        .filter(|value| !value.is_empty())
+    else {
+        return (
+            StatusCode::BAD_GATEWAY,
+            Json(serde_json::json!({
+                "error": "Netlify deploy created but no deploy ID returned"
+            })),
+        )
+            .into_response();
+    };
+    let deploy_id = deploy_id.to_string();
+
+    // 3. Upload only what Netlify asks for (dedupe via `required` lists).
+    let required_files: Vec<String> = deploy
+        .get("required")
+        .and_then(Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(Value::as_str)
+                .map(str::to_string)
+                .collect()
+        })
+        .unwrap_or_default();
+    let required_functions: Vec<String> = deploy
+        .get("required_functions")
+        .and_then(Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(Value::as_str)
+                .map(str::to_string)
+                .collect()
+        })
+        .unwrap_or_default();
+
+    if required_files.iter().any(|sha| sha == &index_sha1) {
+        let file_res = match client
+            .put(format!(
+                "{api_base_url}/deploys/{deploy_id}/files/index.html"
+            ))
+            .bearer_auth(netlify_token)
+            .header("content-type", "application/octet-stream")
+            .body(index_bytes)
+            .send()
+            .await
+        {
+            Ok(response) => response,
+            Err(error) => return netlify_deploy_failed_response(error.to_string()),
+        };
+        if !file_res.status().is_success() {
+            let status = StatusCode::from_u16(file_res.status().as_u16())
+                .unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+            let error = netlify_read_error(file_res, "Failed to upload site file to Netlify").await;
+            return (status, Json(serde_json::json!({ "error": error }))).into_response();
+        }
+    }
+
+    if required_functions.iter().any(|sha| sha == &zip_sha256) {
+        let fn_res = match client
+            .put(format!(
+                "{api_base_url}/deploys/{deploy_id}/functions/{NETLIFY_FUNCTION_NAME}?runtime=js"
+            ))
+            .bearer_auth(netlify_token)
+            .header("content-type", "application/octet-stream")
+            .body(zip)
+            .send()
+            .await
+        {
+            Ok(response) => response,
+            Err(error) => return netlify_deploy_failed_response(error.to_string()),
+        };
+        if !fn_res.status().is_success() {
+            let status = StatusCode::from_u16(fn_res.status().as_u16())
+                .unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+            let error =
+                netlify_read_error(fn_res, "Failed to upload relay function to Netlify").await;
+            return (status, Json(serde_json::json!({ "error": error }))).into_response();
+        }
+    }
+
+    // 4. Poll until the deploy is live.
+    if let Err(error) =
+        poll_netlify_deploy_ready(&client, &api_base_url, &deploy_id, netlify_token).await
+    {
+        return netlify_deploy_failed_response(error);
+    }
+
+    let relay_url = build_netlify_relay_url(&site_url);
+
+    // Create proxy pool entry with type netlify (route.js createProxyPool).
+    let now = chrono::Utc::now().to_rfc3339();
+    let mut proxy_pool = ProxyPool::default();
+    proxy_pool.id = uuid::Uuid::new_v4().to_string();
+    proxy_pool.name = site_name.clone();
+    proxy_pool.proxy_url = relay_url.clone();
+    proxy_pool.no_proxy = String::new();
+    proxy_pool.r#type = "netlify".to_string();
+    proxy_pool.is_active = Some(true);
+    proxy_pool.strict_proxy = Some(false);
+    proxy_pool.test_status = Some("unknown".to_string());
+    proxy_pool.last_tested_at = None;
+    proxy_pool.last_error = None;
+    proxy_pool.created_at = Some(now.clone());
+    proxy_pool.updated_at = Some(now);
+
+    let save_result = state
+        .db
+        .update(|db| {
+            db.proxy_pools.push(proxy_pool.clone());
+        })
+        .await;
+
+    match save_result {
+        Ok(_) => (
+            StatusCode::CREATED,
+            Json(serde_json::json!({
+                "proxyPool": proxy_pool,
+                "deployUrl": relay_url
+            })),
+        )
+            .into_response(),
+        Err(error) => netlify_deploy_failed_response(error.to_string()),
+    }
+}
+
 // ── POST /api/proxy-pools/{id}/test ────────────────────────────────────
 
 async fn test_pool(
@@ -1524,6 +2086,7 @@ async fn test_pool(
             let test_result = if pool.r#type == "vercel"
                 || pool.r#type == "cloudflare"
                 || pool.r#type == "deno"
+                || pool.r#type == "netlify"
             {
                 test_vercel_relay(&pool.proxy_url, 10_000).await
             } else {
@@ -1770,6 +2333,7 @@ pub fn routes() -> Router<AppState> {
             post(cloudflare_deploy),
         )
         .route("/api/proxy-pools/deno-deploy", post(deno_deploy))
+        .route("/api/proxy-pools/netlify-deploy", post(netlify_deploy))
         .route("/api/proxy-pools/{id}/test", post(test_pool));
 
     Router::new().merge(local_only).merge(other)

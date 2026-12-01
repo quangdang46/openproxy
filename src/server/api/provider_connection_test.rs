@@ -2683,6 +2683,7 @@ fn resolve_effective_proxy(state: &AppState, connection: &ProviderConnection) ->
                     if proxy_pool.r#type == "vercel"
                         || proxy_pool.r#type == "cloudflare"
                         || proxy_pool.r#type == "deno"
+                        || proxy_pool.r#type == "netlify"
                     {
                         return EffectiveProxy {
                             connection_proxy_enabled: false,

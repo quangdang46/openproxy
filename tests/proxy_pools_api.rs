@@ -16,8 +16,8 @@ use serde_json::{json, Value};
 use tempfile::tempdir;
 use tower::util::ServiceExt;
 use wiremock::{
-    matchers::{body_json, header, method, path},
-    Mock, MockServer, ResponseTemplate,
+    matchers::{body_json, header, method, path, query_param},
+    Mock, MockServer, Request as WiremockRequest, Respond, ResponseTemplate,
 };
 
 const TEST_KEY: &str = "proxy-pools-api-test-key";
@@ -56,6 +56,8 @@ export default async function handler(req) {
 "#;
 static VERCEL_API_ENV_LOCK: Lazy<tokio::sync::Mutex<()>> =
     Lazy::new(|| tokio::sync::Mutex::new(()));
+static NETLIFY_API_ENV_LOCK: Lazy<tokio::sync::Mutex<()>> =
+    Lazy::new(|| tokio::sync::Mutex::new(()));
 
 struct VercelApiEnvGuard {
     previous: Option<String>,
@@ -77,6 +79,31 @@ async fn set_vercel_api_base_url(base_url: &str) -> VercelApiEnvGuard {
     let previous = std::env::var("OPENPROXY_VERCEL_API_BASE_URL").ok();
     std::env::set_var("OPENPROXY_VERCEL_API_BASE_URL", base_url);
     VercelApiEnvGuard {
+        previous,
+        _lock: lock,
+    }
+}
+
+struct NetlifyApiEnvGuard {
+    previous: Option<String>,
+    _lock: tokio::sync::MutexGuard<'static, ()>,
+}
+
+impl Drop for NetlifyApiEnvGuard {
+    fn drop(&mut self) {
+        if let Some(previous) = self.previous.as_deref() {
+            std::env::set_var("OPENPROXY_NETLIFY_API_BASE_URL", previous);
+        } else {
+            std::env::remove_var("OPENPROXY_NETLIFY_API_BASE_URL");
+        }
+    }
+}
+
+async fn set_netlify_api_base_url(base_url: &str) -> NetlifyApiEnvGuard {
+    let lock = NETLIFY_API_ENV_LOCK.lock().await;
+    let previous = std::env::var("OPENPROXY_NETLIFY_API_BASE_URL").ok();
+    std::env::set_var("OPENPROXY_NETLIFY_API_BASE_URL", base_url);
+    NetlifyApiEnvGuard {
         previous,
         _lock: lock,
     }
@@ -630,5 +657,183 @@ async fn vercel_deploy_returns_upstream_error_shape_without_creating_pool() {
     let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
 
     assert_eq!(json["error"], "Unauthorized");
+    assert!(state.db.snapshot().proxy_pools.is_empty());
+}
+
+/// Echoes the digest SHAs from the deploy request back as `required` /
+/// `required_functions`, so the handler uploads both the index.html and the
+/// relay function bundle — same dedupe contract as the real Netlify API.
+struct NetlifyDeployEcho;
+
+impl Respond for NetlifyDeployEcho {
+    fn respond(&self, request: &WiremockRequest) -> ResponseTemplate {
+        let body: Value = serde_json::from_slice(&request.body).unwrap_or_default();
+        let digests = |key: &str| -> Vec<Value> {
+            body.get(key)
+                .and_then(Value::as_object)
+                .map(|map| map.values().cloned().collect())
+                .unwrap_or_default()
+        };
+        ResponseTemplate::new(200).set_body_json(json!({
+            "id": "deploy_123",
+            "required": digests("files"),
+            "required_functions": digests("functions"),
+        }))
+    }
+}
+
+#[tokio::test]
+async fn netlify_deploy_matches_js_flow_and_dashboard_cookie_auth() {
+    let netlify = MockServer::start().await;
+    let _guard = set_netlify_api_base_url(&netlify.uri()).await;
+
+    Mock::given(method("POST"))
+        .and(path("/sites"))
+        .and(header("authorization", "Bearer netlify-token"))
+        .and(body_json(json!({ "name": "netlify-relay" })))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "id": "site_123",
+            "ssl_url": "https://netlify-relay.netlify.app"
+        })))
+        .mount(&netlify)
+        .await;
+
+    Mock::given(method("POST"))
+        .and(path("/sites/site_123/deploys"))
+        .and(header("authorization", "Bearer netlify-token"))
+        .respond_with(NetlifyDeployEcho)
+        .mount(&netlify)
+        .await;
+
+    Mock::given(method("PUT"))
+        .and(path("/deploys/deploy_123/files/index.html"))
+        .and(header("authorization", "Bearer netlify-token"))
+        .respond_with(ResponseTemplate::new(200))
+        .expect(1)
+        .mount(&netlify)
+        .await;
+
+    Mock::given(method("PUT"))
+        .and(path("/deploys/deploy_123/functions/relay"))
+        .and(query_param("runtime", "js"))
+        .and(header("authorization", "Bearer netlify-token"))
+        .respond_with(ResponseTemplate::new(200))
+        .expect(1)
+        .mount(&netlify)
+        .await;
+
+    Mock::given(method("GET"))
+        .and(path("/deploys/deploy_123"))
+        .and(header("authorization", "Bearer netlify-token"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "state": "ready"
+        })))
+        .mount(&netlify)
+        .await;
+
+    let state = app_state_with_login(vec![], vec![], true).await;
+    let app = openproxy::build_app(state.clone());
+
+    let response = app
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/proxy-pools/netlify-deploy")
+                .header("cookie", dashboard_cookie())
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    json!({
+                        "netlifyToken": " netlify-token ",
+                        "projectName": " Netlify-Relay "
+                    })
+                    .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::CREATED);
+    let body = axum::body::to_bytes(response.into_body(), 4096)
+        .await
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+
+    assert_eq!(
+        json["deployUrl"],
+        "https://netlify-relay.netlify.app/.netlify/functions/relay"
+    );
+    assert_eq!(json["proxyPool"]["name"], "netlify-relay");
+    assert_eq!(
+        json["proxyPool"]["proxyUrl"],
+        "https://netlify-relay.netlify.app/.netlify/functions/relay"
+    );
+    assert_eq!(json["proxyPool"]["type"], "netlify");
+    assert_eq!(json["proxyPool"]["noProxy"], "");
+    assert_eq!(json["proxyPool"]["isActive"], true);
+    assert_eq!(json["proxyPool"]["strictProxy"], false);
+    assert_eq!(json["proxyPool"]["testStatus"], "unknown");
+
+    let snapshot = state.db.snapshot();
+    assert_eq!(snapshot.proxy_pools.len(), 1);
+    let pool = &snapshot.proxy_pools[0];
+    assert_eq!(pool.name, "netlify-relay");
+    assert_eq!(
+        pool.proxy_url,
+        "https://netlify-relay.netlify.app/.netlify/functions/relay"
+    );
+    assert_eq!(pool.r#type, "netlify");
+    assert_eq!(pool.no_proxy, "");
+    assert_eq!(pool.is_active, Some(true));
+    assert_eq!(pool.strict_proxy, Some(false));
+    assert_eq!(pool.test_status.as_deref(), Some("unknown"));
+}
+
+#[tokio::test]
+async fn netlify_deploy_site_name_taken_maps_422_to_409_without_creating_pool() {
+    let netlify = MockServer::start().await;
+    let _guard = set_netlify_api_base_url(&netlify.uri()).await;
+
+    Mock::given(method("POST"))
+        .and(path("/sites"))
+        .respond_with(ResponseTemplate::new(422).set_body_json(json!({
+            "message": "Site name is already in use"
+        })))
+        .mount(&netlify)
+        .await;
+
+    let state = app_state(vec![], vec![]).await;
+    let app = openproxy::build_app(state.clone());
+
+    let response = app
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/proxy-pools/netlify-deploy")
+                .header("authorization", format!("Bearer {TEST_KEY}"))
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    json!({
+                        "netlifyToken": "netlify-token",
+                        "projectName": "netlify-relay"
+                    })
+                    .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::CONFLICT);
+    let body = axum::body::to_bytes(response.into_body(), 4096)
+        .await
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+
+    // route.js: `${message}.${hint}` — 422 gets the "name is taken" hint.
+    assert_eq!(
+        json["error"],
+        "Site name is already in use. Site name \"netlify-relay\" is taken — choose a different name."
+    );
     assert!(state.db.snapshot().proxy_pools.is_empty());
 }

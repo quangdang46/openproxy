@@ -2609,7 +2609,7 @@ async fn create_pool_api(
     pool.proxy_url = proxy_url.to_string();
     pool.no_proxy = req.no_proxy.unwrap_or_default().trim().to_string();
     pool.r#type = match req.r#type.as_deref() {
-        Some("http" | "vercel" | "cloudflare" | "deno") => req.r#type.unwrap(),
+        Some("http" | "vercel" | "cloudflare" | "deno" | "netlify") => req.r#type.unwrap(),
         _ => "http".to_string(),
     };
     pool.is_active = Some(req.is_active.unwrap_or(true));
@@ -2699,7 +2699,8 @@ async fn update_pool_api(
                 }
                 if let Some(r#type) = req.r#type {
                     // JS [id]/route.js:40-43 — invalid type falls back to "http".
-                    let valid = ["http", "vercel", "cloudflare"];
+                    // 9router validTypes: http, vercel, cloudflare, deno, netlify.
+                    let valid = ["http", "vercel", "cloudflare", "deno", "netlify"];
                     pool.r#type = if valid.contains(&r#type.as_str()) {
                         r#type
                     } else {
