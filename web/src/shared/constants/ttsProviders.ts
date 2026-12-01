@@ -1,20 +1,34 @@
 /**
  * TTS Provider Configuration
  * Centralized config for TTS provider UI behavior
+ * Mirrors 9router `src/shared/constants/ttsProviders.js` (v0.5.75 audit).
  */
+
+interface TtsFormatOption {
+  value: string;
+  label: string;
+}
 
 interface TTSProviderConfig {
   hasLanguageDropdown?: boolean;
+  hasLanguageHint?: boolean;
   hasModelSelector?: boolean;
   hasBrowseButton?: boolean;
   hasVoiceIdInput?: boolean;
-  voiceSource: "hardcoded" | "api-language" | "config";
+  hasStyleInput?: boolean;
+  /** Language hint options (strings) for `hasLanguageHint` providers. */
+  languageOptions?: string[];
+  voiceSource: "hardcoded" | "api-language" | "config" | "manual";
   modelKey?: string;
   voiceKey?: string;
   voicesPerModel?: boolean;
   apiEndpoint?: string;
   /** Pre-selected voice id when the picker mounts (e.g. MiniMax narrator). */
   defaultVoiceId?: string;
+  /** Default `response_format` for the example card (e.g. ollama-local "wav"). */
+  defaultFormat?: string;
+  /** Output-format options shown in the example card's format select. */
+  formatOptions?: TtsFormatOption[];
 }
 
 export const TTS_PROVIDER_CONFIG: Record<string, TTSProviderConfig> = {
@@ -62,6 +76,28 @@ export const TTS_PROVIDER_CONFIG: Record<string, TTSProviderConfig> = {
     hasModelSelector: false,
     hasBrowseButton: true,
     voiceSource: "api-language", // from API with language picker
+  },
+  "selfhosted-tts": {
+    hasModelSelector: true,
+    hasVoiceIdInput: true,
+    hasBrowseButton: false,
+    voiceSource: "manual", // model and voice depend on the connected server
+  },
+  "ollama-local": {
+    hasLanguageDropdown: false,
+    hasModelSelector: true,
+    hasBrowseButton: false,
+    hasVoiceIdInput: true,
+    voiceSource: "hardcoded",
+    modelKey: "ollama-local-tts-models",
+    voiceKey: "ollama-local-tts-voices",
+    voicesPerModel: true,
+    defaultVoiceId: "default",
+    defaultFormat: "wav",
+    formatOptions: [
+      { value: "wav", label: "WAV (Binary)" },
+      { value: "pcm", label: "PCM (Raw)" },
+    ],
   },
   // ── Config-driven providers (load models from providers.js → ttsConfig.models) ──
   "nvidia": {
@@ -140,15 +176,26 @@ export const TTS_PROVIDER_CONFIG: Record<string, TTSProviderConfig> = {
     apiEndpoint: "/api/media-providers/tts/minimax/voices?provider=minimax-cn",
     defaultVoiceId: "English_expressive_narrator",
   },
-  // Ollama Local Phonon — preset voices ship in the catalog under
-  // `ollama-local-tts-voices` (38 voices; language-specific checkpoints
-  // only accept `default`, which the adapter falls back to on a 400).
-  "ollama-local": {
+  "gemini": {
+    hasLanguageDropdown: false,
+    hasLanguageHint: true, // sends body.language to guide TTS pronunciation
     hasModelSelector: true,
     hasBrowseButton: false,
-    hasVoiceIdInput: true,
     voiceSource: "hardcoded",
-    voiceKey: "ollama-local-tts-voices",
-    defaultVoiceId: "default",
+    modelKey: "gemini-tts-models",
+    voiceKey: "gemini-tts-voices",
+    voicesPerModel: true,
+  },
+  "xiaomi-mimo": {
+    hasLanguageDropdown: false,
+    hasModelSelector: true,
+    hasBrowseButton: false,
+    hasVoiceIdInput: false,
+    hasStyleInput: true, // style/voice instructions (role: user)
+    hasLanguageHint: true, // language dropdown (Auto-detect default); voices are language-independent
+    languageOptions: ["Chinese", "English"],
+    voiceSource: "hardcoded",
+    modelKey: "xiaomi-mimo-tts-models",
+    voicesPerModel: true,
   },
 };

@@ -5,9 +5,9 @@ import { Card } from "@/shared/components";
 import { AI_PROVIDERS, getProviderAlias } from "@/shared/constants/providers";
 import { getModelsByProviderId } from "@/shared/constants/models";
 import { TTS_PROVIDER_CONFIG } from "@/shared/constants/ttsProviders";
+import { getTtsVoicesForModel, type TtsVoiceEntry } from "@/shared/constants/ttsVoices";
 import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
 import { Row, getModelKind } from "./exampleShared";
-import React from "react";
 
 const DEFAULT_TTS_RESPONSE_EXAMPLE = `// Audio will appear here after running.
 
@@ -16,12 +16,52 @@ const DEFAULT_TTS_RESPONSE_EXAMPLE = `// Audio will appear here after running.
   "audio": "//NExAANaAIIAUAAANNNNNNNN..."
 }`;
 
+const DEFAULT_FORMAT_OPTIONS = [
+  { value: "mp3", label: "MP3 (Binary)" },
+  { value: "json", label: "JSON (Base64)" },
+];
+
 type VoiceEntry = {
   id: string;
   name: string;
   gender?: string;
+  language?: string;
   free_users_allowed?: boolean;
 };
+
+// Wrap a raw PCM buffer in a WAV header so the browser <audio> tag can play
+// it (9router TtsExampleCard.js pcmToWavBlob).
+function pcmToWavBlob(pcmArrayBuffer: ArrayBuffer, sampleRate = 24000, numChannels = 1) {
+  const bytesPerSample = 2; // 16-bit
+  const blockAlign = numChannels * bytesPerSample;
+  const byteRate = sampleRate * blockAlign;
+  const dataSize = pcmArrayBuffer.byteLength;
+  const buffer = new ArrayBuffer(44 + dataSize);
+  const view = new DataView(buffer);
+
+  function writeString(offset: number, string: string) {
+    for (let i = 0; i < string.length; i++) {
+      view.setUint8(offset + i, string.charCodeAt(i));
+    }
+  }
+
+  writeString(0, "RIFF");
+  view.setUint32(4, 36 + dataSize, true);
+  writeString(8, "WAVE");
+  writeString(12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true); // PCM format
+  view.setUint16(22, numChannels, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, byteRate, true);
+  view.setUint16(32, blockAlign, true);
+  view.setUint16(34, 16, true); // 16-bit
+  writeString(36, "data");
+  view.setUint32(40, dataSize, true);
+
+  new Uint8Array(buffer, 44).set(new Uint8Array(pcmArrayBuffer));
+  return new Blob([buffer], { type: "audio/wav" });
+}
 
 type LangEntry = {
   code: string;
@@ -34,6 +74,7 @@ export function TtsExampleCard({ providerId }: { providerId: string }) {
   const config = TTS_PROVIDER_CONFIG[providerId] || TTS_PROVIDER_CONFIG["edge-tts"] || {
     voiceSource: "api-language" as const,
   };
+  const formatOptions = config.formatOptions || DEFAULT_FORMAT_OPTIONS;
   const ttsConfig = AI_PROVIDERS[providerId]?.ttsConfig;
 
   const catalogTtsModels = getModelsByProviderId(providerId).filter(
@@ -44,27 +85,58 @@ export function TtsExampleCard({ providerId }: { providerId: string }) {
   const hasModelSelector =
     !!config.hasModelSelector && (ttsModels.length > 0 || !!config.modelKey);
 
+  // Initial model mirrors 9router: ttsConfig.models first, then the
+  // config.modelKey catalog pseudo-alias. selfhosted-tts stays empty — the
+  // user types the served model name.
+  const initialModel = () => {
+    const cfgModels = ttsConfig?.models;
+    if (cfgModels?.length) return cfgModels[0].id;
+    if (config.hasModelSelector && config.modelKey) {
+      return getModelsByProviderId(config.modelKey)?.[0]?.id || "";
+    }
+    if (providerId === "selfhosted-tts") return "";
+    return ttsModels[0]?.id || "";
+  };
+
+  // Flat voice list for hardcoded providers (catalog pseudo-alias).
+  const flatVoices = (): TtsVoiceEntry[] =>
+    getModelsByProviderId(config.voiceKey || `${providerId}-tts-voices`)
+      .filter((m: any) => getModelKind(m) === "tts")
+      .map((m: any) => ({ id: m.id, name: m.name || m.id, gender: m.gender }));
+
   const [selectedVoice, setSelectedVoice] = useState(config.defaultVoiceId || "");
   const [selectedVoiceName, setSelectedVoiceName] = useState("");
   const [voiceId, setVoiceId] = useState(config.defaultVoiceId || "");
   const [countryVoices, setCountryVoices] = useState<VoiceEntry[]>([]);
   const [selectedLang, setSelectedLang] = useState("");
-  const [selectedModel, setSelectedModel] = useState(
-    () => ttsModels[0]?.id || ttsConfig?.models?.[0]?.id || "",
-  );
+  const [selectedModel, setSelectedModel] = useState(initialModel);
 
   const [input, setInput] = useState("Hello, this is a text to speech test.");
+  const [style, setStyle] = useState(""); // style/voice instructions (e.g. MiMo voicedesign)
   const [apiKey, setApiKey] = useState("");
   const [useTunnel, setUseTunnel] = useState(false);
   const [localEndpoint, setLocalEndpoint] = useState("");
   const [tunnelEndpoint, setTunnelEndpoint] = useState("");
-  const [responseFormat, setResponseFormat] = useState("mp3");
+  const [responseFormat, setResponseFormat] = useState(
+    () => config.defaultFormat || config.formatOptions?.[0]?.value || "mp3",
+  );
   const [audioUrl, setAudioUrl] = useState("");
+  const [downloadUrl, setDownloadUrl] = useState("");
   const [jsonResponse, setJsonResponse] = useState<any>(null);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState("");
   const [latency, setLatency] = useState<number | null>(null);
   const { copied: copiedCurl, copy: copyCurl } = useCopyToClipboard();
+
+  // Language hint (Gemini / Xiaomi MiMo): guides the spoken language without
+  // affecting voice selection. `languageOptions` are plain strings; otherwise
+  // fall back to the google-tts catalog languages (9router GOOGLE_TTS_LANGUAGES).
+  const [languageHint, setLanguageHint] = useState("");
+  const languageHintOptions = config.languageOptions
+    ? config.languageOptions.map((l) => ({ key: l, value: l, label: l }))
+    : getModelsByProviderId("google-tts")
+        .filter((m: any) => getModelKind(m) === "tts")
+        .map((m: any) => ({ key: m.id, value: m.name || m.id, label: m.name || m.id }));
 
   const [modalOpen, setModalOpen] = useState(false);
   const [languages, setLanguages] = useState<LangEntry[]>([]);
@@ -88,6 +160,21 @@ export function TtsExampleCard({ providerId }: { providerId: string }) {
       })
       .catch(() => {});
 
+    // Re-initialize model/voice/format state when providerId changes
+    // (9router TtsExampleCard.js:121-139).
+    setSelectedModel(initialModel());
+    setVoiceId(config.defaultVoiceId || "");
+    setSelectedVoice(config.defaultVoiceId || "");
+    setSelectedVoiceName("");
+    setCountryVoices([]);
+    setSelectedLang("");
+    setLanguageHint("");
+    setStyle("");
+    setResponseFormat(config.defaultFormat || config.formatOptions?.[0]?.value || "mp3");
+    setAudioUrl("");
+    setDownloadUrl("");
+    setJsonResponse(null);
+
     // Seed default voice for api-language providers (MiniMax, ElevenLabs, …).
     if (config.defaultVoiceId) {
       setSelectedVoice(config.defaultVoiceId);
@@ -96,9 +183,15 @@ export function TtsExampleCard({ providerId }: { providerId: string }) {
     }
 
     if (config.voiceSource === "hardcoded") {
-      const voices = getModelsByProviderId(config.voiceKey || providerId).filter(
-        (m: any) => getModelKind(m) === "tts",
-      );
+      const model = initialModel();
+      // voicesPerModel providers resolve voices per selected model
+      // (9router getTtsVoicesForModel); others use the flat catalog list.
+      const voices =
+        config.voicesPerModel && model
+          ? getTtsVoicesForModel(providerId, model, flatVoices())
+          : getModelsByProviderId(config.voiceKey || providerId).filter(
+              (m: any) => getModelKind(m) === "tts",
+            );
       if (voices.length) {
         if (config.hasBrowseButton) {
           const defaultVoice = voices.find((v: any) => v.id === "en") || voices[0];
@@ -108,15 +201,40 @@ export function TtsExampleCard({ providerId }: { providerId: string }) {
           setCountryVoices([{ id: defaultVoice.id, name: defaultVoice.name || defaultVoice.id }]);
         } else {
           setCountryVoices(
-            voices.map((v: any) => ({ id: v.id, name: v.name || v.id, gender: v.gender })),
+            voices.map((v: any) => ({
+              id: v.id,
+              name: v.name || v.id,
+              gender: v.gender,
+              language: v.language,
+            })),
           );
           setSelectedVoice(voices[0].id);
           setSelectedVoiceName(voices[0].name || voices[0].id);
+          if (config.hasVoiceIdInput) setVoiceId(voices[0].id);
         }
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [providerId]);
+
+  // Update voices when the model changes (voicesPerModel providers).
+  useEffect(() => {
+    if (!config.voicesPerModel || !selectedModel || config.voiceSource !== "hardcoded") return;
+    const voices = getTtsVoicesForModel(providerId, selectedModel, flatVoices());
+    setCountryVoices(
+      voices.map((v) => ({ id: v.id, name: v.name || v.id, gender: v.gender })),
+    );
+    if (voices.length) {
+      setSelectedVoice(voices[0].id);
+      setSelectedVoiceName(voices[0].name || voices[0].id);
+      if (config.hasVoiceIdInput) setVoiceId(voices[0].id);
+    } else {
+      // Model has no preset voices — drop stale voice.
+      setSelectedVoice("");
+      setSelectedVoiceName("");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedModel]);
 
   const openModal = async () => {
     setModalOpen(true);
@@ -196,6 +314,20 @@ export function TtsExampleCard({ providerId }: { providerId: string }) {
   const endpoint = useTunnel ? tunnelEndpoint : localEndpoint;
   const activeVoiceId = config.hasVoiceIdInput ? voiceId || selectedVoice : selectedVoice;
   const modelFull = (() => {
+    // selfhosted-tts: model name is whatever the connected server exposes;
+    // voice is optional (9router TtsExampleCard.js:246-250).
+    if (providerId === "selfhosted-tts") {
+      const model = selectedModel.trim();
+      const voice = activeVoiceId.trim();
+      return model ? `${providerAlias}/${model}${voice ? `/${voice}` : ""}` : "";
+    }
+    // ollama-local: `default` voice is implicit — only append non-default
+    // preset voices (9router TtsExampleCard.js:251-255).
+    if (providerId === "ollama-local") {
+      const model = (selectedModel || "phonon:multilingual").trim();
+      const voice = activeVoiceId.trim();
+      return `${providerAlias}/${model}${voice && voice !== "default" ? `/${voice}` : ""}`;
+    }
     if (hasModelSelector && selectedModel && activeVoiceId) {
       return `${providerAlias}/${selectedModel}/${activeVoiceId}`;
     }
@@ -207,18 +339,32 @@ export function TtsExampleCard({ providerId }: { providerId: string }) {
   })();
 
   const ttsBody: Record<string, any> = { model: modelFull, input };
+  // Language hint / style instructions (Gemini, Xiaomi MiMo) and non-default
+  // binary formats travel in the JSON body (9router TtsExampleCard.js:262-270).
+  if (config.hasLanguageHint && languageHint) ttsBody.language = languageHint;
+  if (config.hasStyleInput && style.trim()) ttsBody.style = style.trim();
+  if (responseFormat && responseFormat !== "json" && responseFormat !== "mp3") {
+    ttsBody.response_format = responseFormat;
+  }
 
+  const outputExt =
+    responseFormat === "pcm"
+      ? "pcm"
+      : responseFormat === "wav" || providerId === "ollama-local"
+        ? "wav"
+        : "mp3";
   const curlSnippet = `curl -X POST ${endpoint}/v1/audio/speech${responseFormat === "json" ? "?response_format=json" : ""} \\
   -H "Content-Type: application/json" \\
   -H "Authorization: Bearer ${apiKey || "YOUR_KEY"}" \\
   -d '${JSON.stringify(ttsBody)}' \\
-  ${responseFormat === "json" ? "" : "--output speech.mp3"}`;
+  ${responseFormat === "json" ? "" : `--output speech.${outputExt}`}`;
 
   const handleRun = async () => {
     if (!input.trim() || !modelFull) return;
     setRunning(true);
     setError("");
     setAudioUrl("");
+    setDownloadUrl("");
     setJsonResponse(null);
     const start = Date.now();
     try {
@@ -240,11 +386,23 @@ export function TtsExampleCard({ providerId }: { providerId: string }) {
       if (responseFormat === "json") {
         const data = await res.json();
         setJsonResponse(data);
-        const audioBlob = await fetch(`data:audio/mp3;base64,${data.audio}`).then((r) => r.blob());
-        setAudioUrl(URL.createObjectURL(audioBlob));
+        const format = data.format || "mp3";
+        const audioBlob = await fetch(`data:audio/${format};base64,${data.audio}`).then((r) => r.blob());
+        const objUrl = URL.createObjectURL(audioBlob);
+        setAudioUrl(objUrl);
+        setDownloadUrl(objUrl);
+      } else if (responseFormat === "pcm") {
+        const pcmBuffer = await res.arrayBuffer();
+        const pcmBlob = new Blob([pcmBuffer], { type: "audio/pcm" });
+        setDownloadUrl(URL.createObjectURL(pcmBlob));
+        // Wrap raw PCM in a WAV header so the <audio> tag can play it.
+        const wavBlob = pcmToWavBlob(pcmBuffer, 24000, 1);
+        setAudioUrl(URL.createObjectURL(wavBlob));
       } else {
         const blob = await res.blob();
-        setAudioUrl(URL.createObjectURL(blob));
+        const objUrl = URL.createObjectURL(blob);
+        setAudioUrl(objUrl);
+        setDownloadUrl(objUrl);
       }
     } catch (e: any) {
       setError(e.message || "Network error");
@@ -290,7 +448,18 @@ export function TtsExampleCard({ providerId }: { providerId: string }) {
             </span>
           </Row>
 
-          {hasModelSelector && ttsModels.length > 0 && (
+          {providerId === "selfhosted-tts" && (
+            <Row label="Model">
+              <input
+                value={selectedModel}
+                onChange={(e) => setSelectedModel(e.target.value)}
+                placeholder="e.g. kokoro or Qwen3-TTS-12Hz-1.7B-CustomVoice-bf16"
+                className="w-full px-3 py-1.5 text-sm border border-hairline rounded-mini-md bg-canvas focus:outline-none focus:border-brand-coral font-mono"
+              />
+            </Row>
+          )}
+
+          {providerId !== "selfhosted-tts" && hasModelSelector && ttsModels.length > 0 && (
             <Row label="Model">
               <select
                 value={selectedModel}
@@ -300,6 +469,25 @@ export function TtsExampleCard({ providerId }: { providerId: string }) {
                 {ttsModels.map((m: any) => (
                   <option key={m.id} value={m.id}>
                     {m.name || m.id}
+                  </option>
+                ))}
+              </select>
+            </Row>
+          )}
+
+          {/* Language hint dropdown (Gemini, Xiaomi MiMo) — sends body.language
+              to guide pronunciation without affecting voice selection. */}
+          {config.hasLanguageHint && (
+            <Row label="Language">
+              <select
+                value={languageHint}
+                onChange={(e) => setLanguageHint(e.target.value)}
+                className="w-full px-3 py-1.5 text-sm border border-hairline rounded-mini-md bg-canvas focus:outline-none focus:border-brand-coral"
+              >
+                <option value="">Auto-detect</option>
+                {languageHintOptions.map((l) => (
+                  <option key={l.key} value={l.value}>
+                    {l.label}
                   </option>
                 ))}
               </select>
@@ -350,6 +538,7 @@ export function TtsExampleCard({ providerId }: { providerId: string }) {
                     }`}
                   >
                     {v.name}
+                    {v.language ? ` · ${v.language}` : ""}
                     {v.gender ? ` · ${v.gender[0].toUpperCase()}` : ""}
                     {v.free_users_allowed === true && (
                       <span className="ml-1.5 px-1 py-0.5 text-[9px] font-semibold rounded bg-green-500/15 text-green-600 border border-green-500/20">
@@ -376,7 +565,11 @@ export function TtsExampleCard({ providerId }: { providerId: string }) {
                     setVoiceId(e.target.value);
                     setSelectedVoice(e.target.value);
                   }}
-                  placeholder={config.defaultVoiceId || "e.g. English_expressive_narrator"}
+                  placeholder={
+                    providerId === "selfhosted-tts" || providerId === "ollama-local"
+                      ? "e.g. Zoey, Easton, Freya, or default"
+                      : "e.g. CwhRBWXzGAHq8TQ4Fs17"
+                  }
                   className="w-full px-3 py-1.5 pr-7 text-sm border border-hairline rounded-mini-md bg-canvas focus:outline-none focus:border-brand-coral font-mono"
                 />
                 {voiceId && (
@@ -392,6 +585,31 @@ export function TtsExampleCard({ providerId }: { providerId: string }) {
                   </button>
                 )}
               </div>
+            </Row>
+          )}
+
+          {/* Google TTS: Language dropdown */}
+          {config.hasLanguageDropdown && (
+            <Row label="Language">
+              <select
+                value={selectedVoice}
+                onChange={(e) => {
+                  const m = getModelsByProviderId(providerId)
+                    .filter((m) => getModelKind(m) === "tts")
+                    .find((m) => m.id === e.target.value);
+                  setSelectedVoice(e.target.value);
+                  setSelectedVoiceName(m?.name || e.target.value);
+                }}
+                className="w-full px-3 py-1.5 text-sm border border-hairline rounded-mini-md bg-canvas focus:outline-none focus:border-brand-coral"
+              >
+                {getModelsByProviderId(providerId)
+                  .filter((m) => getModelKind(m) === "tts")
+                  .map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name || m.id}
+                    </option>
+                  ))}
+              </select>
             </Row>
           )}
 
@@ -414,14 +632,41 @@ export function TtsExampleCard({ providerId }: { providerId: string }) {
             </div>
           </Row>
 
+          {/* Style / voice instructions (Xiaomi MiMo) */}
+          {config.hasStyleInput && (
+            <Row label="Style">
+              <div className="relative">
+                <textarea
+                  value={style}
+                  onChange={(e) => setStyle(e.target.value)}
+                  placeholder="e.g. a warm, gentle voice, speaking slowly with a British accent"
+                  rows={2}
+                  className="w-full px-3 py-1.5 pr-7 text-sm border border-hairline rounded-mini-md bg-canvas focus:outline-none focus:border-brand-coral resize-none"
+                />
+                {style && (
+                  <button
+                    type="button"
+                    onClick={() => setStyle("")}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-text-muted hover:text-brand-coral transition-colors"
+                  >
+                    <span className="material-symbols-outlined text-[14px]">close</span>
+                  </button>
+                )}
+              </div>
+            </Row>
+          )}
+
           <Row label="Output Format">
             <select
               value={responseFormat}
               onChange={(e) => setResponseFormat(e.target.value)}
               className="w-full px-3 py-1.5 text-sm border border-hairline rounded-mini-md bg-canvas focus:outline-none focus:border-brand-coral"
             >
-              <option value="mp3">MP3 (Binary)</option>
-              <option value="json">JSON (Base64)</option>
+              {formatOptions.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
             </select>
           </Row>
 
@@ -478,8 +723,8 @@ export function TtsExampleCard({ providerId }: { providerId: string }) {
                   ) : null}
                 </span>
                 <a
-                  href={audioUrl}
-                  download="speech.mp3"
+                  href={downloadUrl || audioUrl}
+                  download={`speech.${outputExt}`}
                   className="inline-flex items-center gap-1 text-xs text-text-muted hover:text-brand-coral transition-colors"
                 >
                   <span className="material-symbols-outlined text-[14px]">download</span>

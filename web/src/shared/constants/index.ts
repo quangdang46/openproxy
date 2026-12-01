@@ -3,6 +3,7 @@ export * from "./colors";
 export * from "./config";
 export * from "./cliTools";
 export * from "./ttsProviders";
+export * from "./ttsVoices";
 export * from "./mitmToolHosts";
 export * from "./pricing";
 export * from "./skills";
