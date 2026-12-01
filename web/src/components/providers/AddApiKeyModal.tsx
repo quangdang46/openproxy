@@ -73,6 +73,32 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
   const [validating, setValidating] = useState<boolean>(false);
   const [validationResult, setValidationResult] = useState<"success" | "failed" | null>(null);
   const [saving, setSaving] = useState<boolean>(false);
+  const [cliDetecting, setCliDetecting] = useState<boolean>(false);
+  const [cliDetectError, setCliDetectError] = useState<string | null>(null);
+
+  // 9router AddApiKeyModal handleCommandCodeAutoImport: pulls the API key from
+  // the Command Code CLI's local auth.json via the backend auto-import route.
+  const handleCommandCodeAutoImport = async (): Promise<void> => {
+    setCliDetecting(true);
+    setCliDetectError(null);
+    try {
+      const res = await fetch("/api/oauth/commandcode/auto-import");
+      const data = await res.json();
+      if (data.found && data.apiKey) {
+        setFormData((prev) => ({
+          ...prev,
+          name: prev.name || data.userName || data.keyName || "CommandCode CLI",
+          apiKey: data.apiKey,
+        }));
+      } else {
+        setCliDetectError(data.error || "Could not find Command Code credentials");
+      }
+    } catch {
+      setCliDetectError("Failed to auto-import from Command Code CLI");
+    } finally {
+      setCliDetecting(false);
+    }
+  };
 
   // One modal instance serves every provider, so `useState` alone seeds the
   // region for whichever provider was on screen at mount. Without the re-seed
@@ -348,6 +374,23 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
                 {validating ? "Checking..." : "Check"}
               </Button>
             </div>
+          </div>
+        )}
+        {provider === "commandcode" && (
+          <div className="flex items-center justify-between p-3 rounded bg-accent/10 border border-accent/20">
+            <div>
+              <div className="text-xs font-medium text-text">Command Code CLI detected?</div>
+              <div className="text-xs text-text-muted">Import API key directly from ~/.commandcode/auth.json</div>
+              {cliDetectError && <div className="text-xs text-red-400 mt-1">{cliDetectError}</div>}
+            </div>
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => void handleCommandCodeAutoImport()}
+              disabled={cliDetecting || saving}
+            >
+              {cliDetecting ? "Importing..." : "Import from CLI"}
+            </Button>
           </div>
         )}
         {!isOllamaLocal && (

@@ -7191,6 +7191,111 @@ async fn xiaomi_mimo_auto_import() -> Response {
     .into_response()
 }
 
+/// Candidate auth.json locations for the Command Code CLI, port of 9router
+/// `api/oauth/commandcode/auto-import/route.js` `getCandidatePaths()`:
+/// `~/.commandcode/auth.json`, plus `%APPDATA%/commandcode/auth.json` on
+/// Windows (APPDATA, falling back to `~/AppData/Roaming`).
+fn commandcode_auth_candidate_paths() -> Vec<PathBuf> {
+    let home = cursor_home_dir();
+    let mut paths = vec![home.join(".commandcode").join("auth.json")];
+    if std::env::consts::OS == "windows" {
+        let app_data = std::env::var_os("APPDATA")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| home.join("AppData").join("Roaming"));
+        paths.push(app_data.join("commandcode").join("auth.json"));
+    }
+    paths
+}
+
+/// JS `auth.userId || null` semantics: falsy values (missing, null, empty
+/// string, false, 0) collapse to null; everything else passes through.
+fn commandcode_field_or_null(auth: &Value, key: &str) -> Value {
+    match auth.get(key) {
+        None | Some(Value::Null) => Value::Null,
+        Some(Value::String(s)) if s.is_empty() => Value::Null,
+        Some(Value::Bool(false)) => Value::Null,
+        Some(Value::Number(n)) if n.as_f64() == Some(0.0) => Value::Null,
+        Some(value) => value.clone(),
+    }
+}
+
+/// GET /api/oauth/commandcode/auto-import
+/// Auto-detect Command Code CLI credentials from ~/.commandcode/auth.json
+/// (9router commandcode/auto-import/route.js).
+async fn commandcode_auto_import_route() -> Response {
+    let candidates = commandcode_auth_candidate_paths();
+
+    let mut auth_path: Option<PathBuf> = None;
+    for candidate in &candidates {
+        if std::fs::File::open(candidate).is_ok() {
+            auth_path = Some(candidate.clone());
+            break;
+        }
+    }
+
+    let Some(auth_path) = auth_path else {
+        let checked = candidates
+            .iter()
+            .map(|p| p.to_string_lossy().to_string())
+            .collect::<Vec<_>>()
+            .join("\n");
+        return Json(json!({
+            "found": false,
+            "error": format!(
+                "Command Code auth file not found. Checked:\n{checked}\n\nRun 'commandcode login' in your terminal first."
+            )
+        }))
+        .into_response();
+    };
+
+    // JS: file-read errors fall to the outer catch → HTTP 500.
+    let raw = match std::fs::read_to_string(&auth_path) {
+        Ok(raw) => raw,
+        Err(error) => {
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({ "found": false, "error": error.to_string() })),
+            )
+                .into_response();
+        }
+    };
+    let auth: Value = match serde_json::from_str(&raw) {
+        Ok(auth) => auth,
+        Err(_) => {
+            return Json(json!({
+                "found": false,
+                "error": "auth.json is not valid JSON. Please run 'commandcode login' again."
+            }))
+            .into_response();
+        }
+    };
+
+    let api_key = auth
+        .get("apiKey")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .unwrap_or_default()
+        .to_string();
+    if api_key.is_empty() {
+        return Json(json!({
+            "found": false,
+            "error": "No apiKey found in ~/.commandcode/auth.json. Please run 'commandcode login'."
+        }))
+        .into_response();
+    }
+
+    Json(json!({
+        "found": true,
+        "apiKey": api_key,
+        "userId": commandcode_field_or_null(&auth, "userId"),
+        "userName": commandcode_field_or_null(&auth, "userName"),
+        "keyName": commandcode_field_or_null(&auth, "keyName"),
+        "authenticatedAt": commandcode_field_or_null(&auth, "authenticatedAt"),
+        "source": auth_path.to_string_lossy().to_string()
+    }))
+    .into_response()
+}
+
 /// POST /api/oauth/kiro/api-key
 /// Imports a Kiro API key as a provider connection.
 async fn kiro_api_key_import(
@@ -7665,6 +7770,10 @@ pub fn routes() -> Router<AppState> {
         )
         .route("/api/oauth/zed/auto-import", get(zed_auto_import_route))
         .route("/api/oauth/zed/import", post(zed_import))
+        .route(
+            "/api/oauth/commandcode/auto-import",
+            get(commandcode_auto_import_route),
+        )
         .route("/api/oauth/kiro/auto-import", get(kiro_auto_import_route))
         .route("/api/oauth/kiro/import", post(kiro_import_auth))
         .route("/api/oauth/kiro/api-key", post(kiro_api_key_import))
