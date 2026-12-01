@@ -154,6 +154,13 @@ open = "5"
 quick-xml = "0.42.0"
 x25519-dalek = { version = "2", features = ["static_secrets"] }
 
+# Qoder COSY request signing — rust-anything port of 9router
+# `open-sse/shared/qoder/cosy.js` (305 recorded oracle cases). Path dep is
+# monorepo-relative (`../../rust/qoder-cosy`); it does not resolve outside
+# this checkout — vendoring is the documented alternative if standalone
+# builds ever matter (docs/migration/rust-crate-integration.md).
+qoder-cosy = { path = "../../rust/qoder-cosy" }
+
 [dev-dependencies]
 # `test-util` provides tokio::time::pause/advance so TTL-boundary tests can use a
 # virtual clock. Without it, a real 10s sleep made dedup_performs_a_real_refresh_

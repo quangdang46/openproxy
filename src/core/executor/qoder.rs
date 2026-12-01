@@ -4,13 +4,10 @@ use once_cell::sync::Lazy;
 use std::collections::HashMap;
 use std::sync::Mutex;
 
-use aes::cipher::{block_padding::Pkcs7, BlockEncryptMut, KeyIvInit};
 use base64::{engine::general_purpose::STANDARD as B64, Engine};
 use hyper::http;
-use md5::{Digest, Md5};
 use rand::Rng;
 use reqwest::header::{HeaderMap, HeaderValue, CONTENT_TYPE};
-use rsa::{pkcs8::DecodePublicKey, Pkcs1v15Encrypt, RsaPublicKey};
 use serde_json::Value;
 use uuid::Uuid;
 
@@ -223,37 +220,17 @@ async fn resolve_pat_credential(
     Ok((job_token, user_id))
 }
 
+// QODER_IDE_VERSION / QODER_CLIENT_TYPE are also used by the PAT job-token
+// exchange headers; the remaining COSY constants live in the `qoder-cosy`
+// crate, which owns request signing now.
 const QODER_IDE_VERSION: &str = "1.0.0";
 const QODER_CLIENT_TYPE: &str = "5";
-const QODER_DATA_POLICY: &str = "disagree";
-const QODER_LOGIN_VERSION: &str = "v2";
-const QODER_MACHINE_OS: &str = "x86_64_windows";
-const QODER_MACHINE_TYPE: &str = "5";
-
-// RSA public key for COSY encryption (extracted from Qoder IDE v0.9).
-// Matches the CLIProxyAPIPlus branch and live qodercli traffic.
-// SPKI ("BEGIN PUBLIC KEY") + RSA_PKCS1_PADDING, matching JS
-// crypto.publicEncrypt({ key: QODER_RSA_PUBLIC_KEY, padding: RSA_PKCS1_PADDING })
-// in cosy.js (verified against tests/unit/qoder.test.js cosy vectors).
-const QODER_RSA_PUBLIC_KEY_PEM: &str = "-----BEGIN PUBLIC KEY-----
-MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDA8iMH5c02LilrsERw9t6Pv5Nc
-4k6Pz1EaDicBMpdpxKduSZu5OANqUq8er4GM95omAGIOPOh+Nx0spthYA2BqGz+l
-6HRkPJ7S236FZz73In/KVuLnwI8JJ2CbuJap8kvheCCZpmAWpb/cPx/3Vr/J6I17
-XcW+ML9FoCI6AOvOzwIDAQAB
------END PUBLIC KEY-----";
 
 // Qoder WAF-bypass encoding alphabets
 const QODER_STD_ALPHABET: &[u8; 64] =
     b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 const QODER_CUSTOM_ALPHABET: &[u8; 64] =
     b"_doRTgHZBKcGVjlvpC,@aFSx#DPuNJme&i*MzLOEn)sUrthbf%Y^w.(kIQyXqWA!";
-
-// ---------------------------------------------------------------------------
-// AES-128-CBC type aliases
-// ---------------------------------------------------------------------------
-
-type Aes128CbcEnc = cbc::Encryptor<aes::Aes128>;
-type Aes128CbcDec = cbc::Decryptor<aes::Aes128>;
 
 // ---------------------------------------------------------------------------
 // Errors
@@ -944,32 +921,7 @@ async fn upload_qoder_image(
         HeaderValue::from_str(&timestamp).map_err(|e| e.to_string())?,
     );
     headers.insert("Accept-Encoding", HeaderValue::from_static("identity"));
-    for (name, value) in [
-        ("Authorization", &cosy.authorization),
-        ("Cosy-Key", &cosy.cosy_key),
-        ("Cosy-User", &cosy.cosy_user),
-        ("Cosy-Date", &cosy.cosy_date),
-        ("Cosy-Version", &cosy.cosy_version),
-        ("Cosy-Machineid", &cosy.cosy_machineid),
-        ("Cosy-Machinetoken", &cosy.cosy_machinetoken),
-        ("Cosy-Machinetype", &cosy.cosy_machinetype),
-        ("Cosy-Machineos", &cosy.cosy_machineos),
-        ("Cosy-Clienttype", &cosy.cosy_clienttype),
-        ("Cosy-Clientip", &cosy.cosy_clientip),
-        ("Cosy-Bodyhash", &cosy.cosy_bodyhash),
-        ("Cosy-Bodylength", &cosy.cosy_bodylength),
-        ("Cosy-Sigpath", &cosy.cosy_sigpath),
-        ("Cosy-Data-Policy", &cosy.cosy_data_policy),
-        ("Cosy-Organization-Id", &cosy.cosy_organization_id),
-        ("Cosy-Organization-Tags", &cosy.cosy_organization_tags),
-        ("Login-Version", &cosy.login_version),
-        ("X-Request-Id", &cosy.x_request_id),
-    ] {
-        headers.insert(
-            name,
-            HeaderValue::from_str(value).unwrap_or_else(|_| HeaderValue::from_static("")),
-        );
-    }
+    QoderExecutor::insert_cosy_headers(&mut headers, &cosy);
     let res = client
         .put(&url)
         .headers(headers)
@@ -1719,104 +1671,8 @@ impl QoderExecutor {
     }
 
     // -----------------------------------------------------------------------
-    // COSY crypto helpers
+    // WAF-bypass body encoding
     // -----------------------------------------------------------------------
-
-    /// Generate a random 16-byte AES key from the first 16 chars of a UUID
-    /// (matches qodercli/Veria convention).
-    fn generate_aes_key() -> String {
-        let uuid = Uuid::new_v4().to_string();
-        uuid[..16].to_string()
-    }
-
-    /// AES-128-CBC encrypt with PKCS7 padding, IV = key bytes, returns base64.
-    fn aes_cbc_encrypt_base64(
-        plaintext: &[u8],
-        key_str: &str,
-    ) -> Result<String, QoderExecutorError> {
-        let key_bytes = key_str.as_bytes();
-        if key_bytes.len() != 16 {
-            return Err(QoderExecutorError::CryptoError(format!(
-                "AES key must be 16 bytes, got {}",
-                key_bytes.len()
-            )));
-        }
-
-        // IV is the key itself (matches upstream: iv = keyBytes.subarray(0, 16))
-        let iv = key_bytes;
-
-        // PKCS7 pad manually so we can use no-padding mode on the cipher
-        let block_size = 16usize;
-        let padding_len = block_size - (plaintext.len() % block_size);
-        let padded_len = plaintext.len() + padding_len;
-        let mut padded = vec![0u8; padded_len + block_size]; // extra block for potential padding expansion
-        padded[..plaintext.len()].copy_from_slice(plaintext);
-        padded[plaintext.len()..padded_len].fill(padding_len as u8);
-
-        let encryptor = Aes128CbcEnc::new(key_bytes.into(), iv.into());
-        let encrypted = encryptor
-            .encrypt_padded_mut::<Pkcs7>(&mut padded, padded_len)
-            .map_err(|e| QoderExecutorError::CryptoError(format!("AES encrypt error: {:?}", e)))?;
-
-        Ok(B64.encode(encrypted))
-    }
-
-    /// RSA PKCS#1 v1.5 encrypt the AES key with the hardcoded SPKI public
-    /// key, returns base64. Matches JS `crypto.publicEncrypt({ padding:
-    /// RSA_PKCS1_PADDING })` in cosy.js.
-    fn rsa_encrypt_base64(data: &str) -> Result<String, QoderExecutorError> {
-        let public_key = RsaPublicKey::from_public_key_pem(QODER_RSA_PUBLIC_KEY_PEM)
-            .map_err(|e| QoderExecutorError::CryptoError(format!("RSA key parse error: {e}")))?;
-
-        let mut rng = rand::thread_rng();
-        let encrypted = public_key
-            .encrypt(&mut rng, Pkcs1v15Encrypt, data.as_bytes())
-            .map_err(|e| QoderExecutorError::CryptoError(format!("RSA encrypt error: {e}")))?;
-
-        Ok(B64.encode(&encrypted))
-    }
-
-    /// Encrypt user info: generate AES key, encrypt user JSON, wrap AES key
-    /// with RSA. Returns (cosy_key_b64, info_b64).
-    fn encrypt_user_info(user_info: &Value) -> Result<(String, String), QoderExecutorError> {
-        let aes_key = Self::generate_aes_key();
-        let plaintext = serde_json::to_string(user_info)?;
-        let info_b64 = Self::aes_cbc_encrypt_base64(plaintext.as_bytes(), &aes_key)?;
-        let cosy_key_b64 = Self::rsa_encrypt_base64(&aes_key)?;
-        Ok((cosy_key_b64, info_b64))
-    }
-
-    /// Compute MD5 hex digest.
-    fn md5_hex(input: &[u8]) -> String {
-        let mut hasher = Md5::new();
-        hasher.update(input);
-        hex::encode(hasher.finalize())
-    }
-
-    /// Strip the leading "/algo" prefix from the request path (matches qodercli
-    /// convention).
-    fn compute_sig_path(request_url: &str) -> String {
-        // Extract pathname from full URL. Find "://", then find the next '/'
-        // after the host portion.
-        let pathname = if let Some(scheme_end) = request_url.find("://") {
-            let after_scheme = &request_url[scheme_end + 3..];
-            if let Some(path_idx) = after_scheme.find('/') {
-                let full_path = &after_scheme[path_idx..];
-                full_path.split('?').next().unwrap_or("")
-            } else {
-                "/"
-            }
-        } else {
-            // Not a full URL, treat as path
-            request_url.split('?').next().unwrap_or("")
-        };
-
-        if let Some(stripped) = pathname.strip_prefix("/algo") {
-            stripped.to_string()
-        } else {
-            pathname.to_string()
-        }
-    }
 
     /// Qoder WAF-bypass body encoding.
     ///
@@ -1870,101 +1726,38 @@ impl QoderExecutor {
     // -----------------------------------------------------------------------
 
     /// Build the full Cosy-* header set for a single Qoder request.
-    /// This is the Rust port of `buildCosyHeaders` from cosy.js.
+    ///
+    /// Delegates to the `qoder-cosy` crate — the rust-anything port of
+    /// `buildCosyHeaders` from `open-sse/shared/qoder/cosy.js`, verified
+    /// against 305 recorded oracle cases (`tests/qoder_cosy_oracle.rs`).
+    /// `entropy: None` → OS randomness (UUIDv4 + wall clock), matching what
+    /// the JS adapter does at runtime.
+    ///
+    /// Returns the crate's header map verbatim (`{"Authorization": …,
+    /// "Cosy-Key": …, …}` — the exact 19 header names). Callers insert it
+    /// via `insert_cosy_headers`.
     fn build_cosy_headers(
         body: &[u8],
         request_url: &str,
         creds: &QoderCreds,
-    ) -> Result<CosyHeaders, QoderExecutorError> {
-        if creds.user_id.is_empty() {
-            return Err(QoderExecutorError::MissingCredentials(
-                "cosy: user id is empty".into(),
-            ));
-        }
-        if creds.auth_token.is_empty() {
-            return Err(QoderExecutorError::MissingCredentials(
-                "cosy: auth token is empty".into(),
-            ));
-        }
-
-        let user_info = serde_json::json!({
-            "uid": creds.user_id,
-            "security_oauth_token": creds.auth_token,
+    ) -> Result<Value, QoderExecutorError> {
+        // `body` must ride the `{"$buffer": [u8…]}` wire marker so the crate
+        // hashes the raw bytes (multipart image uploads included) exactly
+        // like `Buffer.from(body)` in cosy.js.
+        let body_v = serde_json::json!({ "$buffer": body });
+        let url_v = Value::String(request_url.to_string());
+        // Falsy name/email → "" inside the crate; empty userId/authToken →
+        // Err("cosy: user id is empty" / "cosy: auth token is empty"), mapped
+        // to MissingCredentials exactly like the previous hand-port.
+        let creds_v = serde_json::json!({
+            "userId": creds.user_id,
+            "authToken": creds.auth_token,
             "name": creds.name,
-            "aid": "",
             "email": creds.email,
+            "machineId": creds.machine_id,
         });
-
-        let (cosy_key, info) = Self::encrypt_user_info(&user_info)?;
-
-        let timestamp = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_secs()
-            .to_string();
-
-        let request_id = Uuid::new_v4().to_string();
-
-        let payload_json = serde_json::json!({
-            "version": "v1",
-            "requestId": request_id,
-            "info": info,
-            "cosyVersion": QODER_IDE_VERSION,
-            "ideVersion": "",
-        });
-        let payload_json_str = serde_json::to_string(&payload_json)?;
-        let payload_b64 = B64.encode(payload_json_str.as_bytes());
-
-        let sig_path = Self::compute_sig_path(request_url);
-
-        // sigInput = payloadB64 + "\n" + cosyKey + "\n" + timestamp + "\n" + body + "\n" + sigPath.
-        // Built as raw bytes: JS hashes `Buffer.from(sigInput, "latin1")`, and
-        // latin1 round-trips 0x00-0xFF, so a multipart body carrying image bytes
-        // must be hashed verbatim. A lossy UTF-8 rendering would hash U+FFFD
-        // placeholders instead of the bytes the server sees.
-        let mut sig_input: Vec<u8> = Vec::with_capacity(
-            payload_b64.len() + cosy_key.len() + timestamp.len() + body.len() + sig_path.len() + 4,
-        );
-        sig_input.extend_from_slice(payload_b64.as_bytes());
-        sig_input.push(b'\n');
-        sig_input.extend_from_slice(cosy_key.as_bytes());
-        sig_input.push(b'\n');
-        sig_input.extend_from_slice(timestamp.as_bytes());
-        sig_input.push(b'\n');
-        sig_input.extend_from_slice(body);
-        sig_input.push(b'\n');
-        sig_input.extend_from_slice(sig_path.as_bytes());
-        let sig = Self::md5_hex(&sig_input);
-
-        let machine_id = if creds.machine_id.is_empty() {
-            Uuid::new_v4().to_string()
-        } else {
-            creds.machine_id.clone()
-        };
-        let body_hash = Self::md5_hex(body);
-        let body_length = body.len().to_string();
-
-        Ok(CosyHeaders {
-            authorization: format!("Bearer COSY.{}.{}", payload_b64, sig),
-            cosy_key,
-            cosy_user: creds.user_id.clone(),
-            cosy_date: timestamp,
-            cosy_version: QODER_IDE_VERSION.to_string(),
-            cosy_machineid: machine_id.clone(),
-            cosy_machinetoken: machine_id,
-            cosy_machinetype: QODER_MACHINE_TYPE.to_string(),
-            cosy_machineos: QODER_MACHINE_OS.to_string(),
-            cosy_clienttype: QODER_CLIENT_TYPE.to_string(),
-            cosy_clientip: "127.0.0.1".to_string(),
-            cosy_bodyhash: body_hash,
-            cosy_bodylength: body_length,
-            cosy_sigpath: sig_path,
-            cosy_data_policy: QODER_DATA_POLICY.to_string(),
-            cosy_organization_id: String::new(),
-            cosy_organization_tags: String::new(),
-            login_version: QODER_LOGIN_VERSION.to_string(),
-            x_request_id: Uuid::new_v4().to_string(),
-        })
+        qoder_cosy::port::build_cosy_headers(body_v, url_v, creds_v, None)
+            .map_err(QoderExecutorError::MissingCredentials)
     }
 
     // -----------------------------------------------------------------------
@@ -2012,102 +1805,24 @@ impl QoderExecutor {
     }
 
     /// Insert the full Cosy-* / Authorization / X-Request-Id header set built
-    /// by `build_cosy_headers`. Shared by the inference POST and the
-    /// queue-status GET (queue.js `fetchQueueStatus` signs with the same
-    /// `buildCosyHeaders`).
-    fn insert_cosy_headers(headers: &mut HeaderMap, cosy: &CosyHeaders) {
-        headers.insert(
-            "Authorization",
-            HeaderValue::from_str(&cosy.authorization)
-                .unwrap_or_else(|_| HeaderValue::from_static("")),
-        );
-        headers.insert(
-            "Cosy-Key",
-            HeaderValue::from_str(&cosy.cosy_key).unwrap_or_else(|_| HeaderValue::from_static("")),
-        );
-        headers.insert(
-            "Cosy-User",
-            HeaderValue::from_str(&cosy.cosy_user).unwrap_or_else(|_| HeaderValue::from_static("")),
-        );
-        headers.insert(
-            "Cosy-Date",
-            HeaderValue::from_str(&cosy.cosy_date).unwrap_or_else(|_| HeaderValue::from_static("")),
-        );
-        headers.insert(
-            "Cosy-Version",
-            HeaderValue::from_str(&cosy.cosy_version)
-                .unwrap_or_else(|_| HeaderValue::from_static("")),
-        );
-        headers.insert(
-            "Cosy-Machineid",
-            HeaderValue::from_str(&cosy.cosy_machineid)
-                .unwrap_or_else(|_| HeaderValue::from_static("")),
-        );
-        headers.insert(
-            "Cosy-Machinetoken",
-            HeaderValue::from_str(&cosy.cosy_machinetoken)
-                .unwrap_or_else(|_| HeaderValue::from_static("")),
-        );
-        headers.insert(
-            "Cosy-Machinetype",
-            HeaderValue::from_str(&cosy.cosy_machinetype)
-                .unwrap_or_else(|_| HeaderValue::from_static("")),
-        );
-        headers.insert(
-            "Cosy-Machineos",
-            HeaderValue::from_str(&cosy.cosy_machineos)
-                .unwrap_or_else(|_| HeaderValue::from_static("")),
-        );
-        headers.insert(
-            "Cosy-Clienttype",
-            HeaderValue::from_str(&cosy.cosy_clienttype)
-                .unwrap_or_else(|_| HeaderValue::from_static("")),
-        );
-        headers.insert(
-            "Cosy-Clientip",
-            HeaderValue::from_str(&cosy.cosy_clientip)
-                .unwrap_or_else(|_| HeaderValue::from_static("")),
-        );
-        headers.insert(
-            "Cosy-Bodyhash",
-            HeaderValue::from_str(&cosy.cosy_bodyhash)
-                .unwrap_or_else(|_| HeaderValue::from_static("")),
-        );
-        headers.insert(
-            "Cosy-Bodylength",
-            HeaderValue::from_str(&cosy.cosy_bodylength)
-                .unwrap_or_else(|_| HeaderValue::from_static("")),
-        );
-        headers.insert(
-            "Cosy-Sigpath",
-            HeaderValue::from_str(&cosy.cosy_sigpath)
-                .unwrap_or_else(|_| HeaderValue::from_static("")),
-        );
-        headers.insert(
-            "Cosy-Data-Policy",
-            HeaderValue::from_str(&cosy.cosy_data_policy)
-                .unwrap_or_else(|_| HeaderValue::from_static("")),
-        );
-        headers.insert(
-            "Cosy-Organization-Id",
-            HeaderValue::from_str(&cosy.cosy_organization_id)
-                .unwrap_or_else(|_| HeaderValue::from_static("")),
-        );
-        headers.insert(
-            "Cosy-Organization-Tags",
-            HeaderValue::from_str(&cosy.cosy_organization_tags)
-                .unwrap_or_else(|_| HeaderValue::from_static("")),
-        );
-        headers.insert(
-            "Login-Version",
-            HeaderValue::from_str(&cosy.login_version)
-                .unwrap_or_else(|_| HeaderValue::from_static("")),
-        );
-        headers.insert(
-            "X-Request-Id",
-            HeaderValue::from_str(&cosy.x_request_id)
-                .unwrap_or_else(|_| HeaderValue::from_static("")),
-        );
+    /// by `build_cosy_headers` (the `qoder-cosy` crate's 19-key map).
+    /// Shared by the inference POST, the multipart image PUT, the model-list
+    /// GET, and the queue-status GET (queue.js `fetchQueueStatus` signs with
+    /// the same `buildCosyHeaders`).
+    fn insert_cosy_headers(headers: &mut HeaderMap, cosy: &Value) {
+        let Some(map) = cosy.as_object() else {
+            return;
+        };
+        for (name, value) in map {
+            let Ok(header_name) = http::header::HeaderName::from_bytes(name.as_bytes()) else {
+                continue;
+            };
+            let value_str = value.as_str().unwrap_or("");
+            headers.insert(
+                header_name,
+                HeaderValue::from_str(value_str).unwrap_or_else(|_| HeaderValue::from_static("")),
+            );
+        }
     }
 
     // -----------------------------------------------------------------------
@@ -2408,32 +2123,7 @@ impl QoderExecutor {
         let model_list_url = self.region.model_list_url();
         let cosy = Self::build_cosy_headers(b"", model_list_url, creds)?;
         let mut headers = HeaderMap::new();
-        for (name, value) in [
-            ("Authorization", &cosy.authorization),
-            ("Cosy-Key", &cosy.cosy_key),
-            ("Cosy-User", &cosy.cosy_user),
-            ("Cosy-Date", &cosy.cosy_date),
-            ("Cosy-Version", &cosy.cosy_version),
-            ("Cosy-Machineid", &cosy.cosy_machineid),
-            ("Cosy-Machinetoken", &cosy.cosy_machinetoken),
-            ("Cosy-Machinetype", &cosy.cosy_machinetype),
-            ("Cosy-Machineos", &cosy.cosy_machineos),
-            ("Cosy-Clienttype", &cosy.cosy_clienttype),
-            ("Cosy-Clientip", &cosy.cosy_clientip),
-            ("Cosy-Bodyhash", &cosy.cosy_bodyhash),
-            ("Cosy-Bodylength", &cosy.cosy_bodylength),
-            ("Cosy-Sigpath", &cosy.cosy_sigpath),
-            ("Cosy-Data-Policy", &cosy.cosy_data_policy),
-            ("Cosy-Organization-Id", &cosy.cosy_organization_id),
-            ("Cosy-Organization-Tags", &cosy.cosy_organization_tags),
-            ("Login-Version", &cosy.login_version),
-            ("X-Request-Id", &cosy.x_request_id),
-        ] {
-            headers.insert(
-                name,
-                HeaderValue::from_str(value).unwrap_or_else(|_| HeaderValue::from_static("")),
-            );
-        }
+        Self::insert_cosy_headers(&mut headers, &cosy);
 
         let response = client.get(model_list_url).headers(headers).send().await;
         let response = match response {
@@ -2668,7 +2358,7 @@ impl QoderExecutor {
             .and_then(|v| v.as_str())
             .unwrap_or("")
             .to_string();
-        let machine_id = psd
+        let psd_machine_id = psd
             .get("machineId")
             .and_then(|v| v.as_str())
             .unwrap_or("")
@@ -2691,6 +2381,19 @@ impl QoderExecutor {
                 "qoder credential is missing accessToken; reconnect the account".into(),
             ));
         }
+
+        // 9router callers always pass `machineId: psd.machineId ||
+        // deriveMachineId(psd.userId)` — a deterministic SHA-256-derived UUID
+        // stable per user (the server tracks queue state per machine).
+        // INTENTIONAL_CHANGE: this previously fell back to a random UUID per
+        // request, which broke per-machine queue accounting.
+        let machine_id = if psd_machine_id.is_empty() {
+            let derived = qoder_cosy::port::derive_machine_id(Value::String(user_id.clone()), None)
+                .map_err(QoderExecutorError::MissingCredentials)?;
+            derived.as_str().unwrap_or_default().to_string()
+        } else {
+            psd_machine_id
+        };
 
         let creds = QoderCreds {
             user_id,
@@ -3504,29 +3207,6 @@ struct QoderCreds {
     machine_id: String,
 }
 
-/// All 17+ COSY headers ready to insert into the request.
-struct CosyHeaders {
-    authorization: String,
-    cosy_key: String,
-    cosy_user: String,
-    cosy_date: String,
-    cosy_version: String,
-    cosy_machineid: String,
-    cosy_machinetoken: String,
-    cosy_machinetype: String,
-    cosy_machineos: String,
-    cosy_clienttype: String,
-    cosy_clientip: String,
-    cosy_bodyhash: String,
-    cosy_bodylength: String,
-    cosy_sigpath: String,
-    cosy_data_policy: String,
-    cosy_organization_id: String,
-    cosy_organization_tags: String,
-    login_version: String,
-    x_request_id: String,
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -3596,30 +3276,6 @@ mod tests {
     }
 
     #[test]
-    fn test_compute_sig_path() {
-        assert_eq!(
-            QoderExecutor::compute_sig_path(
-                "https://api3.qoder.sh/algo/api/v2/service/pro/sse/agent_chat_generation?FetchKeys=llm_model_result"
-            ),
-            "/api/v2/service/pro/sse/agent_chat_generation"
-        );
-    }
-
-    #[test]
-    fn test_compute_sig_path_no_algo_prefix() {
-        assert_eq!(
-            QoderExecutor::compute_sig_path("https://example.com/api/test"),
-            "/api/test"
-        );
-    }
-
-    #[test]
-    fn test_md5_hex() {
-        let hash = QoderExecutor::md5_hex(b"");
-        assert_eq!(hash, "d41d8cd98f00b204e9800998ecf8427e");
-    }
-
-    #[test]
     fn test_truncate() {
         assert_eq!(QoderExecutor::truncate("hello", 10), "hello");
         assert_eq!(
@@ -3642,23 +3298,6 @@ mod tests {
     fn test_last_user_text_empty() {
         let messages = vec![serde_json::json!({"role": "assistant", "content": "hi"})];
         assert_eq!(QoderExecutor::last_user_text(&messages), "");
-    }
-
-    #[test]
-    fn test_aes_cbc_encrypt_base64() {
-        let key = "1234567890abcdef";
-        let plaintext = b"hello world";
-        let result = QoderExecutor::aes_cbc_encrypt_base64(plaintext, key);
-        assert!(result.is_ok());
-        let encrypted = result.unwrap();
-        // Should be valid base64
-        assert!(B64.decode(&encrypted).is_ok());
-    }
-
-    #[test]
-    fn test_aes_cbc_encrypt_wrong_key_length() {
-        let result = QoderExecutor::aes_cbc_encrypt_base64(b"test", "short");
-        assert!(result.is_err());
     }
 
     #[test]
@@ -4087,25 +3726,6 @@ mod tests {
     }
 
     // -----------------------------------------------------------------------
-    // Gap 1: COSY RSA is SPKI + PKCS#1 v1.5 (JS cosy.js RSA_PKCS1_PADDING).
-    // -----------------------------------------------------------------------
-
-    #[test]
-    fn test_cosy_key_is_spki_pkcs1v15() {
-        // The hardcoded key must parse as SPKI ("BEGIN PUBLIC KEY").
-        let key = RsaPublicKey::from_public_key_pem(QODER_RSA_PUBLIC_KEY_PEM);
-        assert!(key.is_ok(), "SPKI key must parse");
-        // PKCS#1 v1.5 encrypts to exactly the 128-byte modulus size.
-        let ct = QoderExecutor::rsa_encrypt_base64("0123456789abcdef").unwrap();
-        let raw = B64.decode(&ct).unwrap();
-        assert_eq!(
-            raw.len(),
-            128,
-            "1024-bit PKCS#1 v1.5 ciphertext is 128 bytes"
-        );
-    }
-
-    // -----------------------------------------------------------------------
     // Gap 2: catalog parses body.chat first (JS fetchQoderCatalogRaw).
     // -----------------------------------------------------------------------
 
@@ -4416,7 +4036,10 @@ mod tests {
     }
 
     // -----------------------------------------------------------------------
-    // COSY signature must hash the raw multipart bytes (cosy.js:146-149).
+    // COSY signing now lives in the `qoder-cosy` crate — its 305 recorded
+    // oracle cases are replayed in tests/qoder_cosy_oracle.rs. These smoke
+    // tests only cover the wrapper's contract (header map shape + the
+    // MissingCredentials error mapping).
     // -----------------------------------------------------------------------
 
     fn cosy_test_creds() -> QoderCreds {
@@ -4429,31 +4052,10 @@ mod tests {
         }
     }
 
-    /// `Bearer COSY.<payloadB64>.<sig>` — recompute the signature over the same
-    /// byte layout cosy.js builds and compare with what the executor produced.
-    fn assert_cosy_sig_hashes_raw_body(body: &[u8], cosy: &CosyHeaders) {
-        let auth = cosy
-            .authorization
-            .strip_prefix("Bearer COSY.")
-            .expect("authorization must be a COSY bearer");
-        let (payload_b64, sig) = auth.rsplit_once('.').expect("COSY.<payload>.<sig>");
-        let mut expected: Vec<u8> = Vec::new();
-        for part in [
-            payload_b64.to_string(),
-            cosy.cosy_key.clone(),
-            cosy.cosy_date.clone(),
-        ] {
-            expected.extend_from_slice(part.as_bytes());
-            expected.push(b'\n');
-        }
-        expected.extend_from_slice(body);
-        expected.push(b'\n');
-        expected.extend_from_slice(cosy.cosy_sigpath.as_bytes());
-        assert_eq!(*sig, QoderExecutor::md5_hex(&expected));
-    }
-
     #[test]
-    fn test_cosy_signature_preserves_non_utf8_body_bytes() {
+    fn test_build_cosy_headers_returns_19_header_map() {
+        // Non-UTF-8 body bytes must round-trip through the {"$buffer"}
+        // marker — this is the multipart-upload path (cosy.js:146-149).
         let body = b"\xff\xfe\x80binary".as_slice();
         let cosy = QoderExecutor::build_cosy_headers(
             body,
@@ -4461,20 +4063,55 @@ mod tests {
             &cosy_test_creds(),
         )
         .unwrap();
-        assert_cosy_sig_hashes_raw_body(body, &cosy);
+        let map = cosy.as_object().expect("cosy headers must be an object");
+        assert_eq!(map.len(), 19, "qoder-cosy returns exactly 19 headers");
+        for key in [
+            "Authorization",
+            "Cosy-Key",
+            "Cosy-User",
+            "Cosy-Date",
+            "Cosy-Version",
+            "Cosy-Machineid",
+            "Cosy-Machinetoken",
+            "Cosy-Machinetype",
+            "Cosy-Machineos",
+            "Cosy-Clienttype",
+            "Cosy-Clientip",
+            "Cosy-Bodyhash",
+            "Cosy-Bodylength",
+            "Cosy-Sigpath",
+            "Cosy-Data-Policy",
+            "Cosy-Organization-Id",
+            "Cosy-Organization-Tags",
+            "Login-Version",
+            "X-Request-Id",
+        ] {
+            assert!(map.contains_key(key), "missing header {key}");
+        }
+        assert_eq!(map["Cosy-User"], Value::String("u1".to_string()));
+        assert_eq!(map["Cosy-Machineid"], Value::String("m1".to_string()));
+        assert_eq!(map["Cosy-Machinetoken"], Value::String("m1".to_string()));
+        assert!(map["Authorization"]
+            .as_str()
+            .unwrap()
+            .starts_with("Bearer COSY."));
     }
 
     #[test]
-    fn test_cosy_signature_unchanged_for_ascii_body() {
-        let body = br#"{"model":"qmodel","messages":[]}"#;
-        let cosy = QoderExecutor::build_cosy_headers(
-            body,
-            "https://api3.qoder.sh/api/v2/service/pro/sse/agent_chat_generation",
-            &cosy_test_creds(),
-        )
-        .unwrap();
-        assert_cosy_sig_hashes_raw_body(body, &cosy);
-        assert_eq!(cosy.cosy_bodyhash, QoderExecutor::md5_hex(body));
+    fn test_build_cosy_headers_empty_creds_map_to_missing_credentials() {
+        let mut creds = cosy_test_creds();
+        creds.user_id.clear();
+        let err =
+            QoderExecutor::build_cosy_headers(b"{}", "https://x.test/algo/a", &creds).unwrap_err();
+        assert!(
+            matches!(err, QoderExecutorError::MissingCredentials(_)),
+            "empty userId must map to MissingCredentials, got {err:?}"
+        );
+        creds.user_id = "u1".to_string();
+        creds.auth_token.clear();
+        let err =
+            QoderExecutor::build_cosy_headers(b"{}", "https://x.test/algo/a", &creds).unwrap_err();
+        assert!(matches!(err, QoderExecutorError::MissingCredentials(_)));
     }
 
     #[test]
