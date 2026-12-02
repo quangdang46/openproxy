@@ -29,12 +29,14 @@ pub mod apply;
 pub mod auth;
 pub mod chat;
 pub mod combo;
+pub mod compression;
 pub mod config;
 pub mod connect;
 pub mod connect_tools;
 pub mod db;
 pub mod db_backup;
 pub mod doctor;
+pub mod headroom;
 pub mod key_ext;
 pub mod logs;
 pub mod mcp;
@@ -348,6 +350,17 @@ pub enum Command {
     Mcp {
         #[command(subcommand)]
         cmd: mcp::McpCmd,
+    },
+    /// Headroom proxy lifecycle and compression extras
+    /// (`/api/headroom/*`).
+    Headroom {
+        #[command(subcommand)]
+        cmd: headroom::HeadroomCmd,
+    },
+    /// RTK/compression savings statistics (`/api/compression/stats`).
+    Compression {
+        #[command(subcommand)]
+        cmd: compression::CompressionCmd,
     },
 }
 
@@ -1000,6 +1013,22 @@ impl Cli {
                 Command::Mcp { cmd } => {
                     let resolved = config::ResolvedConfig::resolve(overrides)?;
                     let exit = rt.block_on(mcp::run(cmd, &resolved, ctx))?;
+                    if exit != 0 {
+                        std::process::exit(exit);
+                    }
+                    Ok(())
+                }
+                Command::Headroom { cmd } => {
+                    let resolved = config::ResolvedConfig::resolve(overrides)?;
+                    let exit = rt.block_on(headroom::run(cmd, &resolved, ctx))?;
+                    if exit != 0 {
+                        std::process::exit(exit);
+                    }
+                    Ok(())
+                }
+                Command::Compression { cmd } => {
+                    let resolved = config::ResolvedConfig::resolve(overrides)?;
+                    let exit = rt.block_on(compression::run(cmd, &resolved, ctx))?;
                     if exit != 0 {
                         std::process::exit(exit);
                     }

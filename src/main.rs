@@ -422,6 +422,20 @@ async fn main() -> anyhow::Result<()> {
                 }
                 return Ok(());
             }
+            Command::Headroom { cmd } => {
+                let exit = openproxy::cli::headroom::run(cmd.clone(), &resolved, ctx).await?;
+                if exit != 0 {
+                    std::process::exit(exit);
+                }
+                return Ok(());
+            }
+            Command::Compression { cmd } => {
+                let exit = openproxy::cli::compression::run(cmd.clone(), &resolved, ctx).await?;
+                if exit != 0 {
+                    std::process::exit(exit);
+                }
+                return Ok(());
+            }
         }
     }
 
