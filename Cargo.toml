@@ -190,6 +190,11 @@ rtk-filters = { package = "filters-rs", path = "../../rust/rtk-filters" }
 rtk-autodetect = { package = "rtkautodetect-rs", path = "../../rust/rtk-autodetect" }
 rtk-system-inject = { package = "rtkinject-rs", path = "../../rust/rtk-system-inject" }
 
+# Cursor codecs — rust-anything ports of the 9router cursor protobuf /
+# checksum helpers (cursor-checksum: 444 recorded cases; cursor-protobuf:
+# 1688). Same monorepo-relative path-dep caveat as qoder-cosy.
+cursor-checksum = { package = "cursor-checksum-rs", path = "../../rust/cursor-checksum" }
+
 [dev-dependencies]
 # `test-util` provides tokio::time::pause/advance so TTL-boundary tests can use a
 # virtual clock. Without it, a real 10s sleep made dedup_performs_a_real_refresh_

@@ -1394,6 +1394,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "cursor-checksum-rs"
+version = "0.1.0"
+dependencies = [
+ "js-bridge",
+ "napi",
+ "napi-build",
+ "napi-derive",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "uuid",
+]
+
+[[package]]
 name = "curve25519-dalek"
 version = "4.1.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3049,6 +3063,7 @@ dependencies = [
  "clap_complete",
  "concerns-rs",
  "crc32fast",
+ "cursor-checksum-rs",
  "dashmap",
  "directories",
  "dotenvy",

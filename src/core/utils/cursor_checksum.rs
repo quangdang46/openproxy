@@ -5,83 +5,60 @@
 //! upstream Cursor IDE: a small XOR + base64 obfuscation over a downscaled
 //! timestamp.
 //!
-//! The JS source uses 32-bit-coerced shifts (`>> 40`, `>> 32`) on a number
-//! that is always < 2^32, so the upper 16 bits of the 48-bit byte array
-//! are always zero in practice. We replicate that exact behaviour.
+//! The hash/session/checksum primitives delegate to the
+//! `cursor-checksum` crate — the rust-anything port verified against 444
+//! recorded oracle cases — via `cursor_checksum::port::*`. `Date.now()` is
+//! supplied explicitly as the `now` argument, matching the JS original's
+//! `generateCursorChecksum(machineId, Date.now())` signature.
+//!
+//! INTENTIONAL_CHANGE: the previous hand-port applied `>> 40`/`>> 32` as
+//! 48-bit shifts on a u64, producing two leading zero bytes. JS `>>` first
+//! coerces to int32 and masks the shift count to 5 bits, so `t >> 40` is
+//! `t >> 8` — the crate reproduces the real JS byte layout (and its
+//! negative-timestamp arithmetic-shift edge cases). Checksums generated
+//! before this change differ from upstream; after it they match 9router.
 
-use sha2::{Digest, Sha256};
+use serde_json::Value;
 use std::time::{SystemTime, UNIX_EPOCH};
-use uuid::Uuid;
+
+fn now_ms() -> f64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as f64)
+        .unwrap_or(0.0)
+}
 
 /// SHA-256 over `input + salt`, hex-encoded (64 chars).
+/// Delegates to `cursor_checksum::port::generate_hashed_64_hex`.
 pub fn generate_hashed64_hex(input: &str, salt: &str) -> String {
-    let mut hasher = Sha256::new();
-    hasher.update(input.as_bytes());
-    hasher.update(salt.as_bytes());
-    hex::encode(hasher.finalize())
+    cursor_checksum::port::generate_hashed_64_hex(
+        &Value::String(input.to_string()),
+        &Value::String(salt.to_string()),
+    )
+    .ok()
+    .and_then(|v| v.as_str().map(String::from))
+    .unwrap_or_default()
 }
 
 /// UUID v5 of `auth_token` under the DNS namespace.
+/// Delegates to `cursor_checksum::port::generate_session_id`.
 pub fn generate_session_id(auth_token: &str) -> String {
-    Uuid::new_v5(&Uuid::NAMESPACE_DNS, auth_token.as_bytes())
-        .as_hyphenated()
-        .to_string()
+    cursor_checksum::port::generate_session_id(&Value::String(auth_token.to_string()))
+        .ok()
+        .and_then(|v| v.as_str().map(String::from))
+        .unwrap_or_default()
 }
 
-const URL_SAFE_ALPHABET: &[u8] =
-    b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
-
-/// Generate the Cursor checksum.
-///
-/// Algorithm (matches upstream JS exactly):
-/// 1. `t = floor(unix_ms / 1_000_000)` (this is < 2^32 in 2026+).
-/// 2. Pack into 6 big-endian bytes (upper 2 are always 0 in practice).
-/// 3. Jyh cipher: `b[i] = ((b[i] ^ t) + (i % 256)) & 0xFF; t = b[i]`.
-/// 4. URL-safe base64 (no padding, no leading sentinel byte).
-/// 5. Append the machine id verbatim.
+/// Generate the Cursor checksum — `generateCursorChecksum(machineId, now)`.
+/// Delegates to `cursor_checksum::port::generate_cursor_checksum`.
 pub fn generate_cursor_checksum(machine_id: &str) -> String {
-    let now_ms = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_millis())
-        .unwrap_or(0) as u64;
-    let downscaled = now_ms / 1_000_000;
-    // The JS source coerces the value to 32-bit before each shift; for the
-    // upper bytes that yields zero, but we replicate the lower bytes
-    // faithfully. Keep the masking explicit for clarity.
-    let mut bytes: [u8; 6] = [
-        ((downscaled >> 40) & 0xFF) as u8,
-        ((downscaled >> 32) & 0xFF) as u8,
-        ((downscaled >> 24) & 0xFF) as u8,
-        ((downscaled >> 16) & 0xFF) as u8,
-        ((downscaled >> 8) & 0xFF) as u8,
-        (downscaled & 0xFF) as u8,
-    ];
-
-    let mut t: u8 = 165;
-    for (i, b) in bytes.iter_mut().enumerate() {
-        *b = (*b ^ t).wrapping_add((i % 256) as u8);
-        t = *b;
-    }
-
-    let mut encoded = String::with_capacity(8);
-    let mut i = 0;
-    while i < bytes.len() {
-        let a = bytes[i];
-        let b = if i + 1 < bytes.len() { bytes[i + 1] } else { 0 };
-        let c = if i + 2 < bytes.len() { bytes[i + 2] } else { 0 };
-
-        encoded.push(URL_SAFE_ALPHABET[(a >> 2) as usize] as char);
-        encoded.push(URL_SAFE_ALPHABET[(((a & 0b11) << 4) | (b >> 4)) as usize] as char);
-        if i + 1 < bytes.len() {
-            encoded.push(URL_SAFE_ALPHABET[(((b & 0b1111) << 2) | (c >> 6)) as usize] as char);
-        }
-        if i + 2 < bytes.len() {
-            encoded.push(URL_SAFE_ALPHABET[(c & 0b111111) as usize] as char);
-        }
-        i += 3;
-    }
-
-    format!("{encoded}{machine_id}")
+    cursor_checksum::port::generate_cursor_checksum(
+        &Value::String(machine_id.to_string()),
+        &Value::from(now_ms()),
+    )
+    .ok()
+    .and_then(|v| v.as_str().map(String::from))
+    .unwrap_or_default()
 }
 
 /// Bundle of headers Cursor API expects on a chat request.
