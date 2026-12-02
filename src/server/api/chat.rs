@@ -6796,6 +6796,66 @@ fn strip_sse_data_prefix(body: &[u8]) -> &[u8] {
     body
 }
 
+/// The nine `TokenUsage` counters as a plain JSON object, for the
+/// `usage-tracking` crate's `mergeUsage`/`hasValidUsage` ports
+/// (`rust/usage-tracking`, the recorded oracle for 9router
+/// `open-sse/utils/usageTracking.js`).
+///
+/// `extra` is deliberately excluded: the JS `mergeUsage` keeps numeric
+/// fields (max) and truthy objects, and drops other values — routing `extra`
+/// through it would lose its strings/bools (e.g. `"estimated": true`).
+/// Extras keep merging locally in `merge_token_usage`.
+fn token_usage_counters_value(usage: &TokenUsage) -> Value {
+    let mut map = serde_json::Map::new();
+    for (key, value) in [
+        ("prompt_tokens", usage.prompt_tokens),
+        ("input_tokens", usage.input_tokens),
+        ("completion_tokens", usage.completion_tokens),
+        ("output_tokens", usage.output_tokens),
+        ("total_tokens", usage.total_tokens),
+        ("reasoning_tokens", usage.reasoning_tokens),
+        ("cached_tokens", usage.cached_tokens),
+        ("cache_read_input_tokens", usage.cache_read_input_tokens),
+        (
+            "cache_creation_input_tokens",
+            usage.cache_creation_input_tokens,
+        ),
+    ] {
+        if let Some(n) = value {
+            map.insert(key.to_string(), Value::from(n));
+        }
+    }
+    Value::Object(map)
+}
+
+/// Inverse of [`token_usage_counters_value`]: read the nine counters back out
+/// of a `mergeUsage` result. The crate emits JS numbers (`js::number`), which
+/// are `u64`-compatible for every realistic token count; the `f64` fallback
+/// only matters past 2^53, where `js::number` already lost integer precision.
+fn token_usage_counters_from_value(value: &Value) -> TokenUsage {
+    let counter = |key: &str| {
+        value.get(key).and_then(|v| {
+            v.as_u64().or_else(|| {
+                v.as_f64()
+                    .filter(|n| n.fract() == 0.0 && *n >= 0.0)
+                    .map(|n| n as u64)
+            })
+        })
+    };
+    TokenUsage {
+        prompt_tokens: counter("prompt_tokens"),
+        input_tokens: counter("input_tokens"),
+        completion_tokens: counter("completion_tokens"),
+        output_tokens: counter("output_tokens"),
+        total_tokens: counter("total_tokens"),
+        reasoning_tokens: counter("reasoning_tokens"),
+        cached_tokens: counter("cached_tokens"),
+        cache_read_input_tokens: counter("cache_read_input_tokens"),
+        cache_creation_input_tokens: counter("cache_creation_input_tokens"),
+        extra: BTreeMap::new(),
+    }
+}
+
 /// Fold a per-frame usage reading into a running accumulator, matching
 /// 9router's `mergeUsage`
 /// (.tmp/9router/open-sse/utils/usageTracking.js:321-335).
@@ -6809,43 +6869,34 @@ fn strip_sse_data_prefix(body: &[u8]) -> &[u8] {
 /// streaming request, and that $0 flowed into the per-key monthly budget
 /// guard, so streaming spend never counted against a limit.
 ///
-/// Semantics copied from 9router:
-///  - numeric fields take `max(prev, next)`, because the later frame carries
-///    the CUMULATIVE value, not a delta;
-///  - a non-finite value is skipped so one malformed chunk cannot poison the
-///    whole accumulation (`Math.max(x, NaN)` is NaN — 9router guards this);
-///  - nested detail objects take the latest.
+/// The counter merge delegates to `usage_tracking::port::merge_usage` — the
+/// rust-anything port verified against 913 recorded oracle cases
+/// (`tests/usage_tracking_oracle.rs`). Its semantics are the ones documented
+/// below: numeric fields take `max(prev, next)` (the later frame carries the
+/// CUMULATIVE value, not a delta), a non-finite value is skipped, and nested
+/// detail objects take the latest. On the counters-only projection used here
+/// the port cannot fail; `Err` is unreachable and keeps the accumulator.
+/// `extra` is merged locally (see [`token_usage_counters_value`]).
 pub(super) fn merge_token_usage(
     prev: Option<TokenUsage>,
     next: Option<TokenUsage>,
 ) -> Option<TokenUsage> {
     let Some(next) = next else { return prev };
-    let Some(mut acc) = prev else {
+    let Some(acc) = prev else {
         return Some(next);
     };
 
-    macro_rules! max_field {
-        ($($f:ident),+ $(,)?) => {$(
-            if let Some(n) = next.$f {
-                acc.$f = Some(acc.$f.unwrap_or(0).max(n));
-            }
-        )+};
-    }
-    max_field!(
-        prompt_tokens,
-        input_tokens,
-        completion_tokens,
-        output_tokens,
-        total_tokens,
-        reasoning_tokens,
-        cached_tokens,
-        cache_read_input_tokens,
-        cache_creation_input_tokens,
-    );
+    let merged_value = usage_tracking::port::merge_usage(
+        token_usage_counters_value(&acc),
+        token_usage_counters_value(&next),
+    )
+    .unwrap_or_else(|_| token_usage_counters_value(&acc));
+    let mut out = token_usage_counters_from_value(&merged_value);
+    out.extra = acc.extra;
     if !next.extra.is_empty() {
-        acc.extra.extend(next.extra);
+        out.extra.extend(next.extra);
     }
-    Some(acc)
+    Some(out)
 }
 
 /// Whether a usage record carries at least one non-zero token counter
@@ -6854,17 +6905,18 @@ pub(super) fn merge_token_usage(
 /// An all-zero or counter-free record is what a provider sends when it has
 /// nothing to report, and it is indistinguishable from "we never received a
 /// usage frame" unless the counters themselves are inspected.
+///
+/// Delegates to `usage_tracking::port::has_valid_usage` — the recorded port.
+/// On the counters-only projection its checked fields
+/// (`prompt_tokens`/`completion_tokens`/`total_tokens`/`input_tokens`/
+/// `output_tokens`, plus the Gemini names `TokenUsage` never carries) are
+/// exactly the five this function inspected by hand.
 pub(super) fn has_valid_usage(usage: &Option<TokenUsage>) -> bool {
     let Some(usage) = usage else { return false };
-    [
-        usage.prompt_tokens,
-        usage.input_tokens,
-        usage.completion_tokens,
-        usage.output_tokens,
-        usage.total_tokens,
-    ]
-    .iter()
-    .any(|v| v.is_some_and(|n| n > 0))
+    matches!(
+        usage_tracking::port::has_valid_usage(token_usage_counters_value(usage)),
+        Ok(Value::Bool(true))
+    )
 }
 
 /// Estimated usage for a stream that produced text but never sent a usage frame
@@ -6884,12 +6936,24 @@ fn estimate_usage(
     if content_chars == 0 {
         return None;
     }
-    let input_tokens = serde_json::to_string(request_body)
-        .map(|s| s.len().div_ceil(4) as u64)
+    // The arithmetic delegates to the recorded `usage-tracking` port:
+    // `estimateInputTokens` is ceil(JSON.stringify(body)'s UTF-16 length / 4)
+    // — the previous `serde_json::to_string(..).len()` counted BYTES, which
+    // overestimates non-ASCII requests (the same UTF-16 fix
+    // `core::translator::response::usage` already documents) — and
+    // `estimateOutputTokens` is max(1, floor(chars / 4)), unchanged.
+    let input_tokens = usage_tracking::port::estimate_input_tokens(request_body.clone())
+        .ok()
+        .and_then(|v| v.as_f64())
+        .map(|n| n.max(0.0) as u64)
         .unwrap_or(0);
     // 9router floors and clamps to at least 1 — a non-empty stream is never
     // zero output tokens.
-    let output_tokens = std::cmp::max(1, (content_chars / 4) as u64);
+    let output_tokens = usage_tracking::port::estimate_output_tokens(json!(content_chars as u64))
+        .ok()
+        .and_then(|v| v.as_f64())
+        .map(|n| n.max(0.0) as u64)
+        .unwrap_or(0);
     let mut extra = BTreeMap::new();
     // Persisted with the usage row, so the dashboard can label a guess as a
     // guess instead of billing it as a measured number.
