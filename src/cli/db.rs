@@ -3,8 +3,12 @@
 //! These commands manage the on-disk `db.json` snapshot the server reads:
 //! - `db init` / `db export` / `db import` operate on the snapshot itself.
 //! - `db dump --resource <r>` extracts a single collection from the export.
-//! - `db migrate` is a no-op stub today (no schema migrations are owned by
-//!   the CLI yet; the server normalizes on load).
+//! - `db migrate` applies pending SQLite schema migrations to the local data
+//!   dir (offline — `SqliteDb::open` already runs them on every open, so the
+//!   command reports the version delta and re-runs the idempotent runner).
+//! - `db backup *` drives the server's `BackupManager` snapshots via
+//!   `/api/db-backups*` (see `cli::db_backup`).
+//! - `db reload` asks the running server to re-read SQLite (`/api/db/reload`).
 //! - `db cloud *` talks to `/api/cloud/*` for the bearer-authenticated
 //!   cloud-sync surface (auth, credentials update, alias list/set, resolve).
 //!
@@ -17,6 +21,7 @@ use clap::{Subcommand, ValueEnum};
 use serde_json::{json, Map, Value};
 
 use crate::cli::config::ResolvedConfig;
+use crate::cli::db_backup::{self, BackupCmd};
 use crate::cli::output::{emit_error, emit_robot, humanln, OutputCtx};
 use crate::cli::runtime::{require_runtime, rt_error_to_exit, Runtime};
 
@@ -52,10 +57,25 @@ pub enum DbCmd {
         #[arg(long, value_enum)]
         resource: DumpResource,
     },
-    /// Stub. The server normalizes on load; no CLI migration step is
-    /// required today. Returns a no-op envelope so scripts can call it
-    /// unconditionally.
+    /// Apply pending SQLite schema migrations to the local data dir.
+    /// Offline — ignores `--url`/remote mode because migrations run against
+    /// the SQLite file, not the HTTP API. `SqliteDb::open` applies pending
+    /// migrations on every open, so this command stamps the version, re-runs
+    /// the idempotent migration runner, and reports the before/after schema
+    /// version so scripts can detect drift.
     Migrate,
+    /// Ask the running server to re-read SQLite into its in-memory snapshot
+    /// (`POST /api/db/reload`). Needed after out-of-band writes to
+    /// `openproxy.sqlite` so `GET /api/*` reflects them without a restart.
+    Reload,
+    /// Timestamped snapshot lifecycle (`/api/db-backups*`): list, create,
+    /// restore, prune, delete, export, import. Distinct from `db export` /
+    /// `db import`, which move a whole JSON snapshot through
+    /// `/api/db/export` + `/api/settings/database`.
+    Backup {
+        #[command(subcommand)]
+        cmd: BackupCmd,
+    },
     /// Cloud sync helpers (`/api/cloud/*`).
     Cloud {
         #[command(subcommand)]
@@ -154,6 +174,12 @@ pub enum AliasCmd {
 }
 
 pub async fn run(cmd: DbCmd, cfg: &ResolvedConfig, ctx: OutputCtx) -> anyhow::Result<i32> {
+    // `db migrate` is offline: it works on the local SQLite file and must
+    // not require a running server (it is also how you repair a DB the
+    // server cannot boot).
+    if let DbCmd::Migrate = cmd {
+        return run_migrate(cfg, ctx);
+    }
     let rt = match require_runtime(cfg).await {
         Ok(rt) => rt,
         Err(e) => return rt_error_to_exit(ctx, e),
@@ -167,7 +193,9 @@ pub async fn run(cmd: DbCmd, cfg: &ResolvedConfig, ctx: OutputCtx) -> anyhow::Re
             replace,
         } => run_import(&rt, ctx, path, merge, replace).await,
         DbCmd::Dump { resource } => run_dump(&rt, ctx, resource).await,
-        DbCmd::Migrate => run_migrate(ctx),
+        DbCmd::Migrate => unreachable!("handled before require_runtime"),
+        DbCmd::Reload => run_reload(&rt, ctx).await,
+        DbCmd::Backup { cmd } => db_backup::run(cmd, &rt, ctx).await,
         DbCmd::Cloud { cmd } => run_cloud(&rt, ctx, cmd).await,
     }
 }
@@ -314,19 +342,94 @@ async fn run_dump(rt: &Runtime, ctx: OutputCtx, resource: DumpResource) -> anyho
     }
 }
 
-fn run_migrate(ctx: OutputCtx) -> anyhow::Result<i32> {
-    // No CLI-owned migrations exist yet; the server normalizes settings on
-    // load. Emit a deterministic envelope so callers can rely on the
-    // command existing and exiting 0.
+async fn run_reload(rt: &Runtime, ctx: OutputCtx) -> anyhow::Result<i32> {
+    match rt.post_empty("/api/db/reload").await {
+        Ok(payload) => {
+            if ctx.is_robot() {
+                emit_robot("openproxy.v1.db.reload", payload)?;
+            } else {
+                let reloaded = payload.get("reloaded").and_then(Value::as_bool) == Some(true);
+                if reloaded {
+                    humanln(ctx, "server snapshot reloaded from SQLite");
+                } else {
+                    humanln(ctx, "reload did not complete");
+                }
+            }
+            Ok(0)
+        }
+        Err(e) => rt_error_to_exit(ctx, e),
+    }
+}
+
+fn run_migrate(cfg: &ResolvedConfig, ctx: OutputCtx) -> anyhow::Result<i32> {
+    let sqlite_path = cfg.data_dir.join("openproxy.sqlite");
+
+    // Read the stamped schema version *before* `SqliteDb::open`, whose `init`
+    // already runs `apply_pending_migrations` — otherwise the "before" value
+    // would always equal the post-migration version and `applied` would be
+    // a lie. A raw `Connection::open` does not run DDL/migrations; a missing
+    // file or `_meta` row reads as version 0.
+    let before = read_schema_version(&sqlite_path);
+
+    let sq = match crate::db::sqlite::SqliteDb::open(&sqlite_path) {
+        Ok(sq) => sq,
+        Err(e) => {
+            return Ok(emit_error(
+                ctx,
+                "other",
+                &format!("open {}: {e}", sqlite_path.display()),
+            )?);
+        }
+    };
+
+    let after = match sq.with_conn(|conn| {
+        // Re-run the idempotent migration runner explicitly: on a DB that is
+        // already current this is a no-op, on one opened by an older binary
+        // (or hand-edited) it applies the additive column sync + patches.
+        crate::db::sqlite::migrations::apply_pending_migrations(conn)?;
+        crate::db::sqlite::migrations::get_schema_version(conn)
+    }) {
+        Ok(v) => v,
+        Err(e) => {
+            return Ok(emit_error(
+                ctx,
+                "other",
+                &format!("apply migrations on {}: {e}", sqlite_path.display()),
+            )?);
+        }
+    };
+
+    let target = crate::db::sqlite::SCHEMA_VERSION;
+    let data = json!({
+        "path": sqlite_path.to_string_lossy(),
+        "schemaVersionBefore": before,
+        "schemaVersionAfter": after,
+        "targetSchemaVersion": target,
+        "applied": after > before,
+    });
     if ctx.is_robot() {
-        emit_robot(
-            "openproxy.v1.db.migrate",
-            json!({"applied": 0, "note": "server normalizes on load; no CLI migrations registered"}),
-        )?;
+        emit_robot("openproxy.v1.db.migrate", data)?;
     } else {
-        humanln(ctx, "no migrations to run.");
+        humanln(
+            ctx,
+            format!(
+                "schema version {} -> {} (target {target})",
+                before, after
+            ),
+        );
     }
     Ok(0)
+}
+
+/// Best-effort read of `_meta.schema_version` without triggering
+/// `SqliteDb::init` (which would apply the migrations we are trying to
+/// measure). Returns 0 when the file/table/row is absent.
+fn read_schema_version(path: &std::path::Path) -> i32 {
+    let conn = match rusqlite::Connection::open(path) {
+        Ok(c) => c,
+        Err(_) => return 0,
+    };
+    crate::db::sqlite::migrations::get_schema_version(&conn).unwrap_or(0)
 }
 
 async fn run_cloud(rt: &Runtime, ctx: OutputCtx, cmd: CloudCmd) -> anyhow::Result<i32> {

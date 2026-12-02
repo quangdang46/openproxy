@@ -32,6 +32,7 @@ pub mod config;
 pub mod connect;
 pub mod connect_tools;
 pub mod db;
+pub mod db_backup;
 pub mod doctor;
 pub mod key_ext;
 pub mod logs;

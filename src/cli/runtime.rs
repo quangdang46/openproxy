@@ -246,6 +246,78 @@ impl Runtime {
         decode_json(res).await
     }
 
+    /// PUT with no body — for endpoints whose handler takes only
+    /// `State`/`HeaderMap` extractors (e.g. `PUT /api/db-backups` create).
+    pub async fn put_empty(&self, path: &str) -> Result<Value, RuntimeError> {
+        let res = self
+            .request(Method::PUT, path)
+            .send()
+            .await
+            .map_err(map_err)?;
+        decode_json(res).await
+    }
+
+    /// GET returning the raw response bytes plus the `Content-Type` and
+    /// `Content-Disposition` headers. Used by download endpoints such as
+    /// `GET /api/db-backups/export`, which serves an `application/json`
+    /// attachment rather than an envelope.
+    ///
+    /// `extra_headers` are merged on top of the canonical auth headers —
+    /// used for the dashboard-password re-auth headers (`x-op-password`)
+    /// that `db backup export`/`import` accept.
+    pub async fn get_bytes(
+        &self,
+        path: &str,
+        extra_headers: &[(String, String)],
+    ) -> Result<(Bytes, Option<String>, Option<String>), RuntimeError> {
+        let res = self
+            .request(Method::GET, path)
+            .headers(extra_header_map(extra_headers))
+            .send()
+            .await
+            .map_err(map_err)?;
+        if !res.status().is_success() {
+            return Err(map_http_status(res).await);
+        }
+        let content_type = res
+            .headers()
+            .get(reqwest::header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_string);
+        let content_disposition = res
+            .headers()
+            .get(reqwest::header::CONTENT_DISPOSITION)
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_string);
+        let bytes = res.bytes().await.map_err(map_err)?;
+        Ok((bytes, content_type, content_disposition))
+    }
+
+    /// POST a `multipart/form-data` body with a single file field and decode
+    /// the JSON response. Used by `POST /api/db-backups/import`, which
+    /// expects a `file` field carrying the backup JSON.
+    pub async fn post_multipart(
+        &self,
+        path: &str,
+        field_name: &str,
+        filename: &str,
+        data: Vec<u8>,
+        extra_headers: &[(String, String)],
+    ) -> Result<Value, RuntimeError> {
+        let form = reqwest::multipart::Form::new().part(
+            field_name.to_string(),
+            reqwest::multipart::Part::bytes(data).file_name(filename.to_string()),
+        );
+        let res = self
+            .request(Method::POST, path)
+            .headers(extra_header_map(extra_headers))
+            .multipart(form)
+            .send()
+            .await
+            .map_err(map_err)?;
+        decode_json(res).await
+    }
+
     /// POST a JSON body and return the raw response bytes + content-type.
     /// Used by `media tts speak`, which writes audio bytes to stdout.
     pub async fn post_json_bytes(
@@ -345,6 +417,22 @@ impl Runtime {
         }
         h
     }
+}
+
+/// Build a `HeaderMap` from `(name, value)` pairs, skipping pairs that fail
+/// to parse. Used for optional extra headers (e.g. `x-op-password`).
+fn extra_header_map(pairs: &[(String, String)]) -> HeaderMap {
+    let mut map = HeaderMap::new();
+    for (name, value) in pairs {
+        let Ok(name) = reqwest::header::HeaderName::from_bytes(name.as_bytes()) else {
+            continue;
+        };
+        let Ok(value) = HeaderValue::from_str(value) else {
+            continue;
+        };
+        map.insert(name, value);
+    }
+    map
 }
 
 /// Resolve the base URL we should dial.
