@@ -40,6 +40,7 @@ pub mod media;
 pub mod mitm;
 pub mod models;
 pub mod output;
+pub mod pool_deploy;
 pub mod pool_ext;
 pub mod provider_ext;
 pub mod provider_models;
@@ -617,6 +618,14 @@ pub enum PoolCmd {
         #[arg(long)]
         prune: bool,
     },
+    /// Deploy a relay proxy to a serverless host (vercel/deno/netlify/
+    /// cloudflare). Talks to the running server's
+    /// `/api/proxy-pools/*-deploy` endpoints, which register the deployed
+    /// URL as a new pool. Requires the provider credential as a flag.
+    Deploy {
+        #[command(subcommand)]
+        cmd: pool_deploy::DeployCmd,
+    },
 }
 
 #[derive(Debug, Clone, Subcommand)]
@@ -676,6 +685,16 @@ impl Cli {
                     rt.block_on(run_key(cmd, &db, ctx))
                 }
                 Command::Pool { cmd } => {
+                    // `pool deploy` talks HTTP to the running server — it
+                    // must not open the local DB like the other pool verbs.
+                    if let PoolCmd::Deploy { cmd: deploy_cmd } = cmd {
+                        let resolved = config::ResolvedConfig::resolve(overrides)?;
+                        let exit = rt.block_on(pool_deploy::run(deploy_cmd, &resolved, ctx))?;
+                        if exit != 0 {
+                            std::process::exit(exit);
+                        }
+                        return Ok(());
+                    }
                     let db = rt.block_on(Db::load())?;
                     let db = std::sync::Arc::new(db);
                     let rt = tokio::runtime::Runtime::new()?;
@@ -1676,6 +1695,11 @@ pub async fn run_pool(cmd: PoolCmd, db: &Db, ctx: output::OutputCtx) -> anyhow::
         }
         PoolCmd::Apply { from_file, prune } => {
             pool_ext::run(pool_ext::PoolExtCmd::Apply { from_file, prune }, db, ctx).await?
+        }
+        PoolCmd::Deploy { .. } => {
+            // Routed via `pool_deploy` (runtime HTTP) in `Cli::run` and
+            // `main`; unreachable on the local-DB path.
+            unreachable!("pool deploy dispatched via runtime client")
         }
     }
     Ok(())

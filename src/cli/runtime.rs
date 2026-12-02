@@ -145,6 +145,29 @@ impl Runtime {
         decode_json(res).await
     }
 
+    /// POST a JSON body with a caller-chosen total timeout, for endpoints
+    /// that can legitimately run longer than [`REQUEST_TIMEOUT`] — e.g. the
+    /// proxy-pool deploy handlers poll upstream providers for up to ~2 min.
+    pub async fn post_json_with_timeout(
+        &self,
+        path: &str,
+        body: &Value,
+        timeout: Duration,
+    ) -> Result<Value, RuntimeError> {
+        let client = Client::builder()
+            .timeout(timeout)
+            .build()
+            .map_err(|e| RuntimeError::Network(e.to_string()))?;
+        let res = client
+            .request(Method::POST, format!("{}{}", self.base_url, path))
+            .headers(self.auth_headers())
+            .json(body)
+            .send()
+            .await
+            .map_err(map_err)?;
+        decode_json(res).await
+    }
+
     /// POST a JSON body and decode the JSON response.
     pub async fn post_json(&self, path: &str, body: &Value) -> Result<Value, RuntimeError> {
         let res = self

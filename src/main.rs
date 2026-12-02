@@ -12,7 +12,7 @@ use openproxy::cli::{
     chat as cli_chat, connect as cli_connect, db as cli_db, logs as cli_logs, media as cli_media,
     mitm as cli_mitm, provider_oauth, quota as cli_quota, settings as cli_settings,
     tool as cli_tool, translator as cli_translator, tunnel_rt as cli_tunnel_rt, usage as cli_usage,
-    AuthCmd, Cli, Command, ProviderCmd, SchemaCmd, ServerCmd, TunnelCmd,
+    AuthCmd, Cli, Command, PoolCmd, ProviderCmd, SchemaCmd, ServerCmd, TunnelCmd,
 };
 use openproxy::db::watcher::spawn_watcher;
 use openproxy::db::Db;
@@ -62,6 +62,16 @@ async fn main() -> anyhow::Result<()> {
                 return Ok(());
             }
             Command::Pool { cmd } => {
+                // `pool deploy` talks HTTP to the running server — it must
+                // not open the local DB like the other pool verbs.
+                if let PoolCmd::Deploy { cmd: deploy_cmd } = cmd {
+                    let exit =
+                        openproxy::cli::pool_deploy::run(deploy_cmd.clone(), &resolved, ctx).await?;
+                    if exit != 0 {
+                        std::process::exit(exit);
+                    }
+                    return Ok(());
+                }
                 let db = Db::load().await?;
                 let db = Arc::new(db);
                 openproxy::cli::run_pool(cmd.clone(), &db, ctx).await?;
