@@ -1,6 +1,12 @@
 //! Token-usage estimation and per-format shaping.
 //!
-//! Port of `open-sse/utils/usageTracking.js`. A provider that streams without
+//! Port of `open-sse/utils/usageTracking.js`. The leaf functions
+//! (`hasValidUsage`, `estimateInputTokens`, `estimateOutputTokens`,
+//! `formatUsage`, `estimateUsage`, `addBufferToUsage`, `filterUsageForFormat`)
+//! delegate to the `usage-tracking` crate — the rust-anything port verified
+//! against 913 recorded oracle cases (`tests/usage_tracking_oracle.rs`) —
+//! while the per-stream orchestration below (`note_content`,
+//! `terminal_usage_block`, …) stays local. A provider that streams without
 //! a `usage` block — the default, since `stream_options.include_usage` is off
 //! unless the client asks for it — would otherwise leave the terminal frame at
 //! 0/0 and every streamed request would meter as free. 9router fills that hole
@@ -23,55 +29,6 @@ const TOTAL_CONTENT_LENGTH: &str = "totalContentLength";
 /// caller offered one. Only sizes the input half of an estimate.
 pub const REQUEST_BODY: &str = "requestBody";
 
-/// Token fields whose presence with a value above zero makes a usage block
-/// "valid" (9router `hasValidUsage`) — the test the terminal-frame rule uses to
-/// decide between forwarding the provider's number and estimating one.
-const TOKEN_FIELDS: &[&str] = &[
-    "prompt_tokens",
-    "completion_tokens",
-    "total_tokens",
-    "input_tokens",
-    "output_tokens",
-    "promptTokenCount",
-    "candidatesTokenCount",
-];
-
-const CLAUDE_FIELDS: &[&str] = &[
-    "input_tokens",
-    "output_tokens",
-    "cache_read_input_tokens",
-    "cache_creation_input_tokens",
-    "estimated",
-];
-
-const GEMINI_FIELDS: &[&str] = &[
-    "promptTokenCount",
-    "candidatesTokenCount",
-    "totalTokenCount",
-    "cachedContentTokenCount",
-    "thoughtsTokenCount",
-    "estimated",
-];
-
-const RESPONSES_FIELDS: &[&str] = &[
-    "input_tokens",
-    "output_tokens",
-    "input_tokens_details",
-    "output_tokens_details",
-    "estimated",
-];
-
-const OPENAI_FIELDS: &[&str] = &[
-    "prompt_tokens",
-    "completion_tokens",
-    "total_tokens",
-    "cached_tokens",
-    "reasoning_tokens",
-    "prompt_tokens_details",
-    "completion_tokens_details",
-    "estimated",
-];
-
 /// Character count the way 9router's `String#length` sees it. The estimates
 /// divide this by four, so a request written in a non-Latin script would be
 /// over-counted by ~3x if we used Rust's byte length instead.
@@ -80,115 +37,100 @@ pub fn utf16_len(s: &str) -> usize {
 }
 
 /// True when `usage` carries at least one token field above zero.
+///
+/// Delegates to the `usage-tracking` crate — the rust-anything port of
+/// 9router `hasValidUsage`, verified against 913 recorded oracle cases
+/// (`tests/usage_tracking_oracle.rs`). Its JS-number check also accepts
+/// fractional positives where the old hand-port's `as_u64` did not.
 pub fn has_valid_usage(usage: &Value) -> bool {
-    TOKEN_FIELDS
-        .iter()
-        .any(|f| usage.get(*f).and_then(Value::as_u64).is_some_and(|n| n > 0))
+    matches!(
+        usage_tracking::port::has_valid_usage(usage.clone()),
+        Ok(Value::Bool(true))
+    )
 }
 
 /// ~4 characters per token across the request body, rounded up (9router
 /// `estimateInputTokens`).
+///
+/// The crate measures `JSON.stringify(body).length` in UTF-16 units with
+/// JS number formatting; the previous hand-port used `serde_json`'s
+/// serialization, which prints floats differently (`1.0` vs `1`).
 pub fn estimate_input_tokens(body: Option<&Value>) -> u64 {
-    // JS `typeof body !== "object"` rejects null and primitives; arrays pass.
-    let Some(body) = body.filter(|b| b.is_object() || b.is_array()) else {
-        return 0;
-    };
-    let Ok(serialized) = serde_json::to_string(body) else {
-        return 0;
-    };
-    let chars = utf16_len(&serialized);
-    chars.div_ceil(4) as u64
+    let body = body.cloned().unwrap_or(Value::Null);
+    usage_tracking::port::estimate_input_tokens(body)
+        .ok()
+        .and_then(|v| v.as_f64())
+        .map(|n| n.max(0.0) as u64)
+        .unwrap_or(0)
 }
 
 /// ~4 characters per token of emitted content, never below 1 for a non-empty
 /// stream (9router `estimateOutputTokens`).
 pub fn estimate_output_tokens(content_length: usize) -> u64 {
-    if content_length == 0 {
-        return 0;
-    }
-    (content_length / 4).max(1) as u64
+    usage_tracking::port::estimate_output_tokens(json!(content_length as u64))
+        .ok()
+        .and_then(|v| v.as_f64())
+        .map(|n| n.max(0.0) as u64)
+        .unwrap_or(0)
 }
 
 /// Build a usage block in `target`'s shape and pad it. `completion_tokens` is
 /// deliberately left alone: 9router's `addBufferToUsage` pads input and total
 /// only, so a padded block still reads as prompt+completion.
+///
+/// Delegates to the crate's `formatUsage`, which performs the same
+/// `addBufferToUsage` pass internally. Every `Format` except `Claude` takes
+/// the OpenAI branch, matching the previous hand-port.
 pub fn format_usage(input_tokens: u64, output_tokens: u64, target: Format) -> Value {
-    let usage = if target == Format::Claude {
-        json!({
-            "input_tokens": input_tokens,
-            "output_tokens": output_tokens,
-            "estimated": true,
-        })
-    } else {
-        json!({
-            "prompt_tokens": input_tokens,
-            "completion_tokens": output_tokens,
-            "total_tokens": input_tokens + output_tokens,
-            "estimated": true,
-        })
-    };
-    add_buffer_to_usage(&usage)
+    usage_tracking::port::format_usage(
+        json!(input_tokens),
+        json!(output_tokens),
+        Value::String(target.as_str().to_string()),
+    )
+    // `Err` is unreachable here: both token counts are plain u64s, so no
+    // BigInt-mix `js_add` failure can occur inside the port.
+    .unwrap_or(Value::Null)
 }
 
 /// Full estimate for a stream whose provider reported no usage at all.
 pub fn estimate_usage(body: Option<&Value>, content_length: usize, target: Format) -> Value {
-    format_usage(
-        estimate_input_tokens(body),
-        estimate_output_tokens(content_length),
-        target,
+    usage_tracking::port::estimate_usage(
+        body.cloned().unwrap_or(Value::Null),
+        json!(content_length as u64),
+        Some(target.as_str().to_string()),
     )
-}
-
-fn bump(usage: &mut Map<String, Value>, key: &str) -> bool {
-    let Some(current) = usage.get(key).and_then(Value::as_u64) else {
-        return false;
-    };
-    usage.insert(key.to_string(), Value::from(current + BUFFER_TOKENS));
-    true
+    // Same unreachable-`Err` argument as `format_usage`.
+    .unwrap_or(Value::Null)
 }
 
 /// Add [`BUFFER_TOKENS`] to input/prompt/total, deriving `total_tokens` from
 /// prompt+completion when the provider left it out (9router
 /// `addBufferToUsage`).
+///
+/// Delegates to the crate. Its `Err` is only reachable for rust-anything wire
+/// markers (e.g. a `{"$bigint": …}` field value) that a plain-JSON usage
+/// block cannot contain; on that unreachable path the input passes through
+/// unchanged, matching the pre-delegation behavior.
 pub fn add_buffer_to_usage(usage: &Value) -> Value {
-    let Some(mut result) = usage.as_object().cloned() else {
-        return usage.clone();
-    };
-
-    bump(&mut result, "input_tokens");
-    bump(&mut result, "prompt_tokens");
-    if !bump(&mut result, "total_tokens")
-        && result.contains_key("prompt_tokens")
-        && result.contains_key("completion_tokens")
-    {
-        // Derived from the ALREADY padded prompt, matching the JS ordering.
-        let total = result["prompt_tokens"].as_u64().unwrap_or(0)
-            + result["completion_tokens"].as_u64().unwrap_or(0);
-        result.insert("total_tokens".into(), Value::from(total));
-    }
-
-    Value::Object(result)
+    usage_tracking::port::add_buffer_to_usage(usage.clone()).unwrap_or_else(|_| usage.clone())
 }
 
 /// Keep only the fields `target`'s wire format defines (9router
 /// `filterUsageForFormat`). Gemini-cli and Antigravity share Gemini's list;
 /// openai-response shares openai-responses'; everything else — including
 /// Vertex, which 9router leaves on the OpenAI list — gets the OpenAI one.
+///
+/// Delegates to the crate with `target.as_str()` as `targetFormat`; every
+/// `Format` string lands on the same field list the hand-port selected.
+/// `Err` (Object.prototype member names like `"constructor"`) is unreachable
+/// through the `Format` enum; the input passes through unchanged if it ever
+/// occurred.
 pub fn filter_usage_for_format(usage: &Value, target: Format) -> Value {
-    let fields = match target {
-        Format::Claude => CLAUDE_FIELDS,
-        Format::Gemini | Format::GeminiCli | Format::Antigravity => GEMINI_FIELDS,
-        Format::OpenAiResponses | Format::OpenAiResponse => RESPONSES_FIELDS,
-        _ => OPENAI_FIELDS,
-    };
-
-    let mut filtered = Map::new();
-    for field in fields {
-        if let Some(value) = usage.get(*field) {
-            filtered.insert((*field).to_string(), value.clone());
-        }
-    }
-    Value::Object(filtered)
+    usage_tracking::port::filter_usage_for_format(
+        usage.clone(),
+        Value::String(target.as_str().to_string()),
+    )
+    .unwrap_or_else(|_| usage.clone())
 }
 
 /// Fold emitted assistant text into the counter that sizes the output half of
