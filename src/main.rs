@@ -408,6 +408,20 @@ async fn main() -> anyhow::Result<()> {
                 }
                 return Ok(());
             }
+            Command::A2a { cmd } => {
+                let exit = openproxy::cli::a2a::run(cmd.clone(), &resolved, ctx).await?;
+                if exit != 0 {
+                    std::process::exit(exit);
+                }
+                return Ok(());
+            }
+            Command::Mcp { cmd } => {
+                let exit = openproxy::cli::mcp::run(cmd.clone(), &resolved, ctx).await?;
+                if exit != 0 {
+                    std::process::exit(exit);
+                }
+                return Ok(());
+            }
         }
     }
 

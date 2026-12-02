@@ -24,6 +24,7 @@ use crate::types::{ApiKey, AppDb, ProviderConnection, ProxyPool};
 
 use crate::core::tunnel::{TunnelManager, TunnelProvider};
 
+pub mod a2a;
 pub mod apply;
 pub mod auth;
 pub mod chat;
@@ -36,6 +37,7 @@ pub mod db_backup;
 pub mod doctor;
 pub mod key_ext;
 pub mod logs;
+pub mod mcp;
 pub mod media;
 pub mod mitm;
 pub mod models;
@@ -335,6 +337,17 @@ pub enum Command {
     Pxpipe {
         #[command(subcommand)]
         cmd: pxpipe::PxpipeCmd,
+    },
+    /// A2A (Agent-to-Agent) protocol: agent card + task send/get/cancel.
+    A2a {
+        #[command(subcommand)]
+        cmd: a2a::A2aCmd,
+    },
+    /// MCP (Model Context Protocol): JSON-RPC calls, tool listing, and
+    /// custom plugin catalog management.
+    Mcp {
+        #[command(subcommand)]
+        cmd: mcp::McpCmd,
     },
 }
 
@@ -971,6 +984,22 @@ impl Cli {
                 Command::Pxpipe { cmd } => {
                     let resolved = config::ResolvedConfig::resolve(overrides)?;
                     let exit = rt.block_on(pxpipe::run(cmd, &resolved, ctx))?;
+                    if exit != 0 {
+                        std::process::exit(exit);
+                    }
+                    Ok(())
+                }
+                Command::A2a { cmd } => {
+                    let resolved = config::ResolvedConfig::resolve(overrides)?;
+                    let exit = rt.block_on(a2a::run(cmd, &resolved, ctx))?;
+                    if exit != 0 {
+                        std::process::exit(exit);
+                    }
+                    Ok(())
+                }
+                Command::Mcp { cmd } => {
+                    let resolved = config::ResolvedConfig::resolve(overrides)?;
+                    let exit = rt.block_on(mcp::run(cmd, &resolved, ctx))?;
                     if exit != 0 {
                         std::process::exit(exit);
                     }
