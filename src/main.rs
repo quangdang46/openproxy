@@ -536,21 +536,91 @@ async fn main() -> anyhow::Result<()> {
         });
     }
 
-    // Exit the process when /api/shutdown signals a successful shutdown
-    // (9router parity: POST with valid SHUTDOWN_SECRET stops the server).
+    // Exit gracefully on /api/shutdown, Ctrl+C (SIGINT), or SIGTERM, giving
+    // active requests/streams a bounded drain window before stopping any
+    // supervised tunnel child process.
+    const GRACEFUL_SHUTDOWN_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(15);
     let shutdown_signal = state.shutdown_signal.clone();
-    tokio::select! {
-        result = axum::serve(
+    let (graceful_tx, graceful_rx) = tokio::sync::oneshot::channel::<()>();
+
+    let mut serve_fut = std::pin::pin!(std::future::IntoFuture::into_future(
+        axum::serve(
             listener,
             app.into_make_service_with_connect_info::<SocketAddr>(),
-        ) => {
-            result?;
+        )
+        .with_graceful_shutdown(async move {
+            let _ = graceful_rx.await;
+        }),
+    ));
+
+    let mut direct_result: Option<std::io::Result<()>> = None;
+    tokio::select! {
+        result = &mut serve_fut => {
+            direct_result = Some(result);
         }
+        _ = wait_for_shutdown_signal(shutdown_signal) => {}
+    }
+
+    let serve_result = match direct_result {
+        Some(result) => result,
+        None => {
+            let _ = graceful_tx.send(());
+            match tokio::time::timeout(GRACEFUL_SHUTDOWN_TIMEOUT, &mut serve_fut).await {
+                Ok(result) => result,
+                Err(_) => {
+                    tracing::warn!(
+                        timeout_secs = GRACEFUL_SHUTDOWN_TIMEOUT.as_secs(),
+                        "graceful shutdown drain timed out; stopping server"
+                    );
+                    Ok(())
+                }
+            }
+        }
+    };
+
+    if let Err(err) = state.tunnel_manager.stop_process_only().await {
+        tracing::warn!(error = %err, "failed to stop tunnel child process on shutdown");
+    }
+    serve_result?;
+    Ok(())
+}
+
+/// Wait until `/api/shutdown`, Ctrl+C (SIGINT), or SIGTERM requests server shutdown.
+async fn wait_for_shutdown_signal(shutdown_signal: Arc<tokio::sync::Notify>) {
+    let ctrl_c = async {
+        if let Err(err) = tokio::signal::ctrl_c().await {
+            tracing::warn!(error = %err, "failed to install Ctrl+C handler");
+            std::future::pending::<()>().await;
+        }
+    };
+
+    #[cfg(unix)]
+    let terminate = async {
+        match tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
+            Ok(mut sig) => {
+                let _ = sig.recv().await;
+            }
+            Err(err) => {
+                tracing::warn!(error = %err, "failed to install SIGTERM handler");
+                std::future::pending::<()>().await;
+            }
+        }
+    };
+
+    #[cfg(not(unix))]
+    let terminate = std::future::pending::<()>();
+
+    tokio::select! {
         _ = shutdown_signal.notified() => {
             info!("Shutdown signal received — stopping server");
         }
+        _ = ctrl_c => {
+            info!("Ctrl+C received — stopping server");
+        }
+        _ = terminate => {
+            info!("SIGTERM received — stopping server");
+        }
     }
-    Ok(())
 }
 
 /// Decide whether to launch the user's default browser at startup.

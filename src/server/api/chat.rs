@@ -154,6 +154,103 @@ fn sse_first_chunk_timeout() -> Duration {
 /// forever when the upstream stalls with no usage trailer and no [DONE].
 const PENDING_COMPLETION_FLUSH: Duration = Duration::from_secs(3);
 
+/// Default interval (in ms) between downstream SSE `: keep-alive\n\n`
+/// comment heartbeats while waiting on a silent upstream stream.
+pub const SSE_KEEPALIVE_INTERVAL_MS: u64 = 15_000;
+
+/// Standard SSE comment frame emitted downstream during upstream silence so
+/// reverse proxies and clients do not drop idle connections.
+const SSE_KEEPALIVE_FRAME: &[u8] = b": keep-alive\n\n";
+
+/// Parse an optional `SSE_KEEPALIVE_INTERVAL_MS` value:
+/// - `"0"` disables keep-alive heartbeats (`None`).
+/// - Positive integers override the interval in milliseconds.
+/// - `None` or unparseable values default to `SSE_KEEPALIVE_INTERVAL_MS`.
+fn sse_keepalive_interval_from(raw: Option<&str>) -> Option<Duration> {
+    match raw.and_then(|s| s.trim().parse::<u64>().ok()) {
+        Some(0) => None,
+        Some(ms) => Some(Duration::from_millis(ms)),
+        None => Some(Duration::from_millis(SSE_KEEPALIVE_INTERVAL_MS)),
+    }
+}
+
+fn sse_keepalive_interval() -> Option<Duration> {
+    sse_keepalive_interval_from(std::env::var("SSE_KEEPALIVE_INTERVAL_MS").ok().as_deref())
+}
+
+enum PollWithHeartbeat<T> {
+    Item(T),
+    Heartbeat,
+    TimedOut,
+}
+
+/// Tracks the fixed per-read `stall_deadline` alongside the next heartbeat
+/// deadline so emitting a keep-alive never extends the upstream stall budget.
+struct KeepaliveSchedule {
+    stall_deadline: tokio::time::Instant,
+    interval: Option<Duration>,
+    next_heartbeat: Option<tokio::time::Instant>,
+}
+
+impl KeepaliveSchedule {
+    fn with_timeouts(stall_timeout: Duration, keepalive: Option<Duration>) -> Self {
+        let now = tokio::time::Instant::now();
+        let interval = keepalive.filter(|d| !d.is_zero());
+        Self {
+            stall_deadline: now + stall_timeout,
+            interval,
+            next_heartbeat: interval.and_then(|hb| now.checked_add(hb)),
+        }
+    }
+
+    fn for_stream(
+        provider: &str,
+        saw_first_chunk: bool,
+        completion_pending: bool,
+        keepalive: Option<Duration>,
+    ) -> Self {
+        let mut stall_timeout = if saw_first_chunk {
+            sse_stall_timeout(provider)
+        } else {
+            sse_first_chunk_timeout()
+        };
+        if completion_pending {
+            stall_timeout = stall_timeout.min(PENDING_COMPLETION_FLUSH);
+        }
+        let effective_keepalive = (!completion_pending).then_some(keepalive).flatten();
+        Self::with_timeouts(stall_timeout, effective_keepalive)
+    }
+
+    fn advance_heartbeat(&mut self) {
+        self.next_heartbeat = self.interval.and_then(|hb| {
+            let now = tokio::time::Instant::now();
+            match self.next_heartbeat.and_then(|prev| prev.checked_add(hb)) {
+                Some(next) if next > now => Some(next),
+                _ => now.checked_add(hb),
+            }
+        });
+    }
+}
+
+async fn poll_next_or_heartbeat<F>(
+    mut next_fut: std::pin::Pin<&mut F>,
+    stall_deadline: tokio::time::Instant,
+    next_heartbeat: Option<tokio::time::Instant>,
+) -> PollWithHeartbeat<F::Output>
+where
+    F: std::future::Future,
+{
+    let heartbeat_deadline = next_heartbeat.filter(|&hb| hb < stall_deadline);
+    tokio::select! {
+        biased;
+        res = &mut next_fut => PollWithHeartbeat::Item(res),
+        _ = tokio::time::sleep_until(stall_deadline) => PollWithHeartbeat::TimedOut,
+        _ = tokio::time::sleep_until(heartbeat_deadline.unwrap_or(stall_deadline)), if heartbeat_deadline.is_some() => {
+            PollWithHeartbeat::Heartbeat
+        }
+    }
+}
+
 /// Whether the streaming translator is holding a deferred
 /// `response.completed` (9router `state.completionPending &&
 /// !state.completedSent`, stream.js:461).
@@ -2217,6 +2314,20 @@ async fn forward_with_provider_fallback(
             continue;
         };
 
+        let cb_guard = if connection.id.starts_with("sim-stub-") {
+            None
+        } else {
+            let cb_key =
+                crate::core::health::daemon::breaker_key(&connection.provider, &connection.id);
+            match state.circuit_breaker.try_acquire(&cb_key) {
+                Some(guard) => Some(guard),
+                None => {
+                    excluded.insert(connection.id.clone());
+                    continue;
+                }
+            }
+        };
+
         let dashboard_stream = request_body
             .get("__dashboard_stream")
             .and_then(Value::as_bool)
@@ -2254,11 +2365,22 @@ async fn forward_with_provider_fallback(
             WindsurfExecutor, XaiExecutionRequest, XaiExecutor,
         };
 
+        fn record_cb_error(guard: crate::core::circuit_breaker::CircuitProbeGuard, status: u16) {
+            if status >= 500 {
+                guard.record_failure();
+            } else {
+                guard.record_client_error();
+            }
+        }
+
         let is_codex_model = model.starts_with("codex/") || provider == "codex";
         let is_cursor_model =
             model.starts_with("cursor/") || provider == "cu" || provider == "cursor";
-        let executor_result: Result<KiroExecutorResponse, ComboAttemptError> =
-            if mock_active {
+        let dispatch_outcome: Result<
+            Result<KiroExecutorResponse, ComboAttemptError>,
+            ComboAttemptError,
+        > = async {
+            let res: Result<KiroExecutorResponse, ComboAttemptError> = if mock_active {
                 // Bead openproxy-umtq: simulation short-circuit. When the
                 // effective mode is `mock`, route EVERY provider through
                 // `DefaultExecutor` — the only executor that implements the
@@ -3274,8 +3396,19 @@ async fn forward_with_provider_fallback(
                     transport: result.transport,
                 })
             };
+            Ok::<_, ComboAttemptError>(res)
+        }
+        .await;
 
-        let execution = executor_result;
+        let execution = match dispatch_outcome {
+            Ok(execution) => execution,
+            Err(early_err) => {
+                if let Some(guard) = cb_guard {
+                    record_cb_error(guard, early_err.status);
+                }
+                return Err(early_err);
+            }
+        };
 
         match execution {
             Ok(result) => {
@@ -3294,6 +3427,9 @@ async fn forward_with_provider_fallback(
                 }
                 let status = result.response.status();
                 if status.is_success() {
+                    if let Some(guard) = cb_guard {
+                        guard.record_success();
+                    }
                     if let Some(retry_after) = retry_after_from_headers(result.response.headers()) {
                         let remaining = 0;
                         let reset = retry_after.timestamp();
@@ -3432,6 +3568,9 @@ async fn forward_with_provider_fallback(
                 } else {
                     status.as_u16()
                 };
+                if let Some(guard) = cb_guard {
+                    record_cb_error(guard, error_status);
+                }
                 let retry_after = header_retry_after
                     .or(body_retry_after)
                     .or_else(|| codebuddy_limit.and_then(|e| e.resets_at));
@@ -3496,12 +3635,16 @@ async fn forward_with_provider_fallback(
                 {
                     if let Some(ref rt) = connection.refresh_token.clone() {
                         let refresh_provider = plan.provider.as_str();
-                        if let Ok(result) = crate::oauth::token_refresh::dispatch_oauth_refresh(
-                            refresh_provider,
-                            rt,
-                            &connection.provider_specific_data,
-                        )
-                        .await
+                        let refresh_proxy =
+                            resolve_proxy_target(&snapshot, &connection, &snapshot.settings);
+                        if let Ok(result) =
+                            crate::oauth::token_refresh::dispatch_oauth_refresh_with_proxy(
+                                refresh_provider,
+                                rt,
+                                &connection.provider_specific_data,
+                                refresh_proxy.as_ref(),
+                            )
+                            .await
                         {
                             let conn_id = connection.id.clone();
                             let new_access = result.access_token.clone();
@@ -3620,6 +3763,9 @@ async fn forward_with_provider_fallback(
                 }));
             }
             Err(error) => {
+                if let Some(guard) = cb_guard {
+                    record_cb_error(guard, error.status);
+                }
                 let message = format!("{:?}", error);
                 state
                     .usage_live
@@ -4832,6 +4978,7 @@ async fn proxy_response_with_pending_tracking(
         } else {
             None
         };
+    let keepalive_interval = sse_keepalive_interval();
     let body = match response {
         UpstreamResponse::Reqwest(response) => {
             let state = state.clone();
@@ -4927,18 +5074,31 @@ async fn proxy_response_with_pending_tracking(
                         // tracks the same `totalContentLength`).
                         let mut content_chars = 0usize;
                         loop {
-                            let mut deadline = if saw_first_chunk {
-                                sse_stall_timeout(&provider)
-                            } else {
-                                sse_first_chunk_timeout()
+                            let mut schedule = KeepaliveSchedule::for_stream(
+                                &provider,
+                                saw_first_chunk,
+                                translator_completion_pending(&t_state),
+                                keepalive_interval,
+                            );
+                            let mut next_fut = std::pin::pin!(upstream.try_next());
+                            let next = loop {
+                                match poll_next_or_heartbeat(
+                                    next_fut.as_mut(),
+                                    schedule.stall_deadline,
+                                    schedule.next_heartbeat,
+                                )
+                                .await
+                                {
+                                    PollWithHeartbeat::Item(res) => break Ok(res),
+                                    PollWithHeartbeat::Heartbeat => {
+                                        yield Ok::<Bytes, std::io::Error>(Bytes::from_static(
+                                            SSE_KEEPALIVE_FRAME,
+                                        ));
+                                        schedule.advance_heartbeat();
+                                    }
+                                    PollWithHeartbeat::TimedOut => break Err(()),
+                                }
                             };
-                            // 9router stream.js watchdog: a deferred
-                            // response.completed gets 3s — not the full stall
-                            // budget — to receive its usage trailer.
-                            if translator_completion_pending(&t_state) {
-                                deadline = deadline.min(PENDING_COMPLETION_FLUSH);
-                            }
-                            let next = tokio::time::timeout(deadline, upstream.try_next()).await;
                             match next {
                                 Err(_elapsed) => {
                                     // Deferred-completion watchdog fired: the
@@ -5277,18 +5437,31 @@ async fn proxy_response_with_pending_tracking(
                 let mut saw_first_chunk = false;
                 let mut content_chars = 0usize;
                 loop {
-                    let mut deadline = if saw_first_chunk {
-                        sse_stall_timeout(&provider)
-                    } else {
-                        sse_first_chunk_timeout()
+                    let mut schedule = KeepaliveSchedule::for_stream(
+                        &provider,
+                        saw_first_chunk,
+                        translator_completion_pending(&t_state),
+                        keepalive_interval,
+                    );
+                    let mut next_fut = std::pin::pin!(body.frame());
+                    let next = loop {
+                        match poll_next_or_heartbeat(
+                            next_fut.as_mut(),
+                            schedule.stall_deadline,
+                            schedule.next_heartbeat,
+                        )
+                        .await
+                        {
+                            PollWithHeartbeat::Item(res) => break Ok(res),
+                            PollWithHeartbeat::Heartbeat => {
+                                yield Ok::<Bytes, std::io::Error>(Bytes::from_static(
+                                    SSE_KEEPALIVE_FRAME,
+                                ));
+                                schedule.advance_heartbeat();
+                            }
+                            PollWithHeartbeat::TimedOut => break Err(()),
+                        }
                     };
-                    // 9router stream.js watchdog: a deferred
-                    // response.completed gets 3s — not the full stall
-                    // budget — to receive its usage trailer.
-                    if translator_completion_pending(&t_state) {
-                        deadline = deadline.min(PENDING_COMPLETION_FLUSH);
-                    }
-                    let next = tokio::time::timeout(deadline, body.frame()).await;
                     let frame_result = match next {
                         Err(_elapsed) => {
                             // Deferred-completion watchdog fired: the usage
@@ -9900,6 +10073,133 @@ mod sse_first_chunk_clock_tests {
         );
         assert_eq!(first, std::time::Duration::from_secs(200));
         assert!(first < inter, "prefill must not wait the full stall budget");
+    }
+}
+
+#[cfg(test)]
+mod sse_keepalive_tests {
+    use super::{
+        poll_next_or_heartbeat, sse_keepalive_interval_from, KeepaliveSchedule, PollWithHeartbeat,
+        PENDING_COMPLETION_FLUSH, SSE_KEEPALIVE_FRAME, SSE_KEEPALIVE_INTERVAL_MS,
+    };
+    use std::time::Duration;
+
+    #[test]
+    fn env_parser_handles_disabled_default_and_positive_values() {
+        assert_eq!(sse_keepalive_interval_from(Some("0")), None);
+        assert_eq!(sse_keepalive_interval_from(Some(" 0 ")), None);
+        assert_eq!(
+            sse_keepalive_interval_from(None),
+            Some(Duration::from_millis(SSE_KEEPALIVE_INTERVAL_MS))
+        );
+        assert_eq!(
+            sse_keepalive_interval_from(None),
+            Some(Duration::from_secs(15))
+        );
+        assert_eq!(
+            sse_keepalive_interval_from(Some("not-a-number")),
+            Some(Duration::from_secs(15))
+        );
+        assert_eq!(
+            sse_keepalive_interval_from(Some("5000")),
+            Some(Duration::from_millis(5000))
+        );
+        assert_eq!(SSE_KEEPALIVE_FRAME, b": keep-alive\n\n");
+    }
+
+    async fn collect_poll_heartbeats<F>(
+        mut next_fut: std::pin::Pin<&mut F>,
+        schedule: &mut KeepaliveSchedule,
+    ) -> (Result<F::Output, ()>, Vec<Duration>, Duration)
+    where
+        F: std::future::Future,
+    {
+        let start = tokio::time::Instant::now();
+        let mut heartbeats = Vec::new();
+        let outcome = loop {
+            match poll_next_or_heartbeat(
+                next_fut.as_mut(),
+                schedule.stall_deadline,
+                schedule.next_heartbeat,
+            )
+            .await
+            {
+                PollWithHeartbeat::Item(v) => break Ok(v),
+                PollWithHeartbeat::Heartbeat => {
+                    heartbeats.push(start.elapsed());
+                    schedule.advance_heartbeat();
+                }
+                PollWithHeartbeat::TimedOut => break Err(()),
+            }
+        };
+        (outcome, heartbeats, start.elapsed())
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn fast_stream_emits_zero_heartbeats() {
+        let mut schedule = KeepaliveSchedule::with_timeouts(
+            Duration::from_secs(60),
+            Some(Duration::from_secs(15)),
+        );
+        let next_fut = std::pin::pin!(async {
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            "chunk"
+        });
+        let (outcome, heartbeats, elapsed) = collect_poll_heartbeats(next_fut, &mut schedule).await;
+        assert_eq!(outcome, Ok("chunk"));
+        assert!(
+            heartbeats.is_empty(),
+            "fast stream emitted heartbeats: {heartbeats:?}"
+        );
+        assert_eq!(elapsed, Duration::from_secs(1));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn silent_stream_for_35s_emits_two_heartbeats_then_returns_item() {
+        let mut schedule = KeepaliveSchedule::with_timeouts(
+            Duration::from_secs(60),
+            Some(Duration::from_secs(15)),
+        );
+        let next_fut = std::pin::pin!(async {
+            tokio::time::sleep(Duration::from_secs(35)).await;
+            "delayed-chunk"
+        });
+        let (outcome, heartbeats, elapsed) = collect_poll_heartbeats(next_fut, &mut schedule).await;
+        assert_eq!(outcome, Ok("delayed-chunk"));
+        assert_eq!(
+            heartbeats,
+            vec![Duration::from_secs(15), Duration::from_secs(30)]
+        );
+        assert_eq!(elapsed, Duration::from_secs(35));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn permanently_silent_stream_hits_stall_timeout_despite_heartbeats() {
+        let mut schedule = KeepaliveSchedule::with_timeouts(
+            Duration::from_secs(60),
+            Some(Duration::from_secs(15)),
+        );
+        let next_fut = std::pin::pin!(std::future::pending::<()>());
+        let (outcome, heartbeats, elapsed) = collect_poll_heartbeats(next_fut, &mut schedule).await;
+        assert_eq!(outcome, Err(()));
+        assert_eq!(
+            heartbeats,
+            vec![
+                Duration::from_secs(15),
+                Duration::from_secs(30),
+                Duration::from_secs(45),
+            ]
+        );
+        assert_eq!(elapsed, Duration::from_secs(60));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn completion_pending_disables_heartbeat_and_keeps_flush_deadline() {
+        let start = tokio::time::Instant::now();
+        let schedule =
+            KeepaliveSchedule::for_stream("openai", true, true, Some(Duration::from_secs(1)));
+        assert_eq!(schedule.next_heartbeat, None);
+        assert_eq!(schedule.stall_deadline - start, PENDING_COMPLETION_FLUSH);
     }
 }
 

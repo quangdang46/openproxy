@@ -39,6 +39,7 @@ fn emit_version() {
         .unwrap_or_else(|| format!("v{}", env!("CARGO_PKG_VERSION")));
 
     println!("cargo:rustc-env=OPENPROXY_VERSION={from_tag}");
+    println!("cargo:rerun-if-env-changed=GITHUB_REF_NAME");
     // Say so once, so a stale Cargo.toml is visible in the build log rather
     // than only in a user's bug report.
     if from_tag != format!("v{}", env!("CARGO_PKG_VERSION")) {

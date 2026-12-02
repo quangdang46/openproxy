@@ -7,6 +7,57 @@ export const APP_CONFIG = {
   version: pkg.version,
 } as const;
 
+export interface RuntimeVersionInfo {
+  currentVersion: string;
+  latestVersion: string | null;
+  hasUpdate: boolean;
+}
+
+let runtimeVersionPromise: Promise<RuntimeVersionInfo | null> | null = null;
+
+function normalizeVersion(value: unknown): string {
+  return typeof value === "string" ? value.trim().replace(/^v/i, "") : "";
+}
+
+/**
+ * Fetches runtime binary version metadata from `/api/version` once per page session.
+ * Resets the cached promise on error or non-OK responses so later mounts can retry.
+ */
+export function fetchRuntimeVersion(): Promise<RuntimeVersionInfo | null> {
+  if (runtimeVersionPromise) {
+    return runtimeVersionPromise;
+  }
+
+  const pending = fetch("/api/version")
+    .then(async (res): Promise<RuntimeVersionInfo | null> => {
+      if (!res.ok) {
+        if (runtimeVersionPromise === pending) runtimeVersionPromise = null;
+        return null;
+      }
+      const data = (await res.json()) as {
+        currentVersion?: unknown;
+        latestVersion?: unknown;
+        hasUpdate?: unknown;
+      } | null;
+      if (!data || typeof data !== "object") {
+        if (runtimeVersionPromise === pending) runtimeVersionPromise = null;
+        return null;
+      }
+      return {
+        currentVersion: normalizeVersion(data.currentVersion),
+        latestVersion: normalizeVersion(data.latestVersion) || null,
+        hasUpdate: data.hasUpdate === true,
+      };
+    })
+    .catch(() => {
+      if (runtimeVersionPromise === pending) runtimeVersionPromise = null;
+      return null;
+    });
+
+  runtimeVersionPromise = pending;
+  return pending;
+}
+
 // GitHub configuration
 export const GITHUB_CONFIG = {
   changelogUrl:

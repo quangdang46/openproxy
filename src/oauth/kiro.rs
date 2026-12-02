@@ -858,6 +858,21 @@ pub async fn refresh_external_idp_token(
     refresh_token: &str,
     provider_specific_data: &std::collections::BTreeMap<String, serde_json::Value>,
 ) -> Result<TokenPollResponse, KiroError> {
+    let client =
+        crate::oauth::token_refresh::build_refresh_client(None).map_err(|e| KiroError {
+            error: "client_error".to_string(),
+            error_description: Some(e),
+        })?;
+    refresh_external_idp_token_with_client(&client, refresh_token, provider_specific_data).await
+}
+
+/// Refresh an external_idp token via Microsoft Entra form-urlencoded POST using
+/// the caller-supplied HTTP client.
+pub async fn refresh_external_idp_token_with_client(
+    client: &reqwest::Client,
+    refresh_token: &str,
+    provider_specific_data: &std::collections::BTreeMap<String, serde_json::Value>,
+) -> Result<TokenPollResponse, KiroError> {
     if refresh_token.trim().is_empty() {
         return Err(KiroError {
             error: "missing_refresh_token".to_string(),
@@ -866,7 +881,6 @@ pub async fn refresh_external_idp_token(
     }
 
     let params = build_external_idp_refresh_params(provider_specific_data)?;
-    let client = reqwest::Client::new();
     let response = client
         .post(&params.token_endpoint)
         .header("Content-Type", "application/x-www-form-urlencoded")

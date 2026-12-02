@@ -1334,6 +1334,87 @@ fn retry_policy(status: http::StatusCode) -> (u32, u64) {
     }
 }
 
+/// Hard ceiling (15s) on any single upstream retry sleep so neither
+/// exponential backoff nor an oversized `Retry-After` stalls a request.
+const MAX_RETRY_DELAY_MS: u64 = 15_000;
+
+/// Compute the sleep duration before retry attempt `retry_index` (0-based).
+///
+/// Honors a valid positive `Retry-After` header (numeric seconds or future
+/// RFC 2822 HTTP-date), clamped to `[100ms, MAX_RETRY_DELAY_MS]`. Otherwise
+/// applies capped exponential backoff with equal jitter in `[0.5 * exp, exp]`,
+/// where `jitter_unit` in `[0.0, 1.0]` selects the point in the jitter window.
+fn compute_retry_delay_with_jitter(
+    base_delay_ms: u64,
+    retry_index: u32,
+    retry_after_header: Option<&str>,
+    jitter_unit: f64,
+) -> Duration {
+    if let Some(raw) = retry_after_header {
+        let trimmed = raw.trim();
+        if !trimmed.is_empty() {
+            if let Ok(secs) = trimmed.parse::<f64>() {
+                if secs.is_finite() && secs > 0.0 {
+                    let ms = (secs * 1_000.0).round();
+                    let clamped_ms = if ms >= MAX_RETRY_DELAY_MS as f64 {
+                        MAX_RETRY_DELAY_MS
+                    } else {
+                        (ms as u64).clamp(100, MAX_RETRY_DELAY_MS)
+                    };
+                    return Duration::from_millis(clamped_ms);
+                }
+            } else if let Ok(expires) = chrono::DateTime::parse_from_rfc2822(trimmed) {
+                let delta_ms = expires
+                    .signed_duration_since(chrono::Utc::now())
+                    .num_milliseconds();
+                if delta_ms > 0 {
+                    let clamped_ms = (delta_ms as u64).clamp(100, MAX_RETRY_DELAY_MS);
+                    return Duration::from_millis(clamped_ms);
+                }
+            }
+        }
+    }
+
+    let exp = base_delay_ms
+        .saturating_mul(1u64 << retry_index.min(4))
+        .min(MAX_RETRY_DELAY_MS);
+    let unit = if jitter_unit.is_finite() {
+        jitter_unit.clamp(0.0, 1.0)
+    } else {
+        0.5
+    };
+    let half = exp / 2;
+    let jitter = ((exp - half) as f64 * unit).round() as u64;
+    Duration::from_millis(half + jitter)
+}
+
+/// Production wrapper around [`compute_retry_delay_with_jitter`] using random equal jitter.
+fn compute_retry_delay(
+    base_delay_ms: u64,
+    retry_index: u32,
+    retry_after_header: Option<&str>,
+) -> Duration {
+    compute_retry_delay_with_jitter(
+        base_delay_ms,
+        retry_index,
+        retry_after_header,
+        rand::random::<f64>(),
+    )
+}
+
+/// Extract `Retry-After` from an upstream error response and compute the jittered retry delay.
+fn retry_delay_for_response(
+    status: http::StatusCode,
+    retry_index: u32,
+    upstream: &UpstreamResponse,
+) -> Duration {
+    let retry_after = upstream
+        .headers()
+        .get("retry-after")
+        .and_then(|v| v.to_str().ok());
+    compute_retry_delay(retry_policy(status).1, retry_index, retry_after)
+}
+
 impl DefaultExecutor {
     pub fn new(
         provider: impl Into<String>,
@@ -2824,15 +2905,16 @@ impl DefaultExecutor {
                             // Network exception → force a fresh socket on retry
                             // (base.js: `forceFreshSocketByUrl[urlIndex] = true`).
                             force_fresh_socket = true;
+                            let delay = compute_retry_delay(delay_ms, retry, None);
                             tracing::warn!(
                                 target: "openproxy::executor",
                                 provider = %self.provider,
                                 attempt = retry + 1,
                                 max_attempts,
-                                delay_ms,
+                                delay_ms = delay.as_millis() as u64,
                                 "network error, retrying"
                             );
-                            tokio::time::sleep(Duration::from_millis(delay_ms)).await;
+                            tokio::time::sleep(delay).await;
                             continue;
                         }
                         // Retries for this URL are spent. Fall through to the
@@ -3019,13 +3101,15 @@ impl DefaultExecutor {
                     break;
                 }
 
-                // 502 Bad Gateway: 3 retries x 3s, then surface the raw 502.
+                // 502 Bad Gateway: 3 retries with exponential backoff + jitter (or Retry-After),
+                // then surface the raw 502.
                 // A 502 from an edge is typically a poisoned keep-alive
                 // socket — retry fresh (base.js forceFreshSocketByUrl).
                 if status == http::StatusCode::BAD_GATEWAY {
                     if retry < retry_policy(status).0 {
                         force_fresh_socket = true;
-                        tokio::time::sleep(Duration::from_millis(retry_policy(status).1)).await;
+                        tokio::time::sleep(retry_delay_for_response(status, retry, &upstream))
+                            .await;
                         continue;
                     }
                     return Ok(ExecutionResponse {
@@ -3041,10 +3125,12 @@ impl DefaultExecutor {
                     });
                 }
 
-                // 503 Service Unavailable: 3 retries x 2s, then surface the raw 503.
+                // 503 Service Unavailable: 3 retries with exponential backoff + jitter (or Retry-After),
+                // then surface the raw 503.
                 if status == http::StatusCode::SERVICE_UNAVAILABLE {
                     if retry < retry_policy(status).0 {
-                        tokio::time::sleep(Duration::from_millis(retry_policy(status).1)).await;
+                        tokio::time::sleep(retry_delay_for_response(status, retry, &upstream))
+                            .await;
                         continue;
                     }
                     return Ok(ExecutionResponse {
@@ -3060,10 +3146,11 @@ impl DefaultExecutor {
                     });
                 }
 
-                // 504 Gateway Timeout: 2 retries x 3s
+                // 504 Gateway Timeout: 2 retries with exponential backoff + jitter (or Retry-After).
                 if status == http::StatusCode::GATEWAY_TIMEOUT {
                     if retry < retry_policy(status).0 {
-                        tokio::time::sleep(Duration::from_millis(retry_policy(status).1)).await;
+                        tokio::time::sleep(retry_delay_for_response(status, retry, &upstream))
+                            .await;
                         continue;
                     }
                     // After 2 retries, fall through to next fallback URL, but
@@ -4957,6 +5044,115 @@ mod retry_policy_tests {
                 "{code} must not be retried on the same url"
             );
         }
+    }
+
+    #[test]
+    fn compute_retry_delay_exponential_backoff_and_cap() {
+        // With jitter_unit = 1.0, equal jitter yields the full exponential value.
+        assert_eq!(
+            compute_retry_delay_with_jitter(3_000, 0, None, 1.0),
+            Duration::from_millis(3_000)
+        );
+        assert_eq!(
+            compute_retry_delay_with_jitter(3_000, 1, None, 1.0),
+            Duration::from_millis(6_000)
+        );
+        assert_eq!(
+            compute_retry_delay_with_jitter(3_000, 2, None, 1.0),
+            Duration::from_millis(12_000)
+        );
+        assert_eq!(
+            compute_retry_delay_with_jitter(3_000, 3, None, 1.0),
+            Duration::from_millis(15_000)
+        );
+        // Large retry_index is safely capped without shift overflow.
+        assert_eq!(
+            compute_retry_delay_with_jitter(3_000, 100, None, 1.0),
+            Duration::from_millis(15_000)
+        );
+    }
+
+    #[test]
+    fn compute_retry_delay_equal_jitter_bounds() {
+        // retry_index = 1 on base 3000ms -> exp = 6000ms -> [3000ms, 6000ms].
+        assert_eq!(
+            compute_retry_delay_with_jitter(3_000, 1, None, 0.0),
+            Duration::from_millis(3_000)
+        );
+        assert_eq!(
+            compute_retry_delay_with_jitter(3_000, 1, None, 0.5),
+            Duration::from_millis(4_500)
+        );
+        assert_eq!(
+            compute_retry_delay_with_jitter(3_000, 1, None, 1.0),
+            Duration::from_millis(6_000)
+        );
+        // Out-of-range or non-finite jitter values clamp/default safely.
+        assert_eq!(
+            compute_retry_delay_with_jitter(3_000, 1, None, -5.0),
+            Duration::from_millis(3_000)
+        );
+        assert_eq!(
+            compute_retry_delay_with_jitter(3_000, 1, None, 9.0),
+            Duration::from_millis(6_000)
+        );
+        assert_eq!(
+            compute_retry_delay_with_jitter(3_000, 1, None, f64::NAN),
+            Duration::from_millis(4_500)
+        );
+    }
+
+    #[test]
+    fn compute_retry_delay_honors_numeric_retry_after_with_clamping() {
+        assert_eq!(
+            compute_retry_delay_with_jitter(3_000, 0, Some(" 2 "), 0.0),
+            Duration::from_millis(2_000)
+        );
+        assert_eq!(
+            compute_retry_delay_with_jitter(3_000, 0, Some("0.05"), 0.0),
+            Duration::from_millis(100)
+        );
+        assert_eq!(
+            compute_retry_delay_with_jitter(3_000, 0, Some("120"), 0.0),
+            Duration::from_millis(15_000)
+        );
+    }
+
+    #[test]
+    fn compute_retry_delay_invalid_or_non_positive_retry_after_falls_back() {
+        for bad in [
+            "",
+            "   ",
+            "0",
+            "-5",
+            "NaN",
+            "inf",
+            "-inf",
+            "not-a-date",
+            "Wed, 21 Oct 2015 07:28:00 GMT",
+        ] {
+            assert_eq!(
+                compute_retry_delay_with_jitter(3_000, 1, Some(bad), 0.5),
+                Duration::from_millis(4_500),
+                "Retry-After={bad:?} should fall back to exponential backoff with jitter"
+            );
+        }
+    }
+
+    #[test]
+    fn compute_retry_delay_honors_future_http_date_retry_after() {
+        let future_short = (chrono::Utc::now() + chrono::Duration::seconds(5)).to_rfc2822();
+        let d_short = compute_retry_delay_with_jitter(3_000, 0, Some(&future_short), 0.0);
+        assert!(
+            d_short >= Duration::from_millis(3_500) && d_short <= Duration::from_millis(5_500),
+            "expected ~5s delay, got {d_short:?}"
+        );
+
+        let future_long = (chrono::Utc::now() + chrono::Duration::seconds(120)).to_rfc2822();
+        assert_eq!(
+            compute_retry_delay_with_jitter(3_000, 0, Some(&future_long), 0.0),
+            Duration::from_millis(15_000)
+        );
     }
 
     // ─── anthropic-beta merge (bead .20) ───────────────────────────

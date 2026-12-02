@@ -16,6 +16,8 @@ use crate::core::tls::ensure_rustls_provider;
 
 pub const CLIENT_POOL_MAX_IDLE_PER_HOST: usize = 8;
 pub const CLIENT_POOL_TCP_KEEPALIVE: Duration = Duration::from_secs(60);
+pub const CLIENT_POOL_HTTP2_KEEPALIVE_INTERVAL: Duration = Duration::from_secs(30);
+pub const CLIENT_POOL_HTTP2_KEEPALIVE_TIMEOUT: Duration = Duration::from_secs(15);
 pub const DEFAULT_CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
 pub const DEFAULT_STREAM_TIMEOUT: Duration = Duration::from_secs(180);
 
@@ -393,6 +395,7 @@ fn build_reqwest_client(
         })
         .pool_max_idle_per_host(CLIENT_POOL_MAX_IDLE_PER_HOST)
         .tcp_keepalive(CLIENT_POOL_TCP_KEEPALIVE)
+        .tcp_nodelay(true)
         .connect_timeout(timeout.connect)
         // Per-READ idle timeout, not a whole-lifecycle cap.
         //
@@ -456,6 +459,10 @@ fn build_hyper_client(timeout: ClientTimeout) -> Result<Arc<DirectHyperClient>, 
     builder.pool_idle_timeout(pool_idle_timeout());
     builder.pool_max_idle_per_host(CLIENT_POOL_MAX_IDLE_PER_HOST);
     builder.pool_timer(TokioTimer::new());
+    builder.timer(TokioTimer::new());
+    builder.http2_keep_alive_interval(Some(CLIENT_POOL_HTTP2_KEEPALIVE_INTERVAL));
+    builder.http2_keep_alive_timeout(CLIENT_POOL_HTTP2_KEEPALIVE_TIMEOUT);
+    builder.http2_keep_alive_while_idle(true);
 
     Ok(Arc::new(builder.build(https)))
 }

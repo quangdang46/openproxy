@@ -46,6 +46,60 @@ use tokio::sync::OnceCell;
 use super::TOKEN_EXPIRY_BUFFER_MS;
 
 // ---------------------------------------------------------------------------
+// Shared HTTP client & timeout policy
+// ---------------------------------------------------------------------------
+
+/// TCP/TLS connect timeout for OAuth token refresh HTTP requests.
+pub const OAUTH_REFRESH_CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
+/// Total request timeout for OAuth token refresh HTTP requests.
+pub const OAUTH_REFRESH_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// Shared default HTTP client (no proxy) reused across OAuth token refreshes.
+static DEFAULT_REFRESH_CLIENT: Lazy<reqwest::Client> = Lazy::new(|| {
+    build_refresh_client_with_timeouts(None, OAUTH_REFRESH_CONNECT_TIMEOUT, OAUTH_REFRESH_TIMEOUT)
+        .expect("default OAuth refresh reqwest client must build")
+});
+
+fn build_refresh_client_with_timeouts(
+    proxy: Option<&crate::core::proxy::ProxyTarget>,
+    connect_timeout: Duration,
+    request_timeout: Duration,
+) -> Result<reqwest::Client, String> {
+    let mut builder = reqwest::Client::builder()
+        .connect_timeout(connect_timeout)
+        .timeout(request_timeout);
+
+    if let Some(target) = proxy {
+        let url = target.url.trim();
+        if !url.is_empty() {
+            let reqwest_proxy = reqwest::Proxy::all(url)
+                .map_err(|e| format!("Invalid OAuth refresh proxy URL: {e}"))?
+                .no_proxy(reqwest::NoProxy::from_string(&target.no_proxy));
+            builder = builder.proxy(reqwest_proxy);
+        }
+    }
+
+    builder
+        .build()
+        .map_err(|e| format!("Failed to build OAuth refresh HTTP client: {e}"))
+}
+
+/// Return the shared default OAuth refresh client when `proxy` is absent or
+/// empty, or build a proxy-configured client with the same refresh timeouts.
+pub fn build_refresh_client(
+    proxy: Option<&crate::core::proxy::ProxyTarget>,
+) -> Result<reqwest::Client, String> {
+    match proxy {
+        Some(target) if !target.url.trim().is_empty() => build_refresh_client_with_timeouts(
+            Some(target),
+            OAUTH_REFRESH_CONNECT_TIMEOUT,
+            OAUTH_REFRESH_TIMEOUT,
+        ),
+        _ => Ok(DEFAULT_REFRESH_CLIENT.clone()),
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Retry with jittered backoff
 // ---------------------------------------------------------------------------
 
@@ -392,7 +446,13 @@ pub fn should_refresh_credentials(
 ///
 /// POST JSON to `https://api.anthropic.com/v1/oauth/token`.
 pub async fn refresh_claude_oauth_token(refresh_token: &str) -> Result<RefreshResult, String> {
-    let client = reqwest::Client::new();
+    refresh_claude_oauth_token_with_client(&DEFAULT_REFRESH_CLIENT, refresh_token).await
+}
+
+async fn refresh_claude_oauth_token_with_client(
+    client: &reqwest::Client,
+    refresh_token: &str,
+) -> Result<RefreshResult, String> {
     let body = serde_json::json!({
         "grant_type": "refresh_token",
         "refresh_token": refresh_token,
@@ -413,7 +473,15 @@ pub async fn refresh_claude_oauth_token(refresh_token: &str) -> Result<RefreshRe
 ///
 /// POST form-urlencoded to the OpenAI Auth0 token endpoint.
 pub async fn refresh_codex_token(refresh_token: &str) -> Result<RefreshResult, String> {
+    refresh_codex_token_with_client(&DEFAULT_REFRESH_CLIENT, refresh_token).await
+}
+
+async fn refresh_codex_token_with_client(
+    client: &reqwest::Client,
+    refresh_token: &str,
+) -> Result<RefreshResult, String> {
     refresh_form_token(
+        client,
         &codex_token_url(),
         vec![
             ("grant_type", "refresh_token"),
@@ -441,7 +509,23 @@ pub async fn refresh_google_token(
     client_id: &str,
     client_secret: &str,
 ) -> Result<RefreshResult, String> {
+    refresh_google_token_with_client(
+        &DEFAULT_REFRESH_CLIENT,
+        refresh_token,
+        client_id,
+        client_secret,
+    )
+    .await
+}
+
+async fn refresh_google_token_with_client(
+    client: &reqwest::Client,
+    refresh_token: &str,
+    client_id: &str,
+    client_secret: &str,
+) -> Result<RefreshResult, String> {
     refresh_form_token(
+        client,
         GOOGLE_TOKEN_URL,
         vec![
             ("grant_type", "refresh_token"),
@@ -455,7 +539,13 @@ pub async fn refresh_google_token(
 
 /// Refresh an iFlow access token (uses Basic Auth).
 pub async fn refresh_iflow_token(refresh_token: &str) -> Result<RefreshResult, String> {
-    let client = reqwest::Client::new();
+    refresh_iflow_token_with_client(&DEFAULT_REFRESH_CLIENT, refresh_token).await
+}
+
+async fn refresh_iflow_token_with_client(
+    client: &reqwest::Client,
+    refresh_token: &str,
+) -> Result<RefreshResult, String> {
     let basic = base64::Engine::encode(
         &base64::engine::general_purpose::STANDARD,
         format!(
@@ -487,7 +577,15 @@ const GITHUB_OAUTH_CLIENT_ID: &str = "Iv1.b507a08c87ecfe98";
 /// Note: GitHub's token refresh response does *not* include a `refresh_token`
 /// field. The `refresh_token` in the returned `RefreshResult` will be `None`.
 pub async fn refresh_github_token(refresh_token: &str) -> Result<RefreshResult, String> {
+    refresh_github_token_with_client(&DEFAULT_REFRESH_CLIENT, refresh_token).await
+}
+
+async fn refresh_github_token_with_client(
+    client: &reqwest::Client,
+    refresh_token: &str,
+) -> Result<RefreshResult, String> {
     refresh_form_token(
+        client,
         GITHUB_OAUTH_TOKEN_URL,
         vec![
             ("grant_type", "refresh_token"),
@@ -504,7 +602,13 @@ pub async fn refresh_github_token(refresh_token: &str) -> Result<RefreshResult, 
 /// (not a refresh token) and performs a **GET** request.
 /// Auth scheme is `token` (not Bearer) — 9router parity.
 pub async fn refresh_copilot_token(access_token: &str) -> Result<RefreshResult, String> {
-    let client = reqwest::Client::new();
+    refresh_copilot_token_with_client(&DEFAULT_REFRESH_CLIENT, access_token).await
+}
+
+async fn refresh_copilot_token_with_client(
+    client: &reqwest::Client,
+    access_token: &str,
+) -> Result<RefreshResult, String> {
     let resp = client
         .get(GITHUB_COPILOT_TOKEN_URL)
         .header(AUTHORIZATION, format!("token {access_token}"))
@@ -555,14 +659,30 @@ pub async fn refresh_kiro_token(
     refresh_token: &str,
     provider_specific_data: &std::collections::BTreeMap<String, Value>,
 ) -> Result<RefreshResult, String> {
+    refresh_kiro_token_with_client(
+        &DEFAULT_REFRESH_CLIENT,
+        refresh_token,
+        provider_specific_data,
+    )
+    .await
+}
+
+async fn refresh_kiro_token_with_client(
+    client: &reqwest::Client,
+    refresh_token: &str,
+    provider_specific_data: &std::collections::BTreeMap<String, Value>,
+) -> Result<RefreshResult, String> {
     // Enterprise Microsoft Entra (CLIProxyAPI) — must be checked before the
     // clientId+clientSecret OIDC branch, because external_idp also carries
     // clientId (without clientSecret) in PSD.
     if crate::oauth::kiro::is_external_idp_auth(provider_specific_data) {
-        let poll =
-            crate::oauth::kiro::refresh_external_idp_token(refresh_token, provider_specific_data)
-                .await
-                .map_err(|e| e.to_string())?;
+        let poll = crate::oauth::kiro::refresh_external_idp_token_with_client(
+            client,
+            refresh_token,
+            provider_specific_data,
+        )
+        .await
+        .map_err(|e| e.to_string())?;
 
         let access_token = poll
             .access_token
@@ -578,7 +698,6 @@ pub async fn refresh_kiro_token(
         });
     }
 
-    let client = reqwest::Client::new();
     let (url, body) = if let (Some(client_id), Some(client_secret)) = (
         provider_specific_data
             .get("clientId")
@@ -659,8 +778,16 @@ pub async fn refresh_kiro_token(
 ///
 /// Uses the standard xAI auth endpoint.
 pub async fn refresh_xai_token(refresh_token: &str) -> Result<RefreshResult, String> {
+    refresh_xai_token_with_client(&DEFAULT_REFRESH_CLIENT, refresh_token).await
+}
+
+async fn refresh_xai_token_with_client(
+    client: &reqwest::Client,
+    refresh_token: &str,
+) -> Result<RefreshResult, String> {
     let token_url = resolve_xai_token_url();
     refresh_form_token(
+        client,
         &token_url,
         vec![
             ("grant_type", "refresh_token"),
@@ -681,7 +808,15 @@ fn resolve_xai_token_url() -> String {
 
 /// Refresh an OpenAI access token (same flow as codex).
 pub async fn refresh_openai_token(refresh_token: &str) -> Result<RefreshResult, String> {
+    refresh_openai_token_with_client(&DEFAULT_REFRESH_CLIENT, refresh_token).await
+}
+
+async fn refresh_openai_token_with_client(
+    client: &reqwest::Client,
+    refresh_token: &str,
+) -> Result<RefreshResult, String> {
     refresh_form_token(
+        client,
         &codex_token_url(),
         vec![
             ("grant_type", "refresh_token"),
@@ -699,7 +834,14 @@ pub async fn refresh_kimi_coding_token(
     refresh_token: &str,
     device_id: Option<&str>,
 ) -> Result<RefreshResult, String> {
-    let client = reqwest::Client::new();
+    refresh_kimi_coding_token_with_client(&DEFAULT_REFRESH_CLIENT, refresh_token, device_id).await
+}
+
+async fn refresh_kimi_coding_token_with_client(
+    client: &reqwest::Client,
+    refresh_token: &str,
+    device_id: Option<&str>,
+) -> Result<RefreshResult, String> {
     let mut request = client
         .post("https://auth.kimi.com/api/oauth/token")
         .header(CONTENT_TYPE, "application/x-www-form-urlencoded")
@@ -728,7 +870,13 @@ pub async fn refresh_kimi_coding_token(
 
 /// Refresh a KiloCode access token.
 pub async fn refresh_kilocode_token(refresh_token: &str) -> Result<RefreshResult, String> {
-    let client = reqwest::Client::new();
+    refresh_kilocode_token_with_client(&DEFAULT_REFRESH_CLIENT, refresh_token).await
+}
+
+async fn refresh_kilocode_token_with_client(
+    client: &reqwest::Client,
+    refresh_token: &str,
+) -> Result<RefreshResult, String> {
     let resp = client
         .post("https://api.kilo.ai/oauth/token")
         .header(CONTENT_TYPE, "application/x-www-form-urlencoded")
@@ -746,7 +894,13 @@ pub async fn refresh_kilocode_token(refresh_token: &str) -> Result<RefreshResult
 
 /// Refresh a Cline access token.
 pub async fn refresh_cline_token(refresh_token: &str) -> Result<RefreshResult, String> {
-    let client = reqwest::Client::new();
+    refresh_cline_token_with_client(&DEFAULT_REFRESH_CLIENT, refresh_token).await
+}
+
+async fn refresh_cline_token_with_client(
+    client: &reqwest::Client,
+    refresh_token: &str,
+) -> Result<RefreshResult, String> {
     let resp = client
         .post(CLINE_REFRESH_URL)
         .header(CONTENT_TYPE, "application/json")
@@ -808,7 +962,15 @@ pub async fn refresh_cline_token(refresh_token: &str) -> Result<RefreshResult, S
 
 /// Refresh a GitLab access token.
 pub async fn refresh_gitlab_token(refresh_token: &str) -> Result<RefreshResult, String> {
+    refresh_gitlab_token_with_client(&DEFAULT_REFRESH_CLIENT, refresh_token).await
+}
+
+async fn refresh_gitlab_token_with_client(
+    client: &reqwest::Client,
+    refresh_token: &str,
+) -> Result<RefreshResult, String> {
     refresh_form_token(
+        client,
         GITLAB_TOKEN_URL,
         vec![
             ("grant_type", "refresh_token"),
@@ -821,7 +983,13 @@ pub async fn refresh_gitlab_token(refresh_token: &str) -> Result<RefreshResult, 
 
 /// Refresh a CodeBuddy access token.
 pub async fn refresh_codebuddy_token(refresh_token: &str) -> Result<RefreshResult, String> {
-    let client = reqwest::Client::new();
+    refresh_codebuddy_token_with_client(&DEFAULT_REFRESH_CLIENT, refresh_token).await
+}
+
+async fn refresh_codebuddy_token_with_client(
+    client: &reqwest::Client,
+    refresh_token: &str,
+) -> Result<RefreshResult, String> {
     let resp = client
         .post("https://copilot.tencent.com/oauth/token")
         .header(CONTENT_TYPE, "application/x-www-form-urlencoded")
@@ -843,7 +1011,13 @@ pub async fn refresh_codebuddy_token(refresh_token: &str) -> Result<RefreshResul
 /// `X-Refresh-Token` header (not form-urlencoded OAuth). Response:
 /// `{ code: 0, data: { accessToken, refreshToken?, expiresIn? } }`.
 pub async fn refresh_codebuddy_cn_token(refresh_token: &str) -> Result<RefreshResult, String> {
-    let client = reqwest::Client::new();
+    refresh_codebuddy_cn_token_with_client(&DEFAULT_REFRESH_CLIENT, refresh_token).await
+}
+
+async fn refresh_codebuddy_cn_token_with_client(
+    client: &reqwest::Client,
+    refresh_token: &str,
+) -> Result<RefreshResult, String> {
     let resp = client
         .post("https://copilot.tencent.com/v2/plugin/auth/token/refresh")
         .header(CONTENT_TYPE, "application/json")
@@ -934,6 +1108,14 @@ pub async fn refresh_minimax_code_token(
     provider: &str,
     refresh_token: &str,
 ) -> Result<RefreshResult, String> {
+    refresh_minimax_code_token_with_client(&DEFAULT_REFRESH_CLIENT, provider, refresh_token).await
+}
+
+async fn refresh_minimax_code_token_with_client(
+    client: &reqwest::Client,
+    provider: &str,
+    refresh_token: &str,
+) -> Result<RefreshResult, String> {
     let token_url = match provider {
         "minimax-code" => "https://account.minimax.cn/oauth2/token",
         "minimax-code-global" => "https://account.minimax.io/oauth2/token",
@@ -943,10 +1125,6 @@ pub async fn refresh_minimax_code_token(
         return Err("MiniMax Code: no refresh token".to_string());
     }
 
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(30))
-        .build()
-        .map_err(|e| e.to_string())?;
     let resp = client
         .post(token_url)
         .header(CONTENT_TYPE, "application/x-www-form-urlencoded")
@@ -1014,7 +1192,13 @@ pub async fn refresh_minimax_code_token(
 /// POST ExchangeToken with JSON body `{ClientID, RefreshToken, ClientSecret, UserID}`.
 /// Response: `{Result: {AccessToken, RefreshToken, TokenType, ExpiresAt}}`.
 pub async fn refresh_trae_token(refresh_token: &str) -> Result<RefreshResult, String> {
-    let client = reqwest::Client::new();
+    refresh_trae_token_with_client(&DEFAULT_REFRESH_CLIENT, refresh_token).await
+}
+
+async fn refresh_trae_token_with_client(
+    client: &reqwest::Client,
+    refresh_token: &str,
+) -> Result<RefreshResult, String> {
     let resp = client
         .post("https://api.marscode.com/cloudide/api/v3/trae/oauth/ExchangeToken")
         .header(CONTENT_TYPE, "application/json")
@@ -1090,7 +1274,13 @@ pub async fn refresh_trae_token(refresh_token: &str) -> Result<RefreshResult, St
 /// 9router parity: `open-sse/services/tokenRefresh/providers.js:566-615`.
 /// Same wire format as codebuddy-cn but with `X-Domain: "www.codebuddy.ai"`.
 pub async fn refresh_codebuddy_intl_token(refresh_token: &str) -> Result<RefreshResult, String> {
-    let client = reqwest::Client::new();
+    refresh_codebuddy_intl_token_with_client(&DEFAULT_REFRESH_CLIENT, refresh_token).await
+}
+
+async fn refresh_codebuddy_intl_token_with_client(
+    client: &reqwest::Client,
+    refresh_token: &str,
+) -> Result<RefreshResult, String> {
     let resp = client
         .post("https://www.codebuddy.ai/v2/plugin/auth/token/refresh")
         .header(CONTENT_TYPE, "application/json")
@@ -1164,7 +1354,13 @@ pub async fn refresh_codebuddy_intl_token(refresh_token: &str) -> Result<Refresh
 /// the refresh result must carry the new agent key (or the raw OAuth access
 /// token when minting fails) rather than the Portal token itself.
 pub async fn refresh_nous_token(refresh_token: &str) -> Result<RefreshResult, String> {
-    let client = reqwest::Client::new();
+    refresh_nous_token_with_client(&DEFAULT_REFRESH_CLIENT, refresh_token).await
+}
+
+async fn refresh_nous_token_with_client(
+    client: &reqwest::Client,
+    refresh_token: &str,
+) -> Result<RefreshResult, String> {
     let response = client
         .post(crate::oauth::nous::TOKEN_URL)
         .header(CONTENT_TYPE, "application/x-www-form-urlencoded")
@@ -1210,7 +1406,7 @@ pub async fn refresh_nous_token(refresh_token: &str) -> Result<RefreshResult, St
         .or_else(|| Some(refresh_token.to_string()));
 
     // Minting is best-effort: upstream falls back to the OAuth access token.
-    let agent_key = crate::oauth::nous::mint_agent_key(&access_token)
+    let agent_key = crate::oauth::nous::mint_agent_key_with_client(client, &access_token)
         .await
         .ok()
         .flatten();
@@ -1246,20 +1442,32 @@ pub async fn dispatch_oauth_refresh(
     refresh_token: &str,
     provider_specific_data: &std::collections::BTreeMap<String, Value>,
 ) -> Result<RefreshResult, String> {
+    dispatch_oauth_refresh_with_proxy(provider, refresh_token, provider_specific_data, None).await
+}
+
+/// Dispatch to the correct per-provider token refresh function with optional
+/// outbound proxy configuration and shared client timeouts.
+pub async fn dispatch_oauth_refresh_with_proxy(
+    provider: &str,
+    refresh_token: &str,
+    provider_specific_data: &std::collections::BTreeMap<String, Value>,
+    proxy: Option<&crate::core::proxy::ProxyTarget>,
+) -> Result<RefreshResult, String> {
+    let client = build_refresh_client(proxy)?;
     match provider {
         "claude" | "anthropic" => {
             let rt = refresh_token.to_string();
             dedup_refresh(provider, refresh_token, move || {
-                let rt = rt.clone();
-                async move { refresh_claude_oauth_token(&rt).await }
+                let (client, rt) = (client.clone(), rt.clone());
+                async move { refresh_claude_oauth_token_with_client(&client, &rt).await }
             })
             .await
         }
         "codex" | "opencode" => {
             let rt = refresh_token.to_string();
             dedup_refresh(provider, refresh_token, move || {
-                let rt = rt.clone();
-                async move { refresh_codex_token(&rt).await }
+                let (client, rt) = (client.clone(), rt.clone());
+                async move { refresh_codex_token_with_client(&client, &rt).await }
             })
             .await
         }
@@ -1268,8 +1476,9 @@ pub async fn dispatch_oauth_refresh(
             let cid = GEMINI_CLIENT_ID.to_string();
             let csec = crate::oauth::secret::gemini_cli_client_secret().to_string();
             dedup_refresh(provider, refresh_token, move || {
-                let (rt, cid, csec) = (rt.clone(), cid.clone(), csec.clone());
-                async move { refresh_google_token(&rt, &cid, &csec).await }
+                let (client, rt, cid, csec) =
+                    (client.clone(), rt.clone(), cid.clone(), csec.clone());
+                async move { refresh_google_token_with_client(&client, &rt, &cid, &csec).await }
             })
             .await
         }
@@ -1278,16 +1487,17 @@ pub async fn dispatch_oauth_refresh(
             let cid = ANTIGRAVITY_CLIENT_ID.to_string();
             let csec = crate::oauth::secret::antigravity_client_secret().to_string();
             dedup_refresh(provider, refresh_token, move || {
-                let (rt, cid, csec) = (rt.clone(), cid.clone(), csec.clone());
-                async move { refresh_google_token(&rt, &cid, &csec).await }
+                let (client, rt, cid, csec) =
+                    (client.clone(), rt.clone(), cid.clone(), csec.clone());
+                async move { refresh_google_token_with_client(&client, &rt, &cid, &csec).await }
             })
             .await
         }
         "xai" => {
             let rt = refresh_token.to_string();
             dedup_refresh(provider, refresh_token, move || {
-                let rt = rt.clone();
-                async move { refresh_xai_token(&rt).await }
+                let (client, rt) = (client.clone(), rt.clone());
+                async move { refresh_xai_token_with_client(&client, &rt).await }
             })
             .await
         }
@@ -1298,65 +1508,66 @@ pub async fn dispatch_oauth_refresh(
                 .and_then(Value::as_str)
                 .map(String::from);
             dedup_refresh(provider, refresh_token, move || {
-                let rt = rt.clone();
-                let device_id = device_id.clone();
-                async move { refresh_kimi_coding_token(&rt, device_id.as_deref()).await }
+                let (client, rt, device_id) = (client.clone(), rt.clone(), device_id.clone());
+                async move {
+                    refresh_kimi_coding_token_with_client(&client, &rt, device_id.as_deref()).await
+                }
             })
             .await
         }
         "kilocode" => {
             let rt = refresh_token.to_string();
             dedup_refresh(provider, refresh_token, move || {
-                let rt = rt.clone();
-                async move { refresh_kilocode_token(&rt).await }
+                let (client, rt) = (client.clone(), rt.clone());
+                async move { refresh_kilocode_token_with_client(&client, &rt).await }
             })
             .await
         }
         "cline" | "clinepass" => {
             let rt = refresh_token.to_string();
             dedup_refresh(provider, refresh_token, move || {
-                let rt = rt.clone();
-                async move { refresh_cline_token(&rt).await }
+                let (client, rt) = (client.clone(), rt.clone());
+                async move { refresh_cline_token_with_client(&client, &rt).await }
             })
             .await
         }
         "gitlab" => {
             let rt = refresh_token.to_string();
             dedup_refresh(provider, refresh_token, move || {
-                let rt = rt.clone();
-                async move { refresh_gitlab_token(&rt).await }
+                let (client, rt) = (client.clone(), rt.clone());
+                async move { refresh_gitlab_token_with_client(&client, &rt).await }
             })
             .await
         }
         "codebuddy" => {
             let rt = refresh_token.to_string();
             dedup_refresh(provider, refresh_token, move || {
-                let rt = rt.clone();
-                async move { refresh_codebuddy_token(&rt).await }
+                let (client, rt) = (client.clone(), rt.clone());
+                async move { refresh_codebuddy_token_with_client(&client, &rt).await }
             })
             .await
         }
         "codebuddy-cn" => {
             let rt = refresh_token.to_string();
             dedup_refresh(provider, refresh_token, move || {
-                let rt = rt.clone();
-                async move { refresh_codebuddy_cn_token(&rt).await }
+                let (client, rt) = (client.clone(), rt.clone());
+                async move { refresh_codebuddy_cn_token_with_client(&client, &rt).await }
             })
             .await
         }
         "openai" => {
             let rt = refresh_token.to_string();
             dedup_refresh(provider, refresh_token, move || {
-                let rt = rt.clone();
-                async move { refresh_openai_token(&rt).await }
+                let (client, rt) = (client.clone(), rt.clone());
+                async move { refresh_openai_token_with_client(&client, &rt).await }
             })
             .await
         }
         "iflow" => {
             let rt = refresh_token.to_string();
             dedup_refresh(provider, refresh_token, move || {
-                let rt = rt.clone();
-                async move { refresh_iflow_token(&rt).await }
+                let (client, rt) = (client.clone(), rt.clone());
+                async move { refresh_iflow_token_with_client(&client, &rt).await }
             })
             .await
         }
@@ -1364,48 +1575,48 @@ pub async fn dispatch_oauth_refresh(
             let rt = refresh_token.to_string();
             let pdata = provider_specific_data.clone();
             dedup_refresh(provider, refresh_token, move || {
-                let (rt, pdata) = (rt.clone(), pdata.clone());
-                async move { refresh_kiro_token(&rt, &pdata).await }
+                let (client, rt, pdata) = (client.clone(), rt.clone(), pdata.clone());
+                async move { refresh_kiro_token_with_client(&client, &rt, &pdata).await }
             })
             .await
         }
         "github" => {
             let rt = refresh_token.to_string();
             dedup_refresh(provider, refresh_token, move || {
-                let rt = rt.clone();
-                async move { refresh_github_token(&rt).await }
+                let (client, rt) = (client.clone(), rt.clone());
+                async move { refresh_github_token_with_client(&client, &rt).await }
             })
             .await
         }
         "grok-cli" | "gcli" | "gb" => {
             let rt = refresh_token.to_string();
             dedup_refresh(provider, refresh_token, move || {
-                let rt = rt.clone();
-                async move { refresh_xai_token(&rt).await }
+                let (client, rt) = (client.clone(), rt.clone());
+                async move { refresh_xai_token_with_client(&client, &rt).await }
             })
             .await
         }
         "trae" | "marscode" => {
             let rt = refresh_token.to_string();
             dedup_refresh(provider, refresh_token, move || {
-                let rt = rt.clone();
-                async move { refresh_trae_token(&rt).await }
+                let (client, rt) = (client.clone(), rt.clone());
+                async move { refresh_trae_token_with_client(&client, &rt).await }
             })
             .await
         }
         "codebuddy-intl" | "cbai" => {
             let rt = refresh_token.to_string();
             dedup_refresh(provider, refresh_token, move || {
-                let rt = rt.clone();
-                async move { refresh_codebuddy_intl_token(&rt).await }
+                let (client, rt) = (client.clone(), rt.clone());
+                async move { refresh_codebuddy_intl_token_with_client(&client, &rt).await }
             })
             .await
         }
         "nous" | "nous-research" => {
             let rt = refresh_token.to_string();
             dedup_refresh(provider, refresh_token, move || {
-                let rt = rt.clone();
-                async move { refresh_nous_token(&rt).await }
+                let (client, rt) = (client.clone(), rt.clone());
+                async move { refresh_nous_token_with_client(&client, &rt).await }
             })
             .await
         }
@@ -1414,8 +1625,8 @@ pub async fn dispatch_oauth_refresh(
             let provider_owned = provider.to_string();
             let dedup_provider = provider_owned.clone();
             dedup_refresh(dedup_provider.as_str(), refresh_token, move || {
-                let (rt, provider) = (rt.clone(), provider_owned.clone());
-                async move { refresh_minimax_code_token(&provider, &rt).await }
+                let (client, rt, provider) = (client.clone(), rt.clone(), provider_owned.clone());
+                async move { refresh_minimax_code_token_with_client(&client, &provider, &rt).await }
             })
             .await
         }
@@ -1428,8 +1639,11 @@ pub async fn dispatch_oauth_refresh(
 // ---------------------------------------------------------------------------
 
 /// Send a form-urlencoded POST and parse the JSON response into a RefreshResult.
-async fn refresh_form_token(url: &str, fields: Vec<(&str, &str)>) -> Result<RefreshResult, String> {
-    let client = reqwest::Client::new();
+async fn refresh_form_token(
+    client: &reqwest::Client,
+    url: &str,
+    fields: Vec<(&str, &str)>,
+) -> Result<RefreshResult, String> {
     let resp = client
         .post(url)
         .header(CONTENT_TYPE, "application/x-www-form-urlencoded")
@@ -1633,5 +1847,177 @@ mod tests {
             err.to_lowercase().contains("does not support"),
             "unexpected qoder refresh error: {err}"
         );
+    }
+
+    #[test]
+    fn build_refresh_client_handles_none_empty_valid_and_invalid_proxy() {
+        assert!(build_refresh_client(None).is_ok());
+
+        let blank_proxy = crate::core::proxy::ProxyTarget {
+            url: "   ".to_string(),
+            ..Default::default()
+        };
+        assert!(build_refresh_client(Some(&blank_proxy)).is_ok());
+
+        let valid_proxy = crate::core::proxy::ProxyTarget {
+            url: "http://127.0.0.1:8080".to_string(),
+            no_proxy: "localhost,127.0.0.1".to_string(),
+            ..Default::default()
+        };
+        assert!(build_refresh_client(Some(&valid_proxy)).is_ok());
+
+        let invalid_proxy = crate::core::proxy::ProxyTarget {
+            url: "://not-a-valid-proxy-url".to_string(),
+            ..Default::default()
+        };
+        let err = build_refresh_client(Some(&invalid_proxy))
+            .expect_err("invalid proxy URL must return Err without panicking");
+        assert!(
+            err.contains("Invalid OAuth refresh proxy URL"),
+            "unexpected invalid proxy error: {err}"
+        );
+    }
+
+    #[tokio::test]
+    async fn dispatch_oauth_refresh_with_proxy_rejects_invalid_proxy() {
+        let invalid_proxy = crate::core::proxy::ProxyTarget {
+            url: "://not-a-valid-proxy-url".to_string(),
+            ..Default::default()
+        };
+        let err = dispatch_oauth_refresh_with_proxy(
+            "claude",
+            "rt-invalid-proxy",
+            &std::collections::BTreeMap::new(),
+            Some(&invalid_proxy),
+        )
+        .await
+        .expect_err("invalid proxy must fail fast");
+        assert!(
+            err.contains("Invalid OAuth refresh proxy URL"),
+            "unexpected error: {err}"
+        );
+    }
+
+    async fn spawn_hanging_listener() -> (std::net::SocketAddr, tokio::task::JoinHandle<()>) {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind local listener");
+        let addr = listener.local_addr().expect("listener local addr");
+        let server = tokio::spawn(async move {
+            if let Ok((_socket, _)) = listener.accept().await {
+                tokio::time::sleep(Duration::from_secs(5)).await;
+            }
+        });
+        (addr, server)
+    }
+
+    #[tokio::test]
+    async fn refresh_client_times_out_on_hanging_tcp_listener() {
+        let (addr, server) = spawn_hanging_listener().await;
+
+        let client = build_refresh_client_with_timeouts(
+            None,
+            Duration::from_millis(100),
+            Duration::from_millis(150),
+        )
+        .expect("short-timeout client builds");
+
+        let url = format!("http://{addr}/oauth/token");
+        let started = std::time::Instant::now();
+        let err = refresh_form_token(&client, &url, vec![("grant_type", "refresh_token")])
+            .await
+            .expect_err("hanging server must time out");
+
+        assert!(
+            started.elapsed() < Duration::from_secs(3),
+            "refresh timed out too slowly: {:?} ({err})",
+            started.elapsed()
+        );
+        assert!(
+            err.contains("Refresh request failed"),
+            "unexpected timeout error: {err}"
+        );
+
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn kiro_external_idp_refresh_with_client_times_out_on_hanging_listener() {
+        let (addr, server) = spawn_hanging_listener().await;
+        let proxy = crate::core::proxy::ProxyTarget {
+            url: format!("http://{addr}"),
+            ..Default::default()
+        };
+        let client = build_refresh_client_with_timeouts(
+            Some(&proxy),
+            Duration::from_millis(100),
+            Duration::from_millis(150),
+        )
+        .expect("short-timeout proxy client builds");
+
+        let mut psd = std::collections::BTreeMap::new();
+        psd.insert(
+            "authMethod".to_string(),
+            Value::String("external_idp".into()),
+        );
+        psd.insert(
+            "clientId".to_string(),
+            Value::String("test-client-id".into()),
+        );
+        psd.insert(
+            "tokenEndpoint".to_string(),
+            Value::String("https://login.microsoftonline.com/common/oauth2/v2.0/token".into()),
+        );
+        psd.insert(
+            "scope".to_string(),
+            Value::String("openid offline_access".into()),
+        );
+
+        let started = std::time::Instant::now();
+        let err =
+            crate::oauth::kiro::refresh_external_idp_token_with_client(&client, "rt-ext", &psd)
+                .await
+                .expect_err("hanging proxy listener must time out");
+
+        assert!(
+            started.elapsed() < Duration::from_secs(3),
+            "kiro external_idp refresh timed out too slowly: {:?} ({err})",
+            started.elapsed()
+        );
+        assert_eq!(err.error, "request_failed", "unexpected kiro error: {err}");
+
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn nous_mint_agent_key_with_client_times_out_on_hanging_listener() {
+        let (addr, server) = spawn_hanging_listener().await;
+        let proxy = crate::core::proxy::ProxyTarget {
+            url: format!("http://{addr}"),
+            ..Default::default()
+        };
+        let client = build_refresh_client_with_timeouts(
+            Some(&proxy),
+            Duration::from_millis(100),
+            Duration::from_millis(150),
+        )
+        .expect("short-timeout proxy client builds");
+
+        let started = std::time::Instant::now();
+        let err = crate::oauth::nous::mint_agent_key_with_client(&client, "nous-access-token")
+            .await
+            .expect_err("hanging proxy listener must time out");
+
+        assert!(
+            started.elapsed() < Duration::from_secs(3),
+            "nous mint_agent_key timed out too slowly: {:?} ({err})",
+            started.elapsed()
+        );
+        assert!(
+            err.contains("Nous agent key request failed"),
+            "unexpected nous error: {err}"
+        );
+
+        server.abort();
     }
 }

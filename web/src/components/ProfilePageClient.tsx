@@ -6,7 +6,7 @@ import Modal, { ConfirmModal } from "@/shared/components/Modal";
 import { useSettingsStore } from "@/store/settingsStore";
 import { useTheme } from "@/shared/hooks/useTheme";
 import { cn } from "@/shared/utils/cn";
-import { APP_CONFIG } from "@/shared/constants/config";
+import { APP_CONFIG, fetchRuntimeVersion } from "@/shared/constants/config";
 import { LOCALE_FLAGS } from "@/shared/constants/locales";
 import { LOCALE_COOKIE, normalizeLocale } from "@/i18n/config";
 import { onLocaleChange } from "@/i18n/runtime";
@@ -81,6 +81,7 @@ export default function ProfilePageClient() {
   const [isShuttingDown, setIsShuttingDown] = useState(false);
   const [settings, setSettings] = useState<Settings>({});
   const [loading, setLoading] = useState(true);
+  const [currentVersion, setCurrentVersion] = useState(APP_CONFIG.version);
 
   const [passwords, setPasswords] = useState({ current: "", newPass: "", confirm: "" });
   const [passStatus, setPassStatus] = useState<StatusMessage | null>(null);
@@ -147,6 +148,18 @@ export default function ProfilePageClient() {
   useEffect(() => {
     setLocale(getLocaleFromCookie());
     return onLocaleChange(() => setLocale(getLocaleFromCookie()));
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    fetchRuntimeVersion().then((data) => {
+      if (active && data?.currentVersion) {
+        setCurrentVersion(data.currentVersion);
+      }
+    });
+    return () => {
+      active = false;
+    };
   }, []);
 
   const fetchSettings = useCallback(async ({ force = false }: { force?: boolean } = {}) => {
@@ -1627,7 +1640,7 @@ export default function ProfilePageClient() {
         {/* ── App Info ────────────────────────────────────────────── */}
         <div className="text-center text-xs sm:text-sm text-muted-soft py-4">
           <p>
-            {APP_CONFIG.name} v{APP_CONFIG.version}
+            {APP_CONFIG.name} v{currentVersion}
           </p>
           <p className="mt-1">Local Mode &mdash; All data stored on your machine</p>
         </div>

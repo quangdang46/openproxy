@@ -1207,15 +1207,13 @@ mod tests {
         // Regression: opencode-zen was registered in the executor/CLI/alias
         // maps but its provider entry + models were missing from the static
         // catalog, so /v1/models exposed nothing for it.
-        let snapshot = AppDb {
-            provider_connections: vec![ProviderConnection {
-                id: "conn-zen".into(),
-                provider: "opencode-zen".into(),
-                auth_type: "apikey".into(),
-                ..Default::default()
-            }],
-            ..Default::default()
-        };
+        //
+        // Asserted with no stored connection on purpose: a stored
+        // opencode-zen connection resolves its model list through live
+        // discovery (supports_models_discovery → GET opencode.ai/zen/v1/models),
+        // which is inherently non-deterministic — upstream retires model ids
+        // over time (kimi-k2.6 was removed upstream and flaked CI).
+        let snapshot = AppDb::default();
 
         let models = build_models_list(&test_state().await, &snapshot, &[LLM_KIND], false).await;
         assert!(
