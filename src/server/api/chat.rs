@@ -4485,11 +4485,16 @@ async fn proxy_sse_to_json_response(
         // Messages-API `message` (sseToJsonHandler.js:291-293, 371-372 +
         // concerns/claudeMessage.js). A `/v1/messages` client cannot parse a
         // `choices[]` body.
-        Format::Claude => collapse::sse_stream_to_json(&body_bytes, Some(model)).map(|completion| {
-            crate::core::translator::concerns::claude_message::openai_completion_to_claude_message(
-                &completion,
-            )
-        }),
+        Format::Claude => collapse::sse_stream_to_json(&body_bytes, Some(model)).and_then(
+            |completion| {
+                // `Err` = the JS original threw (e.g. null tool_call entry);
+                // `None` collapses to the generic sse_to_json_failed body below.
+                crate::core::translator::concerns::claude_message::openai_completion_to_claude_message(
+                    &completion,
+                )
+                .ok()
+            },
+        ),
         _ => collapse::sse_stream_to_json(&body_bytes, Some(model)),
     };
 

@@ -8,161 +8,31 @@
 //! collapsed `chat.completion` must be re-rendered as a Claude `message`
 //! object (text/thinking/tool_use blocks, `stop_reason`, `usage`) — a
 //! `choices[]` body is unparseable for that client.
+//!
+//! The conversion itself delegates to the `translator-concerns` crate — the
+//! rust-anything port of `open-sse/translator/concerns/` verified against
+//! 6867 recorded oracle cases — via
+//! [`translator_concerns::port::open_ai_completion_to_claude_message`]. The
+//! `msg_<now>`/`toolu_<now>_<i>` id fallbacks stay nondeterministic, exactly
+//! like the JS `Date.now()` originals.
 
-use serde_json::{json, Value};
-
-/// 9router `parseToolArguments` (claudeMessage.js:5-13): falsy → `{}`;
-/// objects/arrays pass through; strings are JSON-parsed, `{}` on failure.
-fn parse_tool_arguments(value: Option<&Value>) -> Value {
-    match value {
-        None | Some(Value::Null) => json!({}),
-        Some(Value::String(s)) => {
-            if s.is_empty() {
-                return json!({});
-            }
-            serde_json::from_str(s).unwrap_or_else(|_| json!({}))
-        }
-        Some(Value::Object(_)) | Some(Value::Array(_)) => value.cloned().unwrap_or(json!({})),
-        // JS falsy scalars (0, false) hit the `!value` guard → {}.
-        Some(Value::Number(n)) if n.as_f64() == Some(0.0) => json!({}),
-        Some(Value::Bool(false)) => json!({}),
-        // Other scalars: JS `JSON.parse` coerces via String(value), which
-        // round-trips the scalar — return it as-is.
-        Some(other) => other.clone(),
-    }
-}
-
-/// 9router `fromOpenAIFinish(reason, "claude")` (finishReason.js:55-64):
-/// stop→end_turn, length→max_tokens, tool_calls→tool_use,
-/// content_filter→refusal, anything else (incl. missing)→end_turn.
-fn from_openai_finish_claude(finish_reason: Option<&str>) -> &'static str {
-    match finish_reason {
-        Some("length") => "max_tokens",
-        Some("tool_calls") => "tool_use",
-        Some("content_filter") => "refusal",
-        _ => "end_turn",
-    }
-}
-
-/// `usage.prompt_tokens || usage.input_tokens || 0` — JS `||` treats 0 as
-/// falsy, so a zero prompt_tokens falls through to input_tokens.
-fn usage_tokens(usage: &Value, primary: &str, fallback: &str) -> u64 {
-    [primary, fallback]
-        .iter()
-        .find_map(|key| usage.get(*key).and_then(|v| v.as_u64()).filter(|n| *n != 0))
-        .unwrap_or(0)
-}
+use serde_json::Value;
 
 /// Convert an OpenAI chat.completion JSON body into the Claude Messages API
 /// shape (9router `openAICompletionToClaudeMessage`, claudeMessage.js:15-53).
 ///
 /// Returns the body unchanged when it has no `choices[0]` (upstream guard at
-/// claudeMessage.js:16), matching the JS early return.
-pub fn openai_completion_to_claude_message(response_body: &Value) -> Value {
-    let Some(choice) = response_body
-        .get("choices")
-        .and_then(|v| v.as_array())
-        .and_then(|arr| arr.first())
-    else {
-        return response_body.clone();
-    };
-    let message = choice.get("message").cloned().unwrap_or(json!({}));
-
-    let mut content: Vec<Value> = Vec::new();
-
-    // reasoning_content → thinking block (claudeMessage.js:21-24). The
-    // provider_specific_fields alias is checked too, as upstream does.
-    let reasoning = message
-        .get("reasoning_content")
-        .and_then(|v| v.as_str())
-        .filter(|s| !s.is_empty())
-        .or_else(|| {
-            message
-                .pointer("/provider_specific_fields/reasoning_content")
-                .and_then(|v| v.as_str())
-                .filter(|s| !s.is_empty())
-        });
-    if let Some(reasoning) = reasoning {
-        content.push(json!({ "type": "thinking", "thinking": reasoning }));
-    }
-
-    if let Some(text) = message.get("content").and_then(|v| v.as_str()) {
-        if !text.is_empty() {
-            content.push(json!({ "type": "text", "text": text }));
-        }
-    }
-
-    if let Some(tool_calls) = message.get("tool_calls").and_then(|v| v.as_array()) {
-        for tool_call in tool_calls {
-            let function = tool_call.get("function");
-            let name = function
-                .and_then(|f| f.get("name"))
-                .and_then(|v| v.as_str())
-                .or_else(|| tool_call.get("name").and_then(|v| v.as_str()))
-                .unwrap_or("");
-            let arguments = function
-                .and_then(|f| f.get("arguments"))
-                .or_else(|| tool_call.get("arguments"));
-            let id = tool_call
-                .get("id")
-                .and_then(|v| v.as_str())
-                .map(String::from)
-                .unwrap_or_else(|| {
-                    format!(
-                        "toolu_{}_{}",
-                        chrono::Utc::now().timestamp_millis(),
-                        content.len()
-                    )
-                });
-            content.push(json!({
-                "type": "tool_use",
-                "id": id,
-                "name": name,
-                "input": parse_tool_arguments(arguments),
-            }));
-        }
-    }
-
-    if content.is_empty() {
-        content.push(json!({ "type": "text", "text": "" }));
-    }
-
-    let usage = response_body.get("usage").cloned().unwrap_or(json!({}));
-
-    // `String(id || msg_<now>).replace(/^chatcmpl-/, "")` — the chatcmpl-
-    // prefix is stripped WITHOUT re-adding msg_ (claudeMessage.js:41).
-    let id = response_body
-        .get("id")
-        .and_then(|v| v.as_str())
-        .map(String::from)
-        .unwrap_or_else(|| format!("msg_{}", chrono::Utc::now().timestamp_millis()));
-    let id = id.strip_prefix("chatcmpl-").unwrap_or(&id).to_string();
-
-    let model = response_body
-        .get("model")
-        .and_then(|v| v.as_str())
-        .unwrap_or("unknown");
-
-    json!({
-        "id": id,
-        "type": "message",
-        "role": "assistant",
-        "model": model,
-        "content": content,
-        "stop_reason": from_openai_finish_claude(
-            choice.get("finish_reason").and_then(|v| v.as_str())
-        ),
-        "stop_sequence": Value::Null,
-        "usage": {
-            "input_tokens": usage_tokens(&usage, "prompt_tokens", "input_tokens"),
-            "output_tokens": usage_tokens(&usage, "completion_tokens", "output_tokens"),
-        },
-    })
+/// claudeMessage.js:16), matching the JS early return. `Err` carries the JS
+/// error message for inputs the original would have thrown on (e.g. a
+/// `tool_calls` entry that is `null` — `tc.function` throws in JS).
+pub fn openai_completion_to_claude_message(response_body: &Value) -> Result<Value, String> {
+    translator_concerns::port::open_ai_completion_to_claude_message(response_body.clone())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     fn completion(content: &str, finish: &str) -> Value {
         json!({
@@ -181,7 +51,7 @@ mod tests {
 
     #[test]
     fn text_completion_becomes_claude_message() {
-        let result = openai_completion_to_claude_message(&completion("Hello", "stop"));
+        let result = openai_completion_to_claude_message(&completion("Hello", "stop")).unwrap();
         assert_eq!(result["type"], "message");
         assert_eq!(result["role"], "assistant");
         assert_eq!(result["model"], "claude-sonnet-4-6");
@@ -203,7 +73,7 @@ mod tests {
     fn reasoning_becomes_thinking_block_first() {
         let mut body = completion("answer", "stop");
         body["choices"][0]["message"]["reasoning_content"] = json!("let me think");
-        let result = openai_completion_to_claude_message(&body);
+        let result = openai_completion_to_claude_message(&body).unwrap();
         assert_eq!(
             result["content"],
             json!([
@@ -222,7 +92,7 @@ mod tests {
             "type": "function",
             "function": { "name": "get_weather", "arguments": "{\"location\":\"SF\"}" },
         }]);
-        let result = openai_completion_to_claude_message(&body);
+        let result = openai_completion_to_claude_message(&body).unwrap();
         assert_eq!(result["stop_reason"], "tool_use");
         assert_eq!(
             result["content"],
@@ -242,7 +112,7 @@ mod tests {
         body["choices"][0]["message"]["tool_calls"] = json!([{
             "function": { "name": "f", "arguments": "{not json" },
         }]);
-        let result = openai_completion_to_claude_message(&body);
+        let result = openai_completion_to_claude_message(&body).unwrap();
         assert_eq!(result["content"][0]["input"], json!({}));
         // Missing id falls back to toolu_<ts>_<block index>.
         assert!(result["content"][0]["id"]
@@ -262,7 +132,7 @@ mod tests {
         ] {
             let body = completion("x", finish);
             assert_eq!(
-                openai_completion_to_claude_message(&body)["stop_reason"],
+                openai_completion_to_claude_message(&body).unwrap()["stop_reason"],
                 stop,
                 "finish_reason={finish}"
             );
@@ -274,21 +144,24 @@ mod tests {
             .unwrap()
             .remove("finish_reason");
         assert_eq!(
-            openai_completion_to_claude_message(&body)["stop_reason"],
+            openai_completion_to_claude_message(&body).unwrap()["stop_reason"],
             "end_turn"
         );
     }
 
     #[test]
     fn empty_content_gets_empty_text_block() {
-        let result = openai_completion_to_claude_message(&completion("", "stop"));
+        let result = openai_completion_to_claude_message(&completion("", "stop")).unwrap();
         assert_eq!(result["content"], json!([{ "type": "text", "text": "" }]));
     }
 
     #[test]
     fn body_without_choices_passes_through_unchanged() {
         let body = json!({ "error": "upstream failed" });
-        assert_eq!(openai_completion_to_claude_message(&body), body);
+        assert_eq!(
+            openai_completion_to_claude_message(&body).unwrap(),
+            body
+        );
     }
 
     #[test]
@@ -296,7 +169,7 @@ mod tests {
         // JS `usage.prompt_tokens || usage.input_tokens || 0`: 0 is falsy.
         let mut body = completion("x", "stop");
         body["usage"] = json!({ "prompt_tokens": 0, "input_tokens": 42, "completion_tokens": 0, "output_tokens": 9 });
-        let result = openai_completion_to_claude_message(&body);
+        let result = openai_completion_to_claude_message(&body).unwrap();
         assert_eq!(result["usage"]["input_tokens"], 42);
         assert_eq!(result["usage"]["output_tokens"], 9);
     }

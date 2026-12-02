@@ -173,6 +173,14 @@ qoder-cosy = { path = "../../rust/qoder-cosy" }
 # qoder-cosy (docs/migration/rust-crate-integration.md).
 usage-tracking = { package = "usagetracking-rs", path = "../../rust/usage-tracking" }
 
+# Translator concerns — rust-anything port of 9router
+# `open-sse/translator/concerns/` (6867 recorded oracle cases). Renamed to
+# `translator-concerns` so call sites read `translator_concerns::port::*`
+# (avoids colliding with the local `core::translator::concerns` module);
+# the package itself is `concerns-rs`. Same monorepo-relative path-dep
+# caveat as qoder-cosy (docs/migration/rust-crate-integration.md).
+translator-concerns = { package = "concerns-rs", path = "../../rust/translator-concerns" }
+
 [dev-dependencies]
 # `test-util` provides tokio::time::pause/advance so TTL-boundary tests can use a
 # virtual clock. Without it, a real 10s sleep made dedup_performs_a_real_refresh_
