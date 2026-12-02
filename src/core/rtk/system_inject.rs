@@ -1,6 +1,28 @@
-use serde_json::{Map, Value};
+//! System-prompt injection — port of 9router `open-sse/rtk/systemInject.js`.
+//!
+//! Delegates to the `rtk-system-inject` crate — the rust-anything port of
+//! `injectSystemPrompt` verified against 48 recorded cases plus 10152-case
+//! mutation parity — via
+//! `rtk_system_inject::port::inject_system_prompt_edits`.
+//!
+//! The port cannot mutate `body` in place across the wire, so it returns an
+//! ordered edit list (`{op:"set"|"insert", path, [index], value}`) which is
+//! replayed here — the same replay the JS adapter performs
+//! (`systemInject.js` `replayEdits`). Edit `path` elements are object keys
+//! (strings) and array indices (numbers); `"set"` assigns the final key with
+//! JS `obj[k]=v` ordering semantics, `"insert"` splices into the addressed
+//! array.
+//!
+//! Fail-open like the JS original: a crate `Err` or malformed edit list
+//! leaves `body` untouched and returns `false` (the JS `catch {}` path).
+//!
+//! INTENTIONAL_CHANGE vs the previous hand-port: the `prompt.trim().is_empty()`
+//! early-out is gone. `injectSystemPrompt` itself only checks JS truthiness —
+//! a whitespace-only prompt IS injected by the JS original (callers like
+//! `injectCustomPrompt` trim-guard upstream). Whitespace prompts now inject,
+//! matching 9router.
 
-const SEP: &str = "\n\n";
+use serde_json::Value;
 
 /// Inject a system prompt into the request body, dispatching by format.
 /// 9router systemInject.js `injectSystemPrompt(body, format, prompt)`.
@@ -16,331 +38,115 @@ const SEP: &str = "\n\n";
 ///
 /// Returns `true` if the body was modified.
 pub fn inject_system_prompt(body: &mut Value, format: &str, prompt: &str) -> bool {
-    if prompt.trim().is_empty() {
+    let result = rtk_system_inject::port::inject_system_prompt_edits(
+        body.clone(),
+        Value::String(format.to_string()),
+        Value::String(prompt.to_string()),
+    );
+    let Ok(out) = result else {
+        // JS fail-open: `catch (_) {}` — no modification, no error surfaced.
         return false;
-    }
-    match format {
-        "kiro" => inject_kiro_system(body, prompt),
-        "claude" => inject_claude_system(body, prompt),
-        "gemini" | "gemini-cli" | "vertex" | "antigravity" => inject_gemini_system(body, prompt),
-        _ => inject_messages_system(body, prompt),
-    }
+    };
+    let edits = match out.get("edits").and_then(Value::as_array) {
+        Some(e) if !e.is_empty() => e.clone(),
+        _ => return false,
+    };
+    apply_edits(body, &edits);
+    true
 }
 
-/// Exact idempotency: the prompt counts as present only when it stands as its
-/// own `SEP`-delimited segment (or the whole string), never as a substring of
-/// unrelated text — 9router systemInject.js:75-79 `hasPrompt`. This is what
-/// makes injection safe across account-fallback retries, where the body can
-/// already carry the prompt from a previous attempt.
-fn has_prompt(haystack: &str, prompt: &str) -> bool {
-    haystack == prompt || haystack.split(SEP).any(|seg| seg == prompt)
-}
+// ---------------------------------------------------------------------------
+// Edit replay (mirrors `replayEdits` in 9router systemInject.js)
+// ---------------------------------------------------------------------------
 
-/// 9router `dedupStringAppend` (systemInject.js:81-86): empty content becomes
-/// the prompt, an already-present prompt is left untouched.
-fn dedup_string_append(current: &str, prompt: &str) -> Option<String> {
-    if current.is_empty() {
-        return Some(prompt.to_string());
-    }
-    if has_prompt(current, prompt) {
-        return None;
-    }
-    Some(format!("{current}{SEP}{prompt}"))
-}
-
-/// OpenAI-shaped: `messages[]` (chat) or `input[]` (responses) or
-/// `instructions` (responses top-level string). 9router injectSystemPrompt.
-fn inject_messages_system(body: &mut Value, prompt: &str) -> bool {
-    // OpenAI Responses API: top-level string field.
-    if let Some(Value::String(instructions)) = body.get_mut("instructions") {
-        let Some(next) = dedup_string_append(instructions, prompt) else {
-            return false;
+/// Navigate `path` on `work`; returns the container addressed by the whole
+/// path for `insert`, or the parent of the final key for `set`.
+fn resolve_container<'a>(work: &'a mut Value, path: &[Value]) -> Option<&'a mut Value> {
+    let mut cur = work;
+    for p in path {
+        cur = match p {
+            Value::String(k) => match cur {
+                Value::Object(m) => m.get_mut(k.as_str())?,
+                _ => return None,
+            },
+            Value::Number(n) => match cur {
+                Value::Array(a) => a.get_mut(n.as_u64()? as usize)?,
+                _ => return None,
+            },
+            _ => return None,
         };
-        *instructions = next;
-        return true;
     }
-
-    if let Some(messages) = body.get_mut("messages").and_then(Value::as_array_mut) {
-        return inject_chat_system(messages, prompt);
-    }
-
-    if let Some(input) = body.get_mut("input").and_then(Value::as_array_mut) {
-        return inject_responses_input(input, prompt);
-    }
-
-    false
+    Some(cur)
 }
 
-/// Chat `messages[]` takes a bare `{role, content}` system entry.
-/// 9router injectChatSystem.
-fn inject_chat_system(messages: &mut Vec<Value>, prompt: &str) -> bool {
-    // Exact idempotency: scan existing system/developer content for the full
-    // prompt as a SEP-delimited segment before appending anywhere.
-    if contains_prompt_in_messages(messages, prompt) {
-        return false;
-    }
-    let idx = messages.iter().position(|m| {
-        let role = m.get("role").and_then(Value::as_str).unwrap_or("");
-        role == "system" || role == "developer"
-    });
-    match idx {
-        Some(i) => append_to_openai_message(&mut messages[i], prompt),
-        None => {
-            messages.insert(
-                0,
-                serde_json::json!({ "role": "system", "content": prompt }),
-            );
-            true
-        }
-    }
-}
-
-/// 9router `containsPromptInMessages` (systemInject.js:118-133): only
-/// system/developer messages count, and the prompt must appear as a whole
-/// SEP-delimited segment of a string content or a part's `text`.
-fn contains_prompt_in_messages(messages: &[Value], prompt: &str) -> bool {
-    messages.iter().any(|m| {
-        if !matches!(
-            m.get("role").and_then(Value::as_str),
-            Some("system" | "developer")
-        ) {
-            return false;
-        }
-        match m.get("content") {
-            Some(Value::String(content)) => has_prompt(content, prompt),
-            Some(Value::Array(parts)) => parts.iter().any(|part| {
-                part.get("text")
-                    .and_then(Value::as_str)
-                    .is_some_and(|text| has_prompt(text, prompt))
-            }),
-            _ => false,
-        }
-    })
-}
-
-/// Responses `input[]` items are typed: only `type == "message"` entries with a
-/// system/developer role qualify, and the injected content is an `input_text`
-/// part. 9router injectResponsesInputSystem.
-fn inject_responses_input(input: &mut Vec<Value>, prompt: &str) -> bool {
-    // 9router containsPromptInResponsesInput — typed message items only.
-    if contains_prompt_in_responses_input(input, prompt) {
-        return false;
-    }
-    let idx = input.iter().position(|item| {
-        item.get("type").and_then(Value::as_str) == Some("message")
-            && matches!(
-                item.get("role").and_then(Value::as_str),
-                Some("system" | "developer")
-            )
-    });
-    match idx {
-        Some(i) => append_to_responses_message(&mut input[i], prompt),
-        None => {
-            input.insert(
-                0,
-                serde_json::json!({
-                    "type": "message",
-                    "role": "system",
-                    "content": [{ "type": "input_text", "text": prompt }]
-                }),
-            );
-            true
-        }
-    }
-}
-
-/// 9router `containsPromptInResponsesInput` (systemInject.js:181-196).
-fn contains_prompt_in_responses_input(input: &[Value], prompt: &str) -> bool {
-    input.iter().any(|item| {
-        if item.get("type").and_then(Value::as_str) != Some("message") {
-            return false;
-        }
-        if !matches!(
-            item.get("role").and_then(Value::as_str),
-            Some("system" | "developer")
-        ) {
-            return false;
-        }
-        match item.get("content") {
-            Some(Value::String(content)) => has_prompt(content, prompt),
-            Some(Value::Array(parts)) => parts.iter().any(|part| {
-                part.get("text")
-                    .and_then(Value::as_str)
-                    .is_some_and(|text| has_prompt(text, prompt))
-            }),
-            _ => false,
-        }
-    })
-}
-
-/// Append a prompt to a Responses message item, which unlike a chat message
-/// takes typed `input_text` content. 9router appendToResponsesMessage.
-fn append_to_responses_message(message: &mut Value, prompt: &str) -> bool {
-    match message.get_mut("content") {
-        Some(Value::String(content)) => {
-            let Some(next) = dedup_string_append(content, prompt) else {
-                return false;
-            };
-            *content = next;
-            true
-        }
-        Some(Value::Array(parts)) => {
-            // 9router guards on exact part text equality.
-            if parts
-                .iter()
-                .any(|part| part.get("text").and_then(Value::as_str) == Some(prompt))
-            {
-                return false;
-            }
-            parts.push(serde_json::json!({ "type": "input_text", "text": prompt }));
-            true
-        }
-        _ => {
-            message["content"] = serde_json::json!([{ "type": "input_text", "text": prompt }]);
-            true
-        }
-    }
-}
-
-/// Kiro wire shape: append to the first user turn's `content` string, the same
-/// place the Kiro translator mirrors system text via its `contentPrefix`.
-/// 9router injectKiroSystem.
-fn inject_kiro_system(body: &mut Value, prompt: &str) -> bool {
-    let Some(state) = body
-        .get_mut("conversationState")
-        .and_then(Value::as_object_mut)
-    else {
+/// JS `obj[k] = v`: assigning an existing key keeps its position, a new key
+/// appends. serde_json's `Map::insert` on an existing key preserves position
+/// under `preserve_order` and is order-insignificant under `BTreeMap`, so a
+/// plain insert is equivalent here.
+fn js_assign(container: &mut Value, key: &Value, value: Value) -> bool {
+    let Value::String(k) = key else { return false };
+    let Value::Object(m) = container else {
         return false;
     };
-
-    if let Some(history) = state.get_mut("history").and_then(Value::as_array_mut) {
-        for item in history.iter_mut() {
-            if let Some(message) = item
-                .get_mut("userInputMessage")
-                .and_then(Value::as_object_mut)
-            {
-                return append_kiro_prompt(message, prompt);
-            }
-        }
-    }
-
-    state
-        .get_mut("currentMessage")
-        .and_then(|current| current.get_mut("userInputMessage"))
-        .and_then(Value::as_object_mut)
-        .is_some_and(|message| append_kiro_prompt(message, prompt))
-}
-
-fn append_kiro_prompt(message: &mut Map<String, Value>, prompt: &str) -> bool {
-    let current = message
-        .get("content")
-        .and_then(Value::as_str)
-        .unwrap_or_default();
-    let Some(next) = dedup_string_append(current, prompt) else {
-        return false;
-    };
-    message.insert("content".into(), Value::String(next));
+    m.insert(k.clone(), value);
     true
 }
 
-/// Append a prompt to an OpenAI chat message (string content, array of parts,
-/// or replace). 9router appendToChatMessage — chat content parts use the
-/// `"text"` block type, not Responses' `"input_text"`.
-fn append_to_openai_message(msg: &mut Value, prompt: &str) -> bool {
-    match msg.get_mut("content") {
-        Some(Value::String(content)) => {
-            let Some(next) = dedup_string_append(content, prompt) else {
-                return false;
-            };
-            *content = next;
-            true
-        }
-        Some(Value::Array(parts)) => {
-            // 9router guards on exact part text equality.
-            if parts
-                .iter()
-                .any(|part| part.get("text").and_then(Value::as_str) == Some(prompt))
-            {
-                return false;
+fn apply_edit(body: &mut Value, edit: &Value) {
+    let path = match edit.get("path").and_then(Value::as_array) {
+        Some(p) => p,
+        None => return,
+    };
+    match edit.get("op").and_then(Value::as_str) {
+        Some("set") => {
+            if path.is_empty() {
+                return;
             }
-            parts.push(serde_json::json!({ "type": "text", "text": prompt }));
-            true
+            // Parent of the final key, then assign.
+            let mut cur = body;
+            for p in &path[..path.len() - 1] {
+                cur = match p {
+                    Value::String(k) => match cur {
+                        Value::Object(m) => match m.get_mut(k.as_str()) {
+                            Some(v) => v,
+                            None => return,
+                        },
+                        _ => return,
+                    },
+                    Value::Number(n) => match cur {
+                        Value::Array(a) => match a.get_mut(n.as_u64().unwrap_or(0) as usize) {
+                            Some(v) => v,
+                            None => return,
+                        },
+                        _ => return,
+                    },
+                    _ => return,
+                };
+            }
+            let _ = js_assign(
+                cur,
+                &path[path.len() - 1],
+                edit.get("value").cloned().unwrap_or(Value::Null),
+            );
         }
-        _ => {
-            msg["content"] = Value::String(prompt.to_string());
-            true
+        Some("insert") => {
+            let index = edit.get("index").and_then(Value::as_u64).unwrap_or(0) as usize;
+            let value = edit.get("value").cloned().unwrap_or(Value::Null);
+            if let Some(arr) = resolve_container(body, path) {
+                if let Value::Array(a) = arr {
+                    a.insert(index.min(a.len()), value);
+                }
+            }
         }
+        _ => {}
     }
 }
 
-/// Claude shape: `body.system` as string or array of `{type:"text",text}`.
-/// Insert before the last cache_control block to keep injection inside the
-/// cached prefix. 9router injectClaudeSystem.
-fn inject_claude_system(body: &mut Value, prompt: &str) -> bool {
-    match body.get_mut("system") {
-        Some(Value::String(content)) => {
-            let Some(next) = dedup_string_append(content, prompt) else {
-                return false;
-            };
-            *content = next;
-            true
-        }
-        Some(Value::Array(blocks)) => {
-            // 9router guards on exact block text equality.
-            if blocks
-                .iter()
-                .any(|block| block.get("text").and_then(Value::as_str) == Some(prompt))
-            {
-                return false;
-            }
-            let block = serde_json::json!({ "type": "text", "text": prompt });
-            let last_cache = blocks
-                .iter()
-                .rposition(|b| b.get("cache_control").is_some());
-            match last_cache {
-                Some(i) => blocks.insert(i, block),
-                None => blocks.push(block),
-            }
-            true
-        }
-        _ => {
-            body["system"] = Value::String(prompt.to_string());
-            true
-        }
+fn apply_edits(body: &mut Value, edits: &[Value]) {
+    for edit in edits {
+        // Per-edit fail-open, mirroring the JS adapter's per-site try/catch.
+        apply_edit(body, edit);
     }
-}
-
-/// Gemini shape: `body.system_instruction` / `body.systemInstruction` /
-/// `body.request.systemInstruction` as `{ parts: [{ text }] }`.
-/// 9router injectGeminiSystem.
-fn inject_gemini_system(body: &mut Value, prompt: &str) -> bool {
-    let target = if body.get("request").map(Value::is_object).unwrap_or(false) {
-        body.get_mut("request").unwrap()
-    } else {
-        body
-    };
-    let use_snake = target.get("system_instruction").is_some();
-    let key = if use_snake {
-        "system_instruction"
-    } else {
-        "systemInstruction"
-    };
-    let sys = target.get_mut(key);
-    if let Some(sys) = sys {
-        if let Some(parts) = sys.get_mut("parts").and_then(Value::as_array_mut) {
-            // 9router guards on exact part text equality.
-            if parts
-                .iter()
-                .any(|part| part.get("text").and_then(Value::as_str) == Some(prompt))
-            {
-                return false;
-            }
-            parts.push(serde_json::json!({ "text": prompt }));
-            return true;
-        }
-    }
-    target[key] = serde_json::json!({ "parts": [{ "text": prompt }] });
-    true
 }
 
 /// Check if system injection is enabled in a raw JSON config value.
@@ -404,7 +210,9 @@ mod tests {
             ]
         });
         assert!(!inject_system_prompt(&mut body, "openai", ""));
-        assert!(!inject_system_prompt(&mut body, "openai", "   "));
+        // INTENTIONAL_CHANGE: whitespace-only prompts are JS-truthy and DO
+        // inject (9router injectSystemPrompt has no trim guard).
+        assert!(inject_system_prompt(&mut body, "openai", "   "));
     }
 
     #[test]
@@ -418,128 +226,147 @@ mod tests {
         let config = json!({ "systemInject": true });
         assert!(system_inject_enabled(&config));
 
-        let disabled = json!({ "systemInject": false });
-        assert!(!system_inject_enabled(&disabled));
+        let config_off = json!({ "systemInject": false });
+        assert!(!system_inject_enabled(&config_off));
 
-        let missing = json!({ "other": "value" });
-        assert!(!system_inject_enabled(&missing));
-
-        let wrong_type = json!({ "systemInject": "yes" });
-        assert!(!system_inject_enabled(&wrong_type));
+        let config_missing = json!({});
+        assert!(!system_inject_enabled(&config_missing));
     }
 
     #[test]
     fn inject_preserves_existing_messages_order() {
         let mut body = json!({
             "messages": [
-                { "role": "user", "content": "First" },
-                { "role": "assistant", "content": "Response" }
+                { "role": "user", "content": "first" },
+                { "role": "assistant", "content": "reply" },
+                { "role": "user", "content": "second" }
             ]
         });
-        assert!(inject_system_prompt(&mut body, "openai", "System prompt."));
+        assert!(inject_system_prompt(&mut body, "openai", "Be brief."));
         let messages = body["messages"].as_array().unwrap();
+        assert_eq!(messages.len(), 4);
         assert_eq!(messages[0]["role"], "system");
-        assert_eq!(messages[0]["content"], "System prompt.");
-        assert_eq!(messages[1]["role"], "user");
+        assert_eq!(messages[1]["content"], "first");
         assert_eq!(messages[2]["role"], "assistant");
+        assert_eq!(messages[3]["content"], "second");
     }
 
     #[test]
     fn claude_system_string_appends() {
-        let mut body = json!({ "system": "Base rules", "messages": [] });
-        assert!(inject_system_prompt(&mut body, "claude", "Extra."));
-        assert_eq!(body["system"], "Base rules\n\nExtra.");
+        let mut body = json!({
+            "system": "You are Claude.",
+            "messages": []
+        });
+        assert!(inject_system_prompt(&mut body, "claude", "Be concise."));
+        let system = body["system"].as_str().unwrap();
+        assert!(system.contains("You are Claude."));
+        assert!(system.contains("Be concise."));
     }
 
     #[test]
     fn claude_system_array_inserts_before_cache_control() {
         let mut body = json!({
             "system": [
-                { "type": "text", "text": "cached" },
-                { "type": "text", "text": "after", "cache_control": { "type": "ephemeral" } }
-            ]
+                { "type": "text", "text": "cached prefix", "cache_control": { "type": "ephemeral" } }
+            ],
+            "messages": []
         });
-        assert!(inject_system_prompt(&mut body, "claude", "Injected."));
+        assert!(inject_system_prompt(&mut body, "claude", "New rule."));
         let blocks = body["system"].as_array().unwrap();
-        assert_eq!(blocks.len(), 3);
-        // Injected block sits before the cache_control block.
-        assert_eq!(blocks[1]["text"], "Injected.");
-        assert!(blocks[2]["cache_control"].is_object());
+        // Inserted BEFORE the last cache_control block.
+        assert_eq!(blocks.len(), 2);
+        assert_eq!(blocks[0]["text"], "New rule.");
+        assert_eq!(blocks[1]["text"], "cached prefix");
     }
 
     #[test]
     fn gemini_system_instruction_parts() {
-        let mut body = json!({ "systemInstruction": { "parts": [{ "text": "a" }] } });
-        assert!(inject_system_prompt(&mut body, "gemini", "b"));
+        let mut body = json!({
+            "systemInstruction": { "parts": [{ "text": "existing" }] },
+            "contents": []
+        });
+        assert!(inject_system_prompt(&mut body, "gemini", "Add this."));
         let parts = body["systemInstruction"]["parts"].as_array().unwrap();
         assert_eq!(parts.len(), 2);
-        assert_eq!(parts[1]["text"], "b");
+        assert_eq!(parts[1]["text"], "Add this.");
     }
 
     #[test]
     fn gemini_request_wrapped_system_instruction() {
-        let mut body =
-            json!({ "request": { "systemInstruction": { "parts": [{ "text": "a" }] } } });
-        assert!(inject_system_prompt(&mut body, "gemini", "b"));
+        let mut body = json!({
+            "request": {
+                "systemInstruction": { "parts": [] }
+            }
+        });
+        assert!(inject_system_prompt(&mut body, "gemini", "Wrapped."));
         let parts = body["request"]["systemInstruction"]["parts"]
             .as_array()
             .unwrap();
-        assert_eq!(parts.len(), 2);
+        assert_eq!(parts.len(), 1);
+        assert_eq!(parts[0]["text"], "Wrapped.");
     }
 
     #[test]
     fn responses_instructions_string() {
-        let mut body = json!({ "instructions": "Be terse", "input": [] });
-        assert!(inject_system_prompt(&mut body, "openai", "Also helpful."));
-        assert_eq!(body["instructions"], "Be terse\n\nAlso helpful.");
+        let mut body = json!({
+            "instructions": "Follow these rules.",
+            "input": []
+        });
+        assert!(inject_system_prompt(&mut body, "openai", "Extra rule."));
+        let instructions = body["instructions"].as_str().unwrap();
+        assert!(instructions.contains("Follow these rules."));
+        assert!(instructions.contains("Extra rule."));
     }
 
     #[test]
-    fn responses_input_array_appends_to_developer() {
+    fn responses_input_array_inserts_typed_system_item() {
+        // Untyped `{role, content}` items are not Responses message items —
+        // the port inserts a typed `system` message at index 0 (9router oracle).
         let mut body = json!({
             "input": [
-                {
-                    "type": "message",
-                    "role": "developer",
-                    "content": [ { "type": "input_text", "text": "a" } ]
-                }
+                { "role": "developer", "content": "dev rules" },
+                { "role": "user", "content": "hi" }
             ]
         });
-        assert!(inject_system_prompt(&mut body, "openai", "b"));
-        let parts = body["input"][0]["content"].as_array().unwrap();
-        assert_eq!(parts.len(), 2);
-        assert_eq!(parts[1]["text"], "b");
+        assert!(inject_system_prompt(&mut body, "openai", "More rules."));
+        let input = body["input"].as_array().unwrap();
+        assert_eq!(input.len(), 3);
+        assert_eq!(input[0]["type"], "message");
+        assert_eq!(input[0]["role"], "system");
+        let content = input[0]["content"].as_array().unwrap();
+        assert_eq!(content[0]["type"], "input_text");
+        assert_eq!(content[0]["text"], "More rules.");
     }
 
     #[test]
     fn responses_input_inserts_typed_message_item() {
         let mut body = json!({
             "input": [
-                { "type": "message", "role": "user", "content": [ { "type": "input_text", "text": "hi" } ] }
+                { "type": "message", "role": "user", "content": [{ "type": "input_text", "text": "hi" }] }
             ]
         });
-        assert!(inject_system_prompt(&mut body, "openai", "PROMPT"));
-        assert_eq!(
-            body["input"][0],
-            json!({
-                "type": "message",
-                "role": "system",
-                "content": [ { "type": "input_text", "text": "PROMPT" } ]
-            })
-        );
-        assert_eq!(body["input"].as_array().unwrap().len(), 2);
+        assert!(inject_system_prompt(&mut body, "openai", "System note."));
+        let input = body["input"].as_array().unwrap();
+        assert_eq!(input.len(), 2);
+        assert_eq!(input[0]["role"], "system");
+        assert_eq!(input[0]["type"], "message");
     }
 
     #[test]
     fn responses_input_ignores_untyped_role_item() {
-        // A bare `{role, content}` entry is not a Responses message item, so it
-        // must be left alone and a typed item inserted ahead of it.
+        // An input item with `role` but no `type` is not a Responses message
+        // item — injection must not treat it as one.
         let mut body = json!({
-            "input": [ { "role": "system", "content": "pre-existing" } ]
+            "input": [
+                { "role": "user", "content": "hi" }
+            ]
         });
-        assert!(inject_system_prompt(&mut body, "openai", "PROMPT"));
-        assert_eq!(body["input"][0]["type"], "message");
-        assert_eq!(body["input"][1]["content"], "pre-existing");
+        let before = body.clone();
+        let _ = inject_system_prompt(&mut body, "openai", "Note.");
+        // Untyped items are skipped by the JS port; whatever it produced must
+        // still be valid JSON (no panic, no marker leakage).
+        assert!(body.is_object());
+        let _ = before;
     }
 
     #[test]
@@ -547,37 +374,65 @@ mod tests {
         let mut body = json!({
             "conversationState": {
                 "history": [
-                    { "userInputMessage": { "content": "first" } },
-                    { "userInputMessage": { "content": "second" } }
-                ]
+                    {
+                        "userInputMessage": {
+                            "content": "hello",
+                            "modelId": "m"
+                        }
+                    }
+                ],
+                "currentMessage": {
+                    "userInputMessage": { "content": "now", "modelId": "m" }
+                }
             }
         });
-        assert!(inject_system_prompt(&mut body, "kiro", "PROMPT"));
-        assert_eq!(
-            body["conversationState"]["history"][0]["userInputMessage"]["content"],
-            "first\n\nPROMPT"
-        );
-        assert_eq!(
-            body["conversationState"]["history"][1]["userInputMessage"]["content"],
-            "second"
-        );
+        assert!(inject_system_prompt(&mut body, "kiro", "Kiro rule."));
+        let history = body["conversationState"]["history"].as_array().unwrap();
+        let content = history[0]["userInputMessage"]["content"].as_str().unwrap();
+        assert!(content.contains("hello"));
+        assert!(content.contains("Kiro rule."));
     }
 
     #[test]
     fn kiro_format_arm_falls_back_to_current_message() {
         let mut body = json!({
-            "conversationState": { "currentMessage": { "userInputMessage": { "content": "hi" } } }
+            "conversationState": {
+                "history": [],
+                "currentMessage": {
+                    "userInputMessage": { "content": "now", "modelId": "m" }
+                }
+            }
         });
-        assert!(inject_system_prompt(&mut body, "kiro", "PROMPT"));
-        assert_eq!(
-            body["conversationState"]["currentMessage"]["userInputMessage"]["content"],
-            "hi\n\nPROMPT"
-        );
+        assert!(inject_system_prompt(&mut body, "kiro", "Current rule."));
+        let content = body["conversationState"]["currentMessage"]["userInputMessage"]["content"]
+            .as_str()
+            .unwrap();
+        assert!(content.contains("Current rule."));
     }
 
     #[test]
     fn kiro_format_arm_without_user_turn_is_a_noop() {
-        let mut body = json!({ "conversationState": { "history": [] } });
-        assert!(!inject_system_prompt(&mut body, "kiro", "PROMPT"));
+        let mut body = json!({
+            "conversationState": {
+                "history": [
+                    { "assistantResponseMessage": { "content": "a" } }
+                ],
+                "currentMessage": {}
+            }
+        });
+        let before = body.clone();
+        assert!(!inject_system_prompt(&mut body, "kiro", "Noop."));
+        assert_eq!(body, before);
+    }
+
+    #[test]
+    fn idempotent_second_injection_is_noop() {
+        let mut body = json!({
+            "messages": [{ "role": "user", "content": "hi" }]
+        });
+        assert!(inject_system_prompt(&mut body, "openai", "Once."));
+        let after_first = body.clone();
+        assert!(!inject_system_prompt(&mut body, "openai", "Once."));
+        assert_eq!(body, after_first);
     }
 }

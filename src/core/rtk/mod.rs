@@ -1,6 +1,6 @@
 use std::str::FromStr;
 
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value};
 
 use crate::core::rtk::system_inject::inject_system_prompt;
 use crate::core::translator::ponytail::{inject_ponytail_prompt, PonytailLevel};
@@ -17,8 +17,6 @@ pub mod system_inject;
 use apply_filter::{safe_apply, RtkHit, RtkStats};
 use autodetect::{auto_detect_filter, FilterFn};
 use constants::*;
-
-const PROMPT_SEPARATOR: &str = "\n\n";
 
 // 9router cavemanPrompts.js shared directives (verbatim) — appended to every
 // caveman level prompt.
@@ -186,53 +184,41 @@ pub(crate) fn apply_system_prompt_injection(body: &mut Value, settings: &Setting
             .map(|s| s.to_string())
     };
     match prompt {
-        Some(p) => {
-            // Dispatch by body shape (9router injectSystemPrompt format switch):
-            // Kiro → conversationState; Claude → body.system; Gemini →
-            // systemInstruction/request; else OpenAI messages/input/instructions.
-            let format = if body.as_object().is_some_and(is_kiro_body) {
-                "kiro"
-            } else if body.get("system").is_some() {
-                "claude"
-            } else if body.get("systemInstruction").is_some()
-                || body.get("system_instruction").is_some()
-                || body
-                    .get("request")
-                    .map(|r| {
-                        r.get("systemInstruction").is_some()
-                            || r.get("system_instruction").is_some()
-                    })
-                    .unwrap_or(false)
-            {
-                "gemini"
-            } else {
-                "openai"
-            };
-            inject_system_prompt(body, format, &p)
-        }
+        Some(p) => inject_system_prompt(body, detect_inject_format(body), &p),
         None => false,
     }
 }
 
+/// Caveman prompt injection — 9router `rtk/caveman.js` calls
+/// `injectSystemPrompt(body, format, CAVEMAN_PROMPTS[level])`. openproxy has
+/// no upstream `format` at this layer, so the arm is sniffed from the body
+/// shape exactly like the custom-prompt path; the actual injection (and its
+/// fail-open semantics) is the `rtk-system-inject` crate via
+/// [`inject_system_prompt`].
 pub fn inject_caveman_prompt(body: &mut Value, level: CompressionLevel) -> bool {
     let prompt = level.prompt();
-    let Some(fields) = body.as_object_mut() else {
-        return false;
+    let format = detect_inject_format(body);
+    inject_system_prompt(body, format, &prompt)
+}
+
+/// Sniff the `injectSystemPrompt` format arm from the body shape — Kiro's
+/// `conversationState` wins over the Claude `system` key and the Gemini
+/// `systemInstruction`/`contents` keys; everything else is the OpenAI
+/// `messages`/`input`/`instructions` family. The crate re-checks the Kiro
+/// shape itself, so this is only needed to pick the Claude/Gemini arms.
+pub(crate) fn detect_inject_format(body: &Value) -> &'static str {
+    let Some(fields) = body.as_object() else {
+        return "openai";
     };
-
     if is_kiro_body(fields) {
-        return inject_kiro_system(fields, &prompt);
+        "kiro"
+    } else if fields.contains_key("system") {
+        "claude"
+    } else if is_gemini_shape(fields) {
+        "gemini"
+    } else {
+        "openai"
     }
-
-    if fields.contains_key("system") {
-        return inject_claude_system(fields, &prompt);
-    }
-
-    if is_gemini_shape(fields) {
-        return inject_gemini_system(fields, &prompt);
-    }
-
-    inject_openai_shape(fields, &prompt)
 }
 
 /// Kiro's wire shape is unique (`conversationState`) — it carries none of the
@@ -260,296 +246,6 @@ pub(crate) fn is_kiro_body(fields: &Map<String, Value>) -> bool {
             .is_some_and(|current| current.get("userInputMessage").is_some())
 }
 
-/// Append to the first `history[].userInputMessage`, falling back to
-/// `currentMessage.userInputMessage` — the same place the Kiro translator
-/// already mirrors system text via its `contentPrefix`.
-/// 9router systemInject.js:273-292.
-pub(crate) fn inject_kiro_system(fields: &mut Map<String, Value>, prompt: &str) -> bool {
-    let Some(state) = fields
-        .get_mut("conversationState")
-        .and_then(Value::as_object_mut)
-    else {
-        return false;
-    };
-
-    if let Some(history) = state.get_mut("history").and_then(Value::as_array_mut) {
-        for item in history.iter_mut() {
-            if let Some(message) = item
-                .get_mut("userInputMessage")
-                .and_then(Value::as_object_mut)
-            {
-                return append_kiro_prompt(message, prompt);
-            }
-        }
-    }
-
-    state
-        .get_mut("currentMessage")
-        .and_then(|current| current.get_mut("userInputMessage"))
-        .and_then(Value::as_object_mut)
-        .is_some_and(|message| append_kiro_prompt(message, prompt))
-}
-
-fn append_kiro_prompt(message: &mut Map<String, Value>, prompt: &str) -> bool {
-    let current = message
-        .get("content")
-        .and_then(Value::as_str)
-        .unwrap_or_default();
-    let next = if current.is_empty() {
-        prompt.to_string()
-    } else if has_prompt(current, prompt) {
-        return false;
-    } else {
-        format!("{current}{PROMPT_SEPARATOR}{prompt}")
-    };
-    message.insert("content".into(), Value::String(next));
-    true
-}
-
-fn inject_openai_shape(fields: &mut Map<String, Value>, prompt: &str) -> bool {
-    if let Some(Value::String(instructions)) = fields.get_mut("instructions") {
-        return append_prompt_text(instructions, prompt);
-    }
-
-    if let Some(messages) = fields.get_mut("messages").and_then(Value::as_array_mut) {
-        return inject_openai_message_prompt(messages, prompt, "text");
-    }
-
-    if let Some(input) = fields.get_mut("input").and_then(Value::as_array_mut) {
-        return inject_responses_input_prompt(input, prompt);
-    }
-
-    false
-}
-
-fn inject_openai_message_prompt(messages: &mut Vec<Value>, prompt: &str, part_type: &str) -> bool {
-    if let Some(existing) = messages.iter_mut().find(|message| {
-        matches!(
-            message.get("role").and_then(Value::as_str),
-            Some("system" | "developer")
-        )
-    }) {
-        append_to_openai_message(existing, prompt, part_type)
-    } else {
-        messages.insert(0, json!({ "role": "system", "content": prompt }));
-        true
-    }
-}
-
-/// OpenAI Responses `input[]` carries *typed* items, so both the item and its
-/// content parts are matched on `type` — a bare `{role, content}` entry is not
-/// a message item and must be left alone. 9router systemInject.js:156-174.
-fn inject_responses_input_prompt(input: &mut Vec<Value>, prompt: &str) -> bool {
-    if let Some(existing) = input.iter_mut().find(|item| {
-        item.get("type").and_then(Value::as_str) == Some("message")
-            && matches!(
-                item.get("role").and_then(Value::as_str),
-                Some("system" | "developer")
-            )
-    }) {
-        append_to_responses_message(existing, prompt)
-    } else {
-        input.insert(
-            0,
-            json!({
-                "type": "message",
-                "role": "system",
-                "content": [{ "type": "input_text", "text": prompt }]
-            }),
-        );
-        true
-    }
-}
-
-fn append_to_responses_message(message: &mut Value, prompt: &str) -> bool {
-    let Some(fields) = message.as_object_mut() else {
-        return false;
-    };
-
-    match fields.get_mut("content") {
-        Some(Value::String(content)) => append_prompt_text(content, prompt),
-        Some(Value::Array(parts)) => {
-            if parts
-                .iter()
-                .any(|part| part_text(part).is_some_and(|text| text == prompt))
-            {
-                return false;
-            }
-            parts.push(json!({ "type": "input_text", "text": prompt }));
-            true
-        }
-        _ => {
-            fields.insert(
-                "content".into(),
-                json!([{ "type": "input_text", "text": prompt }]),
-            );
-            true
-        }
-    }
-}
-
-fn append_to_openai_message(message: &mut Value, prompt: &str, part_type: &str) -> bool {
-    let Some(fields) = message.as_object_mut() else {
-        return false;
-    };
-
-    match fields.get_mut("content") {
-        Some(Value::String(content)) => append_prompt_text(content, prompt),
-        Some(Value::Array(parts)) => {
-            if parts
-                .iter()
-                .any(|part| part_text(part).is_some_and(|text| text == prompt))
-            {
-                return false;
-            }
-            parts.push(json!({ "type": part_type, "text": prompt }));
-            true
-        }
-        _ => {
-            fields.insert("content".into(), Value::String(prompt.into()));
-            true
-        }
-    }
-}
-
-fn inject_claude_system(fields: &mut Map<String, Value>, prompt: &str) -> bool {
-    match fields.get_mut("system") {
-        Some(Value::String(system)) => append_prompt_text(system, prompt),
-        Some(Value::Array(blocks)) => inject_claude_system_blocks(blocks, prompt),
-        Some(_) => {
-            fields.insert("system".into(), Value::String(prompt.into()));
-            true
-        }
-        None => {
-            fields.insert("system".into(), Value::String(prompt.into()));
-            true
-        }
-    }
-}
-
-fn inject_claude_system_blocks(blocks: &mut Vec<Value>, prompt: &str) -> bool {
-    if blocks
-        .iter()
-        .any(|block| part_text(block).is_some_and(|text| text == prompt))
-    {
-        return false;
-    }
-
-    let insert_at = blocks
-        .iter()
-        .rposition(|block| {
-            block
-                .as_object()
-                .is_some_and(|fields| fields.contains_key("cache_control"))
-        })
-        .unwrap_or(blocks.len());
-    blocks.insert(insert_at, json!({ "type": "text", "text": prompt }));
-    true
-}
-
-fn inject_gemini_system(fields: &mut Map<String, Value>, prompt: &str) -> bool {
-    if let Some(request) = fields.get_mut("request").and_then(Value::as_object_mut) {
-        return inject_gemini_system_object(request, prompt);
-    }
-
-    inject_gemini_system_object(fields, prompt)
-}
-
-fn inject_gemini_system_object(target: &mut Map<String, Value>, prompt: &str) -> bool {
-    let key = if target.contains_key("system_instruction") {
-        "system_instruction"
-    } else {
-        "systemInstruction"
-    };
-
-    match target.remove(key) {
-        Some(Value::Object(mut system_instruction)) => {
-            let mutated = append_gemini_prompt(&mut system_instruction, prompt);
-            target.insert(key.into(), Value::Object(system_instruction));
-            mutated
-        }
-        Some(existing) => {
-            let mut parts = gemini_parts_from_value(existing);
-            if parts
-                .iter()
-                .any(|part| part_text(part).is_some_and(|text| text == prompt))
-            {
-                target.insert(key.into(), json!({ "parts": parts }));
-                return false;
-            }
-
-            parts.push(json!({ "text": prompt }));
-            target.insert(key.into(), json!({ "parts": parts }));
-            true
-        }
-        None => {
-            target.insert(key.into(), json!({ "parts": [{ "text": prompt }] }));
-            true
-        }
-    }
-}
-
-fn append_gemini_prompt(system_instruction: &mut Map<String, Value>, prompt: &str) -> bool {
-    match system_instruction.get_mut("parts") {
-        Some(Value::Array(parts)) => {
-            if parts
-                .iter()
-                .any(|part| part_text(part).is_some_and(|text| text == prompt))
-            {
-                return false;
-            }
-            parts.push(json!({ "text": prompt }));
-            true
-        }
-        _ => {
-            system_instruction.insert("parts".into(), json!([{ "text": prompt }]));
-            true
-        }
-    }
-}
-
-fn gemini_parts_from_value(value: Value) -> Vec<Value> {
-    match value {
-        Value::String(text) if !text.trim().is_empty() => vec![json!({ "text": text })],
-        Value::Array(parts) => parts,
-        Value::Object(fields) => fields
-            .get("parts")
-            .and_then(Value::as_array)
-            .cloned()
-            .or_else(|| {
-                fields
-                    .get("text")
-                    .and_then(Value::as_str)
-                    .filter(|text| !text.trim().is_empty())
-                    .map(|text| vec![json!({ "text": text })])
-            })
-            .unwrap_or_default(),
-        _ => Vec::new(),
-    }
-}
-
-fn append_prompt_text(content: &mut String, prompt: &str) -> bool {
-    if has_prompt(content, prompt) {
-        return false;
-    }
-
-    if content.trim().is_empty() {
-        *content = prompt.into();
-        return true;
-    }
-
-    content.push_str(PROMPT_SEPARATOR);
-    content.push_str(prompt);
-    true
-}
-
-/// Exact idempotency: the prompt counts as present only when it stands as its
-/// own `PROMPT_SEPARATOR`-delimited segment (or the whole string), never as a
-/// substring of unrelated text (9router systemInject.js:75-79).
-fn has_prompt(haystack: &str, prompt: &str) -> bool {
-    haystack == prompt || haystack.split(PROMPT_SEPARATOR).any(|seg| seg == prompt)
-}
-
 fn is_gemini_shape(fields: &Map<String, Value>) -> bool {
     fields.contains_key("systemInstruction")
         || fields.contains_key("system_instruction")
@@ -562,13 +258,6 @@ fn is_gemini_shape(fields: &Map<String, Value>) -> bool {
                     || request.contains_key("system_instruction")
                     || request.contains_key("contents")
             })
-}
-
-fn part_text(value: &Value) -> Option<&str> {
-    value
-        .get("text")
-        .and_then(Value::as_str)
-        .or_else(|| value.get("content").and_then(Value::as_str))
 }
 
 fn is_image_block(block: &serde_json::Map<String, Value>) -> bool {
@@ -1165,20 +854,22 @@ mod tests {
     }
 
     #[test]
-    fn inject_caveman_preserves_string_gemini_instruction() {
+    fn inject_caveman_gemini_string_instruction_is_overwritten() {
         let mut body = json!({
             "systemInstruction": "Existing guidance",
             "contents": [{ "parts": [{ "text": "Hello" }] }]
         });
 
         assert!(inject_caveman_prompt(&mut body, CompressionLevel::Full));
+        // INTENTIONAL_CHANGE: 9router injectGeminiSystem only appends when
+        // `sys.parts` is an array — a bare-string systemInstruction is
+        // overwritten with `{parts:[{text:prompt}]}` (systemInject.js).
         let parts = body["systemInstruction"]["parts"]
             .as_array()
             .expect("gemini parts");
-        assert_eq!(parts[0], json!({ "text": "Existing guidance" }));
         assert_eq!(
-            parts.last().expect("last gemini part"),
-            &json!({ "text": CompressionLevel::Full.prompt() })
+            parts,
+            &vec![json!({ "text": CompressionLevel::Full.prompt() })]
         );
     }
 

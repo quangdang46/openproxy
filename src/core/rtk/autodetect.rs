@@ -1,40 +1,23 @@
-use once_cell::sync::Lazy;
-use regex::Regex;
+//! RTK output auto-detection — port of 9router `open-sse/rtk/autodetect.js`.
+//!
+//! Delegates to the `rtk-autodetect` crate — the rust-anything port of
+//! `autoDetectFilter` verified against 461 recorded oracle cases plus fuzz
+//! parity — via `rtk_autodetect::port::auto_detect_filter_name`, which returns
+//! the JS filter-name string (or `null`). The name is mapped back to the
+//! filter function + `FILTER_*` constant exactly like the JS `BY_NAME` table
+//! (autodetect.js:28-41); an unmapped name yields `None`, matching
+//! `BY_NAME[name] ?? null`.
+//!
+//! The crate's `Err` carries the JS `TypeError` for non-string receivers —
+//! unreachable for `&str` input — and degrades to `None` here.
+
+use serde_json::Value;
 
 use crate::core::rtk::constants::*;
 use crate::core::rtk::filters::{
     build_output_impl, dedup_log_impl, find_impl, git_diff_impl, git_log_impl, git_status_impl,
     grep_impl, ls_impl, read_numbered_impl, search_list_impl, smart_truncate_impl, tree_impl,
-    READ_NUMBERED_LINE_RE, SEARCH_LIST_HEADER_RE,
 };
-
-// git-log detector — checked FIRST (9router autodetect.js:21,32 RE_GIT_LOG).
-static RE_GIT_LOG: Lazy<Regex> =
-    Lazy::new(|| Regex::new(r"(?m)^[*|/\\ ]*commit [0-9a-f]{7,40}$").unwrap());
-static RE_GIT_DIFF: Lazy<Regex> = Lazy::new(|| Regex::new(r"diff --git").unwrap());
-static RE_GIT_DIFF_HUNK: Lazy<Regex> = Lazy::new(|| Regex::new(r"@@ ").unwrap());
-static RE_GIT_STATUS: Lazy<Regex> = Lazy::new(|| {
-    Regex::new(r"(?m)^On branch |^nothing to commit|^Changes (not |to be )|^Untracked files:")
-        .unwrap()
-});
-static RE_PORCELAIN: Lazy<Regex> =
-    Lazy::new(|| Regex::new(r"(?m)^[ MADRCU?!][ MADRCU?!] \S").unwrap());
-static RE_TREE_GLYPH: Lazy<Regex> = Lazy::new(|| Regex::new(r"[├└]──|│  ").unwrap());
-static RE_LS_ROW: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?m)^[-dlbcps][rwx-]{9}").unwrap());
-static RE_LS_TOTAL: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?m)^total \d+$").unwrap());
-/// Build-tool output detector. Catches npm/yarn/cargo/pip-style logs so
-/// they can be compressed before being treated as git-status porcelain.
-/// Priority: after explicit RE_GIT_STATUS (to match 9router), but before
-/// the heuristic is_mostly_porcelain check, preventing cargo "Compiling"
-/// lines from being misclassified as porcelain status.
-static RE_BUILD_OUTPUT: Lazy<Regex> = Lazy::new(|| {
-    Regex::new(r"(?im)^(npm (warn|error|ERR!)|yarn (warn|error)|\s*Compiling\s+\S+|\s*Downloading\s+\S+|added \d+ package|\[ERROR\]|BUILD (SUCCESS|FAILED)|\s*Finished\s+|Successfully (installed|built)|ERROR:)")
-        .unwrap()
-});
-
-/// A drive-letter prefix (`C:\Users\me`, `C:/src/main.rs`) marks a Windows
-/// absolute path, so the whole line is path-like (9router autodetect.js:86).
-static RE_DRIVE_LETTER_PATH: Lazy<Regex> = Lazy::new(|| Regex::new(r"^[A-Za-z]:[\\/]").unwrap());
 
 pub type FilterFn = fn(&str) -> String;
 
@@ -43,174 +26,36 @@ pub struct DetectedFilter {
     pub filter_name: &'static str,
 }
 
+/// JS `autoDetectFilter(text)` → the matching filter, or `None`.
+///
+/// The crate returns the filter *name*; this maps it to the implementation,
+/// mirroring `BY_NAME` in 9router autodetect.js.
 pub fn auto_detect_filter(text: &str) -> Option<DetectedFilter> {
-    let head = if text.len() > DETECT_WINDOW {
-        &text[..DETECT_WINDOW]
-    } else {
-        text
+    let name = rtk_autodetect::port::auto_detect_filter_name(Value::String(text.to_string()))
+        .ok()?
+        .as_str()?
+        .to_string();
+    let (filter_fn, filter_name): (FilterFn, &'static str) = match name.as_str() {
+        FILTER_GIT_LOG => (git_log_impl, FILTER_GIT_LOG),
+        FILTER_GIT_DIFF => (git_diff_impl, FILTER_GIT_DIFF),
+        FILTER_GIT_STATUS => (git_status_impl, FILTER_GIT_STATUS),
+        FILTER_BUILD_OUTPUT => (build_output_impl, FILTER_BUILD_OUTPUT),
+        FILTER_GREP => (grep_impl, FILTER_GREP),
+        FILTER_FIND => (find_impl, FILTER_FIND),
+        FILTER_TREE => (tree_impl, FILTER_TREE),
+        FILTER_LS => (ls_impl, FILTER_LS),
+        FILTER_SEARCH_LIST => (search_list_impl, FILTER_SEARCH_LIST),
+        FILTER_READ_NUMBERED => (read_numbered_impl, FILTER_READ_NUMBERED),
+        FILTER_DEDUP_LOG => (dedup_log_impl, FILTER_DEDUP_LOG),
+        FILTER_SMART_TRUNCATE => (smart_truncate_impl, FILTER_SMART_TRUNCATE),
+        // `BY_NAME[name] ?? null` — a name the JS table does not know maps to
+        // no filter.
+        _ => return None,
     };
-
-    // git-log FIRST (9router autodetect.js checks RE_GIT_LOG before git-diff).
-    if RE_GIT_LOG.is_match(head) {
-        return Some(DetectedFilter {
-            filter_fn: git_log_impl,
-            filter_name: FILTER_GIT_LOG,
-        });
-    }
-
-    if RE_GIT_DIFF.is_match(head) || RE_GIT_DIFF_HUNK.is_match(head) {
-        return Some(DetectedFilter {
-            filter_fn: git_diff_impl,
-            filter_name: FILTER_GIT_DIFF,
-        });
-    }
-
-    // Explicit git-status match BEFORE build-output check: "On branch ..." etc.
-    // should be treated as git status, not parsed as build tool output.
-    if RE_GIT_STATUS.is_match(head) {
-        return Some(DetectedFilter {
-            filter_fn: git_status_impl,
-            filter_name: FILTER_GIT_STATUS,
-        });
-    }
-
-    // Build-output BEFORE porcelain check: prevents cargo "Compiling" lines
-    // from being misclassified as git-status porcelain.
-    if RE_BUILD_OUTPUT.is_match(head) {
-        return Some(DetectedFilter {
-            filter_fn: build_output_impl,
-            filter_name: FILTER_BUILD_OUTPUT,
-        });
-    }
-
-    if is_mostly_porcelain(head) {
-        return Some(DetectedFilter {
-            filter_fn: git_status_impl,
-            filter_name: FILTER_GIT_STATUS,
-        });
-    }
-
-    let lines: Vec<&str> = head.lines().collect();
-    let non_empty: Vec<&str> = lines
-        .iter()
-        .filter(|l| !l.trim().is_empty())
-        .copied()
-        .collect();
-
-    let first5: Vec<&&str> = non_empty.iter().take(5).collect();
-    if first5.iter().any(|l| is_grep_line(l)) {
-        return Some(DetectedFilter {
-            filter_fn: grep_impl,
-            filter_name: FILTER_GREP,
-        });
-    }
-
-    if non_empty.len() >= 3 && non_empty.iter().all(is_path_like) {
-        return Some(DetectedFilter {
-            filter_fn: find_impl,
-            filter_name: FILTER_FIND,
-        });
-    }
-
-    if RE_TREE_GLYPH.is_match(head) {
-        return Some(DetectedFilter {
-            filter_fn: tree_impl,
-            filter_name: FILTER_TREE,
-        });
-    }
-
-    if RE_LS_TOTAL.is_match(head) || count_matches(head, &RE_LS_ROW) >= 3 {
-        return Some(DetectedFilter {
-            filter_fn: ls_impl,
-            filter_name: FILTER_LS,
-        });
-    }
-
-    if SEARCH_LIST_HEADER_RE.is_match(head) {
-        return Some(DetectedFilter {
-            filter_fn: search_list_impl,
-            filter_name: FILTER_SEARCH_LIST,
-        });
-    }
-
-    if lines.len() >= SMART_TRUNCATE_MIN_LINES && is_line_numbered(&lines) {
-        return Some(DetectedFilter {
-            filter_fn: read_numbered_impl,
-            filter_name: FILTER_READ_NUMBERED,
-        });
-    }
-
-    if non_empty.len() >= 5 {
-        return Some(DetectedFilter {
-            filter_fn: dedup_log_impl,
-            filter_name: FILTER_DEDUP_LOG,
-        });
-    }
-
-    if text.lines().count() >= SMART_TRUNCATE_MIN_LINES {
-        return Some(DetectedFilter {
-            filter_fn: smart_truncate_impl,
-            filter_name: FILTER_SMART_TRUNCATE,
-        });
-    }
-
-    None
-}
-
-fn is_grep_line(line: &&str) -> bool {
-    let first = match line.find(':') {
-        Some(i) => i,
-        None => return false,
-    };
-    let second = match line[first + 1..].find(':') {
-        Some(i) => first + 1 + i,
-        None => return false,
-    };
-    let lineno = &line[first + 1..second];
-    lineno.chars().all(|c| c.is_ascii_digit())
-}
-
-fn is_path_like(line: &&str) -> bool {
-    let t = line.trim();
-    if t.is_empty() {
-        return false;
-    }
-    if RE_DRIVE_LETTER_PATH.is_match(t) {
-        return true;
-    }
-    if t.contains(':') {
-        return false;
-    }
-    t.starts_with('.') || t.starts_with('/') || t.contains('/')
-}
-
-fn is_mostly_porcelain(head: &str) -> bool {
-    let lines: Vec<&str> = head.lines().filter(|l| !l.trim().is_empty()).collect();
-    if lines.len() < 3 {
-        return false;
-    }
-    let hits = lines.iter().filter(|l| RE_PORCELAIN.is_match(l)).count();
-    hits * 10 >= lines.len() * 6
-}
-
-fn is_line_numbered(lines: &[&str]) -> bool {
-    let mut hits = 0usize;
-    let mut non_empty = 0usize;
-    let sample = lines.iter().take(100).filter(|l| !l.is_empty());
-    for l in sample {
-        non_empty += 1;
-        if READ_NUMBERED_LINE_RE.is_match(l) {
-            hits += 1;
-        }
-    }
-    if non_empty < 5 {
-        return false;
-    }
-    hits as f64 / non_empty as f64 >= READ_NUMBERED_MIN_HIT_RATIO
-}
-
-fn count_matches(text: &str, re: &Regex) -> usize {
-    re.find_iter(text).count()
+    Some(DetectedFilter {
+        filter_fn,
+        filter_name,
+    })
 }
 
 #[cfg(test)]
@@ -368,13 +213,6 @@ mod tests {
         let result = auto_detect_filter(input);
         assert!(result.is_some());
         assert_eq!(result.unwrap().filter_name, FILTER_FIND);
-    }
-
-    #[test]
-    fn test_is_path_like_still_rejects_non_drive_colon_lines() {
-        // The drive-letter arm must not swallow grep lines or URLs.
-        assert!(!is_path_like(&"http://example.com/x"));
-        assert!(!is_path_like(&"src/a.rs:12:code"));
     }
 
     #[test]
