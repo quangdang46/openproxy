@@ -194,6 +194,7 @@ rtk-system-inject = { package = "rtkinject-rs", path = "../../rust/rtk-system-in
 # checksum helpers (cursor-checksum: 444 recorded cases; cursor-protobuf:
 # 1688). Same monorepo-relative path-dep caveat as qoder-cosy.
 cursor-checksum = { package = "cursor-checksum-rs", path = "../../rust/cursor-checksum" }
+cursor-protobuf = { package = "cursor-protobuf-rs", path = "../../rust/cursor-protobuf" }
 
 [dev-dependencies]
 # `test-util` provides tokio::time::pause/advance so TTL-boundary tests can use a

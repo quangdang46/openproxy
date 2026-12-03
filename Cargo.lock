@@ -1228,9 +1228,7 @@ name = "concerns-rs"
 version = "0.1.0"
 dependencies = [
  "js-bridge",
- "napi",
  "napi-build",
- "napi-derive",
  "regex",
  "serde",
  "serde_json",
@@ -1405,6 +1403,18 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "uuid",
+]
+
+[[package]]
+name = "cursor-protobuf-rs"
+version = "0.1.0"
+dependencies = [
+ "js-bridge",
+ "napi",
+ "napi-build",
+ "napi-derive",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -3064,6 +3074,7 @@ dependencies = [
  "concerns-rs",
  "crc32fast",
  "cursor-checksum-rs",
+ "cursor-protobuf-rs",
  "dashmap",
  "directories",
  "dotenvy",

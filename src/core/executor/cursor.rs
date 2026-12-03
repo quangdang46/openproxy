@@ -17,6 +17,7 @@ use http_body_util::Full;
 
 use crate::core::proxy::ProxyTarget;
 use crate::core::utils::cursor_checksum;
+use crate::core::utils::cursor_protobuf;
 use crate::types::{ProviderConnection, ProviderNode};
 
 use super::{ClientPool, TransportKind, UpstreamResponse};
@@ -825,456 +826,11 @@ async fn consume_agent_stream(
 #[allow(dead_code)]
 const AGENT_RUN_PATH_STR: &str = AGENT_RUN_PATH;
 
-/// Format tool name: "toolName" → "mcp_custom_toolName"
-fn format_tool_name(name: &str) -> String {
-    if name.is_empty() {
-        return "mcp_custom_tool".to_string();
-    }
-    if let Some(rest) = name.strip_prefix("mcp__") {
-        if let Some(idx) = rest.find("__") {
-            let server = &rest[..idx];
-            let tool_name = &rest[idx + 2..];
-            return format!("mcp_{}_{}", server, tool_name);
-        }
-        return format!("mcp_custom_{}", rest);
-    }
-    if name.starts_with("mcp_") {
-        return name.to_string();
-    }
-    format!("mcp_custom_{}", name)
-}
-
-/// Parse formatted tool name: "mcp_server_tool" -> (server_name, selected_tool)
-fn parse_tool_name(formatted_name: &str) -> (String, String) {
-    if let Some(tail) = formatted_name.strip_prefix("mcp_") {
-        if let Some(idx) = tail.find('_') {
-            (tail[..idx].to_string(), tail[idx + 1..].to_string())
-        } else {
-            ("custom".to_string(), tail.to_string())
-        }
-    } else {
-        ("custom".to_string(), formatted_name.to_string())
-    }
-}
-
-/// Parse tool_call_id into { tool_call_id, model_call_id }
-fn parse_tool_id(id: &str) -> (String, Option<String>) {
-    let delimiter = "\nmc_";
-    if let Some(idx) = id.find(delimiter) {
-        (
-            id[..idx].to_string(),
-            Some(id[idx + delimiter.len()..].to_string()),
-        )
-    } else {
-        (id.to_string(), None)
-    }
-}
-
-/// Encode MCP result
-fn encode_mcp_result(selected_tool: &str, result_content: &str) -> Vec<u8> {
-    concat_arrays(&[
-        &encode_field_len(
-            proto_fields::FLD_MCPR_SELECTED_TOOL,
-            proto_fields::WIRE_LEN,
-            selected_tool.as_bytes(),
-        ),
-        &encode_field_len(
-            proto_fields::FLD_MCPR_RESULT,
-            proto_fields::WIRE_LEN,
-            result_content.as_bytes(),
-        ),
-    ])
-}
-
-/// Encode ClientSideToolV2Result
-fn encode_client_side_tool_v2_result(
-    tool_call_id: &str,
-    model_call_id: Option<&str>,
-    selected_tool: &str,
-    result_content: &str,
-    tool_index: u32,
-) -> Vec<u8> {
-    let mut result = Vec::new();
-
-    // Tool type = 19 (MCP)
-    result.extend_from_slice(&encode_field_varint(
-        proto_fields::FLD_CV2R_TOOL,
-        proto_fields::WIRE_VARINT,
-        proto_fields::CLIENT_SIDE_TOOL_V2_MCP,
-    ));
-
-    // MCP result
-    result.extend_from_slice(&encode_field_len(
-        proto_fields::FLD_CV2R_MCP_RESULT,
-        proto_fields::WIRE_LEN,
-        &encode_mcp_result(selected_tool, result_content),
-    ));
-
-    // Call ID
-    result.extend_from_slice(&encode_field_len(
-        proto_fields::FLD_CV2R_CALL_ID,
-        proto_fields::WIRE_LEN,
-        tool_call_id.as_bytes(),
-    ));
-
-    // Model call ID (optional)
-    if let Some(mcid) = model_call_id {
-        result.extend_from_slice(&encode_field_len(
-            proto_fields::FLD_CV2R_MODEL_CALL_ID,
-            proto_fields::WIRE_LEN,
-            mcid.as_bytes(),
-        ));
-    }
-
-    // Tool index
-    if tool_index > 0 {
-        result.extend_from_slice(&encode_field_varint(
-            proto_fields::FLD_CV2R_TOOL_INDEX,
-            proto_fields::WIRE_VARINT,
-            tool_index,
-        ));
-    }
-
-    result
-}
-
-/// Encode tool result
-fn encode_tool_result(tool_result: &Value) -> Vec<u8> {
-    let tool_name = tool_result
-        .get("tool_name")
-        .and_then(|v| v.as_str())
-        .or_else(|| tool_result.get("name").and_then(|v| v.as_str()))
-        .unwrap_or("");
-    let raw_args = tool_result
-        .get("raw_args")
-        .and_then(|v| v.as_str())
-        .unwrap_or("{}");
-    let result_content = tool_result
-        .get("result_content")
-        .or_else(|| tool_result.get("result"))
-        .and_then(|v| v.as_str())
-        .unwrap_or("");
-    let tool_call_id = tool_result
-        .get("tool_call_id")
-        .and_then(|v| v.as_str())
-        .unwrap_or("");
-    let tool_index = tool_result
-        .get("tool_index")
-        .or_else(|| tool_result.get("index"))
-        .and_then(|v| v.as_u64())
-        .unwrap_or(1) as u32;
-
-    let (tc_id, mc_id) = parse_tool_id(tool_call_id);
-
-    // Parse tool name
-    let formatted_name = format_tool_name(tool_name);
-    let (server_name, selected_tool) = parse_tool_name(&formatted_name);
-
-    let name_bytes = formatted_name.as_bytes();
-
-    let mut result = Vec::new();
-
-    // Field 1: tool_call_id
-    result.extend_from_slice(&encode_field_len(
-        proto_fields::FLD_TOOL_RESULT_CALL_ID,
-        proto_fields::WIRE_LEN,
-        tc_id.as_bytes(),
-    ));
-
-    // Field 2: name
-    result.extend_from_slice(&encode_field_len(
-        proto_fields::FLD_TOOL_RESULT_NAME,
-        proto_fields::WIRE_LEN,
-        name_bytes,
-    ));
-
-    // Field 3: index
-    result.extend_from_slice(&encode_field_varint(
-        proto_fields::FLD_TOOL_RESULT_INDEX,
-        proto_fields::WIRE_VARINT,
-        tool_index,
-    ));
-
-    // Field 12: model_call_id (only when \nmc_ present)
-    if let Some(ref mcid) = mc_id {
-        result.extend_from_slice(&encode_field_len(
-            proto_fields::FLD_TOOL_RESULT_MODEL_CALL_ID,
-            proto_fields::WIRE_LEN,
-            mcid.as_bytes(),
-        ));
-    }
-
-    // Field 5: raw_args
-    result.extend_from_slice(&encode_field_len(
-        proto_fields::FLD_TOOL_RESULT_RAW_ARGS,
-        proto_fields::WIRE_LEN,
-        raw_args.as_bytes(),
-    ));
-
-    // Field 8: result (ClientSideToolV2Result)
-    result.extend_from_slice(&encode_field_len(
-        proto_fields::FLD_TOOL_RESULT_RESULT,
-        proto_fields::WIRE_LEN,
-        &encode_client_side_tool_v2_result(
-            &tc_id,
-            mc_id.as_deref(),
-            &selected_tool,
-            result_content,
-            tool_index,
-        ),
-    ));
-
-    // Field 11: tool_call (ClientSideToolV2Call) — 9router parity
-    result.extend_from_slice(&encode_field_len(
-        proto_fields::FLD_TOOL_RESULT_TOOL_CALL,
-        proto_fields::WIRE_LEN,
-        &encode_client_side_tool_v2_call(
-            &tc_id,
-            &formatted_name,
-            &selected_tool,
-            &server_name,
-            raw_args,
-            mc_id.as_deref(),
-            tool_index,
-        ),
-    ));
-
-    result
-}
-
-/// Encode MCP params for tool call
-fn encode_mcp_params_for_call(tool_name: &str, raw_args: &str, server_name: &str) -> Vec<u8> {
-    let tool = concat_arrays(&[
-        &encode_field_len(
-            proto_fields::FLD_MCP_TOOL_NAME,
-            proto_fields::WIRE_LEN,
-            tool_name.as_bytes(),
-        ),
-        &encode_field_len(
-            proto_fields::FLD_MCP_TOOL_PARAMS,
-            proto_fields::WIRE_LEN,
-            raw_args.as_bytes(),
-        ),
-        &encode_field_len(
-            proto_fields::FLD_MCP_TOOL_SERVER,
-            proto_fields::WIRE_LEN,
-            server_name.as_bytes(),
-        ),
-    ]);
-    encode_field_len(
-        proto_fields::FLD_MCP_TOOLS_LIST,
-        proto_fields::WIRE_LEN,
-        &tool,
-    )
-}
-
-/// Encode ClientSideToolV2Call
-fn encode_client_side_tool_v2_call(
-    tool_call_id: &str,
-    tool_name: &str,
-    selected_tool: &str,
-    server_name: &str,
-    raw_args: &str,
-    model_call_id: Option<&str>,
-    tool_index: u32,
-) -> Vec<u8> {
-    let mut result = Vec::new();
-
-    // Tool type = 19 (MCP)
-    result.extend_from_slice(&encode_field_varint(
-        proto_fields::FLD_CV2C_TOOL,
-        proto_fields::WIRE_VARINT,
-        proto_fields::CLIENT_SIDE_TOOL_V2_MCP,
-    ));
-
-    // MCP params
-    result.extend_from_slice(&encode_field_len(
-        proto_fields::FLD_CV2C_MCP_PARAMS,
-        proto_fields::WIRE_LEN,
-        &encode_mcp_params_for_call(selected_tool, raw_args, server_name),
-    ));
-
-    // Call ID
-    result.extend_from_slice(&encode_field_len(
-        proto_fields::FLD_CV2C_CALL_ID,
-        proto_fields::WIRE_LEN,
-        tool_call_id.as_bytes(),
-    ));
-
-    // Name
-    result.extend_from_slice(&encode_field_len(
-        proto_fields::FLD_CV2C_NAME,
-        proto_fields::WIRE_LEN,
-        tool_name.as_bytes(),
-    ));
-
-    // Raw args
-    result.extend_from_slice(&encode_field_len(
-        proto_fields::FLD_CV2C_RAW_ARGS,
-        proto_fields::WIRE_LEN,
-        raw_args.as_bytes(),
-    ));
-
-    // Tool index
-    if tool_index > 0 {
-        result.extend_from_slice(&encode_field_varint(
-            proto_fields::FLD_CV2C_TOOL_INDEX,
-            proto_fields::WIRE_VARINT,
-            tool_index,
-        ));
-    }
-
-    // Model call ID (optional)
-    if let Some(mcid) = model_call_id {
-        result.extend_from_slice(&encode_field_len(
-            proto_fields::FLD_CV2C_MODEL_CALL_ID,
-            proto_fields::WIRE_LEN,
-            mcid.as_bytes(),
-        ));
-    }
-
-    result
-}
-
-/// Encode a conversation message
-fn encode_message(
-    content: &str,
-    role: u32,
-    message_id: &str,
-    is_last: bool,
-    has_tools: bool,
-    tool_results: &[Value],
-) -> Vec<u8> {
-    let _has_tool_results = !tool_results.is_empty();
-    let mut result = Vec::new();
-
-    // Content
-    result.extend_from_slice(&encode_field_len(
-        proto_fields::FLD_MSG_CONTENT,
-        proto_fields::WIRE_LEN,
-        content.as_bytes(),
-    ));
-
-    // Role
-    result.extend_from_slice(&encode_field_varint(
-        proto_fields::FLD_MSG_ROLE,
-        proto_fields::WIRE_VARINT,
-        role,
-    ));
-
-    // Message ID
-    result.extend_from_slice(&encode_field_len(
-        proto_fields::FLD_MSG_ID,
-        proto_fields::WIRE_LEN,
-        message_id.as_bytes(),
-    ));
-
-    // Tool results
-    for tr in tool_results {
-        result.extend_from_slice(&encode_field_len(
-            proto_fields::FLD_MSG_TOOL_RESULTS,
-            proto_fields::WIRE_LEN,
-            &encode_tool_result(tr),
-        ));
-    }
-
-    // Is agentic
-    result.extend_from_slice(&encode_field_varint(
-        proto_fields::FLD_MSG_IS_AGENTIC,
-        proto_fields::WIRE_VARINT,
-        if has_tools { 1 } else { 0 },
-    ));
-
-    // Unified mode
-    result.extend_from_slice(&encode_field_varint(
-        proto_fields::FLD_MSG_UNIFIED_MODE,
-        proto_fields::WIRE_VARINT,
-        if has_tools {
-            proto_fields::UNIFIED_MODE_AGENT
-        } else {
-            proto_fields::UNIFIED_MODE_CHAT
-        },
-    ));
-
-    // Supported tools (only on last message with tools)
-    if is_last && has_tools {
-        result.extend_from_slice(&encode_field_len(
-            proto_fields::FLD_MSG_SUPPORTED_TOOLS,
-            proto_fields::WIRE_LEN,
-            &encode_varint(1),
-        ));
-    }
-
-    result
-}
-
-/// Encode instruction
-fn encode_instruction(text: &str) -> Vec<u8> {
-    if text.is_empty() {
-        return Vec::new();
-    }
-    encode_field_len(
-        proto_fields::FLD_INSTRUCTION_TEXT,
-        proto_fields::WIRE_LEN,
-        text.as_bytes(),
-    )
-}
-
-/// Encode model
-fn encode_model(model_name: &str) -> Vec<u8> {
-    concat_arrays(&[
-        &encode_field_len(
-            proto_fields::FLD_MODEL_NAME,
-            proto_fields::WIRE_LEN,
-            model_name.as_bytes(),
-        ),
-        &encode_field_len(proto_fields::FLD_MODEL_EMPTY, proto_fields::WIRE_LEN, &[]),
-    ])
-}
-
-/// Encode cursor setting
-fn encode_cursor_setting() -> Vec<u8> {
-    let unknown6 = concat_arrays(&[
-        &encode_field_len(
-            proto_fields::FLD_SETTING6_FIELD_1,
-            proto_fields::WIRE_LEN,
-            &[],
-        ),
-        &encode_field_len(
-            proto_fields::FLD_SETTING6_FIELD_2,
-            proto_fields::WIRE_LEN,
-            &[],
-        ),
-    ]);
-
-    concat_arrays(&[
-        &encode_field_len(
-            proto_fields::FLD_SETTING_PATH,
-            proto_fields::WIRE_LEN,
-            b"cursor\\aisettings",
-        ),
-        &encode_field_len(
-            proto_fields::FLD_SETTING_UNKNOWN_3,
-            proto_fields::WIRE_LEN,
-            &[],
-        ),
-        &encode_field_len(
-            proto_fields::FLD_SETTING_UNKNOWN_6,
-            proto_fields::WIRE_LEN,
-            &unknown6,
-        ),
-        &encode_field_varint(
-            proto_fields::FLD_SETTING_UNKNOWN_8,
-            proto_fields::WIRE_VARINT,
-            1,
-        ),
-        &encode_field_varint(
-            proto_fields::FLD_SETTING_UNKNOWN_9,
-            proto_fields::WIRE_VARINT,
-            1,
-        ),
-    ])
-}
+/// 9router `formatToolName`/`parseToolName`/`parseToolId` and the
+/// ClientSideToolV2{Call,Result}/MCPResult encoders are delegated to the
+/// `cursor-protobuf` crate via `encode_message` (see
+/// `core::utils::cursor_protobuf`) — the rust-anything port verified
+/// against 1688 recorded oracle cases of `cursorProtobuf.js`.
 
 /// Node's `process.platform` vocabulary (cursorProtobuf.js:419). Rust spells
 /// the same three platforms differently.
@@ -1341,74 +897,8 @@ fn encode_metadata() -> Vec<u8> {
     ])
 }
 
-/// Encode message ID
-fn encode_message_id(message_id: &str, role: u32) -> Vec<u8> {
-    concat_arrays(&[
-        &encode_field_len(
-            proto_fields::FLD_MSGID_ID,
-            proto_fields::WIRE_LEN,
-            message_id.as_bytes(),
-        ),
-        &encode_field_varint(
-            proto_fields::FLD_MSGID_ROLE,
-            proto_fields::WIRE_VARINT,
-            role,
-        ),
-    ])
-}
-
-/// Encode MCP tool
-fn encode_mcp_tool(tool: &Value) -> Vec<u8> {
-    let tool_name = tool
-        .get("function")
-        .and_then(|f| f.get("name"))
-        .or_else(|| tool.get("name"))
-        .and_then(|v| v.as_str())
-        .unwrap_or("");
-    let tool_desc = tool
-        .get("function")
-        .and_then(|f| f.get("description"))
-        .or_else(|| tool.get("description"))
-        .and_then(|v| v.as_str())
-        .unwrap_or("");
-    let input_schema = tool
-        .get("function")
-        .and_then(|f| f.get("parameters"))
-        .or_else(|| tool.get("input_schema"))
-        .and_then(|v| serde_json::to_string(v).ok())
-        .unwrap_or_else(|| "{}".to_string());
-
-    let mut result = Vec::new();
-
-    if !tool_name.is_empty() {
-        result.extend_from_slice(&encode_field_len(
-            proto_fields::FLD_MCP_TOOL_NAME,
-            proto_fields::WIRE_LEN,
-            tool_name.as_bytes(),
-        ));
-    }
-    if !tool_desc.is_empty() {
-        result.extend_from_slice(&encode_field_len(
-            proto_fields::FLD_MCP_TOOL_DESC,
-            proto_fields::WIRE_LEN,
-            tool_desc.as_bytes(),
-        ));
-    }
-    if input_schema != "{}" {
-        result.extend_from_slice(&encode_field_len(
-            proto_fields::FLD_MCP_TOOL_PARAMS,
-            proto_fields::WIRE_LEN,
-            input_schema.as_bytes(),
-        ));
-    }
-    result.extend_from_slice(&encode_field_len(
-        proto_fields::FLD_MCP_TOOL_SERVER,
-        proto_fields::WIRE_LEN,
-        b"custom",
-    ));
-
-    result
-}
+/// `encodeMessageId`/`encodeMcpTool` are delegated to the `cursor-protobuf`
+/// crate (see `core::utils::cursor_protobuf`).
 
 /// Build the full request payload
 fn build_chat_request(
@@ -1417,7 +907,7 @@ fn build_chat_request(
     tools: &[Value],
     reasoning_effort: Option<&str>,
     force_agent_mode: bool,
-) -> Vec<u8> {
+) -> Result<Vec<u8>, CursorExecutorError> {
     let has_tools = !tools.is_empty();
     let is_agentic = has_tools || force_agent_mode;
 
@@ -1522,7 +1012,14 @@ fn build_chat_request(
         _ => proto_fields::THINKING_UNSPECIFIED,
     };
 
-    // Build request
+    // Build request. The per-message encoders delegate to the
+    // `cursor-protobuf` crate; its `Result` carries the JS original's
+    // TypeError text (e.g. a non-string `tool_call_id`), which upstream
+    // throws — so encode failures abort the request build rather than
+    // emitting a partial frame.
+    let pb = |r: Result<Vec<u8>, String>| -> Result<Vec<u8>, CursorExecutorError> {
+        r.map_err(|e| CursorExecutorError::ProtobufDecode(format!("cursor protobuf: {e}")))
+    };
     let mut result = Vec::new();
 
     // Messages
@@ -1530,14 +1027,14 @@ fn build_chat_request(
         result.extend_from_slice(&encode_field_len(
             proto_fields::FLD_MESSAGES,
             proto_fields::WIRE_LEN,
-            &encode_message(
+            &pb(cursor_protobuf::encode_message(
                 content,
                 *role,
                 &message_ids[i].0,
                 *is_last,
                 has_tools,
                 tool_results,
-            ),
+            ))?,
         ));
     }
 
@@ -1550,7 +1047,7 @@ fn build_chat_request(
     result.extend_from_slice(&encode_field_len(
         proto_fields::FLD_INSTRUCTION,
         proto_fields::WIRE_LEN,
-        &encode_instruction(""),
+        &pb(cursor_protobuf::encode_instruction(""))?,
     ));
     result.extend_from_slice(&encode_field_varint(
         proto_fields::FLD_UNKNOWN_4,
@@ -1560,7 +1057,7 @@ fn build_chat_request(
     result.extend_from_slice(&encode_field_len(
         proto_fields::FLD_MODEL,
         proto_fields::WIRE_LEN,
-        &encode_model(model_name),
+        &pb(cursor_protobuf::encode_model(model_name))?,
     ));
     result.extend_from_slice(&encode_field_len(
         proto_fields::FLD_WEB_TOOL,
@@ -1575,7 +1072,7 @@ fn build_chat_request(
     result.extend_from_slice(&encode_field_len(
         proto_fields::FLD_CURSOR_SETTING,
         proto_fields::WIRE_LEN,
-        &encode_cursor_setting(),
+        &pb(cursor_protobuf::encode_cursor_setting())?,
     ));
     result.extend_from_slice(&encode_field_varint(
         proto_fields::FLD_UNKNOWN_19,
@@ -1612,7 +1109,7 @@ fn build_chat_request(
         result.extend_from_slice(&encode_field_len(
             proto_fields::FLD_MESSAGE_IDS,
             proto_fields::WIRE_LEN,
-            &encode_message_id(mid, *role),
+            &pb(cursor_protobuf::encode_message_id(mid, *role))?,
         ));
     }
 
@@ -1621,7 +1118,7 @@ fn build_chat_request(
         result.extend_from_slice(&encode_field_len(
             proto_fields::FLD_MCP_TOOLS,
             proto_fields::WIRE_LEN,
-            &encode_mcp_tool(tool),
+            &pb(cursor_protobuf::encode_mcp_tool(tool))?,
         ));
     }
 
@@ -1676,7 +1173,7 @@ fn build_chat_request(
         if is_agentic { b"Agent" } else { b"Ask" },
     ));
 
-    result
+    Ok(result)
 }
 
 /// Build the full request payload (wrapped in field 1 REQUEST)
@@ -1687,15 +1184,19 @@ fn build_chat_request_wrapper(
     tools: &[Value],
     reasoning_effort: Option<&str>,
     force_agent_mode: bool,
-) -> Vec<u8> {
+) -> Result<Vec<u8>, CursorExecutorError> {
     let inner = build_chat_request(
         messages,
         model_name,
         tools,
         reasoning_effort,
         force_agent_mode,
-    );
-    encode_field_len(proto_fields::FLD_REQUEST, proto_fields::WIRE_LEN, &inner)
+    )?;
+    Ok(encode_field_len(
+        proto_fields::FLD_REQUEST,
+        proto_fields::WIRE_LEN,
+        &inner,
+    ))
 }
 
 /// Wrap payload in Connect-RPC frame: [1 byte flags][4 bytes length BE][payload]
@@ -2236,7 +1737,7 @@ impl CursorExecutor {
             &tools,
             reasoning_effort.as_deref(),
             force_agent_mode,
-        );
+        )?;
         let framed = wrap_connect_rpc_frame(&protobuf, false);
 
         Ok(framed)
@@ -3730,23 +3231,9 @@ mod tests {
         );
     }
 
-    #[test]
-    fn test_format_tool_name() {
-        assert_eq!(format_tool_name("Read"), "mcp_custom_Read");
-        assert_eq!(format_tool_name("mcp__server__Write"), "mcp_server_Write");
-        assert_eq!(format_tool_name("mcp_custom_Tool"), "mcp_custom_Tool");
-    }
-
-    #[test]
-    fn test_parse_tool_id() {
-        let (tc_id, mc_id) = parse_tool_id("call_abc123\nmc_model456");
-        assert_eq!(tc_id, "call_abc123");
-        assert_eq!(mc_id, Some("model456".to_string()));
-
-        let (tc_id2, mc_id2) = parse_tool_id("call_xyz789");
-        assert_eq!(tc_id2, "call_xyz789");
-        assert_eq!(mc_id2, None);
-    }
+    // `format_tool_name`/`parse_tool_id` unit tests were removed with the
+    // hand-rolled helpers — the `cursor-protobuf` crate's 1688 recorded
+    // oracle cases cover that behavior.
 
     #[test]
     fn test_build_cursor_headers() {
@@ -3789,9 +3276,9 @@ mod tests {
         let message_id = "test-message-id";
         let is_last = true;
         let has_tools = false;
-        let tool_results: Vec<Value> = vec![];
-
-        let encoded = encode_message(content, role, message_id, is_last, has_tools, &tool_results);
+        let encoded =
+            cursor_protobuf::encode_message(content, role, message_id, is_last, has_tools, &[])
+                .unwrap();
         // Verify encoding produces non-empty output
         assert!(!encoded.is_empty());
     }
@@ -3805,14 +3292,14 @@ mod tests {
 
     #[test]
     fn test_encode_model() {
-        let encoded = encode_model("claude-sonnet-4.5");
+        let encoded = cursor_protobuf::encode_model("claude-sonnet-4.5").unwrap();
         // Verify encoding produces non-empty output
         assert!(!encoded.is_empty());
     }
 
     #[test]
     fn test_encode_cursor_setting() {
-        let encoded = encode_cursor_setting();
+        let encoded = cursor_protobuf::encode_cursor_setting().unwrap();
         // Verify encoding produces non-empty output
         assert!(!encoded.is_empty());
     }
@@ -3821,7 +3308,8 @@ mod tests {
     fn test_encode_chat_request_structure() {
         let messages = vec![serde_json::json!({"role": "user", "content": "Hello"})];
         let tools: Vec<Value> = vec![];
-        let result = build_chat_request(&messages, "claude-3.5-sonnet", &tools, None, false);
+        let result =
+            build_chat_request(&messages, "claude-3.5-sonnet", &tools, None, false).unwrap();
         // Verify request building produces output
         assert!(!result.is_empty());
     }
