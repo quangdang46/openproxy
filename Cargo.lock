@@ -1243,7 +1243,7 @@ checksum = "cc14f565cf027a105f7a44ccf9e5b424348421a1d8952a8fc9d499d313107789"
 
 [[package]]
 name = "concerns-rs"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "js-bridge",
  "napi-build",
@@ -4919,12 +4919,10 @@ checksum = "daf8dba3b7eb870caf1ddeed7bc9d2a049f3cfdfae7cb521b087cc33ae4c49da"
 
 [[package]]
 name = "usagetracking-rs"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "js-bridge",
- "napi",
  "napi-build",
- "napi-derive",
  "serde",
  "serde_json",
 ]

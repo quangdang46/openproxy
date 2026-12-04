@@ -5,10 +5,14 @@
 //! `Vec<u8>`; these wrappers keep the byte-slice call convention the cursor
 //! executor already uses.
 //!
-//! Delegated (semantics match the JS original — the crate IS the verified
-//! port): `encodeMessage`, `encodeToolResult` (reached through
-//! `encodeMessage` field 18), `encodeMcpTool`, `encodeMessageId`,
+//! Typed top-level API (returns `Vec<u8>` directly): `encodeMessageId`,
 //! `encodeModel`, `encodeInstruction`, `encodeCursorSetting`.
+//!
+//! Still on `port::*` (typed API not yet converted — arbitrary-JSON tool
+//! payloads, see `rust/cursor-protobuf/src/lib.rs`): `encodeMessage` and
+//! `encodeMcpTool` (reached through `encodeMessage` field 18). The crate's
+//! `napi-compat` feature stays enabled in `Cargo.toml` for these two call
+//! sites only.
 //!
 //! NOT delegated — kept hand-rolled in `executor/cursor.rs`:
 //! - `wrapConnectRPCFrame`/`parseConnectRPCFrame` and `encodeMetadata` are
@@ -82,31 +86,32 @@ pub fn encode_mcp_tool(tool: &Value) -> Result<Vec<u8>, String> {
 }
 
 /// `encodeMessageId(messageId, role, summaryId)` — the chat path never sets
-/// `summaryId`, so it crosses as `Null` (field 2 omitted, matching the
-/// previous two-argument hand-roll).
+/// `summaryId`, so it crosses as `None` (field 2 omitted, matching the
+/// previous two-argument hand-roll). Typed API: `cursor_protobuf::
+/// encode_message_id` returns `Vec<u8>` directly.
 pub fn encode_message_id(message_id: &str, role: u32) -> Result<Vec<u8>, String> {
-    Ok(result_bytes(&cursor_protobuf::port::encode_message_id(
-        &Value::String(message_id.to_string()),
-        &Value::from(role),
-        &Value::Null,
-    )?))
+    Ok(cursor_protobuf::encode_message_id(
+        message_id,
+        role,
+        None,
+    ))
 }
 
-/// `encodeModel(modelName)` → Model bytes.
+/// `encodeModel(modelName)` → Model bytes. Typed API:
+/// `cursor_protobuf::encode_model` returns `Vec<u8>` directly.
 pub fn encode_model(model_name: &str) -> Result<Vec<u8>, String> {
-    Ok(result_bytes(&cursor_protobuf::port::encode_model(
-        &Value::String(model_name.to_string()),
-    )?))
+    Ok(cursor_protobuf::encode_model(model_name))
 }
 
 /// `encodeInstruction(text)` → Instruction bytes (empty for falsy text).
+/// Typed API: `cursor_protobuf::encode_instruction` returns `Vec<u8>`
+/// directly.
 pub fn encode_instruction(text: &str) -> Result<Vec<u8>, String> {
-    Ok(result_bytes(&cursor_protobuf::port::encode_instruction(
-        &Value::String(text.to_string()),
-    )?))
+    Ok(cursor_protobuf::encode_instruction(text))
 }
 
-/// `encodeCursorSetting()` → fixed CursorSetting bytes.
+/// `encodeCursorSetting()` → fixed CursorSetting bytes. Typed API:
+/// `cursor_protobuf::encode_cursor_setting` returns `Vec<u8>` directly.
 pub fn encode_cursor_setting() -> Result<Vec<u8>, String> {
-    Ok(result_bytes(&cursor_protobuf::port::encode_cursor_setting()?))
+    Ok(cursor_protobuf::encode_cursor_setting())
 }
