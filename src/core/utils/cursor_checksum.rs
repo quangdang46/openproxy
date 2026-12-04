@@ -7,8 +7,10 @@
 //!
 //! The hash/session/checksum primitives delegate to the
 //! `cursor-checksum` crate — the rust-anything port verified against 444
-//! recorded oracle cases — via `cursor_checksum::port::*`. `Date.now()` is
-//! supplied explicitly as the `now` argument, matching the JS original's
+//! recorded oracle cases — via its typed top-level API
+//! (`generate_hashed_64_hex` / `generate_session_id` /
+//! `generate_cursor_checksum`). `Date.now()` is supplied explicitly as
+//! the `now_ms` argument, matching the JS original's
 //! `generateCursorChecksum(machineId, Date.now())` signature.
 //!
 //! INTENTIONAL_CHANGE: the previous hand-port applied `>> 40`/`>> 32` as
@@ -29,36 +31,29 @@ fn now_ms() -> f64 {
 }
 
 /// SHA-256 over `input + salt`, hex-encoded (64 chars).
-/// Delegates to `cursor_checksum::port::generate_hashed_64_hex`.
+/// Delegates to `cursor_checksum::generate_hashed_64_hex` (`salt` is
+/// always present here, so `Some`; `None` would be the JS `undefined`
+/// default `""`).
 pub fn generate_hashed64_hex(input: &str, salt: &str) -> String {
-    cursor_checksum::port::generate_hashed_64_hex(
+    cursor_checksum::generate_hashed_64_hex(
         &Value::String(input.to_string()),
-        &Value::String(salt.to_string()),
+        Some(&Value::String(salt.to_string())),
     )
-    .ok()
-    .and_then(|v| v.as_str().map(String::from))
     .unwrap_or_default()
 }
 
 /// UUID v5 of `auth_token` under the DNS namespace.
-/// Delegates to `cursor_checksum::port::generate_session_id`.
+/// Delegates to `cursor_checksum::generate_session_id`.
 pub fn generate_session_id(auth_token: &str) -> String {
-    cursor_checksum::port::generate_session_id(&Value::String(auth_token.to_string()))
-        .ok()
-        .and_then(|v| v.as_str().map(String::from))
+    cursor_checksum::generate_session_id(&Value::String(auth_token.to_string()))
         .unwrap_or_default()
 }
 
 /// Generate the Cursor checksum — `generateCursorChecksum(machineId, now)`.
-/// Delegates to `cursor_checksum::port::generate_cursor_checksum`.
+/// Delegates to `cursor_checksum::generate_cursor_checksum`.
 pub fn generate_cursor_checksum(machine_id: &str) -> String {
-    cursor_checksum::port::generate_cursor_checksum(
-        &Value::String(machine_id.to_string()),
-        &Value::from(now_ms()),
-    )
-    .ok()
-    .and_then(|v| v.as_str().map(String::from))
-    .unwrap_or_default()
+    cursor_checksum::generate_cursor_checksum(&Value::String(machine_id.to_string()), now_ms())
+        .unwrap_or_default()
 }
 
 /// Bundle of headers Cursor API expects on a chat request.

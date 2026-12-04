@@ -2,49 +2,18 @@
 //!
 //! The 12 filters that exist in the 9router registry delegate to the
 //! `rtk-filters` crate — the rust-anything port verified against 414
-//! recorded oracle cases — via `rtk_filters::port::*`. Each `*_impl` keeps
-//! its `&str -> String` signature for [`safe_apply`]; a crate `Err` (the JS
-//! `TypeError` path, unreachable for `&str` input) or a non-string result
-//! degrades to the input, matching `safeApply`'s catch → passthrough.
-//!
-//! `test_runner` and `json_summary` are openproxy extensions with no
-//! 9router/`rtk-filters` counterpart and remain hand-ported below.
+//! recorded oracle cases — via its typed API (`&str -> String`; the
+//! git-diff/git-log `maxLines` option crosses as `None`, the JS
+//! `undefined` default). `test_runner` and `json_summary` are openproxy
+//! extensions with no 9router/`rtk-filters` counterpart and remain
+//! hand-ported below.
 
 use once_cell::sync::Lazy;
 use regex::Regex;
-use serde_json::{json, Value};
+use serde_json::Value;
 
 use crate::core::rtk::apply_filter::safe_apply;
 use crate::core::rtk::constants::*;
-
-/// JS `undefined` on the rust-anything wire — optional filter params
-/// (`maxLines` on git-diff/git-log) stay `undefined` so the port applies its
-/// recorded JS default (500 / GIT_LOG_MAX_LINES).
-fn undef() -> Value {
-    json!({ "$undefined": true })
-}
-
-/// Single-argument filter port: `(text) -> string`.
-fn filter1(f: fn(Value) -> Result<Value, String>, input: &str) -> String {
-    match f(Value::String(input.to_string())) {
-        Ok(v) => v
-            .as_str()
-            .map(str::to_string)
-            .unwrap_or_else(|| input.to_string()),
-        Err(_) => input.to_string(),
-    }
-}
-
-/// Two-argument filter port: `(text, opts) -> string`; `opts` is `undefined`.
-fn filter2(f: fn(Value, Value) -> Result<Value, String>, input: &str) -> String {
-    match f(Value::String(input.to_string()), undef()) {
-        Ok(v) => v
-            .as_str()
-            .map(str::to_string)
-            .unwrap_or_else(|| input.to_string()),
-        Err(_) => input.to_string(),
-    }
-}
 
 pub struct GitDiffFilter;
 impl GitDiffFilter {
@@ -54,7 +23,7 @@ impl GitDiffFilter {
 }
 
 pub fn git_diff_impl(diff: &str) -> String {
-    filter2(rtk_filters::port::git_diff, diff)
+    rtk_filters::git_diff(diff, None)
 }
 
 pub struct GitStatusFilter;
@@ -65,7 +34,7 @@ impl GitStatusFilter {
 }
 
 pub fn git_status_impl(input: &str) -> String {
-    filter1(rtk_filters::port::git_status, input)
+    rtk_filters::git_status(input)
 }
 
 pub struct GitLogFilter;
@@ -76,7 +45,7 @@ impl GitLogFilter {
 }
 
 pub fn git_log_impl(input: &str) -> String {
-    filter2(rtk_filters::port::git_log, input)
+    rtk_filters::git_log(input, None)
 }
 
 pub struct GrepFilter;
@@ -87,7 +56,7 @@ impl GrepFilter {
 }
 
 pub fn grep_impl(input: &str) -> String {
-    filter1(rtk_filters::port::grep, input)
+    rtk_filters::grep(input)
 }
 
 pub struct FindFilter;
@@ -98,7 +67,7 @@ impl FindFilter {
 }
 
 pub fn find_impl(input: &str) -> String {
-    filter1(rtk_filters::port::find, input)
+    rtk_filters::find(input)
 }
 
 pub struct TreeFilter;
@@ -109,7 +78,7 @@ impl TreeFilter {
 }
 
 pub fn tree_impl(input: &str) -> String {
-    filter1(rtk_filters::port::tree, input)
+    rtk_filters::tree(input)
 }
 
 pub struct LsFilter;
@@ -120,7 +89,7 @@ impl LsFilter {
 }
 
 pub fn ls_impl(input: &str) -> String {
-    filter1(rtk_filters::port::ls, input)
+    rtk_filters::ls(input)
 }
 
 pub struct SearchListFilter;
@@ -134,7 +103,7 @@ pub static SEARCH_LIST_HEADER_RE: Lazy<Regex> =
     Lazy::new(|| Regex::new(r"^Result of search in '[^']*' \(total \d+ files?\):").unwrap());
 
 pub fn search_list_impl(input: &str) -> String {
-    filter1(rtk_filters::port::search_list, input)
+    rtk_filters::search_list(input)
 }
 
 pub struct ReadNumberedFilter;
@@ -147,7 +116,7 @@ impl ReadNumberedFilter {
 pub static READ_NUMBERED_LINE_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"^\s*\d+\|").unwrap());
 
 pub fn read_numbered_impl(input: &str) -> String {
-    filter1(rtk_filters::port::read_numbered, input)
+    rtk_filters::read_numbered(input)
 }
 
 pub struct DedupLogFilter;
@@ -158,7 +127,7 @@ impl DedupLogFilter {
 }
 
 pub fn dedup_log_impl(input: &str) -> String {
-    filter1(rtk_filters::port::dedup_log, input)
+    rtk_filters::dedup_log(input)
 }
 
 pub struct SmartTruncateFilter;
@@ -169,7 +138,7 @@ impl SmartTruncateFilter {
 }
 
 pub fn smart_truncate_impl(input: &str) -> String {
-    filter1(rtk_filters::port::smart_truncate, input)
+    rtk_filters::smart_truncate(input)
 }
 
 pub struct BuildOutputFilter;
@@ -181,9 +150,9 @@ impl BuildOutputFilter {
 
 /// Compress build-tool output (npm, cargo, pip, maven, gradle, …).
 ///
-/// Delegates to `rtk_filters::port::build_output` — the recorded JS oracle.
+/// Delegates to `rtk_filters::build_output` — the recorded JS oracle.
 pub fn build_output_impl(input: &str) -> String {
-    filter1(rtk_filters::port::build_output, input)
+    rtk_filters::build_output(input)
 }
 
 /// Filter: test-runner output (cargo test, pytest, jest, go test, etc.).

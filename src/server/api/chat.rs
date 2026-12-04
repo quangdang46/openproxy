@@ -7413,26 +7413,24 @@ fn retry_after_from_headers(headers: &HeaderMap) -> Option<DateTime<Utc>> {
 /// 9router `upstreamResponseHeaders` (open-sse/utils/upstreamHeaders.js): the
 /// ONLY upstream headers forwarded to the client on the chat paths —
 /// `retry-after`, `x-should-retry`, and every `anthropic-ratelimit-*`, all
-/// lower-cased. Returns `(name, value)` pairs in upstream order; duplicate
-/// names are kept (last-write-wins on insert, matching the JS `out[key] =
-/// value`). Non-UTF8 values are dropped, as `Headers.forEach` only yields
+/// lower-cased. Returns `(name, value)` pairs; a repeated name keeps the
+/// last value (JS object last-wins — the crate's dedup matches what
+/// `insert_forwarded_upstream_headers`' `HeaderMap::insert` already did).
+/// Non-UTF8 values are dropped, as `Headers.forEach` only yields
 /// valid header strings anyway.
+///
+/// The whitelist/filter lives in the `upstream-headers` crate
+/// (`rust/upstream-headers`), a real-Rust port verified against the
+/// recorded oracle cases; this wrapper adapts `HeaderMap` pairs.
 fn forwarded_upstream_headers(headers: &HeaderMap) -> Vec<(String, String)> {
-    headers
-        .iter()
-        .filter(|(name, _)| {
-            let name = name.as_str();
-            name == "retry-after"
-                || name == "x-should-retry"
-                || name.starts_with("anthropic-ratelimit-")
-        })
-        .filter_map(|(name, value)| {
-            value
-                .to_str()
-                .ok()
-                .map(|v| (name.as_str().to_string(), v.to_string()))
-        })
-        .collect()
+    upstream_headers::upstream_response_headers(
+        headers.iter().filter_map(|(name, value)| {
+            value.to_str().ok().map(|v| (name.as_str(), v))
+        }),
+    )
+    .into_iter()
+    .map(|(name, value)| (name, value.to_string()))
+    .collect()
 }
 
 /// Insert the whitelisted upstream rate-limit headers into a client

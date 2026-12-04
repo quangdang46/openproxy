@@ -89,15 +89,20 @@ fn last_cacheable_tool_index(tools: &[Value]) -> Option<usize> {
 /// model id — requests carrying it fail at model resolution. The actual 1M
 /// capability travels via the `anthropic-beta` header, which is forwarded untouched.
 /// Mirrors `CONTEXT_MARKER` in `open-sse/utils/modelMarkers.js:11`.
+///
+/// The marker test/strip lives in the `model-markers` crate
+/// (`rust/model-markers`), a real-Rust port of `stripModelContextMarker`
+/// verified against 12 recorded oracle cases. This wrapper preserves the
+/// local `(String, Option<&'static str>)` signature; note the crate (like
+/// the JS original) trims the input for the marker test, so a name with
+/// surrounding whitespace now matches where the old suffix-only check did
+/// not — JS parity.
 pub fn strip_model_context_marker(model: &str) -> (String, Option<&'static str>) {
-    // Simple suffix check — avoids pulling in regex crate for a single pattern.
-    if let Some(stripped) = model.strip_suffix("[1m]") {
-        (stripped.to_string(), Some("1m"))
-    } else if let Some(stripped) = model.strip_suffix("[1M]") {
-        (stripped.to_string(), Some("1m"))
-    } else {
-        (model.to_string(), None)
-    }
+    let stripped = model_markers::strip_model_context_marker(model);
+    (
+        stripped.model,
+        stripped.context_marker.map(|m| m.as_str()),
+    )
 }
 
 /// Regex pattern for valid Claude server_tool_use ids.

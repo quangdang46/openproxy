@@ -14,7 +14,6 @@
 use std::sync::LazyLock;
 
 use sha2::{Digest, Sha256};
-use unicode_normalization::UnicodeNormalization;
 use uuid::Uuid;
 
 /// Static identity headers of command-code@1.88.0 `buildCommandAuthHeaders()`
@@ -31,95 +30,16 @@ pub const COMMAND_CODE_STATIC_HEADERS: &[(&str, &str)] = &[
 /// The official CLI version these headers impersonate.
 pub const COMMAND_CODE_CLI_VERSION: &str = "1.88.0";
 
-/// Subset of @sindresorhus/slugify's built-in replacements + the transliterate
-/// table entries that Unicode NFD decomposition does not cover
-/// (commandCodeHeaders.js:15-22).
-fn transliterate_char(c: char) -> &'static str {
-    match c {
-        '&' => " and ",
-        '🦄' => " unicorn ",
-        '♥' => " love ",
-        'ß' => "ss",
-        'ẞ' => "Ss",
-        'ä' => "ae",
-        'Ä' => "Ae",
-        'ö' => "oe",
-        'Ö' => "Oe",
-        'ü' => "ue",
-        'Ü' => "Ue",
-        'Æ' => "AE",
-        'æ' => "ae",
-        'Ø' => "O",
-        'ø' => "o",
-        'Œ' => "OE",
-        'œ' => "oe",
-        'Ð' => "D",
-        'ð' => "d",
-        'Đ' => "D",
-        'đ' => "d",
-        'Þ' => "TH",
-        'þ' => "th",
-        'Ł' => "L",
-        'ł' => "l",
-        'ı' => "i",
-        _ => "",
-    }
-}
-
-/// transliterate(value): apply the replacement table, then NFD-decompose and
-/// strip combining marks U+0300..=U+036F (commandCodeHeaders.js:24-28).
-fn transliterate(value: &str) -> String {
-    let mut out = String::with_capacity(value.len());
-    for c in value.chars() {
-        let replacement = transliterate_char(c);
-        if replacement.is_empty() {
-            out.push(c);
-        } else {
-            out.push_str(replacement);
-        }
-    }
-    out.as_str()
-        .nfd()
-        .filter(|c| !('\u{0300}'..='\u{036f}').contains(c))
-        .collect()
-}
-
-/// decamelize(): the @sindresorhus/slugify default splitting rules
-/// (commandCodeHeaders.js:31-37), applied in the same order as the JS
-/// `.replace()` chain.
-fn decamelize(value: &str) -> String {
-    static RULES: LazyLock<[regex::Regex; 4]> = LazyLock::new(|| {
-        [
-            regex::Regex::new(r"([A-Z]{2,})(\d+)").unwrap(),
-            regex::Regex::new(r"([a-z\d]+)([A-Z]{2,})").unwrap(),
-            regex::Regex::new(r"([a-z\d])([A-Z])").unwrap(),
-            regex::Regex::new(r"([A-Z]+)([A-Z][a-rt-z\d]+)").unwrap(),
-        ]
-    });
-    let mut out = value.to_string();
-    for re in RULES.iter() {
-        out = re.replace_all(&out, "$1 $2").into_owned();
-    }
-    out
-}
-
 /// `slugify(path)` with @sindresorhus/slugify defaults:
 /// "/home/u/My Project" → "home-u-my-project" (commandCodeHeaders.js:40-43).
+///
+/// The transliteration/decamelize/collapse pipeline lives in the
+/// `commandcode-headers` crate (`rust/commandcode-headers`), a real-Rust
+/// port of 9router `open-sse/shared/commandCodeHeaders.js` verified
+/// against 12 recorded oracle cases — this is a thin re-export so the
+/// `x-project-slug` call sites keep their local name.
 pub fn slugify_path(value: &str) -> String {
-    let decamelized = decamelize(&transliterate(value));
-    let lower = decamelized.to_lowercase();
-    let mut slug = String::with_capacity(lower.len());
-    let mut last_dash = true; // leading dashes are trimmed anyway
-    for c in lower.chars() {
-        if c.is_ascii_alphanumeric() {
-            slug.push(c);
-            last_dash = false;
-        } else if !last_dash {
-            slug.push('-');
-            last_dash = true;
-        }
-    }
-    slug.trim_end_matches('-').to_string()
+    commandcode_headers::slugify_path(value)
 }
 
 /// 9router `COMMAND_CODE_WORKING_DIR` = `process.cwd()`.

@@ -11,8 +11,6 @@
 //! The crate's `Err` carries the JS `TypeError` for non-string receivers —
 //! unreachable for `&str` input — and degrades to `None` here.
 
-use serde_json::Value;
-
 use crate::core::rtk::constants::*;
 use crate::core::rtk::filters::{
     build_output_impl, dedup_log_impl, find_impl, git_diff_impl, git_log_impl, git_status_impl,
@@ -28,14 +26,12 @@ pub struct DetectedFilter {
 
 /// JS `autoDetectFilter(text)` → the matching filter, or `None`.
 ///
-/// The crate returns the filter *name*; this maps it to the implementation,
-/// mirroring `BY_NAME` in 9router autodetect.js.
+/// The crate returns the filter enum; `as_str()` yields the `FILTERS`
+/// constant name, which is mapped to the implementation exactly like the
+/// JS `BY_NAME` table in 9router autodetect.js.
 pub fn auto_detect_filter(text: &str) -> Option<DetectedFilter> {
-    let name = rtk_autodetect::port::auto_detect_filter_name(Value::String(text.to_string()))
-        .ok()?
-        .as_str()?
-        .to_string();
-    let (filter_fn, filter_name): (FilterFn, &'static str) = match name.as_str() {
+    let name = rtk_autodetect::auto_detect_filter_name(text)?.as_str();
+    let (filter_fn, filter_name): (FilterFn, &'static str) = match name {
         FILTER_GIT_LOG => (git_log_impl, FILTER_GIT_LOG),
         FILTER_GIT_DIFF => (git_diff_impl, FILTER_GIT_DIFF),
         FILTER_GIT_STATUS => (git_status_impl, FILTER_GIT_STATUS),

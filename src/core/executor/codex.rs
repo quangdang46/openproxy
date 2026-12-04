@@ -22,92 +22,15 @@ use super::{ClientPool, TransportKind, UpstreamResponse};
 ///
 /// Port of `stripCodexUnsupportedPatterns`: recursively walks tool
 /// parameter schemas, removing `pattern` fields that contain Unicode
-/// property escapes. Returns the (possibly mutated) schema node.
-fn has_unicode_property_escape(pattern: &str) -> bool {
-    // `\p{...}` / `\P{...}` with an odd number of preceding backslashes —
-    // an even count means the backslash itself is escaped, so `\\p{Cc}`
-    // is a literal "p". Mirrors UNICODE_PROPERTY_ESCAPE in codexToolSchema.js.
-    let bytes = pattern.as_bytes();
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i] != b'\\' {
-            i += 1;
-            continue;
-        }
-        let mut backslashes = 0;
-        while i < bytes.len() && bytes[i] == b'\\' {
-            backslashes += 1;
-            i += 1;
-        }
-        if backslashes % 2 == 1
-            && i + 1 < bytes.len()
-            && (bytes[i] == b'p' || bytes[i] == b'P')
-            && bytes[i + 1] == b'{'
-        {
-            return true;
-        }
-    }
-    false
-}
-
+/// property escapes. Returns the (possibly rewritten) schema node.
+///
+/// The walk itself lives in the `codex-tool-schema` crate
+/// (`rust/codex-tool-schema`), a real-Rust port of
+/// `open-sse/utils/codexToolSchema.js` verified against 116 recorded
+/// oracle cases — this wrapper keeps the in-place `&mut Value` signature
+/// the dispatch path already uses.
 fn strip_codex_tool_patterns(node: &mut Value) {
-    match node {
-        Value::Object(map) => {
-            // `properties` is special-cased: its keys are arbitrary property
-            // *names* (which may themselves be "pattern" or "properties") and
-            // must never be read as schema keywords — but each property's
-            // *value* is a schema node and must still be walked.
-            // Mirrors stripNode in codexToolSchema.js.
-            let mut property_names: Vec<String> = Vec::new();
-            if let Some(Value::Object(props)) = map.get("properties") {
-                property_names = props.keys().cloned().collect();
-            }
-            let other_keys: Vec<String> = map
-                .keys()
-                .filter(|k| k.as_str() != "pattern")
-                .filter(|k| {
-                    // An object-valued `properties` is walked by property name
-                    // below — its keys are arbitrary names, not schema keywords.
-                    // Any other shape (an array) falls through to the generic
-                    // recursion, which strips each element (codexToolSchema.js:69).
-                    k.as_str() != "properties" || !map.get(k.as_str()).is_some_and(Value::is_object)
-                })
-                .cloned()
-                .collect();
-
-            if node
-                .get("pattern")
-                .and_then(Value::as_str)
-                .is_some_and(has_unicode_property_escape)
-            {
-                node.as_object_mut()
-                    .expect("node is an object")
-                    .remove("pattern");
-            }
-
-            for key in other_keys {
-                if let Some(val) = node.get_mut(&key) {
-                    strip_codex_tool_patterns(val);
-                }
-            }
-            if let Some(Value::Object(props)) = node
-                .as_object_mut()
-                .and_then(|obj| obj.get_mut("properties"))
-            {
-                for name in property_names {
-                    if let Some(prop_schema) = props.get_mut(&name) {
-                        strip_codex_tool_patterns(prop_schema);
-                    }
-                }
-            }
-        }
-        Value::Array(arr) => {
-            for item in arr.iter_mut() {
-                strip_codex_tool_patterns(item);
-            }
-        }
-        _ => {}
-    }
+    *node = codex_tool_schema::strip_codex_unsupported_patterns(node).schema;
 }
 
 impl std::fmt::Display for CodexExecutorError {
