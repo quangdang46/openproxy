@@ -1,0 +1,799 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "C:/Users/dang.tran/Documents/Projects/openproxy-rust-next/js/9router",
+  "unit": "open-sse/translator/concerns/",
+  "language": "ts",
+  "kind": "napi",
+  "crate_name": "concerns-rs",
+  "exports": [
+    {
+      "name": "toOpenAIFinish",
+      "file": "open-sse/translator/concerns/finishReason.js",
+      "line": 6,
+      "params": [
+        {
+          "name": "reason",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "format",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "fromOpenAIFinish",
+      "file": "open-sse/translator/concerns/finishReason.js",
+      "line": 55,
+      "params": [
+        {
+          "name": "reason",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "format",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "encodeDataUri",
+      "file": "open-sse/translator/concerns/image.js",
+      "line": 2,
+      "params": [
+        {
+          "name": "mimeType",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "base64",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "parseDataUri",
+      "file": "open-sse/translator/concerns/image.js",
+      "line": 9,
+      "params": [
+        {
+          "name": "url",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "safeParseJSON",
+      "file": "open-sse/translator/concerns/json.js",
+      "line": 2,
+      "params": [
+        {
+          "name": "str",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "fallback",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "kiroEmptyUserContent",
+      "file": "open-sse/translator/concerns/kiroConversation.js",
+      "line": 19,
+      "params": [
+        {
+          "name": "hasToolResults",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "normalizeKiroToolSpecs",
+      "file": "open-sse/translator/concerns/kiroConversation.js",
+      "line": 92,
+      "params": [
+        {
+          "name": "tools",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "validateKiroConversation",
+      "file": "open-sse/translator/concerns/kiroConversation.js",
+      "line": 341,
+      "params": [
+        {
+          "name": "history",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "currentMessage",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "toolSpecs",
+          "ts_type": "unknown",
+          "optional": true,
+          "rest": false
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "canonicalizeKiroConversation",
+      "file": "open-sse/translator/concerns/kiroConversation.js",
+      "line": 397,
+      "params": [
+        {
+          "name": "arg0",
+          "ts_type": "unknown",
+          "optional": true,
+          "rest": false
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "collapseTextParts",
+      "file": "open-sse/translator/concerns/message.js",
+      "line": 5,
+      "params": [
+        {
+          "name": "parts",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "opts",
+          "ts_type": "unknown",
+          "optional": true,
+          "rest": false
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "reasoningDelta",
+      "file": "open-sse/translator/concerns/reasoning.js",
+      "line": 4,
+      "params": [
+        {
+          "name": "text",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "withRole",
+          "ts_type": "boolean",
+          "optional": true,
+          "rest": false
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "liftReasoningAliases",
+      "file": "open-sse/translator/concerns/reasoning.js",
+      "line": 17,
+      "params": [
+        {
+          "name": "delta",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "extractReasoningText",
+      "file": "open-sse/translator/concerns/reasoning.js",
+      "line": 29,
+      "params": [
+        {
+          "name": "delta",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "effortToBudget",
+      "file": "open-sse/translator/concerns/thinking.js",
+      "line": 21,
+      "params": [
+        {
+          "name": "effort",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "effortToThinkingLevel",
+      "file": "open-sse/translator/concerns/thinking.js",
+      "line": 28,
+      "params": [
+        {
+          "name": "effort",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "budgetToLevel",
+      "file": "open-sse/translator/concerns/thinking.js",
+      "line": 39,
+      "params": [
+        {
+          "name": "budget",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "budgetToEffort",
+      "file": "open-sse/translator/concerns/thinking.js",
+      "line": 51,
+      "params": [
+        {
+          "name": "budget",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "stripThinkingSuffix",
+      "file": "open-sse/translator/concerns/thinkingUnified.js",
+      "line": 26,
+      "params": [
+        {
+          "name": "model",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "parseSuffix",
+      "file": "open-sse/translator/concerns/thinkingUnified.js",
+      "line": 34,
+      "params": [
+        {
+          "name": "model",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "extractThinking",
+      "file": "open-sse/translator/concerns/thinkingUnified.js",
+      "line": 50,
+      "params": [
+        {
+          "name": "body",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "captureThinking",
+      "file": "open-sse/translator/concerns/thinkingUnified.js",
+      "line": 109,
+      "params": [
+        {
+          "name": "body",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "generateToolCallId",
+      "file": "open-sse/translator/concerns/toolCall.js",
+      "line": 14,
+      "params": [
+        {
+          "name": "msgIndex",
+          "ts_type": "number",
+          "optional": true,
+          "rest": false
+        },
+        {
+          "name": "tcIndex",
+          "ts_type": "number",
+          "optional": true,
+          "rest": false
+        },
+        {
+          "name": "toolName",
+          "ts_type": "string",
+          "optional": true,
+          "rest": false
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "getToolCallIds",
+      "file": "open-sse/translator/concerns/toolCall.js",
+      "line": 77,
+      "params": [
+        {
+          "name": "msg",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "hasToolResults",
+      "file": "open-sse/translator/concerns/toolCall.js",
+      "line": 102,
+      "params": [
+        {
+          "name": "msg",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "toolCallIds",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "defaultClaudeToolType",
+      "file": "open-sse/translator/concerns/toolCall.js",
+      "line": 165,
+      "params": [
+        {
+          "name": "tools",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "shouldDefaultClaudeToolType",
+      "file": "open-sse/translator/concerns/toolCall.js",
+      "line": 175,
+      "params": [
+        {
+          "name": "provider",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "finalFormat",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "tools",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "PROVIDERS",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "buildUsage",
+      "file": "open-sse/translator/concerns/usage.js",
+      "line": 3,
+      "params": [
+        {
+          "name": "arg0",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "toOpenAIUsage",
+      "file": "open-sse/translator/concerns/usage.js",
+      "line": 71,
+      "params": [
+        {
+          "name": "raw",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "kind",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "openAICompletionToClaudeMessage",
+      "file": "open-sse/translator/concerns/claudeMessage.js",
+      "line": 15,
+      "params": [
+        {
+          "name": "responseBody",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "fallbackToolCallId",
+      "file": "open-sse/translator/concerns/toolCall.js",
+      "line": 17,
+      "params": [
+        {
+          "name": "a",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "ensureToolCallIds",
+      "file": "open-sse/translator/concerns/toolCall.js",
+      "line": 34,
+      "params": [
+        {
+          "name": "a",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "fixMissingToolResponses",
+      "file": "open-sse/translator/concerns/toolCall.js",
+      "line": 94,
+      "params": [
+        {
+          "name": "a",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "stripUnsupportedModalities",
+      "file": "open-sse/translator/concerns/modality.js",
+      "line": 135,
+      "params": [
+        {
+          "name": "body",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "sourceFormat",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "caps",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "stripUnsupportedParams",
+      "file": "open-sse/translator/concerns/paramSupport.js",
+      "line": 77,
+      "params": [
+        {
+          "name": "provider",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "model",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "body",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "applyThinking",
+      "file": "open-sse/translator/concerns/thinkingUnified.js",
+      "line": 383,
+      "params": [
+        {
+          "name": "targetFormat",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "model",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "body",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "provider",
+          "ts_type": "unknown",
+          "optional": true,
+          "rest": false
+        },
+        {
+          "name": "intent",
+          "ts_type": "unknown",
+          "optional": true,
+          "rest": false
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "fetchImageAsBase64",
+      "file": "open-sse/translator/concerns/image.js",
+      "line": 76,
+      "reason": "live HTTPS fetch + DNS SSRF guard"
+    },
+    {
+      "name": "prefetchRemoteImages",
+      "file": "open-sse/translator/concerns/prefetch.js",
+      "line": 80,
+      "reason": "live HTTPS fetch of remote images"
+    },
+    {
+      "name": "buildChunk",
+      "file": "open-sse/translator/concerns/chunk.js",
+      "line": 3,
+      "reason": "returned chunk embeds the caller delta object by reference; later mutation of the delta/toolCall must stay visible (object identity cannot cross the wire)"
+    }
+  ]
+}

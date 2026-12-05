@@ -1,0 +1,30 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "C:/Users/dang.tran/Documents/Projects/openproxy-rust-next/js/9router",
+  "unit": "open-sse/utils/modelMarkers.js",
+  "language": "ts",
+  "kind": "napi",
+  "crate_name": "modelmarkers-rs",
+  "exports": [
+    {
+      "name": "stripModelContextMarker",
+      "file": "open-sse/utils/modelMarkers.js",
+      "line": 14,
+      "params": [
+        {
+          "name": "modelStr",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    }
+  ],
+  "classes": [],
+  "js_only": []
+}

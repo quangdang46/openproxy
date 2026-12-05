@@ -1,0 +1,45 @@
+[package]
+name = "rtkautodetect-rs"
+version = "0.2.0"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+description = "RTK output-filter autodetection — real Rust port of 9router open-sse/rtk/autodetect.js"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = []
+# NAPI/JS-semantics bridge kept ONLY for the JS↔Rust transition
+# (GOAL.md directive 4). The library API above is typed Rust
+# (&str -> Option<RtkFilter>) and does not depend on it. Sunset:
+# delete this feature, src/{js,utf16,port}.rs, src/napi.rs, index.cjs
+# once the JS wrapper (js/9router/open-sse/rtk/autodetect.js) is
+# retired.
+napi-compat = ["dep:napi", "dep:napi-derive"]
+
+[dependencies]
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip", "unbounded_depth"] }
+# Pure-Rust shared helpers (no napi): UTF-16 unit ops used by the
+# detector. Also used by the scaffold under napi-compat.
+js-bridge = { path = "../js-bridge" }
+napi = { version = "3", optional = true }
+napi-derive = { version = "3", optional = true }
+
+[dev-dependencies]
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip", "unbounded_depth"] }
+js-bridge = { path = "../js-bridge" }
+
+[build-dependencies]
+napi-build = "2"
+
+[profile.release]
+lto = true
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[lints.rust]
+unused_lifetimes = "warn"
+trivial_numeric_casts = "warn"

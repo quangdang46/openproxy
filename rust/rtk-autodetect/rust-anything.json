@@ -1,0 +1,30 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "C:/Users/dang.tran/Documents/Projects/openproxy-rust-next/js/9router",
+  "unit": "open-sse/rtk/autodetect.js",
+  "language": "ts",
+  "kind": "napi",
+  "crate_name": "rtkautodetect-rs",
+  "exports": [
+    {
+      "name": "autoDetectFilter",
+      "file": "open-sse/rtk/autodetect.js",
+      "line": 27,
+      "params": [
+        {
+          "name": "text",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    }
+  ],
+  "classes": [],
+  "js_only": []
+}

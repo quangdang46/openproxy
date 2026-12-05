@@ -1,0 +1,43 @@
+[package]
+name = "commandcodeheaders-rs"
+version = "0.2.0"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+description = "Command Code x-project-slug slugify — real Rust port of 9router open-sse/shared/commandCodeHeaders.js"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = []
+# NAPI/JS-semantics bridge kept ONLY for the JS↔Rust transition
+# (GOAL.md directive 4). The library API above is pure Rust (&str ->
+# String) and does not depend on it. Sunset: delete this feature,
+# src/{js,utf16,wire,port}.rs, src/napi.rs, index.cjs once the JS wrapper
+# (js/9router/open-sse/shared/commandCodeHeaders.js) is retired.
+napi-compat = ["dep:napi", "dep:napi-derive", "dep:js-bridge", "dep:serde_json"]
+
+[dependencies]
+regex = "1"
+unicode-normalization = "0.1"
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip", "unbounded_depth"], optional = true }
+napi = { version = "3", optional = true }
+napi-derive = { version = "3", optional = true }
+js-bridge = { path = "../js-bridge", optional = true }
+
+[dev-dependencies]
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip", "unbounded_depth"] }
+
+[build-dependencies]
+napi-build = "2"
+
+[profile.release]
+lto = true
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[lints.rust]
+unused_lifetimes = "warn"
+trivial_numeric_casts = "warn"

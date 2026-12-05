@@ -1,0 +1,110 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "C:/Users/dang.tran/Documents/Projects/openproxy-rust-next/js/9router",
+  "unit": "open-sse/utils/cursorChecksum.js",
+  "language": "ts",
+  "kind": "napi",
+  "crate_name": "cursor-checksum-rs",
+  "classes": [],
+  "exports": [
+    {
+      "name": "generateHashed64Hex",
+      "file": "open-sse/utils/cursorChecksum.js",
+      "line": 17,
+      "params": [
+        {
+          "name": "input",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "salt",
+          "ts_type": "string",
+          "optional": true,
+          "rest": false
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "generateSessionId",
+      "file": "open-sse/utils/cursorChecksum.js",
+      "line": 26,
+      "params": [
+        {
+          "name": "authToken",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "generateCursorChecksum",
+      "file": "open-sse/utils/cursorChecksum.js",
+      "line": 43,
+      "params": [
+        {
+          "name": "machineId",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "buildCursorHeaders",
+      "file": "open-sse/utils/cursorChecksum.js",
+      "line": 95,
+      "params": [
+        {
+          "name": "accessToken",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "machineId",
+          "ts_type": "string",
+          "optional": true,
+          "rest": false
+        },
+        {
+          "name": "ghostMode",
+          "ts_type": "boolean",
+          "optional": true,
+          "rest": false
+        }
+      ],
+      "returns": "Object",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    }
+  ],
+  "js_only": [
+    {
+      "name": "buildCursorHeaders",
+      "file": "open-sse/utils/cursorChecksum.js",
+      "line": 95,
+      "reason": "uses crypto.randomUUID x3, Intl timezone, process.platform/arch — nondeterministic/env-bound; calls the ported fns internally"
+    }
+  ],
+  "notes": "3 of 4 exports ported; generateCursorChecksum takes trailing `now` (epoch ms) injected via Date.now(). uuid@13 v35 semantics replicated: non-string name = raw valueBytes (arrays/array-likes via ToUint8, {length} objects size buffer via JS `16 + len` concat then ToLength copy), lone-surrogate string -> URIError, null/undefined -> TypeError .length, other primitives -> RangeError offset-is-out-of-bounds. $bytes=Uint8Array join(','), $buffer=UTF-8 decode. Date args in string-concat positions embed host TZ name (unrepresentable) — excluded from those pools. Recorded cases: deterministic inputs only; checksum cases recorded with the auto-appended Date.now()."
+}

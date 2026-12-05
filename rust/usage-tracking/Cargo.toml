@@ -1,0 +1,43 @@
+[package]
+name = "usagetracking-rs"
+version = "0.2.0"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+description = "Usage tracking — real Rust port of 9router open-sse/utils/usageTracking.js"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = []
+# NAPI/JS-semantics bridge kept ONLY for the JS↔Rust transition
+# (GOAL.md directive 4). `js` + `port` are pure Rust and do not depend
+# on it. Sunset: delete this feature, src/{wire,utf16}.rs, src/napi.rs,
+# index.cjs once the JS wrapper
+# (js/9router/open-sse/utils/usageTracking.js) is retired.
+napi-compat = ["dep:napi", "dep:napi-derive"]
+
+[dependencies]
+napi = { version = "3", optional = true }
+napi-derive = { version = "3", optional = true }
+serde = "1"
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip", "unbounded_depth"] }
+
+js-bridge = { path = "../js-bridge" }
+
+[build-dependencies]
+napi-build = "2"
+
+[profile.release]
+lto = true
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[lints.rust]
+unused_lifetimes = "warn"
+trivial_numeric_casts = "warn"
+
+[dev-dependencies]
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip", "unbounded_depth"] }

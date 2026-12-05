@@ -1,0 +1,8 @@
+target/
+*.node
+pkg/
+.rust-anything/
+*.so
+*.pyd
+__pycache__/
+cases.jsonl.orig-backup

@@ -1,0 +1,43 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "C:/Users/dang.tran/Documents/Projects/openproxy-rust-next/js/9router",
+  "unit": "open-sse/shared/commandCodeHeaders.js",
+  "language": "ts",
+  "kind": "napi",
+  "crate_name": "commandcodeheaders-rs",
+  "exports": [
+    {
+      "name": "slugifyPath",
+      "file": "open-sse/shared/commandCodeHeaders.js",
+      "line": 40,
+      "params": [
+        {
+          "name": "value",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "toCommandCodeSessionUuid",
+      "file": "open-sse/shared/commandCodeHeaders.js",
+      "line": 48,
+      "reason": "node:crypto sha256/randomUUID"
+    },
+    {
+      "name": "buildCommandCodeHeaders",
+      "file": "open-sse/shared/commandCodeHeaders.js",
+      "line": 58,
+      "reason": "process.cwd + PROVIDERS registry + randomUUID"
+    }
+  ]
+}
