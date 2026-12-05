@@ -261,6 +261,8 @@ impl Db {
     /// Used when an external process (e.g. CLI `combo create`) writes to
     /// the SQLite file directly and the server's snapshot is stale.
     pub async fn reload_snapshot(&self) -> anyhow::Result<Arc<AppDb>> {
+        // Serialize the SQLite read and snapshot publication with local writes.
+        let _guard = self.write_lock.write().await;
         let sq = self.sqlite.clone();
         let app_db = tokio::task::spawn_blocking(move || -> anyhow::Result<AppDb> {
             let mut app_db = sq
@@ -277,10 +279,6 @@ impl Db {
         .await
         .context("spawn_blocking for snapshot reload")??;
         let next = Arc::new(app_db);
-        // Write-lock is NOT needed here: snapshot.load_full() + snapshot.store()
-        // is an atomic single-word CAS via ArcSwap. A concurrent update() would get
-        // the same result — the store is the sole writer and always provides a
-        // consistent snapshot.
         self.snapshot.store(next.clone());
         Ok(next)
     }
@@ -729,6 +727,27 @@ mod tests {
             })
             .unwrap();
         assert!(usage_db.history.is_empty());
+    }
+
+    #[tokio::test]
+    async fn reload_waits_for_a_configuration_write_to_publish() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Db::load_from(dir.path()).await.unwrap();
+        let write_guard = db.write_lock.write().await;
+        let reload = db.reload_snapshot();
+        tokio::pin!(reload);
+
+        assert!(
+            tokio::time::timeout(std::time::Duration::from_secs(1), &mut reload)
+                .await
+                .is_err()
+        );
+
+        drop(write_guard);
+        tokio::time::timeout(std::time::Duration::from_secs(1), reload)
+            .await
+            .unwrap()
+            .unwrap();
     }
 
     #[tokio::test]
