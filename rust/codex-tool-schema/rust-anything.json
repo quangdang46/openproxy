@@ -1,0 +1,54 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "C:/Users/dang.tran/Documents/Projects/openproxy-rust-next/js/9router",
+  "unit": "open-sse/utils/codexToolSchema.js",
+  "language": "ts",
+  "kind": "napi",
+  "crate_name": "codextoolschema-rs",
+  "exports": [
+    {
+      "name": "hasUnicodePropertyEscape",
+      "file": "open-sse/utils/codexToolSchema.js",
+      "line": 28,
+      "params": [
+        {
+          "name": "pattern",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "stripCodexUnsupportedPatterns",
+      "file": "open-sse/utils/codexToolSchema.js",
+      "line": 78,
+      "params": [
+        {
+          "name": "schema",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "stats",
+          "ts_type": "unknown",
+          "optional": true,
+          "rest": false
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    }
+  ],
+  "classes": [],
+  "js_only": []
+}

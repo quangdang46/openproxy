@@ -1,0 +1,13 @@
+{"fn":"upstreamResponseHeaders","args":[null]}
+{"fn":"upstreamResponseHeaders","args":[{}]}
+{"fn":"upstreamResponseHeaders","args":[{"a":1,"b":2}]}
+{"fn":"upstreamResponseHeaders","args":[[]]}
+{"fn":"upstreamResponseHeaders","args":[[1,2]]}
+{"fn":"upstreamResponseHeaders","args":[["a"]]}
+{"fn":"upstreamResponseHeaders","args":["str"]}
+{"fn":"upstreamResponseHeaders","args":[5]}
+{"fn":"upstreamResponseHeaders","args":[true]}
+{"fn":"upstreamResponseHeaders","args":[{"x":1,"$map":[["a","b"]]}]}
+{"fn":"upstreamResponseHeaders","args":[{"$map":"notarray"}]}
+{"fn":"upstreamResponseHeaders","args":[{"$set":5}]}
+{"fn":"upstreamResponseHeaders","args":[{"nested":{"deep":[1,{"z":null}]}}]}

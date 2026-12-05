@@ -1,0 +1,12 @@
+{"fn":"stripModelContextMarker","args":[{"a":"b"}],"ok":{"model":{"a":"b"},"contextMarker":null},"post":true}
+{"fn":"stripModelContextMarker","args":["x"],"ok":{"model":"x","contextMarker":null},"post":true}
+{"fn":"stripModelContextMarker","args":[null],"ok":{"model":null,"contextMarker":null},"post":true}
+{"fn":"stripModelContextMarker","args":[["a",1]],"ok":{"model":["a",1],"contextMarker":null},"post":true}
+{"fn":"stripModelContextMarker","args":[[]],"ok":{"model":[],"contextMarker":null},"post":true}
+{"fn":"stripModelContextMarker","args":[{"a":{"b":"c"}}],"ok":{"model":{"a":{"b":"c"}},"contextMarker":null},"post":true}
+{"fn":"stripModelContextMarker","args":[{}],"ok":{"model":{},"contextMarker":null},"post":true}
+{"fn":"stripModelContextMarker","args":[true],"ok":{"model":true,"contextMarker":null},"post":true}
+{"fn":"stripModelContextMarker","args":[0],"ok":{"model":0,"contextMarker":null},"post":true}
+{"fn":"stripModelContextMarker","args":[{"2":4,"10":3,"zebra":1,"apple":2,"é":5,"Apple":6}],"ok":{"model":{"2":4,"10":3,"zebra":1,"apple":2,"é":5,"Apple":6},"contextMarker":null},"post":true}
+{"fn":"stripModelContextMarker","args":[{"n":9007199254740992,"f":1e+21,"t":0.1,"neg":-7}],"ok":{"model":{"n":9007199254740992,"f":1e+21,"t":0.1,"neg":-7},"contextMarker":null},"post":true}
+{"fn":"stripModelContextMarker","args":[[3,1,2]],"ok":{"model":[3,1,2],"contextMarker":null},"post":true}

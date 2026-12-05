@@ -1,0 +1,12 @@
+{"fn":"slugifyPath","args":[["a",1]],"ok":"a-1","post":true}
+{"fn":"slugifyPath","args":[{"a":{"b":"c"}}],"ok":"object-object","post":true}
+{"fn":"slugifyPath","args":[{}],"ok":"object-object","post":true}
+{"fn":"slugifyPath","args":[true],"ok":"true","post":true}
+{"fn":"slugifyPath","args":[0],"ok":"0","post":true}
+{"fn":"slugifyPath","args":["x"],"ok":"x","post":true}
+{"fn":"slugifyPath","args":[{"a":"b"}],"ok":"object-object","post":true}
+{"fn":"slugifyPath","args":[null],"ok":"","post":true}
+{"fn":"slugifyPath","args":[[]],"ok":"","post":true}
+{"fn":"slugifyPath","args":[{"2":4,"10":3,"zebra":1,"apple":2,"é":5,"Apple":6}],"ok":"object-object","post":true}
+{"fn":"slugifyPath","args":[{"n":9007199254740992,"f":1e+21,"t":0.1,"neg":-7}],"ok":"object-object","post":true}
+{"fn":"slugifyPath","args":[[3,1,2]],"ok":"3-1-2","post":true}

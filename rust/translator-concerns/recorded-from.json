@@ -1,0 +1,1107 @@
+{
+  "unit": "open-sse/translator/concerns/",
+  "files": 369,
+  "fingerprint": "d392944a3d8356c0",
+  "loosened": {
+    "float_tolerance": null,
+    "ignore_key_order": false,
+    "messages": false
+  },
+  "cases": 9350,
+  "cases_hash": "9fc47e6a28da9ad1",
+  "coverage": {
+    "lines": 11239,
+    "reached": 10222,
+    "files": [
+      {
+        "file": "open-sse/config/errorConfig.js",
+        "lines": 86,
+        "reached": 86,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/config/googleTtsLanguages.js",
+        "lines": 62,
+        "reached": 62,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/config/grokCli.js",
+        "lines": 12,
+        "reached": 9,
+        "missed": "11-13"
+      },
+      {
+        "file": "open-sse/config/mediaConfig.js",
+        "lines": 23,
+        "reached": 23,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/config/runtimeConfig.js",
+        "lines": 125,
+        "reached": 111,
+        "missed": "38, 74-76, 81-83, 137-143"
+      },
+      {
+        "file": "open-sse/config/ttsModels.js",
+        "lines": 232,
+        "reached": 228,
+        "missed": "225-228"
+      },
+      {
+        "file": "open-sse/providers/capabilities.js",
+        "lines": 90,
+        "reached": 50,
+        "missed": "23-24, 31-32, 49-81, 99-101"
+      },
+      {
+        "file": "open-sse/providers/index.js",
+        "lines": 46,
+        "reached": 46,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/models/helpers.js",
+        "lines": 43,
+        "reached": 33,
+        "missed": "13-14, 18-19, 25-26, 34-35, 50-51"
+      },
+      {
+        "file": "open-sse/providers/models/namePatterns.js",
+        "lines": 29,
+        "reached": 20,
+        "missed": "10-16, 33-34"
+      },
+      {
+        "file": "open-sse/providers/models/schema.js",
+        "lines": 50,
+        "reached": 38,
+        "missed": "13-14, 34-35, 38-39, 42-43, 46-47, 55-56"
+      },
+      {
+        "file": "open-sse/providers/registry/agnes.js",
+        "lines": 38,
+        "reached": 38,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/alicode-intl.js",
+        "lines": 30,
+        "reached": 30,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/alicode.js",
+        "lines": 31,
+        "reached": 31,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/alims-intl.js",
+        "lines": 32,
+        "reached": 32,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/alitp-intl.js",
+        "lines": 35,
+        "reached": 35,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/anthropic.js",
+        "lines": 30,
+        "reached": 30,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/antigravity.js",
+        "lines": 107,
+        "reached": 107,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/api-airforce.js",
+        "lines": 39,
+        "reached": 39,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/assemblyai.js",
+        "lines": 38,
+        "reached": 38,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/atria.js",
+        "lines": 32,
+        "reached": 32,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/aws-polly.js",
+        "lines": 45,
+        "reached": 45,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/azure.js",
+        "lines": 21,
+        "reached": 21,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/bai.js",
+        "lines": 30,
+        "reached": 30,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/baidu.js",
+        "lines": 33,
+        "reached": 33,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/bazaarlink.js",
+        "lines": 47,
+        "reached": 47,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/bedrock-xai.js",
+        "lines": 51,
+        "reached": 51,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/bedrock.js",
+        "lines": 77,
+        "reached": 77,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/black-forest-labs.js",
+        "lines": 32,
+        "reached": 32,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/blackbox.js",
+        "lines": 41,
+        "reached": 41,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/bluesminds.js",
+        "lines": 38,
+        "reached": 38,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/brave-search.js",
+        "lines": 35,
+        "reached": 35,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/byteplus.js",
+        "lines": 35,
+        "reached": 35,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/cartesia.js",
+        "lines": 36,
+        "reached": 36,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/cerebras.js",
+        "lines": 31,
+        "reached": 31,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/chatgpt-web.js",
+        "lines": 38,
+        "reached": 38,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/chutes.js",
+        "lines": 24,
+        "reached": 24,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/claude.js",
+        "lines": 88,
+        "reached": 88,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/cline.js",
+        "lines": 55,
+        "reached": 55,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/clinepass.js",
+        "lines": 72,
+        "reached": 72,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/cloudflare-ai.js",
+        "lines": 63,
+        "reached": 63,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/codebuddy-cn.js",
+        "lines": 89,
+        "reached": 89,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/codebuddy-intl.js",
+        "lines": 82,
+        "reached": 82,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/codex.js",
+        "lines": 124,
+        "reached": 124,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/cohere.js",
+        "lines": 25,
+        "reached": 25,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/comfyui.js",
+        "lines": 20,
+        "reached": 20,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/commandcode.js",
+        "lines": 67,
+        "reached": 67,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/coqui.js",
+        "lines": 30,
+        "reached": 30,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/cursor.js",
+        "lines": 66,
+        "reached": 66,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/dahl.js",
+        "lines": 35,
+        "reached": 35,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/deepgram.js",
+        "lines": 33,
+        "reached": 33,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/deepseek-web.js",
+        "lines": 40,
+        "reached": 40,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/deepseek.js",
+        "lines": 73,
+        "reached": 73,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/edge-tts.js",
+        "lines": 24,
+        "reached": 24,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/elevenlabs.js",
+        "lines": 62,
+        "reached": 62,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/exa.js",
+        "lines": 50,
+        "reached": 50,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/fal-ai.js",
+        "lines": 34,
+        "reached": 34,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/featherless.js",
+        "lines": 34,
+        "reached": 34,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/firecrawl.js",
+        "lines": 34,
+        "reached": 34,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/fireworks.js",
+        "lines": 29,
+        "reached": 29,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/fish-audio.js",
+        "lines": 31,
+        "reached": 31,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/gemini-cli.js",
+        "lines": 57,
+        "reached": 57,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/gemini-web.js",
+        "lines": 37,
+        "reached": 37,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/gemini.js",
+        "lines": 88,
+        "reached": 88,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/github.js",
+        "lines": 105,
+        "reached": 105,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/gitlab.js",
+        "lines": 32,
+        "reached": 32,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/glm-cn.js",
+        "lines": 39,
+        "reached": 39,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/glm.js",
+        "lines": 92,
+        "reached": 92,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/google-pse.js",
+        "lines": 35,
+        "reached": 35,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/google-tts.js",
+        "lines": 24,
+        "reached": 24,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/grok-cli.js",
+        "lines": 96,
+        "reached": 96,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/grok-web.js",
+        "lines": 44,
+        "reached": 44,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/groq.js",
+        "lines": 47,
+        "reached": 47,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/huggingface.js",
+        "lines": 104,
+        "reached": 104,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/hyperbolic.js",
+        "lines": 35,
+        "reached": 35,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/iflow.js",
+        "lines": 52,
+        "reached": 52,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/index.js",
+        "lines": 301,
+        "reached": 301,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/inworld.js",
+        "lines": 36,
+        "reached": 36,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/jina-ai.js",
+        "lines": 42,
+        "reached": 42,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/jina-reader.js",
+        "lines": 34,
+        "reached": 34,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/kilo-gateway.js",
+        "lines": 34,
+        "reached": 34,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/kilocode.js",
+        "lines": 51,
+        "reached": 51,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/kimchi.js",
+        "lines": 49,
+        "reached": 49,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/kimi.js",
+        "lines": 97,
+        "reached": 97,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/kiro.js",
+        "lines": 136,
+        "reached": 136,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/linkup.js",
+        "lines": 34,
+        "reached": 34,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/llm7.js",
+        "lines": 35,
+        "reached": 35,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/local-device.js",
+        "lines": 24,
+        "reached": 24,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/mimo-free.js",
+        "lines": 27,
+        "reached": 27,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/minimax-cn.js",
+        "lines": 76,
+        "reached": 76,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/minimax-code-global.js",
+        "lines": 52,
+        "reached": 52,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/minimax-code.js",
+        "lines": 58,
+        "reached": 58,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/minimax.js",
+        "lines": 83,
+        "reached": 83,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/mistral.js",
+        "lines": 31,
+        "reached": 31,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/mmf.js",
+        "lines": 19,
+        "reached": 19,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/morph.js",
+        "lines": 29,
+        "reached": 29,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/muse-web.js",
+        "lines": 35,
+        "reached": 35,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/muse.js",
+        "lines": 69,
+        "reached": 69,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/nace.js",
+        "lines": 41,
+        "reached": 41,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/nanobanana.js",
+        "lines": 35,
+        "reached": 35,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/nebius.js",
+        "lines": 27,
+        "reached": 27,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/nous.js",
+        "lines": 105,
+        "reached": 105,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/nvidia.js",
+        "lines": 56,
+        "reached": 56,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/ollama-local.js",
+        "lines": 167,
+        "reached": 167,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/ollama-search.js",
+        "lines": 35,
+        "reached": 35,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/ollama.js",
+        "lines": 57,
+        "reached": 57,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/openai.js",
+        "lines": 85,
+        "reached": 85,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/opencode-go.js",
+        "lines": 102,
+        "reached": 102,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/opencode-zen.js",
+        "lines": 134,
+        "reached": 134,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/opencode.js",
+        "lines": 55,
+        "reached": 55,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/openrouter.js",
+        "lines": 77,
+        "reached": 77,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/perplexity-agent.js",
+        "lines": 49,
+        "reached": 49,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/perplexity-web.js",
+        "lines": 36,
+        "reached": 36,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/perplexity.js",
+        "lines": 35,
+        "reached": 35,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/playht.js",
+        "lines": 36,
+        "reached": 36,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/poolside.js",
+        "lines": 30,
+        "reached": 30,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/qoder-cn.js",
+        "lines": 61,
+        "reached": 61,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/qoder.js",
+        "lines": 65,
+        "reached": 65,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/recraft.js",
+        "lines": 24,
+        "reached": 24,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/runcrate.js",
+        "lines": 34,
+        "reached": 34,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/runwayml.js",
+        "lines": 30,
+        "reached": 30,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/sambanova.js",
+        "lines": 27,
+        "reached": 27,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/sdwebui.js",
+        "lines": 20,
+        "reached": 20,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/searchapi.js",
+        "lines": 35,
+        "reached": 35,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/searxng.js",
+        "lines": 34,
+        "reached": 34,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/selfhosted-embedding.js",
+        "lines": 73,
+        "reached": 73,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/selfhosted-stt.js",
+        "lines": 48,
+        "reached": 48,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/selfhosted-tts.js",
+        "lines": 44,
+        "reached": 44,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/sensenova-intl.js",
+        "lines": 66,
+        "reached": 66,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/sensenova.js",
+        "lines": 66,
+        "reached": 66,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/serper.js",
+        "lines": 35,
+        "reached": 35,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/siliconflow.js",
+        "lines": 39,
+        "reached": 39,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/stability-ai.js",
+        "lines": 31,
+        "reached": 31,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/synthetic.js",
+        "lines": 48,
+        "reached": 48,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/tavily.js",
+        "lines": 50,
+        "reached": 50,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/tencent.js",
+        "lines": 27,
+        "reached": 27,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/tinyfish.js",
+        "lines": 36,
+        "reached": 36,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/together.js",
+        "lines": 31,
+        "reached": 31,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/tokenharbor.js",
+        "lines": 49,
+        "reached": 49,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/tokenrouter.js",
+        "lines": 64,
+        "reached": 64,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/topaz.js",
+        "lines": 19,
+        "reached": 19,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/tortoise.js",
+        "lines": 30,
+        "reached": 30,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/uc-web.js",
+        "lines": 80,
+        "reached": 80,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/v1m.js",
+        "lines": 31,
+        "reached": 31,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/venice.js",
+        "lines": 56,
+        "reached": 56,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/veoaifree-web.js",
+        "lines": 23,
+        "reached": 23,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/vercel-ai-gateway.js",
+        "lines": 41,
+        "reached": 41,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/vertex-partner.js",
+        "lines": 29,
+        "reached": 29,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/vertex.js",
+        "lines": 41,
+        "reached": 41,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/volcengine-ark.js",
+        "lines": 35,
+        "reached": 35,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/voyage-ai.js",
+        "lines": 30,
+        "reached": 30,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/xai.js",
+        "lines": 50,
+        "reached": 50,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/xiaomi-mimo.js",
+        "lines": 93,
+        "reached": 93,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/xiaomi-tokenplan.js",
+        "lines": 59,
+        "reached": 59,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/xquik.js",
+        "lines": 35,
+        "reached": 35,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/youcom.js",
+        "lines": 35,
+        "reached": 35,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/registry/zed.js",
+        "lines": 66,
+        "reached": 66,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/providers/schema.js",
+        "lines": 79,
+        "reached": 69,
+        "missed": "74-83"
+      },
+      {
+        "file": "open-sse/providers/shared.js",
+        "lines": 98,
+        "reached": 82,
+        "missed": "8-11, 17, 19-20, 75-76, 79-82, 85-87"
+      },
+      {
+        "file": "open-sse/providers/thinkingLevels.js",
+        "lines": 14,
+        "reached": 14,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/services/nous.js",
+        "lines": 51,
+        "reached": 41,
+        "missed": "33-34, 41-42, 50-51, 54-55, 58-59"
+      },
+      {
+        "file": "open-sse/translator/concerns/claudeMessage.js",
+        "lines": 8,
+        "reached": 8,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/translator/concerns/finishReason.js",
+        "lines": 14,
+        "reached": 14,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/translator/concerns/image.js",
+        "lines": 111,
+        "reached": 30,
+        "missed": "22-37, 41-50, 53-66, 79-82, 84-87, 89-91, 93-96, 98-101, 103-113, 115-117, 119-126"
+      },
+      {
+        "file": "open-sse/translator/concerns/json.js",
+        "lines": 8,
+        "reached": 8,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/translator/concerns/kiroConversation.js",
+        "lines": 35,
+        "reached": 35,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/translator/concerns/message.js",
+        "lines": 9,
+        "reached": 9,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/translator/concerns/modality.js",
+        "lines": 61,
+        "reached": 56,
+        "missed": "24-27, 34"
+      },
+      {
+        "file": "open-sse/translator/concerns/paramSupport.js",
+        "lines": 61,
+        "reached": 57,
+        "missed": "26-29"
+      },
+      {
+        "file": "open-sse/translator/concerns/reasoning.js",
+        "lines": 28,
+        "reached": 28,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/translator/concerns/thinking.js",
+        "lines": 40,
+        "reached": 40,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/translator/concerns/thinkingUnified.js",
+        "lines": 77,
+        "reached": 77,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/translator/concerns/toolCall.js",
+        "lines": 92,
+        "reached": 87,
+        "missed": "34, 38-41"
+      },
+      {
+        "file": "open-sse/translator/concerns/usage.js",
+        "lines": 13,
+        "reached": 13,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/translator/formats.js",
+        "lines": 31,
+        "reached": 21,
+        "missed": "23-24, 26-27, 29-32, 34-35"
+      },
+      {
+        "file": "open-sse/utils/claudeCliVersion.js",
+        "lines": 76,
+        "reached": 35,
+        "missed": "23, 38-40, 42-58, 62-66, 71-85"
+      },
+      {
+        "file": "/Users/tranquangdang21/Projects/openproxy-rust-next/rust/nous/index.cjs",
+        "lines": 312,
+        "reached": 107,
+        "missed": "9-20, 24-35, 38-40, 42-46, 67, 73-80, 91-106, 109-115, 120-124, 127-148, 155-164, 168-178, 185-188, 190-193, 195-201, 209-212, 214-217, 219-225, 233-236, 238-241, 243-249, 257-260, 262-265, 267-273, 281-284, 286-289, 291-297, 304-310, 313-323"
+      },
+      {
+        "file": "/Users/tranquangdang21/Projects/openproxy-rust-next/rust/provider-capabilities/index.cjs",
+        "lines": 102,
+        "reached": 76,
+        "missed": "22-27, 29-43, 57-58, 82-84"
+      },
+      {
+        "file": "/Users/tranquangdang21/Projects/openproxy-rust-next/rust/provider-models/index.cjs",
+        "lines": 504,
+        "reached": 243,
+        "missed": "9-20, 24-35, 38-40, 42-46, 75, 81-88, 103-105, 107-111, 118-122, 136, 155, 177-179, 193-196, 198-201, 203-209, 217-220, 222-225, 227-233, 241-244, 246-249, 251-257, 265-268, 270-273, 275-281, 289-292, 294-297, 299-305, 313-316, 318-321, 323-329, 337-340, 342-345, 347-353, 373-376, 385-388, 390-393, 395-401, 409-412, 414-417, 419-425, 433-436, 438-441, 443-449, 457-460, 462-465, 467-473, 481-484, 486-489, 491-497, 504-510, 513-523"
+      },
+      {
+        "file": "/Users/tranquangdang21/Projects/openproxy-rust-next/rust/thinking-levels/index.cjs",
+        "lines": 88,
+        "reached": 46,
+        "missed": "23-28, 30-44, 50-60, 71-72, 77-78, 82-87"
+      },
+      {
+        "file": "/Users/tranquangdang21/Projects/openproxy-rust-next/rust/translator-concerns/index.cjs",
+        "lines": 1052,
+        "reached": 843,
+        "missed": "42-46, 102, 122-125, 129-139, 143-158, 169-173, 177-194, 200-204, 211-216, 218-221, 226-233, 252-256, 263-267, 300, 360-363, 385-388, 410-413, 434-437, 459-462, 476-477, 493-496, 517-520, 541-544, 565-568, 589-592, 613-616, 637-640, 661-664, 685-688, 709-712, 733-736, 749-750, 759-760, 769-770, 787-790, 811, 836, 860-863, 887-890, 911, 936-939, 961, 985-988, 1009-1012, 1035, 1059, 1074-1075, 1079-1089"
+      }
+    ]
+  },
+  "generated": 9350,
+  "dropped": 0,
+  "inapplicable": 0
+}
