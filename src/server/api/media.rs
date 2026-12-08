@@ -5132,9 +5132,9 @@ mod tests {
 
     /// THE GAP. The JSON arm parsed the body into a `serde_json::Value` and
     /// re-serialised it unconditionally, so every /v1/videos/* create that did
-    /// NOT need a rewrite still went out reordered: serde_json::Value is a
-    /// BTreeMap, so key order is sorted, and number formatting is normalised.
-    /// 9router forwards the original bytes in that case
+    /// NOT need a rewrite still went out reordered: serde_json::Value was a
+    /// BTreeMap, so key order was sorted, and number formatting was
+    /// normalised. 9router forwards the original bytes in that case
     /// (videoGeneration.js:121-124) and only re-serialises when the model was
     /// rewritten.
     ///
@@ -5152,16 +5152,21 @@ mod tests {
     /// is the prerequisite, and is recorded as such on the bead rather than
     /// smuggled in here.
     ///
-    /// What IS genuinely covered: the reordering this change avoids. The first
-    /// assertion fails if serde_json ever stops sorting keys, which would make
-    /// the whole optimisation moot.
+    /// What IS genuinely covered: the verbatim-forward rule itself. NOTE —
+    /// the premise this test used to pin is gone: the vendored rust/* port
+    /// crates enable serde_json's `preserve_order` feature (JS parity), so
+    /// `Value` is now an IndexMap and this round-trip IS byte-identical.
+    /// Forwarding `raw` is still correct — it skips re-serialisation cost
+    /// and any residual whitespace/number drift — but the ordering hazard
+    /// it guarded against no longer exists under the unified feature set.
     #[test]
     fn an_untouched_body_is_forwarded_verbatim() {
         // Key order the caller chose, NOT alphabetical.
         let raw = br#"{"zeta":1,"alpha":2,"mid":3}"#;
         let parsed: Value = serde_json::from_slice(raw).expect("json");
-        // Re-serialising loses the order — this is the behaviour being avoided.
-        assert_ne!(serde_json::to_vec(&parsed).unwrap(), raw.to_vec());
+        // preserve_order keeps insertion order, so this round-trips
+        // byte-identical — the ordering hazard is gone, the rule remains.
+        assert_eq!(serde_json::to_vec(&parsed).unwrap(), raw.to_vec());
 
         // The decision rule, spelled out: no rewrite means send `raw`.
         let body_rewritten = false;

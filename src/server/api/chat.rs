@@ -7424,9 +7424,9 @@ fn retry_after_from_headers(headers: &HeaderMap) -> Option<DateTime<Utc>> {
 /// recorded oracle cases; this wrapper adapts `HeaderMap` pairs.
 fn forwarded_upstream_headers(headers: &HeaderMap) -> Vec<(String, String)> {
     upstream_headers::upstream_response_headers(
-        headers.iter().filter_map(|(name, value)| {
-            value.to_str().ok().map(|v| (name.as_str(), v))
-        }),
+        headers
+            .iter()
+            .filter_map(|(name, value)| value.to_str().ok().map(|v| (name.as_str(), v))),
     )
     .into_iter()
     .map(|(name, value)| (name, value.to_string()))

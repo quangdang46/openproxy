@@ -1,32 +1,31 @@
 ---
 source: src/core/translator/tests.rs
-assertion_line: 255
 expression: result
 ---
 {
+  "model": "test-model",
   "max_tokens": 64000,
+  "stream": false,
   "messages": [
     {
+      "role": "user",
       "content": [
         {
-          "text": "Solve this math problem step by step",
-          "type": "text"
+          "type": "text",
+          "text": "Solve this math problem step by step"
         }
-      ],
-      "role": "user"
+      ]
     }
   ],
-  "model": "test-model",
-  "stream": false,
   "system": [
     {
-      "text": "You are Claude Code, Anthropic's official CLI for Claude.",
-      "type": "text"
+      "type": "text",
+      "text": "You are Claude Code, Anthropic's official CLI for Claude."
     }
   ],
   "thinking": {
+    "type": "enabled",
     "budget_tokens": 24576,
-    "display": "summarized",
-    "type": "enabled"
+    "display": "summarized"
   }
 }

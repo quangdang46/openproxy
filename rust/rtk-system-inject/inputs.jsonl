@@ -1,0 +1,48 @@
+{"fn":"injectSystemPrompt","args":[{"messages":[{"role":"user","content":"hi"}]},"openai","BE BRIEF"]}
+{"fn":"injectSystemPrompt","args":[{"messages":[{"role":"system","content":"old"}]},"openai","BE BRIEF"]}
+{"fn":"injectSystemPrompt","args":[{"messages":[{"role":"system","content":"old"},{"role":"user","content":"u"}]},"openai","BE BRIEF"]}
+{"fn":"injectSystemPrompt","args":[{"messages":[{"role":"developer","content":"d"}]},"openai","BE BRIEF"]}
+{"fn":"injectSystemPrompt","args":[{"messages":[{"role":"system","content":[{"type":"text","text":"x"}]}]},"openai","BE BRIEF"]}
+{"fn":"injectSystemPrompt","args":[{"messages":[]},"openai","BE BRIEF"]}
+{"fn":"injectSystemPrompt","args":[{"instructions":"inst"},"openai","BE BRIEF"]}
+{"fn":"injectSystemPrompt","args":[{"instructions":""},"openai","BE BRIEF"]}
+{"fn":"injectSystemPrompt","args":[{"instructions":"has BE BRIEF inside"},"openai","BE BRIEF"]}
+{"fn":"injectSystemPrompt","args":[{"input":[{"type":"message","role":"system","content":[{"type":"input_text","text":"x"}]}]},"responses","BE BRIEF"]}
+{"fn":"injectSystemPrompt","args":[{"input":[{"type":"message","role":"user","content":"u"}]},"responses","BE BRIEF"]}
+{"fn":"injectSystemPrompt","args":[{"input":[]},"responses","BE BRIEF"]}
+{"fn":"injectSystemPrompt","args":[{"input":"string-input"},"openai","BE BRIEF"]}
+{"fn":"injectSystemPrompt","args":[{"system":"sysstr"},"claude","BE BRIEF"]}
+{"fn":"injectSystemPrompt","args":[{"system":""},"claude","BE BRIEF"]}
+{"fn":"injectSystemPrompt","args":[{"system":[{"type":"text","text":"a"},{"type":"text","text":"b","cache_control":{"type":"ephemeral"}}]},"claude","BE BRIEF"]}
+{"fn":"injectSystemPrompt","args":[{"system":[{"type":"text","text":"a"}]},"claude","BE BRIEF"]}
+{"fn":"injectSystemPrompt","args":[{"system":[{"type":"text","text":"BE BRIEF"}]},"claude","BE BRIEF"]}
+{"fn":"injectSystemPrompt","args":[{"system":null},"claude","BE BRIEF"]}
+{"fn":"injectSystemPrompt","args":[{},"claude","BE BRIEF"]}
+{"fn":"injectSystemPrompt","args":[{"systemInstruction":{"parts":[{"text":"old"}]}},"gemini","BE BRIEF"]}
+{"fn":"injectSystemPrompt","args":[{"system_instruction":{"parts":[]}},"gemini","BE BRIEF"]}
+{"fn":"injectSystemPrompt","args":[{"request":{"systemInstruction":{"parts":[{"text":"r"}]}}},"antigravity","BE BRIEF"]}
+{"fn":"injectSystemPrompt","args":[{"request":{"system_instruction":{"parts":[{"text":"r"}]}}},"vertex","BE BRIEF"]}
+{"fn":"injectSystemPrompt","args":[{"request":null,"systemInstruction":{"parts":[{"text":"x"}]}},"gemini-cli","BE BRIEF"]}
+{"fn":"injectSystemPrompt","args":[{"request":"str","systemInstruction":{"parts":[{"text":"x"}]}},"gemini","BE BRIEF"]}
+{"fn":"injectSystemPrompt","args":[{"conversationState":{"history":[{"userInputMessage":{"content":"u1"},"assistantResponseMessage":{"content":"a"}},{"userInputMessage":{"content":"u2"}}],"currentMessage":{"userInputMessage":{"content":"cur"}}}},"kiro","BE BRIEF"]}
+{"fn":"injectSystemPrompt","args":[{"conversationState":{"history":[{"assistantResponseMessage":{"content":"a"}}],"currentMessage":{"userInputMessage":{"content":"cur"}}}},"openai","BE BRIEF"]}
+{"fn":"injectSystemPrompt","args":[{"conversationState":{"history":[],"currentMessage":{"userInputMessage":{"content":"cur"}}}},null,"BE BRIEF"]}
+{"fn":"injectSystemPrompt","args":[{"conversationState":{"history":[{"userInputMessage":{"content":"BE BRIEF"}}]}},"kiro","BE BRIEF"]}
+{"fn":"injectSystemPrompt","args":[{"conversationState":{"currentMessage":{"userInputMessage":{"content":""}}}},"kiro","BE BRIEF"]}
+{"fn":"injectSystemPrompt","args":[{"conversationState":{"currentMessage":{}}},"kiro","BE BRIEF"]}
+{"fn":"injectSystemPrompt","args":[{},"openai","BE BRIEF"]}
+{"fn":"injectSystemPrompt","args":[null,"openai","BE BRIEF"]}
+{"fn":"injectSystemPrompt","args":["str","openai","BE BRIEF"]}
+{"fn":"injectSystemPrompt","args":[5,"openai","BE BRIEF"]}
+{"fn":"injectSystemPrompt","args":[{"messages":[{"role":"system","content":"old"}]},"openai",""]}
+{"fn":"injectSystemPrompt","args":[{"messages":[{"role":"system","content":"old"}]},"openai",null]}
+{"fn":"injectSystemPrompt","args":[{"messages":[{"role":"system","content":"a\n\nBE BRIEF"}]},"openai","BE BRIEF"]}
+{"fn":"injectSystemPrompt","args":[{"messages":[{"role":"system","content":"BE\n\nBRIEF"}]},"openai","BE\n\nBRIEF"]}
+{"fn":"injectSystemPrompt","args":[{"messages":[{"role":"system","content":"xBE BRIEFy"}]},"openai","BE BRIEF"]}
+{"fn":"injectSystemPrompt","args":[{"system":"sys\n\nBE BRIEF"},"claude","BE BRIEF"]}
+{"fn":"injectSystemPrompt","args":[{"systemInstruction":{"parts":[{"text":"BE BRIEF"}]}},"gemini","BE BRIEF"]}
+{"fn":"injectSystemPrompt","args":[{"conversationState":{"history":[{"userInputMessage":{"content":"pre BE BRIEF"}}]}},"kiro","BE BRIEF"]}
+{"fn":"injectSystemPrompt","args":[{"instructions":5,"messages":[{"role":"system","content":"s"}]},"openai","BE BRIEF"]}
+{"fn":"injectSystemPrompt","args":[{"messages":"notarray","input":[{"type":"message","role":"system","content":"c"}]},"openai","BE BRIEF"]}
+{"fn":"injectSystemPrompt","args":[{"request":[]},"gemini","BE BRIEF"]}
+{"fn":"injectSystemPrompt","args":[{"system":[]},"claude","BE BRIEF"]}

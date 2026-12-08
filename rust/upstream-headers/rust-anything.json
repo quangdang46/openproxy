@@ -1,0 +1,30 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "C:/Users/dang.tran/Documents/Projects/openproxy-rust-next/js/9router",
+  "unit": "open-sse/utils/upstreamHeaders.js",
+  "language": "ts",
+  "kind": "napi",
+  "crate_name": "upstreamheaders-rs",
+  "exports": [
+    {
+      "name": "upstreamResponseHeaders",
+      "file": "open-sse/utils/upstreamHeaders.js",
+      "line": 4,
+      "params": [
+        {
+          "name": "headers",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    }
+  ],
+  "classes": [],
+  "js_only": []
+}

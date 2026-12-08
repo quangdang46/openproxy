@@ -208,11 +208,19 @@ export default function ProviderDetailPageClient() {
   })();
   
   const handleDisableModel = async (modelId: string) => {
-    await am.disable([modelId]);
+    try {
+      await am.disable([modelId]);
+    } catch {
+      notify.error("Failed to disable model");
+    }
   };
 
   const handleEnableModel = async (modelId: string) => {
-    await am.enable(modelId);
+    try {
+      await am.enable(modelId);
+    } catch {
+      notify.error("Failed to enable model");
+    }
   };
 
   const handleDisableAll = (ids: string[]) => {
@@ -235,7 +243,11 @@ export default function ProviderDetailPageClient() {
   };
 
   const handleEnableAll = async () => {
-    await am.enableAll();
+    try {
+      await am.enableAll();
+    } catch {
+      notify.error("Failed to enable models");
+    }
   };
 
   // Define callbacks BEFORE the useEffect that uses them

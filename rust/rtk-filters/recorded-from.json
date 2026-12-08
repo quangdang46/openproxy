@@ -1,0 +1,99 @@
+{
+  "unit": "open-sse/rtk/filters/",
+  "files": 14,
+  "fingerprint": "720315de44f7567e",
+  "loosened": {
+    "float_tolerance": null,
+    "ignore_key_order": false,
+    "messages": false
+  },
+  "cases": 414,
+  "cases_hash": "e9af0adbdb319085",
+  "coverage": {
+    "lines": 614,
+    "reached": 527,
+    "files": [
+      {
+        "file": "open-sse/rtk/filters/buildOutput.js",
+        "lines": 12,
+        "reached": 12,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/rtk/filters/dedupLog.js",
+        "lines": 9,
+        "reached": 9,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/rtk/filters/find.js",
+        "lines": 10,
+        "reached": 10,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/rtk/filters/gitDiff.js",
+        "lines": 10,
+        "reached": 10,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/rtk/filters/gitLog.js",
+        "lines": 11,
+        "reached": 11,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/rtk/filters/gitStatus.js",
+        "lines": 18,
+        "reached": 18,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/rtk/filters/grep.js",
+        "lines": 10,
+        "reached": 10,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/rtk/filters/ls.js",
+        "lines": 10,
+        "reached": 10,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/rtk/filters/readNumbered.js",
+        "lines": 11,
+        "reached": 11,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/rtk/filters/searchList.js",
+        "lines": 11,
+        "reached": 11,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/rtk/filters/smartTruncate.js",
+        "lines": 10,
+        "reached": 10,
+        "missed": ""
+      },
+      {
+        "file": "open-sse/rtk/filters/tree.js",
+        "lines": 10,
+        "reached": 10,
+        "missed": ""
+      },
+      {
+        "file": "/Users/tranquangdang21/Projects/openproxy-rust-next/rust/rtk-filters/index.cjs",
+        "lines": 482,
+        "reached": 395,
+        "missed": "9-20, 24-35, 38-40, 42-46, 74, 80-87, 106-110, 117-121, 154, 176-180, 182-183, 204, 228, 252, 277, 302-305, 326, 350, 374, 398, 422, 446, 470, 485-486, 490-500"
+      }
+    ]
+  },
+  "generated": 414,
+  "dropped": 0,
+  "inapplicable": 0
+}

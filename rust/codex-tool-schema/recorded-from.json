@@ -1,0 +1,33 @@
+{
+  "unit": "open-sse/utils/codexToolSchema.js",
+  "files": 3,
+  "fingerprint": "7d76b35abcbcc594",
+  "loosened": {
+    "float_tolerance": null,
+    "ignore_key_order": false,
+    "messages": false
+  },
+  "cases": 116,
+  "cases_hash": "4b6b6bfaf3c038b5",
+  "coverage": {
+    "lines": 287,
+    "reached": 195,
+    "files": [
+      {
+        "file": "open-sse/utils/codexToolSchema.js",
+        "lines": 44,
+        "reached": 40,
+        "missed": "43-46"
+      },
+      {
+        "file": "/Users/tranquangdang21/Projects/openproxy-rust-next/rust/codex-tool-schema/index.cjs",
+        "lines": 243,
+        "reached": 155,
+        "missed": "24-35, 42-46, 65, 71-78, 93-95, 97-101, 108-112, 126, 145, 153-162, 167-168, 170-174, 195-198, 207-211, 213-216, 218-224, 231-237, 244-245, 248"
+      }
+    ]
+  },
+  "generated": 116,
+  "dropped": 0,
+  "inapplicable": 0
+}

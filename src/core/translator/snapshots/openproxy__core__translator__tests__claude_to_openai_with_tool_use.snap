@@ -3,29 +3,29 @@ source: src/core/translator/tests.rs
 expression: result
 ---
 {
+  "model": "test-model",
   "messages": [
     {
-      "content": "What's the time?",
-      "role": "user"
+      "role": "user",
+      "content": "What's the time?"
     }
   ],
-  "model": "test-model",
   "stream": false,
   "tools": [
     {
+      "type": "function",
       "function": {
-        "description": "Get current time",
         "name": "get_time",
+        "description": "Get current time",
         "parameters": {
+          "type": "object",
           "properties": {
             "timezone": {
               "type": "string"
             }
-          },
-          "type": "object"
+          }
         }
-      },
-      "type": "function"
+      }
     }
   ]
 }

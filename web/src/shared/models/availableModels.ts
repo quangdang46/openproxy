@@ -18,6 +18,7 @@ import {
   getProviderCustomModelRows,
   type CustomModelEntry,
 } from "@/shared/utils/providerCustomModels";
+import { del, post } from "@/shared/utils/api";
 import { fetchSuggestedModels } from "@/shared/utils/providerModelsFetcher";
 
 export type AvailableModelSource = "catalog" | "live" | "custom" | "legacyAlias";
@@ -511,33 +512,18 @@ export function useAvailableModels(providerId: string): UseAvailableModelsResult
   const disable = useCallback(
     async (ids: string[]) => {
       if (!ids.length) return;
-      try {
-        await fetch("/api/models/disabled", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ providerAlias, ids }),
-        });
-        await fetchDisabled();
-      } catch {
-        // ignore
-      }
+      await post("/api/models/disabled", { providerAlias, ids });
+      await fetchDisabled();
     },
     [providerAlias, fetchDisabled]
   );
 
   const enable = useCallback(
     async (id: string) => {
-      try {
-        await fetch(
-          `/api/models/disabled?providerAlias=${encodeURIComponent(
-            providerAlias
-          )}&id=${encodeURIComponent(id)}`,
-          { method: "DELETE" }
-        );
-        await fetchDisabled();
-      } catch {
-        // ignore
-      }
+      await del(
+        `/api/models/disabled?providerAlias=${encodeURIComponent(providerAlias)}&id=${encodeURIComponent(id)}`
+      );
+      await fetchDisabled();
     },
     [providerAlias, fetchDisabled]
   );
@@ -547,15 +533,8 @@ export function useAvailableModels(providerId: string): UseAvailableModelsResult
   }, [disable, result.enabledRows]);
 
   const enableAll = useCallback(async () => {
-    try {
-      await fetch(
-        `/api/models/disabled?providerAlias=${encodeURIComponent(providerAlias)}`,
-        { method: "DELETE" }
-      );
-      await fetchDisabled();
-    } catch {
-      // ignore
-    }
+    await del(`/api/models/disabled?providerAlias=${encodeURIComponent(providerAlias)}`);
+    await fetchDisabled();
   }, [providerAlias, fetchDisabled]);
 
   const setFreeOnly = useCallback(

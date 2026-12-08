@@ -3,16 +3,16 @@ source: src/core/translator/tests.rs
 expression: result
 ---
 {
+  "model": "test-model",
   "messages": [
     {
-      "content": "You are a Gemini assistant.",
-      "role": "system"
+      "role": "system",
+      "content": "You are a Gemini assistant."
     },
     {
-      "content": "Explain quantum computing",
-      "role": "user"
+      "role": "user",
+      "content": "Explain quantum computing"
     }
   ],
-  "model": "test-model",
   "stream": false
 }

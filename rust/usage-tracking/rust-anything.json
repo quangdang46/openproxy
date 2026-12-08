@@ -1,0 +1,253 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "C:/Users/dang.tran/Documents/Projects/openproxy-rust-next/js/9router",
+  "unit": "open-sse/utils/usageTracking.js",
+  "language": "ts",
+  "kind": "napi",
+  "crate_name": "usagetracking-rs",
+  "exports": [
+    {
+      "name": "addBufferToUsage",
+      "file": "open-sse/utils/usageTracking.js",
+      "line": 33,
+      "params": [
+        {
+          "name": "usage",
+          "ts_type": "object",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "object",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "filterUsageForFormat",
+      "file": "open-sse/utils/usageTracking.js",
+      "line": 59,
+      "params": [
+        {
+          "name": "usage",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "targetFormat",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "normalizeUsage",
+      "file": "open-sse/utils/usageTracking.js",
+      "line": 117,
+      "params": [
+        {
+          "name": "usage",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "canonicalizeUsage",
+      "file": "open-sse/utils/usageTracking.js",
+      "line": 164,
+      "params": [
+        {
+          "name": "usage",
+          "ts_type": "object",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "object|null",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "hasValidUsage",
+      "file": "open-sse/utils/usageTracking.js",
+      "line": 217,
+      "params": [
+        {
+          "name": "usage",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "extractUsage",
+      "file": "open-sse/utils/usageTracking.js",
+      "line": 239,
+      "params": [
+        {
+          "name": "chunk",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "mergeUsage",
+      "file": "open-sse/utils/usageTracking.js",
+      "line": 323,
+      "params": [
+        {
+          "name": "prev",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "next",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "estimateInputTokens",
+      "file": "open-sse/utils/usageTracking.js",
+      "line": 343,
+      "params": [
+        {
+          "name": "body",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "estimateOutputTokens",
+      "file": "open-sse/utils/usageTracking.js",
+      "line": 362,
+      "params": [
+        {
+          "name": "contentLength",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "formatUsage",
+      "file": "open-sse/utils/usageTracking.js",
+      "line": 373,
+      "params": [
+        {
+          "name": "inputTokens",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "outputTokens",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "targetFormat",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "estimateUsage",
+      "file": "open-sse/utils/usageTracking.js",
+      "line": 398,
+      "params": [
+        {
+          "name": "body",
+          "ts_type": "object",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "contentLength",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "targetFormat",
+          "ts_type": "string",
+          "optional": true,
+          "rest": false
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "logUsage",
+      "file": "open-sse/utils/usageTracking.js",
+      "line": 409,
+      "reason": "console/env-bound"
+    }
+  ]
+}

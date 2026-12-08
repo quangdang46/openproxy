@@ -68,7 +68,10 @@ fn print_human(ctx: OutputCtx, stats: &Value) {
     if let Some(obj) = stats.as_object() {
         for (k, v) in obj {
             if v.is_object() || v.is_array() {
-                humanln(ctx, format!("{k}: {}", serde_json::to_string(v).unwrap_or_default()));
+                humanln(
+                    ctx,
+                    format!("{k}: {}", serde_json::to_string(v).unwrap_or_default()),
+                );
             } else {
                 humanln(ctx, format!("{k}: {v}"));
             }

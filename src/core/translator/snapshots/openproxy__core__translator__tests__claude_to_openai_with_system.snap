@@ -3,16 +3,16 @@ source: src/core/translator/tests.rs
 expression: result
 ---
 {
+  "model": "test-model",
   "messages": [
     {
-      "content": "You are Claude.",
-      "role": "system"
+      "role": "system",
+      "content": "You are Claude."
     },
     {
-      "content": "Hi",
-      "role": "user"
+      "role": "user",
+      "content": "Hi"
     }
   ],
-  "model": "test-model",
   "stream": false
 }

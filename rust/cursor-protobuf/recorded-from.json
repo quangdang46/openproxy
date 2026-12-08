@@ -1,0 +1,33 @@
+{
+  "unit": "open-sse/utils/cursorProtobuf.js",
+  "files": 3,
+  "fingerprint": "0e0559ae55e89614",
+  "loosened": {
+    "float_tolerance": null,
+    "ignore_key_order": false,
+    "messages": false
+  },
+  "cases": 1881,
+  "cases_hash": "7c24ac206bfe68d1",
+  "coverage": {
+    "lines": 484,
+    "reached": 427,
+    "files": [
+      {
+        "file": "open-sse/utils/cursorProtobuf.js",
+        "lines": 386,
+        "reached": 338,
+        "missed": "250-253, 255-259, 261-283, 285-291, 293-294, 427-432, 434"
+      },
+      {
+        "file": "/Users/tranquangdang21/Projects/openproxy-rust-next/rust/cursor-protobuf/index.cjs",
+        "lines": 98,
+        "reached": 89,
+        "missed": "22-27, 56-57, 98"
+      }
+    ]
+  },
+  "generated": 1881,
+  "dropped": 0,
+  "inapplicable": 0
+}

@@ -81,8 +81,12 @@ fn codex_tool_schema_strip_matches_crate() {
     let stripped = codex_tool_schema::strip_codex_unsupported_patterns(&schema);
     // `\p{Cc}` and `\P{N}` patterns are dropped; the escaped-backslash
     // `\\p{Cc}` (literal "p") and the clean schema survive.
-    assert!(stripped.schema["properties"]["name"].get("pattern").is_none());
-    assert!(stripped.schema["properties"]["nested"]["items"].get("pattern").is_none());
+    assert!(stripped.schema["properties"]["name"]
+        .get("pattern")
+        .is_none());
+    assert!(stripped.schema["properties"]["nested"]["items"]
+        .get("pattern")
+        .is_none());
     assert_eq!(
         stripped.schema["properties"]["literal"]["pattern"],
         json!("^\\\\p{Cc}$")

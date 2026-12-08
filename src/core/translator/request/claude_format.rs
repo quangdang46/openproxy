@@ -99,10 +99,7 @@ fn last_cacheable_tool_index(tools: &[Value]) -> Option<usize> {
 /// not — JS parity.
 pub fn strip_model_context_marker(model: &str) -> (String, Option<&'static str>) {
     let stripped = model_markers::strip_model_context_marker(model);
-    (
-        stripped.model,
-        stripped.context_marker.map(|m| m.as_str()),
-    )
+    (stripped.model, stripped.context_marker.map(|m| m.as_str()))
 }
 
 /// Regex pattern for valid Claude server_tool_use ids.

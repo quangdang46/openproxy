@@ -1,0 +1,33 @@
+{
+  "unit": "open-sse/utils/cursorChecksum.js",
+  "files": 3,
+  "fingerprint": "52fc4a3fb060ef9c",
+  "loosened": {
+    "float_tolerance": null,
+    "ignore_key_order": false,
+    "messages": false
+  },
+  "cases": 889,
+  "cases_hash": "e8c5461a343c1397",
+  "coverage": {
+    "lines": 208,
+    "reached": 159,
+    "files": [
+      {
+        "file": "open-sse/utils/cursorChecksum.js",
+        "lines": 119,
+        "reached": 107,
+        "missed": "20-30, 80"
+      },
+      {
+        "file": "/Users/tranquangdang21/Projects/openproxy-rust-next/rust/cursor-checksum/index.cjs",
+        "lines": 89,
+        "reached": 52,
+        "missed": "22-27, 29-42, 48-58, 74-76, 84-85, 89"
+      }
+    ]
+  },
+  "generated": 889,
+  "dropped": 0,
+  "inapplicable": 0
+}

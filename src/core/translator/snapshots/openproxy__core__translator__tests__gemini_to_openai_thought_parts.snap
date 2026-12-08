@@ -3,17 +3,17 @@ source: src/core/translator/tests.rs
 expression: result
 ---
 {
+  "model": "test-model",
   "messages": [
     {
-      "content": "Think step by step: 23 * 45",
-      "role": "user"
+      "role": "user",
+      "content": "Think step by step: 23 * 45"
     },
     {
+      "role": "assistant",
       "content": "The answer is 1035.",
-      "reasoning_content": "Let me compute 23 * 45 = 1035",
-      "role": "assistant"
+      "reasoning_content": "Let me compute 23 * 45 = 1035"
     }
   ],
-  "model": "test-model",
   "stream": false
 }

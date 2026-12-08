@@ -1,0 +1,720 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "C:/Users/dang.tran/Documents/Projects/openproxy-rust-next/js/9router",
+  "unit": "open-sse/utils/cursorProtobuf.js",
+  "language": "ts",
+  "kind": "napi",
+  "crate_name": "cursor-protobuf-rs",
+  "classes": [],
+  "exports": [
+    {
+      "name": "encodeVarint",
+      "file": "open-sse/utils/cursorProtobuf.js",
+      "line": 191,
+      "params": [
+        {
+          "name": "value",
+          "ts_type": "any",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "number[]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "encodeField",
+      "file": "open-sse/utils/cursorProtobuf.js",
+      "line": 201,
+      "params": [
+        {
+          "name": "fieldNum",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "wireType",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "value",
+          "ts_type": "any",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "number[]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "encodeToolResult",
+      "file": "open-sse/utils/cursorProtobuf.js",
+      "line": 354,
+      "params": [
+        {
+          "name": "toolResult",
+          "ts_type": "object",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "number[]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "encodeMessage",
+      "file": "open-sse/utils/cursorProtobuf.js",
+      "line": 380,
+      "params": [
+        {
+          "name": "content",
+          "ts_type": "any",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "role",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "messageId",
+          "ts_type": "any",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "chatModeEnum",
+          "ts_type": "any",
+          "optional": true,
+          "rest": false
+        },
+        {
+          "name": "isLast",
+          "ts_type": "boolean",
+          "optional": true,
+          "rest": false
+        },
+        {
+          "name": "hasTools",
+          "ts_type": "boolean",
+          "optional": true,
+          "rest": false
+        },
+        {
+          "name": "toolResults",
+          "ts_type": "array",
+          "optional": true,
+          "rest": false
+        },
+        {
+          "name": "serverBubbleId",
+          "ts_type": "any",
+          "optional": true,
+          "rest": false
+        }
+      ],
+      "returns": "number[]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "encodeInstruction",
+      "file": "open-sse/utils/cursorProtobuf.js",
+      "line": 397,
+      "params": [
+        {
+          "name": "text",
+          "ts_type": "any",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "number[]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "encodeModel",
+      "file": "open-sse/utils/cursorProtobuf.js",
+      "line": 401,
+      "params": [
+        {
+          "name": "modelName",
+          "ts_type": "any",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "number[]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "encodeCursorSetting",
+      "file": "open-sse/utils/cursorProtobuf.js",
+      "line": 408,
+      "params": [],
+      "returns": "number[]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "encodeMetadata",
+      "file": "open-sse/utils/cursorProtobuf.js",
+      "line": 423,
+      "params": [],
+      "returns": "number[]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "encodeMessageId",
+      "file": "open-sse/utils/cursorProtobuf.js",
+      "line": 433,
+      "params": [
+        {
+          "name": "messageId",
+          "ts_type": "any",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "role",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "summaryId",
+          "ts_type": "any",
+          "optional": true,
+          "rest": false
+        }
+      ],
+      "returns": "number[]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "encodeMcpTool",
+      "file": "open-sse/utils/cursorProtobuf.js",
+      "line": 441,
+      "params": [
+        {
+          "name": "tool",
+          "ts_type": "object",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "number[]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "encodeRequest",
+      "file": "open-sse/utils/cursorProtobuf.js",
+      "line": 456,
+      "params": [
+        {
+          "name": "messages",
+          "ts_type": "array",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "modelName",
+          "ts_type": "any",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "tools",
+          "ts_type": "array",
+          "optional": true,
+          "rest": false
+        },
+        {
+          "name": "reasoningEffort",
+          "ts_type": "any",
+          "optional": true,
+          "rest": false
+        },
+        {
+          "name": "forceAgentMode",
+          "ts_type": "boolean",
+          "optional": true,
+          "rest": false
+        }
+      ],
+      "returns": "number[]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "buildChatRequest",
+      "file": "open-sse/utils/cursorProtobuf.js",
+      "line": 592,
+      "params": [
+        {
+          "name": "messages",
+          "ts_type": "array",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "modelName",
+          "ts_type": "any",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "tools",
+          "ts_type": "array",
+          "optional": true,
+          "rest": false
+        },
+        {
+          "name": "reasoningEffort",
+          "ts_type": "any",
+          "optional": true,
+          "rest": false
+        },
+        {
+          "name": "forceAgentMode",
+          "ts_type": "boolean",
+          "optional": true,
+          "rest": false
+        }
+      ],
+      "returns": "number[]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "buildToolResultRequest",
+      "file": "open-sse/utils/cursorProtobuf.js",
+      "line": 601,
+      "params": [
+        {
+          "name": "toolResult",
+          "ts_type": "object",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "number[]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "wrapConnectRPCFrame",
+      "file": "open-sse/utils/cursorProtobuf.js",
+      "line": 635,
+      "params": [
+        {
+          "name": "payload",
+          "ts_type": "any",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "compress",
+          "ts_type": "boolean",
+          "optional": true,
+          "rest": false
+        }
+      ],
+      "returns": "Buffer",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "generateCursorBody",
+      "file": "open-sse/utils/cursorProtobuf.js",
+      "line": 655,
+      "params": [
+        {
+          "name": "messages",
+          "ts_type": "array",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "modelName",
+          "ts_type": "any",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "tools",
+          "ts_type": "array",
+          "optional": true,
+          "rest": false
+        },
+        {
+          "name": "reasoningEffort",
+          "ts_type": "any",
+          "optional": true,
+          "rest": false
+        },
+        {
+          "name": "forceAgentMode",
+          "ts_type": "boolean",
+          "optional": true,
+          "rest": false
+        }
+      ],
+      "returns": "Buffer",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "generateToolResultBody",
+      "file": "open-sse/utils/cursorProtobuf.js",
+      "line": 669,
+      "params": [
+        {
+          "name": "toolResult",
+          "ts_type": "object",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "Buffer",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "decodeVarint",
+      "file": "open-sse/utils/cursorProtobuf.js",
+      "line": 676,
+      "params": [
+        {
+          "name": "buffer",
+          "ts_type": "any",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "offset",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "object",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "decodeField",
+      "file": "open-sse/utils/cursorProtobuf.js",
+      "line": 692,
+      "params": [
+        {
+          "name": "buffer",
+          "ts_type": "any",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "offset",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "object",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "decodeMessage",
+      "file": "open-sse/utils/cursorProtobuf.js",
+      "line": 721,
+      "params": [
+        {
+          "name": "data",
+          "ts_type": "any",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "Map",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "parseConnectRPCFrame",
+      "file": "open-sse/utils/cursorProtobuf.js",
+      "line": 739,
+      "params": [
+        {
+          "name": "buffer",
+          "ts_type": "any",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "object",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "extractTextFromResponse",
+      "file": "open-sse/utils/cursorProtobuf.js",
+      "line": 850,
+      "params": [
+        {
+          "name": "payload",
+          "ts_type": "any",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "object",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "encodeAgentValue",
+      "file": "open-sse/utils/cursorProtobuf.js",
+      "line": 938,
+      "params": [
+        {
+          "name": "value",
+          "ts_type": "any",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "number[]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "decodeAgentValue",
+      "file": "open-sse/utils/cursorProtobuf.js",
+      "line": 972,
+      "params": [
+        {
+          "name": "bytes",
+          "ts_type": "any",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "any",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "encodeMcpToolDefinition",
+      "file": "open-sse/utils/cursorProtobuf.js",
+      "line": 1010,
+      "params": [
+        {
+          "name": "tool",
+          "ts_type": "object",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "number[]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "encodeMcpTools",
+      "file": "open-sse/utils/cursorProtobuf.js",
+      "line": 1024,
+      "params": [
+        {
+          "name": "tools",
+          "ts_type": "array",
+          "optional": true,
+          "rest": false
+        }
+      ],
+      "returns": "number[]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "decodeMcpArgs",
+      "file": "open-sse/utils/cursorProtobuf.js",
+      "line": 1034,
+      "params": [
+        {
+          "name": "bytes",
+          "ts_type": "any",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "object",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "encodeMcpResultSuccess",
+      "file": "open-sse/utils/cursorProtobuf.js",
+      "line": 1076,
+      "params": [
+        {
+          "name": "opts",
+          "ts_type": "object",
+          "optional": true,
+          "rest": false
+        }
+      ],
+      "returns": "number[]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "encodeMcpResultError",
+      "file": "open-sse/utils/cursorProtobuf.js",
+      "line": 1085,
+      "params": [
+        {
+          "name": "message",
+          "ts_type": "any",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "number[]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "encodeMcpResultToolNotFound",
+      "file": "open-sse/utils/cursorProtobuf.js",
+      "line": 1093,
+      "params": [
+        {
+          "name": "name",
+          "ts_type": "any",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "number[]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    }
+  ],
+  "js_only": [
+    {
+      "name": "encodeMetadata",
+      "file": "open-sse/utils/cursorProtobuf.js",
+      "line": 423,
+      "reason": "process.platform/arch/version/cwd + new Date() — nondeterministic env-bound header"
+    },
+    {
+      "name": "encodeRequest",
+      "file": "open-sse/utils/cursorProtobuf.js",
+      "line": 456,
+      "reason": "calls uuidv4/randomUUID request-id + encodeMetadata (env/time)"
+    },
+    {
+      "name": "buildChatRequest",
+      "file": "open-sse/utils/cursorProtobuf.js",
+      "line": 592,
+      "reason": "calls encodeRequest (uuidv4 + env metadata)"
+    },
+    {
+      "name": "wrapConnectRPCFrame",
+      "file": "open-sse/utils/cursorProtobuf.js",
+      "line": 635,
+      "reason": "zlib gzipSync/gunzipSync — byte-parity of compressed frames not portable"
+    },
+    {
+      "name": "generateCursorBody",
+      "file": "open-sse/utils/cursorProtobuf.js",
+      "line": 655,
+      "reason": "uuidv4 + wrapConnectRPCFrame + encodeMetadata"
+    },
+    {
+      "name": "generateToolResultBody",
+      "file": "open-sse/utils/cursorProtobuf.js",
+      "line": 669,
+      "reason": "uuidv4 + wrapConnectRPCFrame"
+    },
+    {
+      "name": "parseConnectRPCFrame",
+      "file": "open-sse/utils/cursorProtobuf.js",
+      "line": 739,
+      "reason": "zlib gunzipSync — byte-parity of decompression not portable"
+    }
+  ],
+  "notes": "22 of 29 named exports ported (pure ConnectRPC protobuf wire codec). decodeMessage returns $map markers -> real JS Map in index.cjs; Buffer results -> $buffer markers. js_only: uuidv4/gzipSync/env-metadata-bound request builders + frame wrappers."
+}

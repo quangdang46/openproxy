@@ -89,13 +89,21 @@ pub async fn run(cmd: HeadroomCmd, cfg: &ResolvedConfig, ctx: OutputCtx) -> anyh
             ExtrasCmd::List { log } => run_extras_list(&rt, ctx, log).await,
             ExtrasCmd::Install { extras } => {
                 if extras.is_empty() {
-                    return Ok(emit_error(ctx, "validation", "at least one --extra is required")?);
+                    return Ok(emit_error(
+                        ctx,
+                        "validation",
+                        "at least one --extra is required",
+                    )?);
                 }
                 run_extras_install(&rt, ctx, extras).await
             }
             ExtrasCmd::Remove { extras } => {
                 if extras.is_empty() {
-                    return Ok(emit_error(ctx, "validation", "at least one --extra is required")?);
+                    return Ok(emit_error(
+                        ctx,
+                        "validation",
+                        "at least one --extra is required",
+                    )?);
                 }
                 run_extras_remove(&rt, ctx, extras).await
             }
@@ -109,7 +117,12 @@ async fn run_status(rt: &Runtime, ctx: OutputCtx) -> anyhow::Result<i32> {
             if ctx.is_robot() {
                 emit_robot("openproxy.v1.headroom.status", status)?;
             } else {
-                let get = |k: &str| status.get(k).map(|v| v.to_string()).unwrap_or_else(|| "?".into());
+                let get = |k: &str| {
+                    status
+                        .get(k)
+                        .map(|v| v.to_string())
+                        .unwrap_or_else(|| "?".into())
+                };
                 humanln(
                     ctx,
                     format!(
@@ -128,12 +141,7 @@ async fn run_status(rt: &Runtime, ctx: OutputCtx) -> anyhow::Result<i32> {
     }
 }
 
-async fn run_action(
-    rt: &Runtime,
-    ctx: OutputCtx,
-    path: &str,
-    action: &str,
-) -> anyhow::Result<i32> {
+async fn run_action(rt: &Runtime, ctx: OutputCtx, path: &str, action: &str) -> anyhow::Result<i32> {
     match rt.post_empty(path).await {
         Ok(resp) => {
             if ctx.is_robot() {
@@ -185,8 +193,14 @@ async fn run_extras_install(
             if ctx.is_robot() {
                 emit_robot("openproxy.v1.headroom.extras.install", resp)?;
             } else {
-                let success = resp.get("success").and_then(Value::as_bool).unwrap_or(false);
-                humanln(ctx, format!("extras install: {}", if success { "ok" } else { "failed" }));
+                let success = resp
+                    .get("success")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                humanln(
+                    ctx,
+                    format!("extras install: {}", if success { "ok" } else { "failed" }),
+                );
             }
             Ok(0)
         }

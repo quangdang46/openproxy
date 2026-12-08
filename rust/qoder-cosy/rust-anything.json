@@ -1,0 +1,71 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "C:/Users/dang.tran/Documents/Projects/openproxy-rust-next/js/9router",
+  "unit": "open-sse/shared/qoder/cosy.js",
+  "language": "ts",
+  "kind": "napi",
+  "crate_name": "qoder-cosy",
+  "exports": [
+    {
+      "name": "generateMachineId",
+      "file": "open-sse/shared/qoder/cosy.js",
+      "line": 98,
+      "params": [],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "deriveMachineId",
+      "file": "open-sse/shared/qoder/cosy.js",
+      "line": 113,
+      "params": [
+        {
+          "name": "seed",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "buildCosyHeaders",
+      "file": "open-sse/shared/qoder/cosy.js",
+      "line": 140,
+      "params": [
+        {
+          "name": "body",
+          "ts_type": "Buffer|Uint8Array|string",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "requestUrl",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "creds",
+          "ts_type": "{ userId: string; authToken: string; name?: string; email?: string; machineId?: string }",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "Record<string, string>",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    }
+  ],
+  "classes": [],
+  "js_only": []
+}

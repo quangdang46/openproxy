@@ -128,7 +128,13 @@ async fn run_rpc(rt: &Runtime, ctx: OutputCtx, payload: &str) -> anyhow::Result<
     let body: Value = if payload.trim_start().starts_with('{') {
         match serde_json::from_str(payload) {
             Ok(v) => v,
-            Err(e) => return Ok(emit_error(ctx, "validation", &format!("invalid JSON: {e}"))?),
+            Err(e) => {
+                return Ok(emit_error(
+                    ctx,
+                    "validation",
+                    &format!("invalid JSON: {e}"),
+                )?)
+            }
         }
     } else {
         rpc_request(payload, None)
@@ -139,7 +145,10 @@ async fn run_rpc(rt: &Runtime, ctx: OutputCtx, payload: &str) -> anyhow::Result<
             if ctx.is_robot() {
                 emit_robot("openproxy.v1.mcp.rpc", result)?;
             } else {
-                humanln(ctx, serde_json::to_string_pretty(&result).unwrap_or_default());
+                humanln(
+                    ctx,
+                    serde_json::to_string_pretty(&result).unwrap_or_default(),
+                );
             }
             Ok(0)
         }
@@ -180,7 +189,13 @@ async fn run_tools_call(
 ) -> anyhow::Result<i32> {
     let arguments: Value = match serde_json::from_str::<Value>(args) {
         Ok(v) if v.is_object() => v,
-        _ => return Ok(emit_error(ctx, "validation", "--args must be a JSON object")?),
+        _ => {
+            return Ok(emit_error(
+                ctx,
+                "validation",
+                "--args must be a JSON object",
+            )?)
+        }
     };
     let body = rpc_request(
         "tools/call",
@@ -192,7 +207,10 @@ async fn run_tools_call(
             if ctx.is_robot() {
                 emit_robot("openproxy.v1.mcp.tools.call", result)?;
             } else {
-                humanln(ctx, serde_json::to_string_pretty(&result).unwrap_or_default());
+                humanln(
+                    ctx,
+                    serde_json::to_string_pretty(&result).unwrap_or_default(),
+                );
             }
             Ok(0)
         }
@@ -211,7 +229,8 @@ fn read_custom_plugins(path: &std::path::Path) -> Vec<PluginDef> {
 
 fn write_custom_plugins(path: &std::path::Path, list: &[PluginDef]) -> Result<(), String> {
     if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| format!("cannot create {}: {e}", parent.display()))?;
+        std::fs::create_dir_all(parent)
+            .map_err(|e| format!("cannot create {}: {e}", parent.display()))?;
     }
     let tmp = path.with_extension("json.tmp");
     let body = serde_json::to_string_pretty(list).map_err(|e| e.to_string())?;
@@ -265,23 +284,49 @@ fn run_plugins_local(cmd: PluginsCmd, cfg: &ResolvedConfig, ctx: OutputCtx) -> a
                     Ok(s) => match serde_json::from_str(&s) {
                         Ok(v) => v,
                         Err(e) => {
-                            return Ok(emit_error(ctx, "validation", &format!("invalid JSON in {p}: {e}"))?)
+                            return Ok(emit_error(
+                                ctx,
+                                "validation",
+                                &format!("invalid JSON in {p}: {e}"),
+                            )?)
                         }
                     },
-                    Err(e) => return Ok(emit_error(ctx, "validation", &format!("cannot read {p}: {e}"))?),
+                    Err(e) => {
+                        return Ok(emit_error(
+                            ctx,
+                            "validation",
+                            &format!("cannot read {p}: {e}"),
+                        )?)
+                    }
                 }
             } else {
                 match serde_json::from_str(&spec) {
                     Ok(v) => v,
-                    Err(e) => return Ok(emit_error(ctx, "validation", &format!("invalid JSON: {e}"))?),
+                    Err(e) => {
+                        return Ok(emit_error(
+                            ctx,
+                            "validation",
+                            &format!("invalid JSON: {e}"),
+                        )?)
+                    }
                 }
             };
             let def: PluginDef = match serde_json::from_value(raw) {
                 Ok(d) => d,
-                Err(e) => return Ok(emit_error(ctx, "validation", &format!("invalid PluginDef: {e}"))?),
+                Err(e) => {
+                    return Ok(emit_error(
+                        ctx,
+                        "validation",
+                        &format!("invalid PluginDef: {e}"),
+                    )?)
+                }
             };
             if def.name.trim().is_empty() {
-                return Ok(emit_error(ctx, "validation", "plugin name must not be empty")?);
+                return Ok(emit_error(
+                    ctx,
+                    "validation",
+                    "plugin name must not be empty",
+                )?);
             }
             if !is_allowed_command(&def.command) {
                 return Ok(emit_error(
@@ -309,9 +354,19 @@ fn run_plugins_local(cmd: PluginsCmd, cfg: &ResolvedConfig, ctx: OutputCtx) -> a
             match write_custom_plugins(&path, &list) {
                 Ok(()) => {
                     if ctx.is_robot() {
-                        emit_robot("openproxy.v1.mcp.plugins.create", serde_json::to_value(&def).unwrap_or(Value::Null))?;
+                        emit_robot(
+                            "openproxy.v1.mcp.plugins.create",
+                            serde_json::to_value(&def).unwrap_or(Value::Null),
+                        )?;
                     } else {
-                        humanln(ctx, format!("registered custom plugin '{}' -> {}", def.name, path.display()));
+                        humanln(
+                            ctx,
+                            format!(
+                                "registered custom plugin '{}' -> {}",
+                                def.name,
+                                path.display()
+                            ),
+                        );
                     }
                     Ok(0)
                 }
@@ -330,7 +385,11 @@ fn run_plugins_local(cmd: PluginsCmd, cfg: &ResolvedConfig, ctx: OutputCtx) -> a
             let before = list.len();
             list.retain(|p| p.name != name);
             if list.len() == before {
-                return Ok(emit_error(ctx, "not_found", &format!("no custom plugin named '{name}'"))?);
+                return Ok(emit_error(
+                    ctx,
+                    "not_found",
+                    &format!("no custom plugin named '{name}'"),
+                )?);
             }
             match write_custom_plugins(&path, &list) {
                 Ok(()) => {

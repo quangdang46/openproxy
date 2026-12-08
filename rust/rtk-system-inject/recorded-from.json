@@ -1,0 +1,33 @@
+{
+  "unit": "open-sse/rtk/systemInject.js",
+  "files": 3,
+  "fingerprint": "f7323765bbb7f3be",
+  "loosened": {
+    "float_tolerance": null,
+    "ignore_key_order": false,
+    "messages": false
+  },
+  "cases": 212,
+  "cases_hash": "82d16955d3b243f4",
+  "coverage": {
+    "lines": 105,
+    "reached": 63,
+    "files": [
+      {
+        "file": "open-sse/rtk/systemInject.js",
+        "lines": 42,
+        "reached": 21,
+        "missed": "20-23, 30-46"
+      },
+      {
+        "file": "/Users/tranquangdang21/Projects/openproxy-rust-next/rust/rtk-system-inject/index.cjs",
+        "lines": 63,
+        "reached": 42,
+        "missed": "22-27, 29-40, 57, 65-66"
+      }
+    ]
+  },
+  "generated": 212,
+  "dropped": 0,
+  "inapplicable": 0
+}

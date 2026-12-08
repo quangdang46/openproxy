@@ -1,0 +1,414 @@
+{"fn":"buildOutput","args":[{}],"error":"input.split is not a function","error_type":"TypeError","post":true}
+{"fn":"buildOutput","args":["x"],"ok":"x","post":true}
+{"fn":"buildOutput","args":[[]],"error":"input.split is not a function","error_type":"TypeError","post":true}
+{"fn":"buildOutput","args":[0],"error":"input.split is not a function","error_type":"TypeError","post":true}
+{"fn":"buildOutput","args":[["a",1]],"error":"input.split is not a function","error_type":"TypeError","post":true}
+{"fn":"buildOutput","args":[null],"error":"Cannot read properties of null (reading 'split')","error_type":"TypeError","post":true}
+{"fn":"buildOutput","args":[{"a":{"b":"c"}}],"error":"input.split is not a function","error_type":"TypeError","post":true}
+{"fn":"buildOutput","args":[{"a":"b"}],"error":"input.split is not a function","error_type":"TypeError","post":true}
+{"fn":"buildOutput","args":[true],"error":"input.split is not a function","error_type":"TypeError","post":true}
+{"fn":"buildOutput","args":[{"2":4,"10":3,"zebra":1,"apple":2,"é":5,"Apple":6}],"error":"input.split is not a function","error_type":"TypeError","post":true}
+{"fn":"buildOutput","args":[{"n":9007199254740992,"f":1e+21,"t":0.1,"neg":-7}],"error":"input.split is not a function","error_type":"TypeError","post":true}
+{"fn":"buildOutput","args":[[3,1,2]],"error":"input.split is not a function","error_type":"TypeError","post":true}
+{"fn":"dedupLog","args":[true],"error":"input.split is not a function","error_type":"TypeError","post":true}
+{"fn":"dedupLog","args":[[]],"error":"input.split is not a function","error_type":"TypeError","post":true}
+{"fn":"dedupLog","args":[["a",1]],"error":"input.split is not a function","error_type":"TypeError","post":true}
+{"fn":"dedupLog","args":[null],"error":"Cannot read properties of null (reading 'split')","error_type":"TypeError","post":true}
+{"fn":"dedupLog","args":[{"a":{"b":"c"}}],"error":"input.split is not a function","error_type":"TypeError","post":true}
+{"fn":"dedupLog","args":[{"a":"b"}],"error":"input.split is not a function","error_type":"TypeError","post":true}
+{"fn":"dedupLog","args":[{}],"error":"input.split is not a function","error_type":"TypeError","post":true}
+{"fn":"dedupLog","args":[0],"error":"input.split is not a function","error_type":"TypeError","post":true}
+{"fn":"dedupLog","args":["x"],"ok":"x","post":true}
+{"fn":"dedupLog","args":[{"2":4,"10":3,"zebra":1,"apple":2,"é":5,"Apple":6}],"error":"input.split is not a function","error_type":"TypeError","post":true}
+{"fn":"dedupLog","args":[{"n":9007199254740992,"f":1e+21,"t":0.1,"neg":-7}],"error":"input.split is not a function","error_type":"TypeError","post":true}
+{"fn":"dedupLog","args":[[3,1,2]],"error":"input.split is not a function","error_type":"TypeError","post":true}
+{"fn":"find","args":[[]],"error":"input.split is not a function","error_type":"TypeError","post":true}
+{"fn":"find","args":[{}],"error":"input.split is not a function","error_type":"TypeError","post":true}
+{"fn":"find","args":[null],"error":"Cannot read properties of null (reading 'split')","error_type":"TypeError","post":true}
+{"fn":"find","args":[true],"error":"input.split is not a function","error_type":"TypeError","post":true}
+{"fn":"find","args":["x"],"ok":"1 files in 1 dirs:\n\n./  (1)\n  x\n","post":true}
+{"fn":"find","args":[0],"error":"input.split is not a function","error_type":"TypeError","post":true}
+{"fn":"find","args":[{"a":{"b":"c"}}],"error":"input.split is not a function","error_type":"TypeError","post":true}
+{"fn":"find","args":[{"a":"b"}],"error":"input.split is not a function","error_type":"TypeError","post":true}
+{"fn":"find","args":[["a",1]],"error":"input.split is not a function","error_type":"TypeError","post":true}
+{"fn":"find","args":[{"2":4,"10":3,"zebra":1,"apple":2,"é":5,"Apple":6}],"error":"input.split is not a function","error_type":"TypeError","post":true}
+{"fn":"find","args":[{"n":9007199254740992,"f":1e+21,"t":0.1,"neg":-7}],"error":"input.split is not a function","error_type":"TypeError","post":true}
+{"fn":"find","args":[[3,1,2]],"error":"input.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[["a",1],0.5],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":["x",1000],"ok":"","post":true}
+{"fn":"gitDiff","args":[{},1],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[{},100],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[{"a":"b"},2147483648],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[{"a":"b"},0],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[0,2],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[null,{"$num":"NaN"}],"error":"Cannot read properties of null (reading 'split')","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[[],2147483648],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[["a",1],1000],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[{"a":{"b":"c"}},{"$num":"NaN"}],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":["x",{"$num":"NaN"}],"ok":"","post":true}
+{"fn":"gitDiff","args":[null,1000000],"error":"Cannot read properties of null (reading 'split')","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[["a",1],100],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[[],1000000],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[true,42],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[{"a":"b"},{"$num":"Infinity"}],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[{"a":"b"},100],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[[],9007199254740992],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[[],1],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[0,2147483648],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":["x",2147483648],"ok":"","post":true}
+{"fn":"gitDiff","args":[{},9007199254740992],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[{"a":"b"}],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[[],{"$num":"NaN"}],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[[],{"$num":"Infinity"}],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[[],1000],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[{"a":{"b":"c"}},{"$undefined":true}],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[null,2147483648],"error":"Cannot read properties of null (reading 'split')","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[{},2147483648],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[{"a":"b"},3],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[{},{"$num":"NaN"}],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[0],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[{}],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":["x"],"ok":"","post":true}
+{"fn":"gitDiff","args":[0,0],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":["x",{"$num":"-0"}],"ok":"\n... (more changes truncated)\n[full diff: rtk git diff --no-compact]","post":true}
+{"fn":"gitDiff","args":["x",100],"ok":"","post":true}
+{"fn":"gitDiff","args":[{"a":{"b":"c"}}],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[{"a":{"b":"c"}},1000],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[[],0.5],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[{},{"$num":"-Infinity"}],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[null,-2.5],"error":"Cannot read properties of null (reading 'split')","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[[],-1],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[[],{"$undefined":true}],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[{"a":{"b":"c"}},1],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[true,1000000],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[["a",1],{"$num":"-0"}],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[{"a":{"b":"c"}},0],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[{"a":"b"},{"$num":"-Infinity"}],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[{},{"$undefined":true}],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[{},1000],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[{"a":"b"},{"$undefined":true}],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[0,{"$num":"Infinity"}],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[{"a":{"b":"c"}},3],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[{},{"$num":"-0"}],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[["a",1],2147483648],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[null],"error":"Cannot read properties of null (reading 'split')","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[0,-1],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[0,100],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[[],100],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[true,1000],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[true,2],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[[],10],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[0,-2.5],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[[]],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[null,100],"error":"Cannot read properties of null (reading 'split')","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[0,42],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[["a",1],3],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[["a",1],10],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[["a",1],{"$num":"Infinity"}],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[null,{"$undefined":true}],"error":"Cannot read properties of null (reading 'split')","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[0,{"$undefined":true}],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[0,1],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[{"a":"b"},-1],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[["a",1],{"$num":"NaN"}],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[null,{"$num":"-0"}],"error":"Cannot read properties of null (reading 'split')","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[null,-1],"error":"Cannot read properties of null (reading 'split')","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[{"a":"b"},42],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[["a",1],{"$undefined":true}],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[{"a":{"b":"c"}},100],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[true],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[{"a":"b"},2],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":["x",0.5],"ok":"","post":true}
+{"fn":"gitDiff","args":["x",3],"ok":"","post":true}
+{"fn":"gitDiff","args":[["a",1],-2.5],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[[],42],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[{"a":{"b":"c"}},-1],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[{"a":{"b":"c"}},0.5],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[null,0],"error":"Cannot read properties of null (reading 'split')","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[{"a":"b"},1000000],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[0,1000000],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[{"a":{"b":"c"}},10],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[null,10],"error":"Cannot read properties of null (reading 'split')","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[[],0],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[{"a":{"b":"c"}},2147483648],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[{"a":{"b":"c"}},1000000],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[{},{"$num":"Infinity"}],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[["a",1],0],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[true,0.5],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":["x",10],"ok":"","post":true}
+{"fn":"gitDiff","args":["x",{"$undefined":true}],"ok":"","post":true}
+{"fn":"gitDiff","args":[true,3],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[{"a":"b"},1000],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[[],3],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[{},-2.5],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[["a",1]],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[["a",1],1000000],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[["a",1],1],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[{"a":"b"},10],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[{"a":{"b":"c"}},-2.5],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[0,0.5],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[null,42],"error":"Cannot read properties of null (reading 'split')","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[true,10],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[true,{"$undefined":true}],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":["x",{"$num":"Infinity"}],"ok":"","post":true}
+{"fn":"gitDiff","args":[0,{"$num":"NaN"}],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[[],-2.5],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":["x",9007199254740992],"ok":"","post":true}
+{"fn":"gitDiff","args":["x",-1],"ok":"\n... (more changes truncated)\n[full diff: rtk git diff --no-compact]","post":true}
+{"fn":"gitDiff","args":[{"a":"b"},{"$num":"NaN"}],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[true,-1],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[null,1000],"error":"Cannot read properties of null (reading 'split')","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[{"a":{"b":"c"}},2],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[{},1000000],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[{},-1],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[null,{"$num":"Infinity"}],"error":"Cannot read properties of null (reading 'split')","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[0,10],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[0,3],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[null,2],"error":"Cannot read properties of null (reading 'split')","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[0,9007199254740992],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[{"a":{"b":"c"}},9007199254740992],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[null,3],"error":"Cannot read properties of null (reading 'split')","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[{"a":{"b":"c"}},{"$num":"-Infinity"}],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[{"a":{"b":"c"}},{"$num":"-0"}],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[null,0.5],"error":"Cannot read properties of null (reading 'split')","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[[],{"$num":"-0"}],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[true,0],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[true,-2.5],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":["x",42],"ok":"","post":true}
+{"fn":"gitDiff","args":[["a",1],9007199254740992],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[true,{"$num":"NaN"}],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[[],2],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[["a",1],{"$num":"-Infinity"}],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":["x",-2.5],"ok":"\n... (more changes truncated)\n[full diff: rtk git diff --no-compact]","post":true}
+{"fn":"gitDiff","args":[true,1],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[["a",1],42],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[{},0.5],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[{"a":"b"},1],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[{"a":"b"},9007199254740992],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[true,100],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[{"a":{"b":"c"}},{"$num":"Infinity"}],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[null,{"$num":"-Infinity"}],"error":"Cannot read properties of null (reading 'split')","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":["x",0],"ok":"\n... (more changes truncated)\n[full diff: rtk git diff --no-compact]","post":true}
+{"fn":"gitDiff","args":[0,1000],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[{},10],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[null,1],"error":"Cannot read properties of null (reading 'split')","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[{"a":{"b":"c"}},42],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[true,{"$num":"-0"}],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[true,2147483648],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[{"a":"b"},{"$num":"-0"}],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[{},2],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":["x",1],"ok":"","post":true}
+{"fn":"gitDiff","args":[["a",1],-1],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":["x",{"$num":"-Infinity"}],"ok":"\n... (more changes truncated)\n[full diff: rtk git diff --no-compact]","post":true}
+{"fn":"gitDiff","args":[{},0],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[{"a":"b"},-2.5],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[null,9007199254740992],"error":"Cannot read properties of null (reading 'split')","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[true,9007199254740992],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[true,{"$num":"-Infinity"}],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[0,{"$num":"-Infinity"}],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[{},42],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[true,{"$num":"Infinity"}],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[["a",1],2],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":["x",1000000],"ok":"","post":true}
+{"fn":"gitDiff","args":["x",2],"ok":"","post":true}
+{"fn":"gitDiff","args":[{"a":"b"},0.5],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[[],{"$num":"-Infinity"}],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[0,{"$num":"-0"}],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[{},3],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[{"2":4,"10":3,"zebra":1,"apple":2,"é":5,"Apple":6},0.5],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[{"n":9007199254740992,"f":1e+21,"t":0.1,"neg":-7},0.5],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[[3,1,2],0.5],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[["a",1],-7.5],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[["a",1],0.1],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[["a",1],0.30000000000000004],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[["a",1],1e+21],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[["a",1],1e-7],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[["a",1],5e-324],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitDiff","args":[["a",1],1.7976931348623157e+308],"error":"diff.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitLog","args":[{"a":{"b":"c"}},{"$undefined":true}],"ok":"[object Object]","post":true}
+{"fn":"gitLog","args":[null,0],"ok":"","post":true}
+{"fn":"gitLog","args":[[],{"a":{"b":"c"}}],"ok":"","post":true}
+{"fn":"gitLog","args":[[]],"ok":"","post":true}
+{"fn":"gitLog","args":[{},["a",1]],"ok":"[object Object]","post":true}
+{"fn":"gitLog","args":[{},[]],"ok":"[object Object]","post":true}
+{"fn":"gitLog","args":[{"a":{"b":"c"}},null],"ok":"[object Object]","post":true}
+{"fn":"gitLog","args":["x"],"ok":"x","post":true}
+{"fn":"gitLog","args":[["a",1],{}],"ok":"a,1","post":true}
+{"fn":"gitLog","args":[{"a":"b"},{"$undefined":true}],"ok":"[object Object]","post":true}
+{"fn":"gitLog","args":["x",["a",1]],"ok":"x","post":true}
+{"fn":"gitLog","args":[{},{"a":"b"}],"ok":"[object Object]","post":true}
+{"fn":"gitLog","args":[[],[]],"ok":"","post":true}
+{"fn":"gitLog","args":[0,{"a":{"b":"c"}}],"ok":"","post":true}
+{"fn":"gitLog","args":[{"a":"b"},{"a":{"b":"c"}}],"ok":"[object Object]","post":true}
+{"fn":"gitLog","args":[{},"x"],"ok":"[object Object]","post":true}
+{"fn":"gitLog","args":["x","x"],"ok":"x","post":true}
+{"fn":"gitLog","args":[{},{}],"ok":"[object Object]","post":true}
+{"fn":"gitLog","args":[[],["a",1]],"ok":"","post":true}
+{"fn":"gitLog","args":["x",{"$undefined":true}],"ok":"x","post":true}
+{"fn":"gitLog","args":[{"a":{"b":"c"}},{"a":"b"}],"ok":"[object Object]","post":true}
+{"fn":"gitLog","args":[true,["a",1]],"ok":"true","post":true}
+{"fn":"gitLog","args":["x",0],"ok":"x","post":true}
+{"fn":"gitLog","args":[{"a":"b"},{"a":"b"}],"ok":"[object Object]","post":true}
+{"fn":"gitLog","args":[null,"x"],"ok":"","post":true}
+{"fn":"gitLog","args":[[],0],"ok":"","post":true}
+{"fn":"gitLog","args":[0,{}],"ok":"","post":true}
+{"fn":"gitLog","args":[{},{"a":{"b":"c"}}],"ok":"[object Object]","post":true}
+{"fn":"gitLog","args":[true,0],"ok":"true","post":true}
+{"fn":"gitLog","args":[true,null],"ok":"true","post":true}
+{"fn":"gitLog","args":[0,0],"ok":"","post":true}
+{"fn":"gitLog","args":[{"a":"b"},"x"],"ok":"[object Object]","post":true}
+{"fn":"gitLog","args":["x",true],"ok":"x","post":true}
+{"fn":"gitLog","args":[["a",1],null],"ok":"a,1","post":true}
+{"fn":"gitLog","args":[["a",1],{"$undefined":true}],"ok":"a,1","post":true}
+{"fn":"gitLog","args":[{"a":{"b":"c"}},{"a":{"b":"c"}}],"ok":"[object Object]","post":true}
+{"fn":"gitLog","args":[{},null],"ok":"[object Object]","post":true}
+{"fn":"gitLog","args":[null,true],"ok":"","post":true}
+{"fn":"gitLog","args":[{"a":"b"},{}],"ok":"[object Object]","post":true}
+{"fn":"gitLog","args":["x",null],"ok":"x","post":true}
+{"fn":"gitLog","args":[{"a":"b"},true],"ok":"[object Object]","post":true}
+{"fn":"gitLog","args":[null,[]],"ok":"","post":true}
+{"fn":"gitLog","args":[["a",1],true],"ok":"a,1","post":true}
+{"fn":"gitLog","args":[["a",1]],"ok":"a,1","post":true}
+{"fn":"gitLog","args":[[],true],"ok":"","post":true}
+{"fn":"gitLog","args":[null],"ok":"","post":true}
+{"fn":"gitLog","args":[["a",1],"x"],"ok":"a,1","post":true}
+{"fn":"gitLog","args":[0,[]],"ok":"","post":true}
+{"fn":"gitLog","args":[true],"ok":"true","post":true}
+{"fn":"gitLog","args":[{},0],"ok":"[object Object]","post":true}
+{"fn":"gitLog","args":[{},{"$undefined":true}],"ok":"[object Object]","post":true}
+{"fn":"gitLog","args":[{"a":{"b":"c"}},0],"ok":"[object Object]","post":true}
+{"fn":"gitLog","args":[0,null],"ok":"","post":true}
+{"fn":"gitLog","args":[0],"ok":"","post":true}
+{"fn":"gitLog","args":[[],{"$undefined":true}],"ok":"","post":true}
+{"fn":"gitLog","args":[true,{}],"ok":"true","post":true}
+{"fn":"gitLog","args":[0,["a",1]],"ok":"","post":true}
+{"fn":"gitLog","args":[{},true],"ok":"[object Object]","post":true}
+{"fn":"gitLog","args":[{"a":"b"}],"ok":"[object Object]","post":true}
+{"fn":"gitLog","args":[true,{"a":"b"}],"ok":"true","post":true}
+{"fn":"gitLog","args":["x",{"a":{"b":"c"}}],"ok":"x","post":true}
+{"fn":"gitLog","args":[[],{"a":"b"}],"ok":"","post":true}
+{"fn":"gitLog","args":[{"a":"b"},0],"ok":"[object Object]","post":true}
+{"fn":"gitLog","args":[0,{"$undefined":true}],"ok":"","post":true}
+{"fn":"gitLog","args":[true,[]],"ok":"true","post":true}
+{"fn":"gitLog","args":[null,{"$undefined":true}],"ok":"","post":true}
+{"fn":"gitLog","args":[[],null],"ok":"","post":true}
+{"fn":"gitLog","args":[null,null],"ok":"","post":true}
+{"fn":"gitLog","args":[null,{"a":"b"}],"ok":"","post":true}
+{"fn":"gitLog","args":[{"a":"b"},null],"ok":"[object Object]","post":true}
+{"fn":"gitLog","args":[{"a":{"b":"c"}}],"ok":"[object Object]","post":true}
+{"fn":"gitLog","args":[{"a":{"b":"c"}},true],"ok":"[object Object]","post":true}
+{"fn":"gitLog","args":[0,"x"],"ok":"","post":true}
+{"fn":"gitLog","args":[{"a":{"b":"c"}},{}],"ok":"[object Object]","post":true}
+{"fn":"gitLog","args":[true,{"$undefined":true}],"ok":"true","post":true}
+{"fn":"gitLog","args":[["a",1],{"a":"b"}],"ok":"a,1","post":true}
+{"fn":"gitLog","args":[[],"x"],"ok":"","post":true}
+{"fn":"gitLog","args":[true,"x"],"ok":"true","post":true}
+{"fn":"gitLog","args":[{"a":{"b":"c"}},["a",1]],"ok":"[object Object]","post":true}
+{"fn":"gitLog","args":[["a",1],[]],"ok":"a,1","post":true}
+{"fn":"gitLog","args":["x",{"a":"b"}],"ok":"x","post":true}
+{"fn":"gitLog","args":["x",{}],"ok":"x","post":true}
+{"fn":"gitLog","args":[null,{}],"ok":"","post":true}
+{"fn":"gitLog","args":[["a",1],{"a":{"b":"c"}}],"ok":"a,1","post":true}
+{"fn":"gitLog","args":[[],{}],"ok":"","post":true}
+{"fn":"gitLog","args":[0,{"a":"b"}],"ok":"","post":true}
+{"fn":"gitLog","args":[true,true],"ok":"true","post":true}
+{"fn":"gitLog","args":["x",[]],"ok":"x","post":true}
+{"fn":"gitLog","args":[null,["a",1]],"ok":"","post":true}
+{"fn":"gitLog","args":[["a",1],0],"ok":"a,1","post":true}
+{"fn":"gitLog","args":[{"a":{"b":"c"}},[]],"ok":"[object Object]","post":true}
+{"fn":"gitLog","args":[true,{"a":{"b":"c"}}],"ok":"true","post":true}
+{"fn":"gitLog","args":[["a",1],["a",1]],"ok":"a,1","post":true}
+{"fn":"gitLog","args":[{"a":{"b":"c"}},"x"],"ok":"[object Object]","post":true}
+{"fn":"gitLog","args":[{}],"ok":"[object Object]","post":true}
+{"fn":"gitLog","args":[{"a":"b"},["a",1]],"ok":"[object Object]","post":true}
+{"fn":"gitLog","args":[null,{"a":{"b":"c"}}],"ok":"","post":true}
+{"fn":"gitLog","args":[{"a":"b"},[]],"ok":"[object Object]","post":true}
+{"fn":"gitLog","args":[0,true],"ok":"","post":true}
+{"fn":"gitLog","args":["x","X"],"ok":"x","post":true}
+{"fn":"gitLog","args":["X","x"],"ok":"X","post":true}
+{"fn":"gitLog","args":[{"2":4,"10":3,"zebra":1,"apple":2,"é":5,"Apple":6},{"$undefined":true}],"ok":"[object Object]","post":true}
+{"fn":"gitLog","args":[{"n":9007199254740992,"f":1e+21,"t":0.1,"neg":-7},{"$undefined":true}],"ok":"[object Object]","post":true}
+{"fn":"gitLog","args":[[3,1,2],{"$undefined":true}],"ok":"3,1,2","post":true}
+{"fn":"gitStatus","args":[{}],"error":"input.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitStatus","args":[["a",1]],"error":"input.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitStatus","args":[{"a":"b"}],"error":"input.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitStatus","args":[true],"error":"input.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitStatus","args":[null],"error":"Cannot read properties of null (reading 'split')","error_type":"TypeError","post":true}
+{"fn":"gitStatus","args":[0],"error":"input.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitStatus","args":["x"],"ok":"clean — nothing to commit","post":true}
+{"fn":"gitStatus","args":[[]],"error":"input.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitStatus","args":[{"a":{"b":"c"}}],"error":"input.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitStatus","args":[{"2":4,"10":3,"zebra":1,"apple":2,"é":5,"Apple":6}],"error":"input.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitStatus","args":[{"n":9007199254740992,"f":1e+21,"t":0.1,"neg":-7}],"error":"input.split is not a function","error_type":"TypeError","post":true}
+{"fn":"gitStatus","args":[[3,1,2]],"error":"input.split is not a function","error_type":"TypeError","post":true}
+{"fn":"grep","args":[{"a":"b"}],"error":"input.split is not a function or its return value is not iterable","error_type":"TypeError","post":true}
+{"fn":"grep","args":["x"],"ok":"x","post":true}
+{"fn":"grep","args":[null],"error":"Cannot read properties of null (reading 'split')","error_type":"TypeError","post":true}
+{"fn":"grep","args":[0],"error":"input.split is not a function or its return value is not iterable","error_type":"TypeError","post":true}
+{"fn":"grep","args":[["a",1]],"error":"input.split is not a function or its return value is not iterable","error_type":"TypeError","post":true}
+{"fn":"grep","args":[{"a":{"b":"c"}}],"error":"input.split is not a function or its return value is not iterable","error_type":"TypeError","post":true}
+{"fn":"grep","args":[true],"error":"input.split is not a function or its return value is not iterable","error_type":"TypeError","post":true}
+{"fn":"grep","args":[{}],"error":"input.split is not a function or its return value is not iterable","error_type":"TypeError","post":true}
+{"fn":"grep","args":[[]],"error":"input.split is not a function or its return value is not iterable","error_type":"TypeError","post":true}
+{"fn":"grep","args":[{"2":4,"10":3,"zebra":1,"apple":2,"é":5,"Apple":6}],"error":"input.split is not a function or its return value is not iterable","error_type":"TypeError","post":true}
+{"fn":"grep","args":[{"n":9007199254740992,"f":1e+21,"t":0.1,"neg":-7}],"error":"input.split is not a function or its return value is not iterable","error_type":"TypeError","post":true}
+{"fn":"grep","args":[[3,1,2]],"error":"input.split is not a function or its return value is not iterable","error_type":"TypeError","post":true}
+{"fn":"ls","args":[[]],"error":"input.split is not a function or its return value is not iterable","error_type":"TypeError","post":true}
+{"fn":"ls","args":[0],"error":"input.split is not a function or its return value is not iterable","error_type":"TypeError","post":true}
+{"fn":"ls","args":[{"a":"b"}],"error":"input.split is not a function or its return value is not iterable","error_type":"TypeError","post":true}
+{"fn":"ls","args":[{}],"error":"input.split is not a function or its return value is not iterable","error_type":"TypeError","post":true}
+{"fn":"ls","args":[true],"error":"input.split is not a function or its return value is not iterable","error_type":"TypeError","post":true}
+{"fn":"ls","args":[{"a":{"b":"c"}}],"error":"input.split is not a function or its return value is not iterable","error_type":"TypeError","post":true}
+{"fn":"ls","args":[null],"error":"Cannot read properties of null (reading 'split')","error_type":"TypeError","post":true}
+{"fn":"ls","args":[["a",1]],"error":"input.split is not a function or its return value is not iterable","error_type":"TypeError","post":true}
+{"fn":"ls","args":["x"],"ok":"x","post":true}
+{"fn":"ls","args":[{"2":4,"10":3,"zebra":1,"apple":2,"é":5,"Apple":6}],"error":"input.split is not a function or its return value is not iterable","error_type":"TypeError","post":true}
+{"fn":"ls","args":[{"n":9007199254740992,"f":1e+21,"t":0.1,"neg":-7}],"error":"input.split is not a function or its return value is not iterable","error_type":"TypeError","post":true}
+{"fn":"ls","args":[[3,1,2]],"error":"input.split is not a function or its return value is not iterable","error_type":"TypeError","post":true}
+{"fn":"readNumbered","args":["x"],"ok":"x","post":true}
+{"fn":"readNumbered","args":[[]],"error":"input.split is not a function","error_type":"TypeError","post":true}
+{"fn":"readNumbered","args":[{"a":{"b":"c"}}],"error":"input.split is not a function","error_type":"TypeError","post":true}
+{"fn":"readNumbered","args":[0],"error":"input.split is not a function","error_type":"TypeError","post":true}
+{"fn":"readNumbered","args":[{}],"error":"input.split is not a function","error_type":"TypeError","post":true}
+{"fn":"readNumbered","args":[null],"error":"Cannot read properties of null (reading 'split')","error_type":"TypeError","post":true}
+{"fn":"readNumbered","args":[["a",1]],"error":"input.split is not a function","error_type":"TypeError","post":true}
+{"fn":"readNumbered","args":[true],"error":"input.split is not a function","error_type":"TypeError","post":true}
+{"fn":"readNumbered","args":[{"a":"b"}],"error":"input.split is not a function","error_type":"TypeError","post":true}
+{"fn":"readNumbered","args":[{"2":4,"10":3,"zebra":1,"apple":2,"é":5,"Apple":6}],"error":"input.split is not a function","error_type":"TypeError","post":true}
+{"fn":"readNumbered","args":[{"n":9007199254740992,"f":1e+21,"t":0.1,"neg":-7}],"error":"input.split is not a function","error_type":"TypeError","post":true}
+{"fn":"readNumbered","args":[[3,1,2]],"error":"input.split is not a function","error_type":"TypeError","post":true}
+{"fn":"searchList","args":[[]],"error":"input.split is not a function","error_type":"TypeError","post":true}
+{"fn":"searchList","args":[["a",1]],"error":"input.split is not a function","error_type":"TypeError","post":true}
+{"fn":"searchList","args":[null],"error":"Cannot read properties of null (reading 'split')","error_type":"TypeError","post":true}
+{"fn":"searchList","args":[{}],"error":"input.split is not a function","error_type":"TypeError","post":true}
+{"fn":"searchList","args":[{"a":{"b":"c"}}],"error":"input.split is not a function","error_type":"TypeError","post":true}
+{"fn":"searchList","args":[0],"error":"input.split is not a function","error_type":"TypeError","post":true}
+{"fn":"searchList","args":[{"a":"b"}],"error":"input.split is not a function","error_type":"TypeError","post":true}
+{"fn":"searchList","args":["x"],"ok":"x","post":true}
+{"fn":"searchList","args":[true],"error":"input.split is not a function","error_type":"TypeError","post":true}
+{"fn":"searchList","args":[{"2":4,"10":3,"zebra":1,"apple":2,"é":5,"Apple":6}],"error":"input.split is not a function","error_type":"TypeError","post":true}
+{"fn":"searchList","args":[{"n":9007199254740992,"f":1e+21,"t":0.1,"neg":-7}],"error":"input.split is not a function","error_type":"TypeError","post":true}
+{"fn":"searchList","args":[[3,1,2]],"error":"input.split is not a function","error_type":"TypeError","post":true}
+{"fn":"smartTruncate","args":[{"a":{"b":"c"}}],"error":"input.split is not a function","error_type":"TypeError","post":true}
+{"fn":"smartTruncate","args":["x"],"ok":"x","post":true}
+{"fn":"smartTruncate","args":[{}],"error":"input.split is not a function","error_type":"TypeError","post":true}
+{"fn":"smartTruncate","args":[null],"error":"Cannot read properties of null (reading 'split')","error_type":"TypeError","post":true}
+{"fn":"smartTruncate","args":[true],"error":"input.split is not a function","error_type":"TypeError","post":true}
+{"fn":"smartTruncate","args":[{"a":"b"}],"error":"input.split is not a function","error_type":"TypeError","post":true}
+{"fn":"smartTruncate","args":[["a",1]],"error":"input.split is not a function","error_type":"TypeError","post":true}
+{"fn":"smartTruncate","args":[[]],"error":"input.split is not a function","error_type":"TypeError","post":true}
+{"fn":"smartTruncate","args":[0],"error":"input.split is not a function","error_type":"TypeError","post":true}
+{"fn":"smartTruncate","args":[{"2":4,"10":3,"zebra":1,"apple":2,"é":5,"Apple":6}],"error":"input.split is not a function","error_type":"TypeError","post":true}
+{"fn":"smartTruncate","args":[{"n":9007199254740992,"f":1e+21,"t":0.1,"neg":-7}],"error":"input.split is not a function","error_type":"TypeError","post":true}
+{"fn":"smartTruncate","args":[[3,1,2]],"error":"input.split is not a function","error_type":"TypeError","post":true}
+{"fn":"tree","args":[[]],"error":"input.split is not a function","error_type":"TypeError","post":true}
+{"fn":"tree","args":[["a",1]],"error":"input.split is not a function","error_type":"TypeError","post":true}
+{"fn":"tree","args":[{"a":{"b":"c"}}],"error":"input.split is not a function","error_type":"TypeError","post":true}
+{"fn":"tree","args":[0],"error":"input.split is not a function","error_type":"TypeError","post":true}
+{"fn":"tree","args":[true],"error":"input.split is not a function","error_type":"TypeError","post":true}
+{"fn":"tree","args":[null],"error":"Cannot read properties of null (reading 'split')","error_type":"TypeError","post":true}
+{"fn":"tree","args":[{"a":"b"}],"error":"input.split is not a function","error_type":"TypeError","post":true}
+{"fn":"tree","args":["x"],"ok":"x","post":true}
+{"fn":"tree","args":[{}],"error":"input.split is not a function","error_type":"TypeError","post":true}
+{"fn":"tree","args":[{"2":4,"10":3,"zebra":1,"apple":2,"é":5,"Apple":6}],"error":"input.split is not a function","error_type":"TypeError","post":true}
+{"fn":"tree","args":[{"n":9007199254740992,"f":1e+21,"t":0.1,"neg":-7}],"error":"input.split is not a function","error_type":"TypeError","post":true}
+{"fn":"tree","args":[[3,1,2]],"error":"input.split is not a function","error_type":"TypeError","post":true}

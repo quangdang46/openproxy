@@ -1,0 +1,33 @@
+{
+  "unit": "open-sse/utils/modelMarkers.js",
+  "files": 3,
+  "fingerprint": "f08f52f5823a398e",
+  "loosened": {
+    "float_tolerance": null,
+    "ignore_key_order": false,
+    "messages": false
+  },
+  "cases": 12,
+  "cases_hash": "3e97a680ffb529d3",
+  "coverage": {
+    "lines": 234,
+    "reached": 154,
+    "files": [
+      {
+        "file": "open-sse/utils/modelMarkers.js",
+        "lines": 18,
+        "reached": 18,
+        "missed": ""
+      },
+      {
+        "file": "/Users/tranquangdang21/Projects/openproxy-rust-next/rust/model-markers/index.cjs",
+        "lines": 216,
+        "reached": 136,
+        "missed": "9-20, 24-35, 38-40, 42-46, 63, 69-76, 91-93, 95-99, 106-110, 124, 143, 165, 167, 193-196, 204-210, 213-223"
+      }
+    ]
+  },
+  "generated": 12,
+  "dropped": 0,
+  "inapplicable": 0
+}

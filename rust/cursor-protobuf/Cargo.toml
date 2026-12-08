@@ -1,0 +1,45 @@
+[package]
+name = "cursor-protobuf-rs"
+version = "0.2.0"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+description = "Cursor ConnectRPC protobuf codec — real Rust port of the pure codec slice of open-sse/utils/cursorProtobuf.js"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = []
+# NAPI/JS-semantics bridge kept ONLY for the JS↔Rust transition
+# (GOAL.md directive 4). The library API below is pure Rust (bytes in,
+# typed structs out — no serde_json::Value, no JS semantics) and does not
+# depend on it. Sunset: delete this feature, src/{js,utf16,port}.rs,
+# src/napi.rs, index.cjs once the JS wrapper
+# (js/9router/open-sse/utils/cursorProtobuf.js) is retired — the
+# uuid/zlib/env-bound request builders (encodeMetadata/encodeRequest/
+# buildChatRequest/generateCursorBody/generateToolResultBody/
+# parseConnectRPCFrame) stay JS regardless.
+napi-compat = ["dep:napi", "dep:napi-derive", "dep:js-bridge", "dep:serde_json"]
+
+[dependencies]
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip", "unbounded_depth"], optional = true }
+js-bridge = { path = "../js-bridge", optional = true }
+napi = { version = "3", optional = true }
+napi-derive = { version = "3", optional = true }
+
+[dev-dependencies]
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+
+[build-dependencies]
+napi-build = "2"
+
+[profile.release]
+lto = true
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[lints.rust]
+unused_lifetimes = "warn"
+trivial_numeric_casts = "warn"

@@ -3,15 +3,15 @@ source: src/core/translator/tests.rs
 expression: result
 ---
 {
-  "max_tokens": 2048,
+  "model": "test-model",
   "messages": [
     {
-      "content": "Write a story",
-      "role": "user"
+      "role": "user",
+      "content": "Write a story"
     }
   ],
-  "model": "test-model",
   "stream": false,
+  "max_tokens": 2048,
   "temperature": 0.8,
   "top_p": 0.9
 }

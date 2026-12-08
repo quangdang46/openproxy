@@ -1,32 +1,31 @@
 ---
 source: src/core/translator/tests.rs
-assertion_line: 622
 expression: result
 ---
 {
+  "model": "test-model",
   "messages": [
     {
-      "content": "What's 2+2?",
-      "role": "user"
+      "role": "user",
+      "content": "What's 2+2?"
     },
     {
       "role": "assistant",
       "tool_calls": [
         {
           "function": {
-            "arguments": "{\"expression\":\"2+2\"}",
-            "name": "calculate"
+            "name": "calculate",
+            "arguments": "{\"expression\":\"2+2\"}"
           },
           "type": "function"
         }
       ]
     },
     {
-      "content": "4",
       "role": "tool",
-      "tool_call_id": "call_calculate"
+      "tool_call_id": "call_calculate",
+      "content": "4"
     }
   ],
-  "model": "test-model",
   "stream": false
 }

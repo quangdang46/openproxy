@@ -48,10 +48,7 @@ pub struct KiroRepairs {
 /// marker the crate's `parse_name_map` accepts (JS `Map` semantics:
 /// insertion-ordered, `SameValueZero` keys — string keys only here).
 fn name_map_to_wire(map: &HashMap<String, String>) -> Value {
-    let entries: Vec<Value> = map
-        .iter()
-        .map(|(k, v)| json!([k, v]))
-        .collect();
+    let entries: Vec<Value> = map.iter().map(|(k, v)| json!([k, v])).collect();
     json!({ "$map": entries })
 }
 

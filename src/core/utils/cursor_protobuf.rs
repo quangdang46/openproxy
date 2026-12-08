@@ -90,11 +90,7 @@ pub fn encode_mcp_tool(tool: &Value) -> Result<Vec<u8>, String> {
 /// previous two-argument hand-roll). Typed API: `cursor_protobuf::
 /// encode_message_id` returns `Vec<u8>` directly.
 pub fn encode_message_id(message_id: &str, role: u32) -> Result<Vec<u8>, String> {
-    Ok(cursor_protobuf::encode_message_id(
-        message_id,
-        role,
-        None,
-    ))
+    Ok(cursor_protobuf::encode_message_id(message_id, role, None))
 }
 
 /// `encodeModel(modelName)` → Model bytes. Typed API:

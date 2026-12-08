@@ -51,9 +51,7 @@ fn js_eq(a: &Value, b: &Value) -> bool {
             x.len() == y.len() && x.iter().zip(y.iter()).all(|(x, y)| js_eq(x, y))
         }
         (Value::Object(x), Value::Object(y)) => {
-            x.len() == y.len()
-                && x.iter()
-                    .all(|(k, v)| y.get(k).is_some_and(|w| js_eq(v, w)))
+            x.len() == y.len() && x.iter().all(|(k, v)| y.get(k).is_some_and(|w| js_eq(v, w)))
         }
         _ => a == b,
     }
@@ -63,9 +61,8 @@ fn js_eq(a: &Value, b: &Value) -> bool {
 /// `estimateUsage`'s optional `targetFormat` maps it (and a missing arg) to
 /// `None`, exactly like the `index.cjs` binary-wire encoder's `wU8(0)` tag.
 fn is_undefined_marker(v: &Value) -> bool {
-    v.as_object().is_some_and(|o| {
-        o.len() == 1 && o.get("$undefined") == Some(&Value::Bool(true))
-    })
+    v.as_object()
+        .is_some_and(|o| o.len() == 1 && o.get("$undefined") == Some(&Value::Bool(true)))
 }
 
 /// Dispatch one recorded case through `usage_tracking::port::*`.
@@ -80,22 +77,18 @@ fn run_case(case: &Value) -> Result<Value, String> {
     let arg = |i: usize| args.get(i).cloned().unwrap_or(Value::Null);
     match fn_name {
         "addBufferToUsage" => usage_tracking::port::add_buffer_to_usage(arg(0)),
-        "filterUsageForFormat" => {
-            usage_tracking::port::filter_usage_for_format(arg(0), arg(1))
-        }
+        "filterUsageForFormat" => usage_tracking::port::filter_usage_for_format(arg(0), arg(1)),
         "normalizeUsage" => usage_tracking::port::normalize_usage(arg(0)),
         // The port returns `Option<Value>`; JS sees `null` for `None`.
-        "canonicalizeUsage" => Ok(
-            usage_tracking::port::canonicalize_usage(arg(0))?.unwrap_or(Value::Null),
-        ),
+        "canonicalizeUsage" => {
+            Ok(usage_tracking::port::canonicalize_usage(arg(0))?.unwrap_or(Value::Null))
+        }
         "hasValidUsage" => usage_tracking::port::has_valid_usage(arg(0)),
         "extractUsage" => usage_tracking::port::extract_usage(arg(0)),
         "mergeUsage" => usage_tracking::port::merge_usage(arg(0), arg(1)),
         "estimateInputTokens" => usage_tracking::port::estimate_input_tokens(arg(0)),
         "estimateOutputTokens" => usage_tracking::port::estimate_output_tokens(arg(0)),
-        "formatUsage" => {
-            usage_tracking::port::format_usage(arg(0), arg(1), arg(2))
-        }
+        "formatUsage" => usage_tracking::port::format_usage(arg(0), arg(1), arg(2)),
         "estimateUsage" => {
             let target_format = match args.get(2) {
                 None => None,

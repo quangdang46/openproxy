@@ -3,48 +3,48 @@ source: src/core/translator/tests.rs
 expression: result
 ---
 {
+  "model": "test-model",
   "messages": [
     {
-      "content": "Get weather",
-      "role": "user"
+      "role": "user",
+      "content": "Get weather"
     },
     {
-      "content": "I'll check the weather.",
       "role": "assistant",
+      "content": "I'll check the weather.",
       "tool_calls": [
         {
-          "function": {
-            "arguments": "{\"location\":\"Tokyo\"}",
-            "name": "get_weather"
-          },
           "id": "tu_123",
-          "type": "function"
+          "type": "function",
+          "function": {
+            "name": "get_weather",
+            "arguments": "{\"location\":\"Tokyo\"}"
+          }
         }
       ]
     },
     {
-      "content": "{\"temp\": 28}",
       "role": "tool",
-      "tool_call_id": "tu_123"
+      "tool_call_id": "tu_123",
+      "content": "{\"temp\": 28}"
     }
   ],
-  "model": "test-model",
   "stream": false,
   "tools": [
     {
+      "type": "function",
       "function": {
-        "description": "Get weather",
         "name": "get_weather",
+        "description": "Get weather",
         "parameters": {
+          "type": "object",
           "properties": {
             "location": {
               "type": "string"
             }
-          },
-          "type": "object"
+          }
         }
-      },
-      "type": "function"
+      }
     }
   ]
 }

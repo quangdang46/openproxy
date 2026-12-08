@@ -5,12 +5,12 @@ expression: result
 {
   "contents": [
     {
+      "role": "user",
       "parts": [
         {
           "text": "Hello from OpenAI"
         }
-      ],
-      "role": "user"
+      ]
     }
   ],
   "generationConfig": {},

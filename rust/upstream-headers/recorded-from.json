@@ -1,0 +1,33 @@
+{
+  "unit": "open-sse/utils/upstreamHeaders.js",
+  "files": 3,
+  "fingerprint": "25f22e5c3460b392",
+  "loosened": {
+    "float_tolerance": null,
+    "ignore_key_order": false,
+    "messages": false
+  },
+  "cases": 12,
+  "cases_hash": "a1ffe13bb00a74fb",
+  "coverage": {
+    "lines": 239,
+    "reached": 154,
+    "files": [
+      {
+        "file": "open-sse/utils/upstreamHeaders.js",
+        "lines": 18,
+        "reached": 14,
+        "missed": "14-17"
+      },
+      {
+        "file": "/Users/tranquangdang21/Projects/openproxy-rust-next/rust/upstream-headers/index.cjs",
+        "lines": 221,
+        "reached": 140,
+        "missed": "9-20, 24-35, 38-40, 42-46, 63, 69-76, 95-99, 106-110, 124, 143, 154-157, 165-171, 193, 208-209, 213-223, 227-229"
+      }
+    ]
+  },
+  "generated": 12,
+  "dropped": 0,
+  "inapplicable": 0
+}

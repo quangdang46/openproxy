@@ -160,67 +160,64 @@ quick-xml = "0.42.0"
 x25519-dalek = { version = "2", features = ["static_secrets"] }
 
 # Qoder COSY request signing — rust-anything port of 9router
-# `open-sse/shared/qoder/cosy.js` (305 recorded oracle cases). Path dep is
-# monorepo-relative (`../../rust/qoder-cosy`); it does not resolve outside
-# this checkout — vendoring is the documented alternative if standalone
-# builds ever matter (docs/migration/rust-crate-integration.md).
-qoder-cosy = { path = "../../rust/qoder-cosy" }
+# `open-sse/shared/qoder/cosy.js` (305 recorded oracle cases).
+# Vendored from openproxy-rust-next (rust/qoder-cosy) so clean checkouts build.
+qoder-cosy = { path = "rust/qoder-cosy" }
 
 # Model-name context-marker stripping — real-Rust port of 9router
 # `open-sse/utils/modelMarkers.js` (`stripModelContextMarker`, 12 recorded
 # cases). Consumed by `core::translator::request::claude_format`.
-# Same monorepo-relative path-dep caveat as qoder-cosy.
-model-markers = { package = "modelmarkers-rs", path = "../../rust/model-markers" }
+# Vendored from openproxy-rust-next.
+model-markers = { package = "modelmarkers-rs", path = "rust/model-markers" }
 
 # Command Code `x-project-slug` slugify — real-Rust port of the pure half of
 # 9router `open-sse/shared/commandCodeHeaders.js` (`slugifyPath`, 12 recorded
 # cases). Consumed by `core::utils::command_code_identity`.
-commandcode-headers = { package = "commandcodeheaders-rs", path = "../../rust/commandcode-headers" }
+commandcode-headers = { package = "commandcodeheaders-rs", path = "rust/commandcode-headers" }
 
 # Codex tool JSON-Schema `\p{...}` pattern strip — real-Rust port of 9router
 # `open-sse/utils/codexToolSchema.js` (116 recorded cases). Consumed by
 # `core::executor::codex`.
-codex-tool-schema = { package = "codextoolschema-rs", path = "../../rust/codex-tool-schema" }
+codex-tool-schema = { package = "codextoolschema-rs", path = "rust/codex-tool-schema" }
 
 # Upstream response-header filtering — real-Rust port of 9router
 # `open-sse/utils/upstreamHeaders.js` (`upstreamResponseHeaders`). Consumed
 # by `server::api::chat`'s forwarded-header path.
-upstream-headers = { package = "upstreamheaders-rs", path = "../../rust/upstream-headers" }
+upstream-headers = { package = "upstreamheaders-rs", path = "rust/upstream-headers" }
 
 # Usage tracking/estimation — rust-anything port of 9router
 # `open-sse/utils/usageTracking.js` (913 recorded oracle cases). Renamed to
 # `usage-tracking` so call sites read `usage_tracking::port::*`; the package
 # itself is `usagetracking-rs`. Same monorepo-relative path-dep caveat as
 # qoder-cosy (docs/migration/rust-crate-integration.md).
-usage-tracking = { package = "usagetracking-rs", path = "../../rust/usage-tracking" }
+usage-tracking = { package = "usagetracking-rs", path = "rust/usage-tracking" }
 
 # Translator concerns — rust-anything port of 9router
 # `open-sse/translator/concerns/` (6867 recorded oracle cases). Renamed to
 # `translator-concerns` so call sites read `translator_concerns::port::*`
 # (avoids colliding with the local `core::translator::concerns` module);
-# the package itself is `concerns-rs`. Same monorepo-relative path-dep
-# caveat as qoder-cosy (docs/migration/rust-crate-integration.md).
-translator-concerns = { package = "concerns-rs", path = "../../rust/translator-concerns" }
+# the package itself is `concerns-rs`. Vendored from openproxy-rust-next.
+translator-concerns = { package = "concerns-rs", path = "rust/translator-concerns" }
 
 # RTK token-saver filters — rust-anything ports of 9router `open-sse/rtk/`
 # (rtk-filters: 414 recorded cases; rtk-autodetect: 461; rtk-system-inject:
 # 48 + 10152-case mutation parity). Renamed so call sites read
 # `rtk_filters::port::*` etc.; packages are `filters-rs`, `rtkautodetect-rs`,
-# `rtkinject-rs`. Same monorepo-relative path-dep caveat as qoder-cosy.
-rtk-filters = { package = "filters-rs", path = "../../rust/rtk-filters" }
-rtk-autodetect = { package = "rtkautodetect-rs", path = "../../rust/rtk-autodetect" }
-rtk-system-inject = { package = "rtkinject-rs", path = "../../rust/rtk-system-inject" }
+# `rtkinject-rs`. Vendored from openproxy-rust-next.
+rtk-filters = { package = "filters-rs", path = "rust/rtk-filters" }
+rtk-autodetect = { package = "rtkautodetect-rs", path = "rust/rtk-autodetect" }
+rtk-system-inject = { package = "rtkinject-rs", path = "rust/rtk-system-inject" }
 
 # Cursor codecs — rust-anything ports of the 9router cursor protobuf /
 # checksum helpers (cursor-checksum: 444 recorded cases; cursor-protobuf:
 # 1688). Same monorepo-relative path-dep caveat as qoder-cosy.
-cursor-checksum = { package = "cursor-checksum-rs", path = "../../rust/cursor-checksum" }
+cursor-checksum = { package = "cursor-checksum-rs", path = "rust/cursor-checksum" }
 # `napi-compat` is enabled ONLY because the crate's typed API does not yet
 # cover `encodeMessage`/`encodeMcpTool` (still scaffold behind the feature —
 # see rust/cursor-protobuf/src/lib.rs header). Drop the feature once the
 # conversion lands; `core::utils::cursor_protobuf` should then move the
 # remaining `port::*` call sites to typed functions.
-cursor-protobuf = { package = "cursor-protobuf-rs", path = "../../rust/cursor-protobuf", features = ["napi-compat"] }
+cursor-protobuf = { package = "cursor-protobuf-rs", path = "rust/cursor-protobuf", features = ["napi-compat"] }
 
 [dev-dependencies]
 # `test-util` provides tokio::time::pause/advance so TTL-boundary tests can use a

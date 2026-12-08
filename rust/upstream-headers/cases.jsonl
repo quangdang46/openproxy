@@ -1,0 +1,12 @@
+{"fn":"upstreamResponseHeaders","args":["x"],"ok":{},"post":true}
+{"fn":"upstreamResponseHeaders","args":[{"a":{"b":"c"}}],"ok":{},"post":true}
+{"fn":"upstreamResponseHeaders","args":[{"a":"b"}],"ok":{},"post":true}
+{"fn":"upstreamResponseHeaders","args":[true],"ok":{},"post":true}
+{"fn":"upstreamResponseHeaders","args":[["a",1]],"error":"name.toLowerCase is not a function","error_type":"TypeError","post":true}
+{"fn":"upstreamResponseHeaders","args":[null],"ok":{},"post":true}
+{"fn":"upstreamResponseHeaders","args":[0],"ok":{},"post":true}
+{"fn":"upstreamResponseHeaders","args":[[]],"ok":{},"post":true}
+{"fn":"upstreamResponseHeaders","args":[{}],"ok":{},"post":true}
+{"fn":"upstreamResponseHeaders","args":[{"2":4,"10":3,"zebra":1,"apple":2,"é":5,"Apple":6}],"ok":{},"post":true}
+{"fn":"upstreamResponseHeaders","args":[{"n":9007199254740992,"f":1e+21,"t":0.1,"neg":-7}],"ok":{},"post":true}
+{"fn":"upstreamResponseHeaders","args":[[3,1,2]],"error":"name.toLowerCase is not a function","error_type":"TypeError","post":true}
