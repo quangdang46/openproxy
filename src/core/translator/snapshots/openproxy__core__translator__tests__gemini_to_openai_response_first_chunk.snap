@@ -3,16 +3,16 @@ source: src/core/translator/tests.rs
 expression: clean_first
 ---
 {
+  "id": "chatcmpl-test-gemini-response-1",
+  "object": "chat.completion.chunk",
   "choices": [
     {
+      "index": 0,
       "delta": {
         "role": "assistant"
       },
-      "finish_reason": null,
-      "index": 0
+      "finish_reason": null
     }
   ],
-  "id": "chatcmpl-test-gemini-response-1",
-  "model": "gemini",
-  "object": "chat.completion.chunk"
+  "model": "gemini"
 }

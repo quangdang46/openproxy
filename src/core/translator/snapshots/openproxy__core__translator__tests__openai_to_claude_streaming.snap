@@ -3,24 +3,24 @@ source: src/core/translator/tests.rs
 expression: result
 ---
 {
+  "model": "test-model",
   "max_tokens": 64000,
+  "stream": true,
   "messages": [
     {
+      "role": "user",
       "content": [
         {
-          "text": "Count to five",
-          "type": "text"
+          "type": "text",
+          "text": "Count to five"
         }
-      ],
-      "role": "user"
+      ]
     }
   ],
-  "model": "test-model",
-  "stream": true,
   "system": [
     {
-      "text": "You are Claude Code, Anthropic's official CLI for Claude.",
-      "type": "text"
+      "type": "text",
+      "text": "You are Claude Code, Anthropic's official CLI for Claude."
     }
   ]
 }

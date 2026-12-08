@@ -3,12 +3,12 @@ source: src/core/translator/tests.rs
 expression: result
 ---
 {
+  "model": "test-model",
   "messages": [
     {
-      "content": "Hello Gemini",
-      "role": "user"
+      "role": "user",
+      "content": "Hello Gemini"
     }
   ],
-  "model": "test-model",
   "stream": false
 }

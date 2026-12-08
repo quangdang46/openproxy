@@ -3,21 +3,21 @@ source: src/core/translator/tests.rs
 expression: result
 ---
 {
+  "model": "test-model",
   "messages": [
     {
+      "role": "user",
       "content": [
         {
-          "text": "Hello",
-          "type": "text"
+          "type": "text",
+          "text": "Hello"
         },
         {
-          "text": "there",
-          "type": "text"
+          "type": "text",
+          "text": "there"
         }
-      ],
-      "role": "user"
+      ]
     }
   ],
-  "model": "test-model",
   "stream": false
 }

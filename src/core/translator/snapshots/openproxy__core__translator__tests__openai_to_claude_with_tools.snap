@@ -3,55 +3,55 @@ source: src/core/translator/tests.rs
 expression: result
 ---
 {
+  "model": "test-model",
   "max_tokens": 64000,
+  "stream": false,
   "messages": [
     {
+      "role": "user",
       "content": [
         {
-          "text": "What's the weather in Paris?",
-          "type": "text"
+          "type": "text",
+          "text": "What's the weather in Paris?"
         }
-      ],
-      "role": "user"
+      ]
     }
   ],
-  "model": "test-model",
-  "stream": false,
   "system": [
     {
-      "text": "You are Claude Code, Anthropic's official CLI for Claude.",
-      "type": "text"
+      "type": "text",
+      "text": "You are Claude Code, Anthropic's official CLI for Claude."
     }
   ],
-  "tool_choice": {
-    "type": "auto"
-  },
   "tools": [
     {
-      "cache_control": {
-        "ttl": "1h",
-        "type": "ephemeral"
-      },
+      "name": "get_weather",
       "description": "Get current weather for a city",
       "input_schema": {
+        "type": "object",
         "properties": {
           "location": {
             "type": "string"
           },
           "unit": {
+            "type": "string",
             "enum": [
               "celsius",
               "fahrenheit"
-            ],
-            "type": "string"
+            ]
           }
         },
         "required": [
           "location"
-        ],
-        "type": "object"
+        ]
       },
-      "name": "get_weather"
+      "cache_control": {
+        "type": "ephemeral",
+        "ttl": "1h"
+      }
     }
-  ]
+  ],
+  "tool_choice": {
+    "type": "auto"
+  }
 }

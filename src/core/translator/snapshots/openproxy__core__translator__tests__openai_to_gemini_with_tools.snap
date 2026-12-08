@@ -5,12 +5,12 @@ expression: result
 {
   "contents": [
     {
+      "role": "user",
       "parts": [
         {
           "text": "Calculate 2+2"
         }
-      ],
-      "role": "user"
+      ]
     }
   ],
   "generationConfig": {},
@@ -40,9 +40,10 @@ expression: result
     {
       "functionDeclarations": [
         {
-          "description": "Perform calculation",
           "name": "calculate",
+          "description": "Perform calculation",
           "parameters": {
+            "type": "object",
             "properties": {
               "expression": {
                 "type": "string"
@@ -50,8 +51,7 @@ expression: result
             },
             "required": [
               "expression"
-            ],
-            "type": "object"
+            ]
           }
         }
       ]

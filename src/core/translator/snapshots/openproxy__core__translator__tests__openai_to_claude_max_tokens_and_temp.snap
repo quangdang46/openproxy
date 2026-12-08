@@ -3,24 +3,24 @@ source: src/core/translator/tests.rs
 expression: result
 ---
 {
+  "model": "test-model",
   "max_tokens": 500,
+  "stream": false,
   "messages": [
     {
+      "role": "user",
       "content": [
         {
-          "text": "Write a poem",
-          "type": "text"
+          "type": "text",
+          "text": "Write a poem"
         }
-      ],
-      "role": "user"
+      ]
     }
   ],
-  "model": "test-model",
-  "stream": false,
   "system": [
     {
-      "text": "You are Claude Code, Anthropic's official CLI for Claude.",
-      "type": "text"
+      "type": "text",
+      "text": "You are Claude Code, Anthropic's official CLI for Claude."
     }
   ],
   "temperature": 0.7

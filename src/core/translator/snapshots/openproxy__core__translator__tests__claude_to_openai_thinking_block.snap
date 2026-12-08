@@ -3,16 +3,16 @@ source: src/core/translator/tests.rs
 expression: result
 ---
 {
+  "model": "test-model",
   "messages": [
     {
-      "content": "Think step by step",
-      "role": "user"
+      "role": "user",
+      "content": "Think step by step"
     }
   ],
-  "model": "test-model",
   "stream": false,
   "thinking": {
-    "budget_tokens": 4096,
-    "type": "enabled"
+    "type": "enabled",
+    "budget_tokens": 4096
   }
 }

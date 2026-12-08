@@ -5,19 +5,19 @@ expression: result
 {
   "contents": [
     {
+      "role": "user",
       "parts": [
         {
           "text": "Write code"
         }
-      ],
-      "role": "user"
+      ]
     }
   ],
   "generationConfig": {
-    "maxOutputTokens": 1024,
     "temperature": 0.3,
+    "topP": 0.95,
     "topK": 40,
-    "topP": 0.95
+    "maxOutputTokens": 1024
   },
   "safetySettings": [
     {

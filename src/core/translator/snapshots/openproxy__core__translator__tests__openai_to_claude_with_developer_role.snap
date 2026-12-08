@@ -3,32 +3,32 @@ source: src/core/translator/tests.rs
 expression: result
 ---
 {
+  "model": "test-model",
   "max_tokens": 64000,
+  "stream": false,
   "messages": [
     {
+      "role": "user",
       "content": [
         {
-          "text": "Write a fibonacci function",
-          "type": "text"
+          "type": "text",
+          "text": "Write a fibonacci function"
         }
-      ],
-      "role": "user"
+      ]
     }
   ],
-  "model": "test-model",
-  "stream": false,
   "system": [
     {
-      "text": "You are Claude Code, Anthropic's official CLI for Claude.",
-      "type": "text"
+      "type": "text",
+      "text": "You are Claude Code, Anthropic's official CLI for Claude."
     },
     {
-      "cache_control": {
-        "ttl": "1h",
-        "type": "ephemeral"
-      },
+      "type": "text",
       "text": "You are an expert Rust developer.",
-      "type": "text"
+      "cache_control": {
+        "type": "ephemeral",
+        "ttl": "1h"
+      }
     }
   ]
 }

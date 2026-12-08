@@ -5,18 +5,18 @@ expression: result
 {
   "contents": [
     {
+      "role": "user",
       "parts": [
         {
           "text": "Describe this image"
         },
         {
           "inlineData": {
-            "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
-            "mimeType": "image/png"
+            "mimeType": "image/png",
+            "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
           }
         }
-      ],
-      "role": "user"
+      ]
     }
   ],
   "generationConfig": {},
