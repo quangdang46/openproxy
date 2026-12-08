@@ -60,12 +60,12 @@
 use serde_json::Value;
 
 pub mod js;
+#[cfg(feature = "napi-compat")]
+mod napi;
 pub mod port;
 pub mod utf16;
 #[cfg(feature = "napi-compat")]
 pub mod wire;
-#[cfg(feature = "napi-compat")]
-mod napi;
 
 // ---- JS-semantics helpers (mirror port.rs; kept private) ---------------
 
@@ -232,4 +232,3 @@ fn apply_edit(body: &mut Value, edit: &InjectEdit) {
         }
     }
 }
-

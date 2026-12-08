@@ -260,17 +260,17 @@ fn decode_thinking_override(v: &Value) -> Option<ThinkingOverride> {
         return None;
     }
     let o = v.as_object()?;
-    Some(match js_string(o.get("mode").unwrap_or(&Value::Null)).as_str() {
-        "none" => ThinkingOverride::Disabled,
-        "auto" => ThinkingOverride::Auto,
-        "level" => ThinkingOverride::Level(js_string(
-            o.get("level").unwrap_or(&Value::Null),
-        )),
-        "budget" => ThinkingOverride::Budget(
-            js::as_number(o.get("budget").unwrap_or(&Value::Null)).unwrap_or(f64::NAN),
-        ),
-        _ => ThinkingOverride::Other(v.clone()),
-    })
+    Some(
+        match js_string(o.get("mode").unwrap_or(&Value::Null)).as_str() {
+            "none" => ThinkingOverride::Disabled,
+            "auto" => ThinkingOverride::Auto,
+            "level" => ThinkingOverride::Level(js_string(o.get("level").unwrap_or(&Value::Null))),
+            "budget" => ThinkingOverride::Budget(
+                js::as_number(o.get("budget").unwrap_or(&Value::Null)).unwrap_or(f64::NAN),
+            ),
+            _ => ThinkingOverride::Other(v.clone()),
+        },
+    )
 }
 
 /// `parseSuffix(model)` result: the model id with the suffix removed and
@@ -404,10 +404,7 @@ pub fn to_open_ai_usage(raw: &Value, kind: &Value) -> Result<Value, String> {
 /// its string (or the `part.text` value) unless `opts.preserveCacheControl`
 /// applies. `opts: None` models JS `undefined` (→ `{}`); `Some(&Value::Null)`
 /// preserves the JS `null` TypeError.
-pub fn collapse_text_parts(
-    parts: &Value,
-    opts: Option<&Value>,
-) -> Result<Value, String> {
+pub fn collapse_text_parts(parts: &Value, opts: Option<&Value>) -> Result<Value, String> {
     port::collapse_text_parts(parts.clone(), opt_value(opts))
 }
 
@@ -506,9 +503,9 @@ pub fn fallback_tool_call_id(
     entropy: Option<&Entropy>,
 ) -> Result<String, String> {
     let ent = entropy.copied().unwrap_or_default();
-    Ok(js_string(&ent.scope(|| {
-        port::fallback_tool_call_id(opt_value(index))
-    })?))
+    Ok(js_string(
+        &ent.scope(|| port::fallback_tool_call_id(opt_value(index)))?,
+    ))
 }
 
 /// `fixMissingToolResponses(body)` — insert empty `role:"tool"` messages

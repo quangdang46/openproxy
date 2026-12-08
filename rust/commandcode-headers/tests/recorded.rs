@@ -16,9 +16,8 @@ const CASES: &str = include_str!("../cases.jsonl");
 
 /// Single-key object whose only key starts with `$` — wire marker.
 fn is_marker(v: &Value) -> bool {
-    v.as_object().is_some_and(|o| {
-        o.len() == 1 && o.keys().next().is_some_and(|k| k.starts_with('$'))
-    })
+    v.as_object()
+        .is_some_and(|o| o.len() == 1 && o.keys().next().is_some_and(|k| k.starts_with('$')))
 }
 
 /// `String(v ?? "")` for plain JSON values; `None` when the JS

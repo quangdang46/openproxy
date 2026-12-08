@@ -72,7 +72,12 @@ fn strip_passthrough_and_edge_keys() {
     assert_eq!(out.schema, schema);
 
     // Non-object roots pass through.
-    for v in [Value::Null, json!(true), json!("x"), json!([1, {"pattern": "\\p{L}"}])] {
+    for v in [
+        Value::Null,
+        json!(true),
+        json!("x"),
+        json!([1, {"pattern": "\\p{L}"}]),
+    ] {
         let out = strip_codex_unsupported_patterns(&v);
         if v.is_array() {
             // array element object IS walked.

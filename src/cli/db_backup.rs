@@ -138,19 +138,16 @@ async fn run_list(rt: &Runtime, ctx: OutputCtx) -> anyhow::Result<i32> {
                         let id = b.get("id").and_then(Value::as_str).unwrap_or("?");
                         let reason = b.get("reason").and_then(Value::as_str).unwrap_or("?");
                         let size = b.get("size").and_then(Value::as_u64).unwrap_or(0);
-                        let created = b
-                            .get("createdAt")
-                            .and_then(Value::as_str)
-                            .unwrap_or("?");
+                        let created = b.get("createdAt").and_then(Value::as_str).unwrap_or("?");
                         humanln(ctx, format!("  {id}  {size}B  {reason}  {created}"));
                     }
                 }
                 let max = payload.get("maxFiles").cloned().unwrap_or(Value::Null);
-                let days = payload
-                    .get("retentionDays")
-                    .cloned()
-                    .unwrap_or(Value::Null);
-                humanln(ctx, format!("retention: maxFiles={max} retentionDays={days}"));
+                let days = payload.get("retentionDays").cloned().unwrap_or(Value::Null);
+                humanln(
+                    ctx,
+                    format!("retention: maxFiles={max} retentionDays={days}"),
+                );
             }
             Ok(0)
         }
@@ -283,10 +280,7 @@ async fn run_prune(
                     .get("deletedFiles")
                     .and_then(Value::as_u64)
                     .unwrap_or(0);
-                let kept = result
-                    .get("keptFiles")
-                    .and_then(Value::as_u64)
-                    .unwrap_or(0);
+                let kept = result.get("keptFiles").and_then(Value::as_u64).unwrap_or(0);
                 humanln(ctx, format!("pruned {deleted} backup(s); {kept} kept"));
             }
             Ok(0)
@@ -342,10 +336,7 @@ async fn run_export(
             } else {
                 // Human mode: pretty-print the snapshot to stdout.
                 match serde_json::from_slice::<Value>(&bytes) {
-                    Ok(v) => println!(
-                        "{}",
-                        serde_json::to_string_pretty(&v).unwrap_or_default()
-                    ),
+                    Ok(v) => println!("{}", serde_json::to_string_pretty(&v).unwrap_or_default()),
                     Err(_) => {
                         use std::io::Write;
                         let mut stdout = std::io::stdout().lock();
@@ -476,16 +467,11 @@ mod tests {
     #[test]
     fn filename_from_disposition_parses_attachment() {
         assert_eq!(
-            filename_from_disposition(Some(
-                "attachment; filename=\"openproxy-export-2026.json\""
-            )),
+            filename_from_disposition(Some("attachment; filename=\"openproxy-export-2026.json\"")),
             Some("openproxy-export-2026.json".to_string())
         );
         assert_eq!(filename_from_disposition(None), None);
-        assert_eq!(
-            filename_from_disposition(Some("attachment")),
-            None
-        );
+        assert_eq!(filename_from_disposition(Some("attachment")), None);
     }
 
     #[test]

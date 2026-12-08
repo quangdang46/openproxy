@@ -25,9 +25,8 @@ use usagetracking_rs::{
 const CASES: &str = include_str!("../cases.jsonl");
 
 fn is_undef_marker(v: &Value) -> bool {
-    v.as_object().is_some_and(|o| {
-        o.len() == 1 && o.get("$undefined") == Some(&Value::Bool(true))
-    })
+    v.as_object()
+        .is_some_and(|o| o.len() == 1 && o.get("$undefined") == Some(&Value::Bool(true)))
 }
 
 /// JS-value equality: numbers compare as `f64` (JS has only doubles —
@@ -36,16 +35,15 @@ fn is_undef_marker(v: &Value) -> bool {
 fn js_eq(a: &Value, b: &Value) -> bool {
     match (a, b) {
         (Value::Number(x), Value::Number(y)) => {
-            x.as_f64() == y.as_f64() || (x.as_f64().is_some_and(|f| f.is_nan())
-                && y.as_f64().is_some_and(|f| f.is_nan()))
+            x.as_f64() == y.as_f64()
+                || (x.as_f64().is_some_and(|f| f.is_nan())
+                    && y.as_f64().is_some_and(|f| f.is_nan()))
         }
         (Value::Array(x), Value::Array(y)) => {
             x.len() == y.len() && x.iter().zip(y).all(|(p, q)| js_eq(p, q))
         }
         (Value::Object(x), Value::Object(y)) => {
-            x.len() == y.len()
-                && x.iter()
-                    .all(|(k, v)| y.get(k).is_some_and(|w| js_eq(v, w)))
+            x.len() == y.len() && x.iter().all(|(k, v)| y.get(k).is_some_and(|w| js_eq(v, w)))
         }
         _ => a == b,
     }
@@ -88,8 +86,9 @@ fn recorded_cases_match() {
             "addBufferToUsage" => add_buffer_to_usage(args[0].clone()),
             "filterUsageForFormat" => filter_usage_for_format(args[0].clone(), args[1].clone()),
             "normalizeUsage" => normalize_usage(args[0].clone()),
-            "canonicalizeUsage" => canonicalize_usage(args[0].clone())
-                .map(|opt| opt.unwrap_or(Value::Null)),
+            "canonicalizeUsage" => {
+                canonicalize_usage(args[0].clone()).map(|opt| opt.unwrap_or(Value::Null))
+            }
             "hasValidUsage" => has_valid_usage(args[0].clone()),
             "extractUsage" => extract_usage(args[0].clone()),
             "mergeUsage" => merge_usage(args[0].clone(), args[1].clone()),
@@ -126,9 +125,7 @@ fn recorded_cases_match() {
                     // objects literally — which is exactly what `port`
                     // produces, matching the recorded encoding.
                     if !expected.is_some_and(|e| js_eq(e, &v)) {
-                        mismatches.push(format!(
-                            "args={args:?}: expected {expected:?}, got {v:?}"
-                        ));
+                        mismatches.push(format!("args={args:?}: expected {expected:?}, got {v:?}"));
                     }
                 }
                 Err(e) => mismatches.push(format!(

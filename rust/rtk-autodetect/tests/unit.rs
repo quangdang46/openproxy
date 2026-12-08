@@ -42,7 +42,9 @@ fn detects_grep_find_ls_tree() {
     );
     // ls: "total N" line
     assert_eq!(
-        auto_detect_filter_name("total 42\n-rw-r--r-- 1 u g 10 Jan 1 a\n-rw-r--r-- 1 u g 20 Jan 1 b"),
+        auto_detect_filter_name(
+            "total 42\n-rw-r--r-- 1 u g 10 Jan 1 a\n-rw-r--r-- 1 u g 20 Jan 1 b"
+        ),
         Some(RtkFilter::Ls)
     );
     // tree glyphs

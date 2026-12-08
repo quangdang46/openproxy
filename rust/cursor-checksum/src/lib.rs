@@ -62,11 +62,7 @@ use sha2::{Digest, Sha256};
 fn js_to_string_units(v: &Value) -> Option<Vec<u16>> {
     match v {
         Value::Null => Some("null".encode_utf16().collect()),
-        Value::Bool(b) => Some(
-            if *b { "true" } else { "false" }
-                .encode_utf16()
-                .collect(),
-        ),
+        Value::Bool(b) => Some(if *b { "true" } else { "false" }.encode_utf16().collect()),
         Value::Number(n) => Some(
             js_bridge::js::number_to_string(n.as_f64().unwrap_or(f64::NAN))
                 .encode_utf16()

@@ -5,7 +5,10 @@ use commandcodeheaders_rs::slugify_path;
 #[test]
 fn path_becomes_dash_slug() {
     assert_eq!(slugify_path("/home/u/My Project"), "home-u-my-project");
-    assert_eq!(slugify_path("src/components/Header.tsx"), "src-components-header-tsx");
+    assert_eq!(
+        slugify_path("src/components/Header.tsx"),
+        "src-components-header-tsx"
+    );
 }
 
 #[test]

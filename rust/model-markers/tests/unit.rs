@@ -16,7 +16,11 @@ fn plain_model_passes_through_untrimmed() {
 
 #[test]
 fn marker_is_stripped_case_insensitively() {
-    for name in ["claude-opus-5[1m]", "claude-opus-5[1M]", "claude-opus-5[1m]"] {
+    for name in [
+        "claude-opus-5[1m]",
+        "claude-opus-5[1M]",
+        "claude-opus-5[1m]",
+    ] {
         let r = stripped(name);
         assert_eq!(r.model, "claude-opus-5", "input {name:?}");
         assert_eq!(r.context_marker, Some(ContextMarker::Context1m));

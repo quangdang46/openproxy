@@ -17,9 +17,7 @@ const CASES: &str = include_str!("../cases.jsonl");
 /// True when `v` (or a nested value) is a single-key wire-marker object.
 fn has_marker(v: &Value) -> bool {
     match v {
-        Value::Object(o) => {
-            o.keys().any(|k| k.starts_with('$')) || o.values().any(has_marker)
-        }
+        Value::Object(o) => o.keys().any(|k| k.starts_with('$')) || o.values().any(has_marker),
         Value::Array(a) => a.iter().any(has_marker),
         _ => false,
     }

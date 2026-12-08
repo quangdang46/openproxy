@@ -45,8 +45,7 @@ pub fn generate_hashed64_hex(input: &str, salt: &str) -> String {
 /// UUID v5 of `auth_token` under the DNS namespace.
 /// Delegates to `cursor_checksum::generate_session_id`.
 pub fn generate_session_id(auth_token: &str) -> String {
-    cursor_checksum::generate_session_id(&Value::String(auth_token.to_string()))
-        .unwrap_or_default()
+    cursor_checksum::generate_session_id(&Value::String(auth_token.to_string())).unwrap_or_default()
 }
 
 /// Generate the Cursor checksum — `generateCursorChecksum(machineId, now)`.

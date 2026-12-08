@@ -133,10 +133,7 @@ json_fn1!(decode_agent_value, "decodeAgentValue");
 json_fn1!(encode_mcp_tool_definition, "encodeMcpToolDefinition");
 json_fn1!(encode_mcp_tools, "encodeMcpTools");
 json_fn1!(decode_mcp_args, "decodeMcpArgs");
-json_fn1!(
-    encode_mcp_result_success,
-    "encodeMcpResultSuccess"
-);
+json_fn1!(encode_mcp_result_success, "encodeMcpResultSuccess");
 json_fn1!(encode_mcp_result_error, "encodeMcpResultError");
 json_fn1!(
     encode_mcp_result_tool_not_found,

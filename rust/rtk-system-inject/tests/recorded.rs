@@ -18,13 +18,25 @@ use serde_json::Value;
 const CASES: &str = include_str!("../cases.jsonl");
 
 const MARKER_KEYS: &[&str] = &[
-    "$undefined", "$num", "$bigint", "$date", "$utf16", "$map", "$set", "$bytes", "$buffer",
-    "$aliasproto", "$function",
+    "$undefined",
+    "$num",
+    "$bigint",
+    "$date",
+    "$utf16",
+    "$map",
+    "$set",
+    "$bytes",
+    "$buffer",
+    "$aliasproto",
+    "$function",
 ];
 
 fn is_marker(v: &Value) -> bool {
     v.as_object().is_some_and(|o| {
-        o.len() == 1 && o.keys().next().is_some_and(|k| MARKER_KEYS.contains(&k.as_str()))
+        o.len() == 1
+            && o.keys()
+                .next()
+                .is_some_and(|k| MARKER_KEYS.contains(&k.as_str()))
     })
 }
 
@@ -65,7 +77,10 @@ fn recorded_cases_replay() {
         }
         // JS never throws for these args (ok is always $undefined).
         assert!(case.get("error").is_none(), "case errored: {case}");
-        assert!(case["ok"].get("$undefined").is_some(), "unexpected ok: {case}");
+        assert!(
+            case["ok"].get("$undefined").is_some(),
+            "unexpected ok: {case}"
+        );
 
         replayed += 1;
         let mut body = args[0].clone();

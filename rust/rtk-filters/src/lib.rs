@@ -134,7 +134,6 @@ fn js_number_from_string(s: &str) -> f64 {
     }
 }
 
-
 /// `s.indexOf(ch)` returning a UTF-16 code-unit index (JS semantics).
 fn u16_index_of(s: &str, needle: char, from: usize) -> Option<usize> {
     let n = needle as u32;
@@ -173,14 +172,12 @@ fn u16len(s: &str) -> usize {
     s.encode_utf16().count()
 }
 
-
 fn rx(pattern: &str) -> regex::Regex {
     regex::Regex::new(pattern).expect("static regex")
 }
 
 static RE_CARGO_ERR_CONT: LazyLock<regex::Regex> =
     LazyLock::new(|| rx(r"(?s)^\s*(-->|\||\d+\s*\||=)"));
-
 
 // ---- filters ----
 

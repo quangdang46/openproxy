@@ -4,8 +4,8 @@
 use serde_json::{Value, json};
 
 use concerns_rs::{
-    DataUri, Entropy, ThinkingOverride, apply_thinking, budget_to_effort,
-    budget_to_level, canonicalize_kiro_conversation, collapse_text_parts, default_claude_tool_type,
+    DataUri, Entropy, ThinkingOverride, apply_thinking, budget_to_effort, budget_to_level,
+    canonicalize_kiro_conversation, collapse_text_parts, default_claude_tool_type,
     effort_to_budget, effort_to_thinking_level, encode_data_uri, ensure_tool_call_ids,
     extract_reasoning_text, extract_thinking, fallback_tool_call_id, fix_missing_tool_responses,
     generate_tool_call_id, get_tool_call_ids, has_tool_results, kiro_empty_user_content,
@@ -59,7 +59,10 @@ fn data_uri_roundtrip() {
 
 #[test]
 fn safe_parse_json_fallback_and_overflow() {
-    assert_eq!(safe_parse_json("{\"a\":1}", &json!(null)).unwrap(), json!({"a":1}));
+    assert_eq!(
+        safe_parse_json("{\"a\":1}", &json!(null)).unwrap(),
+        json!({"a":1})
+    );
     assert_eq!(safe_parse_json("nope", &json!("fb")).unwrap(), json!("fb"));
     // JSON.parse accepts f64-overflow literals -> Infinity ($num marker).
     let v = safe_parse_json("1e999", &json!(null)).unwrap();
@@ -73,7 +76,10 @@ fn reasoning_helpers() {
     assert_eq!(d["reasoning_content"], json!("thinking…"));
 
     let delta = json!({"reasoning": "deep"});
-    assert_eq!(lift_reasoning_aliases(&delta).unwrap()["reasoning_content"], json!("deep"));
+    assert_eq!(
+        lift_reasoning_aliases(&delta).unwrap()["reasoning_content"],
+        json!("deep")
+    );
     assert_eq!(extract_reasoning_text(&delta).unwrap(), "deep");
     assert_eq!(extract_reasoning_text(&json!("x")).unwrap(), "");
 }
@@ -120,10 +126,16 @@ fn thinking_extraction_shapes() {
     assert_eq!(t["mode"], json!("level"));
     // Gemini thinkingConfig.thinkingBudget < 0 -> auto
     let gemini = json!({"thinkingConfig": {"thinkingBudget": -1}});
-    assert_eq!(extract_thinking(&gemini).unwrap().unwrap()["mode"], json!("auto"));
+    assert_eq!(
+        extract_thinking(&gemini).unwrap().unwrap()["mode"],
+        json!("auto")
+    );
     // Qwen enable_thinking false -> none
     let qwen = json!({"enable_thinking": false});
-    assert_eq!(extract_thinking(&qwen).unwrap().unwrap()["mode"], json!("none"));
+    assert_eq!(
+        extract_thinking(&qwen).unwrap().unwrap()["mode"],
+        json!("none")
+    );
     assert_eq!(extract_thinking(&json!({})).unwrap(), None);
 }
 
@@ -133,7 +145,10 @@ fn tool_call_ids() {
         generate_tool_call_id(Some(3.0), Some(1.0), Some("get.weather")).unwrap(),
         "call_msg3_tc1_getweather"
     );
-    assert_eq!(generate_tool_call_id(None, None, None).unwrap(), "call_msg0_tc0");
+    assert_eq!(
+        generate_tool_call_id(None, None, None).unwrap(),
+        "call_msg0_tc0"
+    );
 
     let msg = json!({
         "role": "assistant",
@@ -142,48 +157,54 @@ fn tool_call_ids() {
     });
     let ids = get_tool_call_ids(&msg).unwrap();
     assert_eq!(ids, vec![json!("call_1"), json!("call_2"), json!("tu_1")]);
-    assert!(get_tool_call_ids(&json!({"role": "user"})).unwrap().is_empty());
+    assert!(
+        get_tool_call_ids(&json!({"role": "user"}))
+            .unwrap()
+            .is_empty()
+    );
 
-    assert!(has_tool_results(
-        &json!({"role": "tool", "tool_call_id": "call_1"}),
-        &json!(["call_1"]),
-    )
-    .unwrap());
-    assert!(!has_tool_results(
-        &json!({"role": "tool", "tool_call_id": "call_9"}),
-        &json!(["call_1"]),
-    )
-    .unwrap());
+    assert!(
+        has_tool_results(
+            &json!({"role": "tool", "tool_call_id": "call_1"}),
+            &json!(["call_1"]),
+        )
+        .unwrap()
+    );
+    assert!(
+        !has_tool_results(
+            &json!({"role": "tool", "tool_call_id": "call_9"}),
+            &json!(["call_1"]),
+        )
+        .unwrap()
+    );
 }
 
 #[test]
 fn claude_tool_type_default() {
-    let tools = json!([{"function": {"name": "a"}}, {"type": "function", "function": {"name": "b"}}]);
+    let tools =
+        json!([{"function": {"name": "a"}}, {"type": "function", "function": {"name": "b"}}]);
     let out = default_claude_tool_type(&tools).unwrap();
     assert_eq!(out[0]["type"], json!("custom"));
     assert_eq!(out[1]["type"], json!("function"));
 
     let providers = json!({"p": {"quirks": {"requireClaudeToolType": true}}});
-    assert!(should_default_claude_tool_type(
-        &json!("p"),
-        &json!("claude"),
-        &json!([{}]),
-        &providers,
-    )
-    .unwrap());
-    assert!(!should_default_claude_tool_type(
-        &json!("p"),
-        &json!("openai"),
-        &json!([{}]),
-        &providers,
-    )
-    .unwrap());
+    assert!(
+        should_default_claude_tool_type(&json!("p"), &json!("claude"), &json!([{}]), &providers,)
+            .unwrap()
+    );
+    assert!(
+        !should_default_claude_tool_type(&json!("p"), &json!("openai"), &json!([{}]), &providers,)
+            .unwrap()
+    );
 }
 
 #[test]
 fn kiro_helpers() {
     assert_eq!(kiro_empty_user_content(false).unwrap(), "continue");
-    assert_eq!(kiro_empty_user_content(true).unwrap(), "Tool results provided.");
+    assert_eq!(
+        kiro_empty_user_content(true).unwrap(),
+        "Tool results provided."
+    );
 
     let specs = json!([{"toolSpecification": {"name": "get_weather", "inputSchema": {"json": {"type": "object"}}}}]);
     let norm = normalize_kiro_tool_specs(&specs).unwrap();
@@ -197,8 +218,12 @@ fn kiro_helpers() {
     .unwrap();
     assert!(v.valid, "errors: {:?}", v.errors);
     // tool_specs: None models JS undefined -> [] (no TypeError).
-    let v2 = validate_kiro_conversation(&json!([]), &json!({"userInputMessage": {"content": "hi"}}), None)
-        .unwrap();
+    let v2 = validate_kiro_conversation(
+        &json!([]),
+        &json!({"userInputMessage": {"content": "hi"}}),
+        None,
+    )
+    .unwrap();
     assert!(v2.valid);
     // Some(Null) preserves the JS TypeError.
     assert!(validate_kiro_conversation(&json!([]), &json!({}), Some(&Value::Null)).is_err());
@@ -247,7 +272,10 @@ fn clock_dependent_ids_use_entropy() {
 fn body_repair_and_strip_passes() {
     // Non-object bodies echo through.
     assert_eq!(ensure_tool_call_ids(&json!(0)).unwrap(), json!(0));
-    assert_eq!(fix_missing_tool_responses(&json!({"a": "b"})).unwrap(), json!({"a": "b"}));
+    assert_eq!(
+        fix_missing_tool_responses(&json!({"a": "b"})).unwrap(),
+        json!({"a": "b"})
+    );
 
     // stripUnsupportedParams returns the (possibly mutated) body.
     let body = json!({"model": "x", "temperature": 0.5});

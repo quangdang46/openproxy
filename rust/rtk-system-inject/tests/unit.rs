@@ -48,10 +48,7 @@ fn chat_messages_no_system_inserts_at_zero() {
     assert_eq!(b["messages"][0]["content"], json!("INJECT_ME"));
     assert_eq!(b["messages"][1]["role"], json!("user"));
     assert_eq!(edits.len(), 1);
-    assert!(matches!(
-        &edits[0],
-        InjectEdit::Insert { index: 0, .. }
-    ));
+    assert!(matches!(&edits[0], InjectEdit::Insert { index: 0, .. }));
 }
 
 #[test]

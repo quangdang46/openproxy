@@ -158,10 +158,7 @@ mod tests {
     #[test]
     fn body_without_choices_passes_through_unchanged() {
         let body = json!({ "error": "upstream failed" });
-        assert_eq!(
-            openai_completion_to_claude_message(&body).unwrap(),
-            body
-        );
+        assert_eq!(openai_completion_to_claude_message(&body).unwrap(), body);
     }
 
     #[test]

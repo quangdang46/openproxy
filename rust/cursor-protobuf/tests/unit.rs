@@ -2,9 +2,9 @@
 //! response extraction the recorded corpus under-covers.
 
 use cursor_protobuf_rs::{
-    decode_field, decode_message, decode_varint, encode_cursor_setting, encode_field,
-    encode_instruction, encode_message_id, encode_model, encode_varint,
-    extract_text_from_response, FieldValue, WireType, WireValue,
+    FieldValue, WireType, WireValue, decode_field, decode_message, decode_varint,
+    encode_cursor_setting, encode_field, encode_instruction, encode_message_id, encode_model,
+    encode_varint, extract_text_from_response,
 };
 
 fn varint(v: u64) -> Vec<u8> {
@@ -173,10 +173,7 @@ fn builders() {
     assert!(encode_instruction("").is_empty());
     assert_eq!(encode_instruction("hi"), vec![0x0A, 0x02, b'h', b'i']);
     // encodeModel = field1 LEN name + field4 LEN empty.
-    assert_eq!(
-        encode_model("m"),
-        vec![0x0A, 0x01, b'm', 0x22, 0x00]
-    );
+    assert_eq!(encode_model("m"), vec![0x0A, 0x01, b'm', 0x22, 0x00]);
     // encodeCursorSetting is a fixed payload.
     let cs = encode_cursor_setting();
     assert_eq!(cs[0], 0x0A);
@@ -184,7 +181,9 @@ fn builders() {
     // encodeMessageId with/without summary.
     assert_eq!(
         encode_message_id("id", 1, Some("sum")),
-        vec![0x0A, 0x02, b'i', b'd', 0x12, 0x03, b's', b'u', b'm', 0x18, 0x01]
+        vec![
+            0x0A, 0x02, b'i', b'd', 0x12, 0x03, b's', b'u', b'm', 0x18, 0x01
+        ]
     );
     assert_eq!(
         encode_message_id("id", 2, None),

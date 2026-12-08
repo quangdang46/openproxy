@@ -20,7 +20,10 @@ fn normalize_usage_basic() {
 
 #[test]
 fn has_valid_usage_detects_tokens() {
-    assert_eq!(has_valid_usage(json!({"prompt_tokens": 3})).unwrap(), json!(true));
+    assert_eq!(
+        has_valid_usage(json!({"prompt_tokens": 3})).unwrap(),
+        json!(true)
+    );
     assert_eq!(has_valid_usage(json!({})).unwrap(), json!(false));
 }
 
@@ -69,5 +72,9 @@ fn extract_usage_from_chunk() {
 #[test]
 fn canonicalize_usage_none_for_non_object() {
     assert_eq!(canonicalize_usage(json!("x")).unwrap(), None);
-    assert!(canonicalize_usage(json!({"input_tokens": 3})).unwrap().is_some());
+    assert!(
+        canonicalize_usage(json!({"input_tokens": 3}))
+            .unwrap()
+            .is_some()
+    );
 }

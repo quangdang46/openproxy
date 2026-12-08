@@ -77,9 +77,7 @@ fn recorded_cases_match() {
         let a0 = args.first().cloned().unwrap_or(Value::Null);
         let actual: Result<String, String> = match fname {
             // salt omitted → JS `undefined` → `salt = ""` default.
-            "generateHashed64Hex" => {
-                generate_hashed_64_hex(&a0, args.get(1).map(|s| s as &Value))
-            }
+            "generateHashed64Hex" => generate_hashed_64_hex(&a0, args.get(1).map(|s| s as &Value)),
             "generateSessionId" => generate_session_id(&a0),
             // `now` was injected by index.cjs as the stubbed Date.now().
             "generateCursorChecksum" => generate_cursor_checksum(&a0, RECORDED_NOW_MS),
@@ -95,34 +93,28 @@ fn recorded_cases_match() {
                 if strip_err_prefix(&e) == strip_err_prefix(emsg) {
                     ran += 1;
                 } else {
-                    mismatches.push(format!(
-                        "{fname}: error mismatch: expected {emsg}, got {e}"
-                    ));
+                    mismatches.push(format!("{fname}: error mismatch: expected {emsg}, got {e}"));
                 }
             }
             (Err(e), None, _) => mismatches.push(format!(
                 "{fname}: unexpected error {e} (recorded ok={ok:?})"
             )),
-            (Ok(actual), Some(_), _) => mismatches.push(format!(
-                "{fname}: recorded error but got ok {actual}"
-            )),
+            (Ok(actual), Some(_), _) => {
+                mismatches.push(format!("{fname}: recorded error but got ok {actual}"))
+            }
             (Ok(actual), None, Some(ok)) => {
                 let expected = ok.as_str().unwrap_or("");
                 if actual == expected {
                     ran += 1;
                 } else {
-                    mismatches.push(format!(
-                        "{fname}: expected {expected}, got {actual}"
-                    ));
+                    mismatches.push(format!("{fname}: expected {expected}, got {actual}"));
                 }
             }
             (Ok(_), None, None) => skipped += 1,
         }
     }
 
-    eprintln!(
-        "recorded cases: {total} total, {ran} replayed, {skipped} skipped (JS-only values)"
-    );
+    eprintln!("recorded cases: {total} total, {ran} replayed, {skipped} skipped (JS-only values)");
     assert!(
         mismatches.is_empty(),
         "{} mismatches:\n{}",

@@ -17,13 +17,25 @@ use serde_json::Value;
 const CASES: &str = include_str!("../cases.jsonl");
 
 const MARKER_KEYS: &[&str] = &[
-    "$undefined", "$num", "$bigint", "$date", "$utf16", "$map", "$set", "$bytes", "$buffer",
-    "$aliasproto", "$function",
+    "$undefined",
+    "$num",
+    "$bigint",
+    "$date",
+    "$utf16",
+    "$map",
+    "$set",
+    "$bytes",
+    "$buffer",
+    "$aliasproto",
+    "$function",
 ];
 
 fn is_marker(v: &Value) -> bool {
     v.as_object().is_some_and(|o| {
-        o.len() == 1 && o.keys().next().is_some_and(|k| MARKER_KEYS.contains(&k.as_str()))
+        o.len() == 1
+            && o.keys()
+                .next()
+                .is_some_and(|k| MARKER_KEYS.contains(&k.as_str()))
     })
 }
 

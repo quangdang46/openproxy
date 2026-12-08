@@ -1,7 +1,7 @@
 //! Typed unit tests for the upstream-header filter.
 
-use upstreamheaders_rs::upstream_response_headers;
 use serde_json::{Value, json};
+use upstreamheaders_rs::upstream_response_headers;
 
 fn run(pairs: &[(&str, Value)]) -> Vec<(String, Value)> {
     upstream_response_headers(pairs.iter().map(|(n, v)| (*n, v.clone())))
@@ -19,10 +19,7 @@ fn forwarded_names_are_kept() {
         vec![
             ("retry-after".to_string(), json!("30")),
             ("x-should-retry".to_string(), json!("true")),
-            (
-                "anthropic-ratelimit-requests-limit".to_string(),
-                json!(100)
-            ),
+            ("anthropic-ratelimit-requests-limit".to_string(), json!(100)),
         ]
     );
 }
@@ -56,10 +53,7 @@ fn non_forwarded_names_are_dropped() {
         // "__proto__"-style keys never reach the filter anyway.
         ("__proto__", json!({"polluted": true})),
     ]);
-    assert_eq!(
-        out,
-        vec![("anthropic-ratelimit-".to_string(), json!(2))]
-    );
+    assert_eq!(out, vec![("anthropic-ratelimit-".to_string(), json!(2))]);
 }
 
 #[test]

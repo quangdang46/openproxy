@@ -9,11 +9,11 @@
 //! skipped and counted — every skip class is a documented divergence.
 
 use cursor_protobuf_rs::{
-    decode_field, decode_message, decode_varint, encode_cursor_setting, encode_field,
-    encode_instruction, encode_message_id, encode_model, encode_varint,
-    extract_text_from_response, FieldValue, WireType, WireValue,
+    FieldValue, WireType, WireValue, decode_field, decode_message, decode_varint,
+    encode_cursor_setting, encode_field, encode_instruction, encode_message_id, encode_model,
+    encode_varint, extract_text_from_response,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 // ---- wire-marker decoding -------------------------------------------------------
 
@@ -80,7 +80,13 @@ fn js_str_to_f64(s: &str) -> f64 {
         rest.parse::<f64>().ok()
     };
     match parsed {
-        Some(n) => if neg { -n } else { n },
+        Some(n) => {
+            if neg {
+                -n
+            } else {
+                n
+            }
+        }
         None => f64::NAN,
     }
 }
@@ -118,7 +124,9 @@ fn js_to_number(v: &Value) -> f64 {
                     None => f64::NAN,
                 }
             } else if let Some(u) = string_units(v) {
-                units_to_string(&u).map(|s| js_str_to_f64(&s)).unwrap_or(f64::NAN)
+                units_to_string(&u)
+                    .map(|s| js_str_to_f64(&s))
+                    .unwrap_or(f64::NAN)
             } else {
                 f64::NAN
             }
@@ -448,9 +456,7 @@ fn recorded_cases_replay() {
                 "encodeMessageId" => {
                     let mid = match a(0)? {
                         Value::String(_) => string_arg(a(0)?)?,
-                        v if bytes_of(v).is_some() => {
-                            String::from_utf8(bytes_of(v)?).ok()?
-                        }
+                        v if bytes_of(v).is_some() => String::from_utf8(bytes_of(v)?).ok()?,
                         _ => String::new(),
                     };
                     let role_n = js_to_number(a(1)?);
@@ -495,10 +501,15 @@ fn recorded_cases_replay() {
         }
     }
 
-    eprintln!("recorded: total={total} replayed={replayed} skipped={skipped} mismatches={mismatches}");
+    eprintln!(
+        "recorded: total={total} replayed={replayed} skipped={skipped} mismatches={mismatches}"
+    );
     assert_eq!(mismatches, 0);
     // The corpus is dominated by js_only builders (~900 cases) and fuzz
     // args with no typed representation; ~200 faithful replays is the
     // honest ceiling for the converted codec primitives.
-    assert!(replayed >= 150, "expected broad replay coverage, got {replayed}");
+    assert!(
+        replayed >= 150,
+        "expected broad replay coverage, got {replayed}"
+    );
 }

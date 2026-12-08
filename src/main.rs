@@ -65,8 +65,8 @@ async fn main() -> anyhow::Result<()> {
                 // `pool deploy` talks HTTP to the running server — it must
                 // not open the local DB like the other pool verbs.
                 if let PoolCmd::Deploy { cmd: deploy_cmd } = cmd {
-                    let exit =
-                        openproxy::cli::pool_deploy::run(deploy_cmd.clone(), &resolved, ctx).await?;
+                    let exit = openproxy::cli::pool_deploy::run(deploy_cmd.clone(), &resolved, ctx)
+                        .await?;
                     if exit != 0 {
                         std::process::exit(exit);
                     }

@@ -49,7 +49,6 @@
 // cannot carry `#![[forbid(unsafe_code)]` until that feature is
 // deleted.
 
-
 const DETECT_WINDOW: usize = 1024;
 const READ_NUMBERED_MIN_HIT_RATIO: f64 = 0.7;
 const SMART_TRUNCATE_MIN_LINES: usize = 250;
@@ -394,9 +393,7 @@ fn is_path_like(line: &[u16]) -> bool {
     if index_of(t, &lit(":"), 0).is_some() {
         return false;
     }
-    starts_with(t, &lit("."))
-        || starts_with(t, &lit("/"))
-        || index_of(t, &lit("/"), 0).is_some()
+    starts_with(t, &lit(".")) || starts_with(t, &lit("/")) || index_of(t, &lit("/"), 0).is_some()
 }
 
 fn re_tree_glyph(head: &[u16]) -> bool {
@@ -502,7 +499,6 @@ fn is_line_numbered(lines: &[&[u16]]) -> bool {
     }
     (hits as f64) / (non_empty as f64) >= READ_NUMBERED_MIN_HIT_RATIO
 }
-
 
 /// `autoDetectFilterName(text)` — detect which RTK output filter
 /// should process `text`. `None` = JS `null` (no filter matched).

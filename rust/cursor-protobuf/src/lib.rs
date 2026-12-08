@@ -267,24 +267,15 @@ fn decode_field_at(data: &[u8], pos: i64) -> FieldAt {
         // ToIntegerOrInfinity clamp + swap-on-reversed semantics.
         let end = pos2 + lv as i64;
         let (bi, ei) = sorted_slice(pos2, end, len);
-        (
-            WireValue::Bytes(data[bi..ei].to_vec()),
-            end,
-        )
+        (WireValue::Bytes(data[bi..ei].to_vec()), end)
     } else if wire_type == 1 {
         let end = pos1 + 8;
         let (bi, ei) = sorted_slice(pos1, end, len);
-        (
-            WireValue::Bytes(data[bi..ei].to_vec()),
-            end,
-        )
+        (WireValue::Bytes(data[bi..ei].to_vec()), end)
     } else if wire_type == 5 {
         let end = pos1 + 4;
         let (bi, ei) = sorted_slice(pos1, end, len);
-        (
-            WireValue::Bytes(data[bi..ei].to_vec()),
-            end,
-        )
+        (WireValue::Bytes(data[bi..ei].to_vec()), end)
     } else {
         (WireValue::Null, pos1)
     };
@@ -492,9 +483,7 @@ fn extract_tool_call(data: &[u8]) -> Result<Option<ToolCall>, String> {
                 if let Some(n) = field_first(tool.fields.as_slice(), FIELD_MCP_NESTED_NAME) {
                     tool_name = text_of(n)?;
                 }
-                if let Some(pr) =
-                    field_first(tool.fields.as_slice(), FIELD_MCP_NESTED_PARAMS)
-                {
+                if let Some(pr) = field_first(tool.fields.as_slice(), FIELD_MCP_NESTED_PARAMS) {
                     raw_args = text_of(pr)?;
                 }
             }
@@ -522,9 +511,7 @@ fn extract_tool_call(data: &[u8]) -> Result<Option<ToolCall>, String> {
     Ok(None)
 }
 
-fn extract_text_and_thinking(
-    data: &[u8],
-) -> Result<(Option<String>, Option<String>), String> {
+fn extract_text_and_thinking(data: &[u8]) -> Result<(Option<String>, Option<String>), String> {
     let fields = decode_message(data);
     let raw_fields = fields.fields.as_slice();
     let mut text = None;
@@ -536,8 +523,7 @@ fn extract_text_and_thinking(
         // Inner try/catch in JS swallows errors here.
         let inner = (|| -> Option<String> {
             let m = decode_message(&wire_bytes(w).ok()?);
-            field_first(m.fields.as_slice(), FIELD_THINKING_TEXT)
-                .and_then(|t| text_of(t).ok())
+            field_first(m.fields.as_slice(), FIELD_THINKING_TEXT).and_then(|t| text_of(t).ok())
         })();
         thinking = inner;
     }
@@ -561,9 +547,7 @@ pub fn extract_text_from_response(payload: &[u8]) -> ExtractedResponse {
             // extractToolCall(decodeMessage(value)) — Null value throws on
             // `.length` in JS.
             if matches!(w, WireValue::Null) {
-                return Err(
-                    "TypeError: Cannot read properties of null (reading 'length')".into()
-                );
+                return Err("TypeError: Cannot read properties of null (reading 'length')".into());
             }
             if let Some(tc) = extract_tool_call(&wire_bytes(w)?)? {
                 return Ok(ExtractedResponse {
@@ -574,9 +558,7 @@ pub fn extract_text_from_response(payload: &[u8]) -> ExtractedResponse {
         }
         if let Some(w) = field_first(raw_fields, FIELD_RESPONSE) {
             if matches!(w, WireValue::Null) {
-                return Err(
-                    "TypeError: Cannot read properties of null (reading 'length')".into()
-                );
+                return Err("TypeError: Cannot read properties of null (reading 'length')".into());
             }
             let (text, thinking) = extract_text_and_thinking(&wire_bytes(w)?)?;
             // JS: `if (text || thinking)` — empty strings are falsy.
@@ -649,11 +631,7 @@ fn concat(parts: &[Vec<u8>]) -> Vec<u8> {
 }
 
 fn len_field(field_number: u32, data: &[u8]) -> Vec<u8> {
-    encode_field(
-        field_number,
-        WireType::Len,
-        &FieldValue::Len(data.to_vec()),
-    )
+    encode_field(field_number, WireType::Len, &FieldValue::Len(data.to_vec()))
 }
 
 fn varint_field(field_number: u32, value: u64) -> Vec<u8> {

@@ -412,10 +412,7 @@ fn run_migrate(cfg: &ResolvedConfig, ctx: OutputCtx) -> anyhow::Result<i32> {
     } else {
         humanln(
             ctx,
-            format!(
-                "schema version {} -> {} (target {target})",
-                before, after
-            ),
+            format!("schema version {} -> {} (target {target})", before, after),
         );
     }
     Ok(0)

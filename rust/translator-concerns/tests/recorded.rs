@@ -18,21 +18,19 @@ use std::sync::LazyLock;
 
 use concerns_rs::js::{self, string_units};
 use concerns_rs::{
-    DataUri, Entropy, KiroValidation, ParsedSuffix, ThinkingOverride,
-    apply_thinking, apply_thinking_edits, budget_to_effort, budget_to_level,
+    DataUri, Entropy, KiroValidation, ParsedSuffix, ThinkingOverride, apply_thinking,
+    apply_thinking_edits, budget_to_effort, budget_to_level, build_usage,
     canonicalize_kiro_conversation, capture_thinking, collapse_text_parts,
-    default_claude_tool_type, effort_to_budget, effort_to_thinking_level,
-    encode_data_uri, ensure_tool_call_ids, ensure_tool_call_ids_edits,
-    extract_reasoning_text, extract_thinking, fallback_tool_call_id,
-    fix_missing_tool_responses, fix_missing_tool_responses_edits,
-    generate_tool_call_id, get_tool_call_ids, has_tool_results,
+    default_claude_tool_type, effort_to_budget, effort_to_thinking_level, encode_data_uri,
+    ensure_tool_call_ids, ensure_tool_call_ids_edits, extract_reasoning_text, extract_thinking,
+    fallback_tool_call_id, fix_missing_tool_responses, fix_missing_tool_responses_edits,
+    from_open_ai_finish, generate_tool_call_id, get_tool_call_ids, has_tool_results,
     kiro_empty_user_content, lift_reasoning_aliases, normalize_kiro_tool_specs,
-    open_ai_completion_to_claude_message, parse_data_uri, parse_suffix,
-    reasoning_delta, safe_parse_json, should_default_claude_tool_type,
-    strip_thinking_suffix, strip_unsupported_modalities,
-    strip_unsupported_modalities_edits, strip_unsupported_params,
+    open_ai_completion_to_claude_message, parse_data_uri, parse_suffix, reasoning_delta,
+    safe_parse_json, should_default_claude_tool_type, strip_thinking_suffix,
+    strip_unsupported_modalities, strip_unsupported_modalities_edits, strip_unsupported_params,
     strip_unsupported_params_edits, to_open_ai_finish, to_open_ai_usage,
-    from_open_ai_finish, build_usage, validate_kiro_conversation,
+    validate_kiro_conversation,
 };
 
 const CASES: &str = include_str!("../cases.jsonl");
@@ -279,7 +277,9 @@ fn got_cmp(got: Got, exp: &Value) -> Out {
 // ---------------------------------------------------------------------------
 
 fn run(fname: &str, args: &[Value], expected: Option<&Value>) -> Out {
-    let Some(exp) = expected else { return Out::Skip };
+    let Some(exp) = expected else {
+        return Out::Skip;
+    };
     let res: Result<Got, Out> = (|| {
         Ok(match fname {
             "toOpenAIFinish" => Got::V(to_open_ai_finish(&req(args, 0), &str_arg(args, 1)?)?),
@@ -331,12 +331,10 @@ fn run(fname: &str, args: &[Value], expected: Option<&Value>) -> Out {
             )?),
             "buildUsage" => Got::V(build_usage(&req(args, 0))?),
             "toOpenAIUsage" => Got::V(to_open_ai_usage(&req(args, 0), &req(args, 1))?),
-            "openAICompletionToClaudeMessage" => Got::V(
-                open_ai_completion_to_claude_message(
-                    &req(args, 0),
-                    Some(&Entropy::new(Some(*PINNED_NOW))),
-                )?,
-            ),
+            "openAICompletionToClaudeMessage" => Got::V(open_ai_completion_to_claude_message(
+                &req(args, 0),
+                Some(&Entropy::new(Some(*PINNED_NOW))),
+            )?),
             "fallbackToolCallId" => Got::S(fallback_tool_call_id(
                 optv(args, 0),
                 Some(&Entropy::new(Some(*PINNED_NOW))),
@@ -421,9 +419,7 @@ fn recorded_cases_match() {
         match (expected_err, out) {
             (Some(want_err), Out::PortErr(got_err)) => {
                 ran += 1;
-                let got_norm = got_err
-                    .strip_prefix("TypeError: ")
-                    .unwrap_or(&got_err);
+                let got_norm = got_err.strip_prefix("TypeError: ").unwrap_or(&got_err);
                 if got_norm != want_err && got_err != want_err {
                     mismatches.push(format!(
                         "{fname} args={args:?}: error expected {want_err:?}, got {got_err:?}"
@@ -445,9 +441,7 @@ fn recorded_cases_match() {
             }
             (None, Out::PortErr(e)) => {
                 ran += 1;
-                mismatches.push(format!(
-                    "{fname} args={args:?}: unexpected error {e:?}"
-                ));
+                mismatches.push(format!("{fname} args={args:?}: unexpected error {e:?}"));
             }
         }
     }

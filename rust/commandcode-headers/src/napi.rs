@@ -7,7 +7,6 @@ use napi_derive::napi;
 
 use crate::{port, wire};
 
-
 #[allow(unused_imports)]
 use serde_json::Value;
 

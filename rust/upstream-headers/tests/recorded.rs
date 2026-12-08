@@ -120,9 +120,7 @@ fn recorded_cases_match() {
         }
         let actual = Value::Object(obj);
         if actual != *expected {
-            mismatches.push(format!(
-                "args={args:?}: expected {expected}, got {actual}"
-            ));
+            mismatches.push(format!("args={args:?}: expected {expected}, got {actual}"));
         }
     }
 
