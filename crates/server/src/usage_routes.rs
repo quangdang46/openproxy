@@ -214,12 +214,11 @@ pub fn record_request_detail(
         obj.entry("id".to_string())
             .or_insert(Value::String(key.clone()));
     }
-    store.kv_set(USAGE_DETAILS_SCOPE, &key, &d)?;
-    // Best-effort mirrors into JS/oracle tables when present.
-    let _ = store.insert_usage_history_compat(&d);
-    let _ = store.insert_usage_daily_compat(&d);
-    let _ = store.insert_request_detail_compat(&key, &d);
-    Ok(())
+    // One group-committed transaction: kv row (error propagates,
+    // as before) + best-effort mirrors into JS/oracle tables
+    // when present. Returns only after the row commits, so
+    // shutdown has no queued usage left to flush.
+    store.record_usage_detail(&key, &d)
 }
 
 fn detail_num(d: &Value, key: &str) -> f64 {

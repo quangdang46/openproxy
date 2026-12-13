@@ -51,11 +51,23 @@ unavailable the default is left alone).
   and provider credentials, so a just-rotated key or a
   just-completed restore could roll back on power loss.
 
+Usage writes are group-committed (`SqliteStore::record_usage_detail`
+in `crates/db/src/sqlite_store.rs`): the kv row and its
+`usageHistory` / `usageDaily` / `requestDetails` mirrors commit in
+one transaction, and concurrent chats coalesce into batched
+transactions (leader/waiter, no timer or deferred queue — a call
+returns only after its row commits, so graceful shutdown has no
+queued usage to flush). This replaced four serialized commits per
+chat; a crash can no longer leave a half-recorded request.
+
 Measured write cost (`crates/db/examples/usage_bench.rs`,
-2000 requests × the gateway's 4-write sequence, release build,
-bench DB on this workspace's btrfs filesystem — fsync on tmpfs
-would be meaningless; reproduce with `OPENPROXY_BENCH_DIR` +
-`OPENPROXY_BENCH_SYNC`):
+2000 requests × the gateway's then-current 4-write sequence,
+release build, bench DB on this workspace's btrfs filesystem —
+fsync on tmpfs would be meaningless; reproduce with
+`OPENPROXY_BENCH_DIR` + `OPENPROXY_BENCH_SYNC`). The bench now
+drives `record_usage_detail` (sequential + concurrent phases), so
+re-running it measures one commit per request — or fewer under
+concurrency — instead of four:
 
 | Setting | p50 / request | p95 | mean |
 | --- | --- | --- | --- |

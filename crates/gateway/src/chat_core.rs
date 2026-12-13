@@ -1781,10 +1781,9 @@ pub fn save_usage_stats_with_store(
         o.entry("id".to_string())
             .or_insert(Value::String(key.clone()));
     }
-    let _ = store.kv_set("usageDetails", &key, &d);
-    let _ = store.insert_usage_history_compat(&d);
-    let _ = store.insert_usage_daily_compat(&d);
-    let _ = store.insert_request_detail_compat(&key, &d);
+    // One group-committed transaction (kv + compat mirrors);
+    // failures swallowed like the oracle's `.catch(() => {})`.
+    let _ = store.record_usage_detail(&key, &d);
     Ok(())
 }
 

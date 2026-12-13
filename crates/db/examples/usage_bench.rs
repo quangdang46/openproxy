@@ -5,9 +5,12 @@
 //! ```
 //!
 //! Phase W: `WRITES` iterations of the exact per-request write
-//! sequence the gateway performs (`kv_set("usageDetails")` +
-//! `insert_usage_history_compat` + `insert_usage_daily_compat` +
-//! `insert_request_detail_compat`) against a fresh file DB.
+//! the gateway performs (`record_usage_detail`: kv row + compat
+//! mirrors in one group-committed transaction) against a fresh
+//! file DB. Phase C: the same total writes from `THREADS`
+//! concurrent callers against another fresh DB, exercising
+//! group-commit coalescing; exact row/lifetime counts are
+//! asserted so a fast-but-lossy run cannot pass silently.
 //! Env overrides: `OPENPROXY_BENCH_DIR` places the bench DB on a
 //! chosen filesystem (fsync numbers on tmpfs are meaningless —
 //! use a real disk to compare durability settings), and
@@ -20,6 +23,7 @@
 //! over the seeded rows; the serialized bytes are hashed so a
 //! before/after run can prove byte-identical output.
 
+use std::sync::{Arc, Barrier};
 use std::time::Instant;
 
 use openproxy_db::sqlite_store::SqliteStore;
@@ -28,6 +32,7 @@ use serde_json::json;
 
 const WRITES: usize = 2_000;
 const READS: usize = 50;
+const THREADS: usize = 8;
 
 fn detail(i: usize) -> serde_json::Value {
     // Deterministic pseudo-varied row, shaped like the gateway's
@@ -97,19 +102,14 @@ fn main() {
         pragma("synchronous")
     );
 
-    // Phase W: per-request write sequence.
+    // Phase W: per-request usage write (one transaction).
     let mut latencies_us: Vec<f64> = Vec::with_capacity(WRITES);
     let t0 = Instant::now();
     for i in 0..WRITES {
         let req_t0 = Instant::now();
         let d = detail(i);
         let key = format!("req-{i:06}");
-        store.kv_set("usageDetails", &key, &d).expect("kv_set");
-        store.insert_usage_history_compat(&d).expect("history");
-        store.insert_usage_daily_compat(&d).expect("daily");
-        store
-            .insert_request_detail_compat(&key, &d)
-            .expect("request detail");
+        store.record_usage_detail(&key, &d).expect("record usage");
         latencies_us.push(req_t0.elapsed().as_secs_f64() * 1e6);
     }
     latencies_us.sort_by(|a, b| a.partial_cmp(b).expect("latency order"));
@@ -123,7 +123,7 @@ fn main() {
     );
     let write_elapsed = t0.elapsed();
     println!(
-        "write: {WRITES} requests (4 writes each) in {write_elapsed:?} = {:.1} us/request",
+        "write: {WRITES} requests (1 txn each) in {write_elapsed:?} = {:.1} us/request",
         write_elapsed.as_secs_f64() * 1e6 / WRITES as f64
     );
 
@@ -155,5 +155,60 @@ fn main() {
     );
 
     drop(store);
+
+    // Phase C: concurrent writers, same total rows, fresh DB.
+    // Group commit coalesces queued callers into batched
+    // transactions; every call still returns only after commit.
+    let conc_dir = dir.join("concurrent");
+    std::fs::create_dir_all(&conc_dir).expect("concurrent dir");
+    let conc_store =
+        Arc::new(SqliteStore::open(&conc_dir.join("bench.db")).expect("open concurrent bench db"));
+    if let Ok(sync) = std::env::var("OPENPROXY_BENCH_SYNC") {
+        conc_store
+            .query(&format!("PRAGMA synchronous = {sync}"), &[])
+            .expect("set synchronous");
+    }
+    let per_thread = WRITES / THREADS;
+    let barrier = Arc::new(Barrier::new(THREADS));
+    let t0 = Instant::now();
+    let handles: Vec<_> = (0..THREADS)
+        .map(|t| {
+            let store = Arc::clone(&conc_store);
+            let barrier = Arc::clone(&barrier);
+            std::thread::spawn(move || {
+                barrier.wait();
+                for j in 0..per_thread {
+                    let i = t * per_thread + j;
+                    store
+                        .record_usage_detail(&format!("req-{i:06}"), &detail(i))
+                        .expect("record usage concurrent");
+                }
+            })
+        })
+        .collect();
+    for handle in handles {
+        handle.join().expect("bench writer thread");
+    }
+    let conc_elapsed = t0.elapsed();
+    let conc_total = THREADS * per_thread;
+    assert_eq!(
+        conc_store
+            .get_total_requests_lifetime()
+            .expect("concurrent lifetime"),
+        conc_total as i64,
+        "concurrent phase lost or double-counted usage"
+    );
+    // kv rows + merged usageHistory rows.
+    assert_eq!(
+        conc_store.kv_get_all("usageDetails").expect("rows").len(),
+        2 * conc_total,
+        "concurrent phase row count mismatch"
+    );
+    println!(
+        "concurrent write: {THREADS} threads x {per_thread} = {conc_total} requests in {conc_elapsed:?} = {:.1} us/request wall, {:.0} req/s",
+        conc_elapsed.as_secs_f64() * 1e6 / conc_total as f64,
+        conc_total as f64 / conc_elapsed.as_secs_f64()
+    );
+    drop(conc_store);
     let _ = std::fs::remove_dir_all(&dir);
 }

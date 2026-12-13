@@ -8,10 +8,10 @@
 //! [`crate::settings::merge_with_defaults`]; writes are atomic
 //! read-merge-write upserts.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 
 use serde_json::{Value, json};
 
@@ -50,6 +50,150 @@ struct CachedUsageRows {
     rows: Arc<UsageRows>,
 }
 
+/// One queued `record_usage_detail` call waiting for the batch
+/// leader to commit it. `result` is set exactly once, before the
+/// waiting caller is woken; `Ok` means the batch transaction
+/// containing this row committed.
+struct PendingUsage {
+    key: String,
+    detail: Value,
+    result: Mutex<Option<Result<(), String>>>,
+}
+
+impl PendingUsage {
+    /// Record the outcome if not already recorded (a panicking
+    /// leader's guard may race the normal completion path).
+    fn complete(&self, result: Result<(), String>) {
+        let mut slot = match self.result.lock() {
+            Ok(g) => g,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        if slot.is_none() {
+            *slot = Some(result);
+        }
+    }
+
+    fn result(&self) -> Option<Result<(), String>> {
+        let slot = match self.result.lock() {
+            Ok(g) => g,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        slot.clone()
+    }
+}
+
+/// Group-commit queue for usage writes (see
+/// `SqliteStore::record_usage_detail`). Every queued item has a
+/// caller thread blocked waiting for its result, so a leader
+/// handoff always has a waiter available to claim leadership.
+#[derive(Default)]
+struct UsageBatchState {
+    queue: VecDeque<Arc<PendingUsage>>,
+    leader_active: bool,
+}
+
+/// Max usage rows coalesced into one transaction. Bounds the
+/// commit latency any one caller waits behind and the size of a
+/// single WAL commit; excess rows form the next batch.
+const USAGE_BATCH_MAX: usize = 128;
+/// Batches one leader runs before handing leadership to a waiter,
+/// so the leader's own (already-committed) request is not stuck
+/// servicing an unbounded stream of later arrivals.
+const USAGE_LEADER_TENURE_BATCHES: usize = 4;
+
+/// Whole-batch failure. Only busy/locked failures are retried
+/// row-by-row: those transactions definitely did not commit, so
+/// a retry cannot double-count. Any other commit failure is
+/// ambiguous (the commit may have landed despite the error), so
+/// rows report the error instead of risking duplicate history /
+/// daily / lifetime accounting.
+enum BatchFailure {
+    Retryable(String),
+    Fatal(String),
+}
+
+impl BatchFailure {
+    fn from_sqlite(e: rusqlite::Error) -> Self {
+        let retryable = matches!(
+            e.sqlite_error_code(),
+            Some(rusqlite::ErrorCode::DatabaseBusy | rusqlite::ErrorCode::DatabaseLocked)
+        );
+        if retryable {
+            BatchFailure::Retryable(e.to_string())
+        } else {
+            BatchFailure::Fatal(e.to_string())
+        }
+    }
+
+    fn message(self) -> String {
+        match self {
+            BatchFailure::Retryable(msg) | BatchFailure::Fatal(msg) => msg,
+        }
+    }
+}
+
+/// Compat-mirror table presence, probed once per batch.
+struct UsageTables {
+    history: bool,
+    daily: bool,
+    request: bool,
+}
+
+impl UsageTables {
+    fn probe(conn: &rusqlite::Connection) -> Self {
+        let mut tables = UsageTables {
+            history: false,
+            daily: false,
+            request: false,
+        };
+        if let Ok(mut stmt) = conn.prepare(
+            "SELECT name FROM sqlite_master WHERE type='table' \
+             AND name IN ('usageHistory', 'usageDaily', 'requestDetails')",
+        ) && let Ok(rows) = stmt.query_map([], |r| r.get::<_, String>(0))
+        {
+            for name in rows.flatten() {
+                match name.as_str() {
+                    "usageHistory" => tables.history = true,
+                    "usageDaily" => tables.daily = true,
+                    "requestDetails" => tables.request = true,
+                    _ => {}
+                }
+            }
+        }
+        tables
+    }
+}
+
+/// Panic guard for the batch leader: if the leader thread
+/// panics mid-batch, waiters must not hang forever and queued
+/// rows must not be silently dropped. On unwind, leadership is
+/// released and every in-flight/queued row is completed with an
+/// error its caller can surface. Disarmed on normal exit.
+struct UsageLeaderGuard<'a> {
+    store: &'a SqliteStore,
+    current: Vec<Arc<PendingUsage>>,
+    armed: bool,
+}
+
+impl Drop for UsageLeaderGuard<'_> {
+    fn drop(&mut self) {
+        if !self.armed {
+            return;
+        }
+        let queued: Vec<Arc<PendingUsage>> = {
+            let mut state = self.store.lock_usage_batch();
+            state.leader_active = false;
+            state.queue.drain(..).collect()
+        };
+        for pending in self.current.iter().chain(queued.iter()) {
+            pending.complete(Err(
+                "usage write leader panicked; row not recorded".to_string()
+            ));
+        }
+        self.store.notify_usage_batch();
+    }
+}
+
 pub struct SqliteStore {
     conn: Mutex<rusqlite::Connection>,
     write_gen: AtomicU64,
@@ -58,6 +202,14 @@ pub struct SqliteStore {
     /// read directly so backup/export sweeps over many scopes do
     /// not retain copies. Lock order: `conn` before this.
     usage_cache: Mutex<HashMap<&'static str, CachedUsageRows>>,
+    /// Group-commit state for `record_usage_detail`. Lock order:
+    /// never hold this while acquiring `conn` (the leader drops it
+    /// before executing a batch; waiters hold it only to check
+    /// their result / claim leadership, then release it to lead).
+    usage_batch: Mutex<UsageBatchState>,
+    /// Woken whenever a batch completes or leadership is handed
+    /// off. Waiters re-check their own result under `usage_batch`.
+    usage_batch_cv: Condvar,
 }
 
 fn parse_local_date_key_from_ts(ts: &str) -> String {
@@ -384,8 +536,9 @@ impl SqliteStore {
     /// Connection pragmas: WAL journal + `synchronous=NORMAL` +
     /// a busy timeout.
     ///
-    /// The per-request usage write sequence is several small
-    /// autocommit writes; under the default rollback journal with
+    /// The per-request usage write is one small transaction
+    /// (group-committed across concurrent chats, see
+    /// `record_usage_detail`); under the default rollback journal with
     /// `synchronous=FULL` each one fsyncs the journal and the DB
     /// file. WAL appends to the log instead, and `NORMAL` in WAL
     /// mode syncs the WAL only at checkpoint boundaries: commits
@@ -424,6 +577,8 @@ impl SqliteStore {
             conn: Mutex::new(conn),
             write_gen: AtomicU64::new(0),
             usage_cache: Mutex::new(HashMap::new()),
+            usage_batch: Mutex::new(UsageBatchState::default()),
+            usage_batch_cv: Condvar::new(),
         }
     }
 
@@ -2029,12 +2184,30 @@ impl SqliteStore {
     pub fn kv_set(&self, scope: &str, key: &str, value: &Value) -> Result<(), String> {
         let conn = self.lock()?;
         self.bump_write_gen();
+        Self::kv_set_conn(&conn, scope, key, &json_text(value))
+    }
+
+    fn kv_set_conn(
+        conn: &rusqlite::Connection,
+        scope: &str,
+        key: &str,
+        value_text: &str,
+    ) -> Result<(), String> {
         conn.execute(
             "INSERT INTO kv(scope, key, value) VALUES(?1, ?2, ?3) ON CONFLICT(scope, key) DO UPDATE SET value = excluded.value",
-            rusqlite::params![scope, key, json_text(value)],
+            rusqlite::params![scope, key, value_text],
         )
         .map_err(|e| e.to_string())?;
         Ok(())
+    }
+
+    fn table_exists(conn: &rusqlite::Connection, name: &str) -> bool {
+        conn.query_row(
+            "SELECT COUNT(*) > 0 FROM sqlite_master WHERE type='table' AND name=?1",
+            [name],
+            |r| r.get(0),
+        )
+        .unwrap_or(false)
     }
 
     /// Best-effort compat write for JS/oracle usageHistory table. No-op when
@@ -2042,16 +2215,18 @@ impl SqliteStore {
     pub fn insert_usage_history_compat(&self, detail: &Value) -> Result<(), String> {
         let conn = self.lock()?;
         self.bump_write_gen();
-        let has_table: bool = conn
-            .query_row(
-                "SELECT COUNT(*) > 0 FROM sqlite_master WHERE type='table' AND name='usageHistory'",
-                [],
-                |r| r.get(0),
-            )
-            .unwrap_or(false);
-        if !has_table {
+        if !Self::table_exists(&conn, "usageHistory") {
             return Ok(());
         }
+        Self::insert_usage_history_conn(&conn, detail)
+    }
+
+    /// `usageHistory` insert; caller has checked the table exists
+    /// and provides the transaction (or autocommit) context.
+    fn insert_usage_history_conn(
+        conn: &rusqlite::Connection,
+        detail: &Value,
+    ) -> Result<(), String> {
         let s = |k: &str| {
             detail
                 .get(k)
@@ -2092,16 +2267,23 @@ impl SqliteStore {
     pub fn insert_request_detail_compat(&self, key: &str, detail: &Value) -> Result<(), String> {
         let conn = self.lock()?;
         self.bump_write_gen();
-        let has_table: bool = conn
-            .query_row(
-                "SELECT COUNT(*) > 0 FROM sqlite_master WHERE type='table' AND name='requestDetails'",
-                [],
-                |r| r.get(0),
-            )
-            .unwrap_or(false);
-        if !has_table {
+        if !Self::table_exists(&conn, "requestDetails") {
             return Ok(());
         }
+        Self::insert_request_detail_conn(&conn, key, detail, &json_text(detail))
+    }
+
+    /// `requestDetails` upsert; caller has checked the table
+    /// exists. `detail_text` is `detail` serialized once by the
+    /// caller (the batch path reuses the kv row's serialization;
+    /// `json_text` and `serde_json::to_string` produce identical
+    /// bytes for a `Value`).
+    fn insert_request_detail_conn(
+        conn: &rusqlite::Connection,
+        key: &str,
+        detail: &Value,
+        detail_text: &str,
+    ) -> Result<(), String> {
         let s = |k: &str| {
             detail
                 .get(k)
@@ -2124,7 +2306,7 @@ impl SqliteStore {
                 s("model"),
                 s("connectionId"),
                 { let st=s("status"); if st.is_empty() {"ok".to_string()} else {st} },
-                serde_json::to_string(detail).unwrap_or_else(|_| "{}".to_string()),
+                detail_text,
             ],
         ).map_err(|e| e.to_string())?;
         Ok(())
@@ -2133,22 +2315,9 @@ impl SqliteStore {
     pub fn insert_usage_daily_compat(&self, detail: &Value) -> Result<(), String> {
         let conn = self.lock()?;
         self.bump_write_gen();
-        let has_table: bool = conn
-            .query_row(
-                "SELECT COUNT(*) > 0 FROM sqlite_master WHERE type='table' AND name='usageDaily'",
-                [],
-                |r| r.get(0),
-            )
-            .unwrap_or(false);
-        if !has_table {
+        if !Self::table_exists(&conn, "usageDaily") {
             return Ok(());
         }
-        let ts = detail
-            .get("timestamp")
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .to_string();
-        let date_key = parse_local_date_key_from_ts(&ts);
         // One transaction for the whole read-modify-write: the
         // daily upsert, the `_meta` ensure, and the lifetime
         // counter used to be three autocommit writes (three
@@ -2156,7 +2325,25 @@ impl SqliteStore {
         // — once, atomically. Statement order and the ignored
         // `_meta` errors are unchanged.
         let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
-        let existing: Option<String> = tx
+        Self::insert_usage_daily_conn(&tx, detail)?;
+        tx.commit().map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
+    /// Daily aggregate + lifetime counter; caller has checked
+    /// `usageDaily` exists and provides the transaction context
+    /// (the read-modify-write must not interleave with another
+    /// daily update, and a failure must roll the counter back
+    /// with the aggregate). `_meta` errors stay ignored, as
+    /// before.
+    fn insert_usage_daily_conn(conn: &rusqlite::Connection, detail: &Value) -> Result<(), String> {
+        let ts = detail
+            .get("timestamp")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string();
+        let date_key = parse_local_date_key_from_ts(&ts);
+        let existing: Option<String> = conn
             .query_row(
                 "SELECT data FROM usageDaily WHERE dateKey = ?1",
                 [&date_key],
@@ -2168,10 +2355,10 @@ impl SqliteStore {
             None => json!({"requests":0,"promptTokens":0,"completionTokens":0,"cachedTokens":0,"cost":0,"byProvider":{},"byModel":{},"byAccount":{},"byApiKey":{},"byEndpoint":{}}),
         };
         aggregate_detail_into_day(&mut day, detail);
-        tx.execute("INSERT INTO usageDaily(dateKey, data) VALUES(?1, ?2) ON CONFLICT(dateKey) DO UPDATE SET data = excluded.data", rusqlite::params![date_key, serde_json::to_string(&day).unwrap_or_else(|_| "{}".to_string())]).map_err(|e| e.to_string())?;
-        let _ =
-            tx.execute_batch("CREATE TABLE IF NOT EXISTS _meta (key TEXT PRIMARY KEY, value TEXT)");
-        let cur: i64 = tx
+        conn.execute("INSERT INTO usageDaily(dateKey, data) VALUES(?1, ?2) ON CONFLICT(dateKey) DO UPDATE SET data = excluded.data", rusqlite::params![date_key, serde_json::to_string(&day).unwrap_or_else(|_| "{}".to_string())]).map_err(|e| e.to_string())?;
+        let _ = conn
+            .execute_batch("CREATE TABLE IF NOT EXISTS _meta (key TEXT PRIMARY KEY, value TEXT)");
+        let cur: i64 = conn
             .query_row(
                 "SELECT value FROM _meta WHERE key = 'totalRequestsLifetime'",
                 [],
@@ -2181,8 +2368,262 @@ impl SqliteStore {
             .and_then(|s| s.parse().ok())
             .unwrap_or(0);
         let next = cur + 1;
-        let _ = tx.execute("INSERT INTO _meta(key, value) VALUES('totalRequestsLifetime', ?1) ON CONFLICT(key) DO UPDATE SET value = excluded.value", rusqlite::params![next.to_string()]);
-        tx.commit().map_err(|e| e.to_string())?;
+        let _ = conn.execute("INSERT INTO _meta(key, value) VALUES('totalRequestsLifetime', ?1) ON CONFLICT(key) DO UPDATE SET value = excluded.value", rusqlite::params![next.to_string()]);
+        Ok(())
+    }
+
+    /// Record one proxied request's usage detail — the kv row in
+    /// scope `usageDetails` plus the `usageHistory` /
+    /// `usageDaily` (+ lifetime counter) / `requestDetails`
+    /// compat mirrors — in a single transaction, group-committed
+    /// with concurrent callers.
+    ///
+    /// This replaces the old per-chat sequence of four separate
+    /// writes (four connection-lock acquisitions, four commits,
+    /// readers able to observe a half-recorded request, a crash
+    /// mid-sequence leaving mirrors missing). Semantics preserved
+    /// exactly:
+    ///
+    /// - Statement order per row is kv, history, daily, request
+    ///   details; rows apply in enqueue order, so daily
+    ///   aggregates, the lifetime counter, and `usageHistory`
+    ///   autoincrement ids match the old sequence.
+    /// - The kv row is primary: it is written first as a single
+    ///   statement, so if it fails that row records nothing and
+    ///   the error is returned. A failing row never rolls back
+    ///   other rows in its batch.
+    /// - Mirrors stay best-effort as before: a missing compat
+    ///   table is a no-op, and a failing mirror does not lose
+    ///   the kv row or the other mirrors. Each mirror's
+    ///   propagating write is a single statement, so SQLite
+    ///   statement atomicity isolates its failure (the daily
+    ///   mirror's lifetime-counter writes are best-effort, as
+    ///   they were in its old dedicated transaction).
+    /// - Duplicate keys upsert kv/requestDetails and append
+    ///   history/daily, as the old sequence did.
+    ///
+    /// Flush guarantee: there is no deferred queue or timer.
+    /// The call blocks until the batch transaction containing
+    /// this row commits (or fails), so `Ok` means the row is
+    /// durable to the same extent as any committed transaction
+    /// (see `configure` for WAL/`synchronous=NORMAL`), a reader
+    /// after the call sees the row, and shutdown has nothing
+    /// left to flush. Concurrent callers coalesce: the first
+    /// becomes leader and commits up to `USAGE_BATCH_MAX` queued
+    /// rows per transaction, handing leadership to a waiter
+    /// after `USAGE_LEADER_TENURE_BATCHES` batches. If a batch
+    /// fails busy/locked (definitely not committed), rows are
+    /// retried one transaction each so contention cannot lose
+    /// them; other commit failures are reported per row rather
+    /// than retried into possible duplicates.
+    pub fn record_usage_detail(&self, key: &str, detail: &Value) -> Result<(), String> {
+        // Fast path: no leader and nobody queued (the common
+        // single-chat case) — claim leadership and write this
+        // row directly, without cloning it into the queue, then
+        // drain any callers that queued during the write.
+        {
+            let mut state = self.lock_usage_batch();
+            if !state.leader_active && state.queue.is_empty() {
+                state.leader_active = true;
+                drop(state);
+                let mut guard = UsageLeaderGuard {
+                    store: self,
+                    current: Vec::new(),
+                    armed: true,
+                };
+                let result = match self.execute_usage_batch(&[(key, detail)]) {
+                    Ok(mut results) => results
+                        .pop()
+                        .unwrap_or_else(|| Err("usage batch returned no result".to_string())),
+                    Err(failure) => Err(failure.message()),
+                };
+                self.run_usage_batch_leader();
+                guard.armed = false;
+                return result;
+            }
+        }
+        let pending = Arc::new(PendingUsage {
+            key: key.to_string(),
+            detail: detail.clone(),
+            result: Mutex::new(None),
+        });
+        let mut leader = {
+            let mut state = self.lock_usage_batch();
+            state.queue.push_back(Arc::clone(&pending));
+            if state.leader_active {
+                false
+            } else {
+                state.leader_active = true;
+                true
+            }
+        };
+        'outer: loop {
+            if leader {
+                self.run_usage_batch_leader();
+            }
+            let mut state = self.lock_usage_batch();
+            loop {
+                if let Some(result) = pending.result() {
+                    return result;
+                }
+                // Leadership handoff: no leader but rows queued
+                // (this caller's among them, since its result is
+                // unset) — claim it instead of waiting forever.
+                if !state.leader_active && !state.queue.is_empty() {
+                    state.leader_active = true;
+                    leader = true;
+                    continue 'outer;
+                }
+                state = self.wait_usage_batch(state);
+            }
+        }
+    }
+
+    fn lock_usage_batch(&self) -> MutexGuard<'_, UsageBatchState> {
+        match self.usage_batch.lock() {
+            Ok(g) => g,
+            Err(poisoned) => poisoned.into_inner(),
+        }
+    }
+
+    fn wait_usage_batch<'a>(
+        &self,
+        state: MutexGuard<'a, UsageBatchState>,
+    ) -> MutexGuard<'a, UsageBatchState> {
+        match self.usage_batch_cv.wait(state) {
+            Ok(g) => g,
+            Err(poisoned) => poisoned.into_inner(),
+        }
+    }
+
+    /// Wake batch waiters. Taking the state lock first closes
+    /// the missed-wakeup race: results/leadership are recorded
+    /// before this lock is acquired, so a waiter either observes
+    /// them under the lock or is already parked in `wait`.
+    fn notify_usage_batch(&self) {
+        let _state = self.lock_usage_batch();
+        self.usage_batch_cv.notify_all();
+    }
+
+    /// Leader loop: drain and commit batches until the queue is
+    /// empty or the tenure cap is hit, then release leadership
+    /// and wake waiters (one claims leadership if rows remain).
+    fn run_usage_batch_leader(&self) {
+        let mut guard = UsageLeaderGuard {
+            store: self,
+            current: Vec::new(),
+            armed: true,
+        };
+        for _ in 0..USAGE_LEADER_TENURE_BATCHES {
+            let batch: Vec<Arc<PendingUsage>> = {
+                let mut state = self.lock_usage_batch();
+                let n = state.queue.len().min(USAGE_BATCH_MAX);
+                state.queue.drain(..n).collect()
+            };
+            if batch.is_empty() {
+                break;
+            }
+            guard.current.clone_from(&batch);
+            let items: Vec<(&str, &Value)> = batch
+                .iter()
+                .map(|pending| (pending.key.as_str(), &pending.detail))
+                .collect();
+            let results = match self.execute_usage_batch(&items) {
+                Ok(results) => results,
+                Err(failure) if batch.len() == 1 => vec![Err(failure.message())],
+                // Busy/locked: the batch transaction definitely
+                // did not commit (rolled back on drop), so retry
+                // rows individually — one row's contention cannot
+                // lose the rest, and retries cannot double-count.
+                Err(BatchFailure::Retryable(_)) => batch
+                    .iter()
+                    .map(|pending| {
+                        match self.execute_usage_batch(&[(pending.key.as_str(), &pending.detail)]) {
+                            Ok(mut results) => results.pop().unwrap_or_else(|| {
+                                Err("usage batch returned no result".to_string())
+                            }),
+                            Err(failure) => Err(failure.message()),
+                        }
+                    })
+                    .collect(),
+                // Ambiguous failure: report it for every row
+                // rather than retrying into possible duplicates.
+                Err(BatchFailure::Fatal(msg)) => batch.iter().map(|_| Err(msg.clone())).collect(),
+            };
+            for (pending, result) in batch.iter().zip(results) {
+                pending.complete(result);
+            }
+            guard.current.clear();
+            self.notify_usage_batch();
+        }
+        {
+            let mut state = self.lock_usage_batch();
+            state.leader_active = false;
+        }
+        guard.armed = false;
+        self.notify_usage_batch();
+    }
+
+    /// Commit one batch in a single transaction. Outer `Err` is
+    /// a whole-batch failure (nothing committed); inner results
+    /// are per-row (kv failure isolated per row).
+    fn execute_usage_batch(
+        &self,
+        batch: &[(&str, &Value)],
+    ) -> Result<Vec<Result<(), String>>, BatchFailure> {
+        let conn = self.lock().map_err(BatchFailure::Fatal)?;
+        // Bump while holding the connection lock, once per batch:
+        // cached usage rows invalidate exactly as for the old
+        // four writes (see `CachedUsageRows`).
+        self.bump_write_gen();
+        let tx = conn
+            .unchecked_transaction()
+            .map_err(BatchFailure::from_sqlite)?;
+        // Compat-table presence probed once per batch (one
+        // query), not once per row per mirror as the old
+        // sequence did.
+        let tables = UsageTables::probe(&tx);
+        let mut results = Vec::with_capacity(batch.len());
+        for (key, detail) in batch {
+            results.push(Self::record_usage_detail_conn(&tx, &tables, key, detail));
+        }
+        tx.commit().map_err(BatchFailure::from_sqlite)?;
+        Ok(results)
+    }
+
+    /// One row inside the batch transaction. `Err` is this
+    /// row's kv failure (nothing recorded for the row, batch
+    /// continues).
+    fn record_usage_detail_conn(
+        conn: &rusqlite::Connection,
+        tables: &UsageTables,
+        key: &str,
+        detail: &Value,
+    ) -> Result<(), String> {
+        let detail_text = json_text(detail);
+        // Kv first, single statement: on failure the statement
+        // (including any trigger writes) is rolled back by
+        // SQLite and no mirror is attempted — the old sequence's
+        // server-side semantics, without a savepoint.
+        Self::kv_set_conn(conn, "usageDetails", key, &detail_text)?;
+        // Single-statement mirrors: statement atomicity already
+        // isolates a failure; best-effort as before.
+        if tables.history {
+            let _ = Self::insert_usage_history_conn(conn, detail);
+        }
+        if tables.daily {
+            // The daily mirror's only propagating write is the
+            // aggregate upsert (single statement, atomic); the
+            // `_meta` lifetime-counter writes after it are
+            // best-effort/ignored exactly as in the old dedicated
+            // transaction, so no savepoint is needed. If the
+            // helper gains another propagating statement, it
+            // must regain one.
+            let _ = Self::insert_usage_daily_conn(conn, detail);
+        }
+        if tables.request {
+            let _ = Self::insert_request_detail_conn(conn, key, detail, &detail_text);
+        }
         Ok(())
     }
 
@@ -2802,6 +3243,54 @@ mod tests {
         let raw = store.read_raw_settings().unwrap();
         assert_eq!(raw["tunnelEnabled"], json!(true));
         assert!(raw.get("cloudEnabled").is_none());
+    }
+
+    #[test]
+    fn usage_batch_leader_handoff_drains_oversized_queue() {
+        // Queue deeper than one leader tenure
+        // (USAGE_LEADER_TENURE_BATCHES * USAGE_BATCH_MAX = 512):
+        // the claiming caller must hand leadership off and
+        // reclaim it until its own row (queued last) commits,
+        // with every queued row recorded exactly once.
+        let store = Arc::new(SqliteStore::open_in_memory().unwrap());
+        let detail = json!({
+            "provider": "openai", "model": "gpt-x",
+            "timestamp": "2026-12-13T00:00:00.000Z",
+            "promptTokens": 1, "completionTokens": 1,
+            "tokens": {"prompt_tokens": 1, "completion_tokens": 1},
+        });
+        let mut fakes = Vec::new();
+        {
+            let mut state = store.lock_usage_batch();
+            // Simulate a busy leader so the caller queues as a
+            // waiter instead of leading immediately.
+            state.leader_active = true;
+            for i in 0..600 {
+                let pending = Arc::new(PendingUsage {
+                    key: format!("fake-{i}"),
+                    detail: detail.clone(),
+                    result: Mutex::new(None),
+                });
+                state.queue.push_back(Arc::clone(&pending));
+                fakes.push(pending);
+            }
+        }
+        let caller_store = Arc::clone(&store);
+        let caller_detail = detail.clone();
+        let caller =
+            std::thread::spawn(move || caller_store.record_usage_detail("real", &caller_detail));
+        // Simulate the busy leader's tenure ending. If the caller
+        // has not queued yet it simply becomes leader itself;
+        // either way it must drain the whole queue.
+        store.lock_usage_batch().leader_active = false;
+        store.notify_usage_batch();
+        caller.join().unwrap().unwrap();
+        for pending in &fakes {
+            assert_eq!(pending.result(), Some(Ok(())));
+        }
+        assert_eq!(store.get_total_requests_lifetime().unwrap(), 601);
+        // kv rows + merged usageHistory rows.
+        assert_eq!(store.kv_get_all("usageDetails").unwrap().len(), 1202);
     }
 
     #[test]
