@@ -1,0 +1,127 @@
+//! Reproducible usage/DB benchmark (seeded, deterministic).
+//!
+//! ```sh
+//! cargo run --release -p openproxy-db --example usage_bench
+//! ```
+//!
+//! Phase W: `WRITES` iterations of the exact per-request write
+//! sequence the gateway performs (`kv_set("usageDetails")` +
+//! `insert_usage_history_compat` + `insert_usage_daily_compat` +
+//! `insert_request_detail_compat`) against a fresh file DB.
+//! Phase R: `READS` iterations of the usage-dashboard read pair
+//! (`kv_get_all("usageDetails")` + `kv_get_all("requestDetails")`)
+//! over the seeded rows; the serialized bytes are hashed so a
+//! before/after run can prove byte-identical output.
+
+use std::time::Instant;
+
+use openproxy_db::sqlite_store::SqliteStore;
+use openproxy_db::store::Store;
+use serde_json::json;
+
+const WRITES: usize = 2_000;
+const READS: usize = 50;
+
+fn detail(i: usize) -> serde_json::Value {
+    // Deterministic pseudo-varied row, shaped like the gateway's
+    // usage detail (provider/model/tokens/timestamp/ids).
+    let providers = ["openai", "anthropic", "gemini", "codex", "kiro"];
+    let models = ["gpt-x", "claude-y", "gemini-z", "o-model", "k-model"];
+    let day = 1 + (i % 28);
+    json!({
+        "id": format!("req-{i:06}"),
+        "provider": providers[i % providers.len()],
+        "model": models[(i / 7) % models.len()],
+        "tokens": {
+            "prompt_tokens": 100 + (i * 37) % 4000,
+            "completion_tokens": 50 + (i * 91) % 2000,
+            "cached_tokens": (i * 13) % 500,
+            "total_tokens": 150 + (i * 37) % 4000 + (i * 91) % 2000,
+        },
+        "timestamp": format!("2026-12-{day:02}T{:02}:{:02}:{:02}.000Z", i % 24, i % 60, (i * 7) % 60),
+        "connectionId": format!("conn-{}", i % 16),
+        "apiKey": format!("key-{}", i % 8),
+        "endpoint": "/v1/chat/completions",
+        "cost": ((i * 29) % 1000) as f64 / 10000.0,
+        "status": "ok",
+    })
+}
+
+fn fnv1a(bytes: &[u8]) -> u64 {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in bytes {
+        h ^= u64::from(*b);
+        h = h.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    h
+}
+
+fn main() {
+    let dir = std::env::temp_dir().join(format!("openproxy-usage-bench-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("temp dir");
+    let db = dir.join("bench.db");
+    let store = SqliteStore::open(&db).expect("open bench db");
+
+    let pragma = |name: &str| {
+        store
+            .query(&format!("PRAGMA {name}"), &[])
+            .ok()
+            .and_then(|rows| rows.into_iter().next())
+            .map(|row| row.to_string())
+            .unwrap_or_default()
+    };
+    println!(
+        "journal_mode={} synchronous={}",
+        pragma("journal_mode"),
+        pragma("synchronous")
+    );
+
+    // Phase W: per-request write sequence.
+    let t0 = Instant::now();
+    for i in 0..WRITES {
+        let d = detail(i);
+        let key = format!("req-{i:06}");
+        store.kv_set("usageDetails", &key, &d).expect("kv_set");
+        store.insert_usage_history_compat(&d).expect("history");
+        store.insert_usage_daily_compat(&d).expect("daily");
+        store
+            .insert_request_detail_compat(&key, &d)
+            .expect("request detail");
+    }
+    let write_elapsed = t0.elapsed();
+    println!(
+        "write: {WRITES} requests (4 writes each) in {write_elapsed:?} = {:.1} us/request",
+        write_elapsed.as_secs_f64() * 1e6 / WRITES as f64
+    );
+
+    // Phase R: dashboard read pair over the seeded rows. Only
+    // `kv_get_all` is timed (a cheap key-length checksum keeps the
+    // result observable); the byte-identity hash is computed once,
+    // outside the timed loop.
+    let mut rows_len = 0usize;
+    let mut checksum = 0usize;
+    let t0 = Instant::now();
+    for _ in 0..READS {
+        let usage = store.kv_get_all("usageDetails").expect("usage rows");
+        let details = store.kv_get_all("requestDetails").expect("detail rows");
+        rows_len = usage.len() + details.len();
+        checksum = checksum
+            .wrapping_add(usage.iter().map(|(k, _)| k.len()).sum::<usize>())
+            .wrapping_add(details.iter().map(|(k, _)| k.len()).sum::<usize>());
+    }
+    let read_elapsed = t0.elapsed();
+    let usage = store.kv_get_all("usageDetails").expect("usage rows");
+    let details = store.kv_get_all("requestDetails").expect("detail rows");
+    let bytes = serde_json::to_vec(&json!([usage, details])).expect("serialize");
+    let bytes_len = bytes.len();
+    let hash = fnv1a(&bytes);
+    std::hint::black_box(checksum);
+    println!(
+        "read: {READS} x kv_get_all(usageDetails+requestDetails) ({rows_len} rows, {bytes_len} bytes, fnv1a={hash:016x}) in {read_elapsed:?} = {:.2} ms/read",
+        read_elapsed.as_secs_f64() * 1e3 / READS as f64
+    );
+
+    drop(store);
+    let _ = std::fs::remove_dir_all(&dir);
+}

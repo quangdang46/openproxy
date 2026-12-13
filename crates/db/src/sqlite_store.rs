@@ -8,16 +8,56 @@
 //! [`crate::settings::merge_with_defaults`]; writes are atomic
 //! read-merge-write upserts.
 
+use std::collections::HashMap;
 use std::path::Path;
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 
 use serde_json::{Value, json};
 
 use crate::settings::merge_with_defaults;
 use crate::store::Store;
 
+/// One cached `kv_get_all` result for a usage scope, keyed by an
+/// exact fingerprint of everything that can change the rows:
+///
+/// - `write_gen`: bumped (while holding the connection lock) by
+///   every `SqliteStore` method that writes `kv`, `usageHistory`,
+///   `requestDetails`, or `usageDaily`, plus the raw-SQL
+///   `Store::execute`/`query` seam and `replace_snapshot`.
+///   SQLite's `data_version` does not move for same-connection
+///   writes, so this covers them.
+/// - `data_version` (`PRAGMA data_version`): incremented by SQLite
+///   whenever *another* connection (a second store in this
+///   process, or another process sharing the file) commits a
+///   change. Same-connection writes do not move it, hence
+///   `write_gen` above.
+/// - `schema_version` (`PRAGMA schema_version`): covers DDL from
+///   any connection (e.g. a compat table being dropped/created).
+///
+/// Together they are exact, not heuristic: if all three are
+/// unchanged, no write that could affect the cached rows has
+/// committed since they were read, so serving the clone is
+/// byte-identical to re-reading. There is no TTL. (Raw access to
+/// the private connection bypasses `write_gen`; it is not part of
+/// the public API.)
+type UsageRows = Vec<(String, Value)>;
+
+struct CachedUsageRows {
+    write_gen: u64,
+    data_version: i64,
+    schema_version: i64,
+    rows: Arc<UsageRows>,
+}
+
 pub struct SqliteStore {
     conn: Mutex<rusqlite::Connection>,
+    write_gen: AtomicU64,
+    /// Cache for the two large usage scopes only
+    /// (`usageDetails` / `requestDetails`); small kv scopes are
+    /// read directly so backup/export sweeps over many scopes do
+    /// not retain copies. Lock order: `conn` before this.
+    usage_cache: Mutex<HashMap<&'static str, CachedUsageRows>>,
 }
 
 fn parse_local_date_key_from_ts(ts: &str) -> String {
@@ -341,6 +381,57 @@ impl SqliteStore {
         Ok(())
     }
 
+    /// Connection pragmas: WAL journal + `synchronous=NORMAL` +
+    /// a busy timeout.
+    ///
+    /// The per-request usage write sequence is several small
+    /// autocommit writes; under the default rollback journal with
+    /// `synchronous=FULL` each one fsyncs the journal and the DB
+    /// file. WAL appends to the log instead, and `NORMAL` in WAL
+    /// mode syncs the WAL only at checkpoint boundaries: commits
+    /// survive a process crash, and only an OS crash / power loss
+    /// can drop the most recent transactions (the DB itself is
+    /// never corrupted). `busy_timeout` lets the several store
+    /// instances that share one file (server, gateway usage
+    /// writer, background refresh) wait out each other's write
+    /// locks instead of failing with `SQLITE_BUSY`.
+    ///
+    /// Best-effort: if WAL is unavailable (in-memory DB, a
+    /// filesystem without shared-memory support) the journal mode
+    /// stays as-is and `synchronous` is left at its default —
+    /// `NORMAL` is only paired with WAL, never with the rollback
+    /// journal, where it would weaken durability further.
+    fn configure(conn: &rusqlite::Connection) {
+        let _ = conn.execute_batch("PRAGMA busy_timeout = 5000");
+        let mode: Option<String> = conn
+            .query_row("PRAGMA journal_mode = WAL", [], |r| r.get(0))
+            .ok();
+        if mode
+            .as_deref()
+            .is_some_and(|m| m.eq_ignore_ascii_case("wal"))
+        {
+            let _ = conn.execute_batch("PRAGMA synchronous = NORMAL");
+        }
+    }
+
+    fn new(conn: rusqlite::Connection) -> Self {
+        Self {
+            conn: Mutex::new(conn),
+            write_gen: AtomicU64::new(0),
+            usage_cache: Mutex::new(HashMap::new()),
+        }
+    }
+
+    /// Invalidate cached usage rows after a write through this
+    /// store. Callers hold the connection lock, so a concurrent
+    /// `kv_get_all` either fingerprints before the write (old
+    /// generation, old rows) or after it (new generation) — never
+    /// a mix. Bumping on a write that later fails or turns out to
+    /// be a no-op only costs one cache miss.
+    fn bump_write_gen(&self) {
+        self.write_gen.fetch_add(1, Ordering::SeqCst);
+    }
+
     /// Open the database at `path` (parent dirs via the caller or
     /// created here), creating the tables if absent.
     pub fn open(path: &Path) -> Result<Self, String> {
@@ -350,19 +441,17 @@ impl SqliteStore {
             std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
         }
         let conn = rusqlite::Connection::open(path).map_err(|e| e.to_string())?;
+        Self::configure(&conn);
         Self::ensure_tables(&conn)?;
-        Ok(Self {
-            conn: Mutex::new(conn),
-        })
+        Ok(Self::new(conn))
     }
 
     /// In-memory store (tests, ephemeral runs).
     pub fn open_in_memory() -> Result<Self, String> {
         let conn = rusqlite::Connection::open_in_memory().map_err(|e| e.to_string())?;
+        Self::configure(&conn);
         Self::ensure_tables(&conn)?;
-        Ok(Self {
-            conn: Mutex::new(conn),
-        })
+        Ok(Self::new(conn))
     }
 
     fn lock(&self) -> Result<std::sync::MutexGuard<'_, rusqlite::Connection>, String> {
@@ -1379,6 +1468,7 @@ impl SqliteStore {
         }
         {
             let conn = self.lock()?;
+            self.bump_write_gen();
             conn.execute("DELETE FROM providerNodes WHERE id = ?1", [id])
                 .map_err(|e| e.to_string())?;
             conn.execute(
@@ -1629,12 +1719,17 @@ impl SqliteStore {
         // Compat: 9router/OpenProxy JS stores usage history in SQL table
         // `usageHistory` (not kv). Expose those rows as synthetic kv rows so the
         // Rust usage endpoints can aggregate legacy/imported DBs.
+        // These two scopes are the large ones the usage dashboard
+        // re-reads (and re-parses) on every stats/chart/logs call,
+        // so they go through the exact-fingerprint cache (see
+        // `CachedUsageRows`); the returned clone is byte-identical
+        // to a fresh read.
         if scope == "usageDetails" {
-            return self.compat_usage_details();
+            return self.cached_usage_rows("usageDetails", Self::compat_usage_details);
         }
         // Compat: JS stores per-request details in SQL table `requestDetails`.
         if scope == "requestDetails" {
-            return self.compat_request_details();
+            return self.cached_usage_rows("requestDetails", Self::compat_request_details);
         }
         let conn = self.lock()?;
         let mut stmt = conn
@@ -1656,8 +1751,59 @@ impl SqliteStore {
         Ok(out)
     }
 
-    fn compat_usage_details(&self) -> Result<Vec<(String, Value)>, String> {
+    /// `kv_get_all` for a usage scope, served from
+    /// `usage_cache` when the exact fingerprint (see
+    /// `CachedUsageRows`) is unchanged. The fingerprint and the
+    /// rows are read under the same connection-lock hold, so a
+    /// racing write through this store cannot be cached under a
+    /// pre-write fingerprint; a write through another connection
+    /// moves `data_version` before its commit is visible here.
+    fn cached_usage_rows(
+        &self,
+        scope: &'static str,
+        read: fn(&rusqlite::Connection) -> Result<UsageRows, String>,
+    ) -> Result<UsageRows, String> {
         let conn = self.lock()?;
+        let write_gen = self.write_gen.load(Ordering::SeqCst);
+        let pragma_i64 = |name: &str| -> Option<i64> {
+            conn.query_row(&format!("PRAGMA {name}"), [], |r| r.get(0))
+                .ok()
+        };
+        // A fingerprint that cannot be read exactly must never
+        // match: bypass the cache rather than guess.
+        let (Some(data_version), Some(schema_version)) =
+            (pragma_i64("data_version"), pragma_i64("schema_version"))
+        else {
+            return read(&conn);
+        };
+        if let Ok(cache) = self.usage_cache.lock()
+            && let Some(hit) = cache.get(scope)
+            && hit.write_gen == write_gen
+            && hit.data_version == data_version
+            && hit.schema_version == schema_version
+        {
+            let rows = Arc::clone(&hit.rows);
+            drop(cache);
+            drop(conn);
+            return Ok((*rows).clone());
+        }
+        let rows = Arc::new(read(&conn)?);
+        if let Ok(mut cache) = self.usage_cache.lock() {
+            cache.insert(
+                scope,
+                CachedUsageRows {
+                    write_gen,
+                    data_version,
+                    schema_version,
+                    rows: Arc::clone(&rows),
+                },
+            );
+        }
+        drop(conn);
+        Ok((*rows).clone())
+    }
+
+    fn compat_usage_details(conn: &rusqlite::Connection) -> Result<Vec<(String, Value)>, String> {
         // First: rows persisted by Rust server in kv scope usageDetails.
         let mut out = Vec::new();
         {
@@ -1766,8 +1912,7 @@ impl SqliteStore {
         Ok(out)
     }
 
-    fn compat_request_details(&self) -> Result<Vec<(String, Value)>, String> {
-        let conn = self.lock()?;
+    fn compat_request_details(conn: &rusqlite::Connection) -> Result<Vec<(String, Value)>, String> {
         let has_table: bool = conn
             .query_row(
                 "SELECT COUNT(*) > 0 FROM sqlite_master WHERE type='table' AND name='requestDetails'",
@@ -1844,6 +1989,7 @@ impl SqliteStore {
 
     pub fn kv_set(&self, scope: &str, key: &str, value: &Value) -> Result<(), String> {
         let conn = self.lock()?;
+        self.bump_write_gen();
         conn.execute(
             "INSERT INTO kv(scope, key, value) VALUES(?1, ?2, ?3) ON CONFLICT(scope, key) DO UPDATE SET value = excluded.value",
             rusqlite::params![scope, key, json_text(value)],
@@ -1856,6 +2002,7 @@ impl SqliteStore {
     /// table is missing; errors are returned to caller (caller may ignore).
     pub fn insert_usage_history_compat(&self, detail: &Value) -> Result<(), String> {
         let conn = self.lock()?;
+        self.bump_write_gen();
         let has_table: bool = conn
             .query_row(
                 "SELECT COUNT(*) > 0 FROM sqlite_master WHERE type='table' AND name='usageHistory'",
@@ -1905,6 +2052,7 @@ impl SqliteStore {
     /// table is missing; errors are returned to caller (caller may ignore).
     pub fn insert_request_detail_compat(&self, key: &str, detail: &Value) -> Result<(), String> {
         let conn = self.lock()?;
+        self.bump_write_gen();
         let has_table: bool = conn
             .query_row(
                 "SELECT COUNT(*) > 0 FROM sqlite_master WHERE type='table' AND name='requestDetails'",
@@ -1945,6 +2093,7 @@ impl SqliteStore {
 
     pub fn insert_usage_daily_compat(&self, detail: &Value) -> Result<(), String> {
         let conn = self.lock()?;
+        self.bump_write_gen();
         let has_table: bool = conn
             .query_row(
                 "SELECT COUNT(*) > 0 FROM sqlite_master WHERE type='table' AND name='usageDaily'",
@@ -1961,7 +2110,14 @@ impl SqliteStore {
             .unwrap_or("")
             .to_string();
         let date_key = parse_local_date_key_from_ts(&ts);
-        let existing: Option<String> = conn
+        // One transaction for the whole read-modify-write: the
+        // daily upsert, the `_meta` ensure, and the lifetime
+        // counter used to be three autocommit writes (three
+        // journal syncs) per request; now they commit — and sync
+        // — once, atomically. Statement order and the ignored
+        // `_meta` errors are unchanged.
+        let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+        let existing: Option<String> = tx
             .query_row(
                 "SELECT data FROM usageDaily WHERE dateKey = ?1",
                 [&date_key],
@@ -1973,10 +2129,10 @@ impl SqliteStore {
             None => json!({"requests":0,"promptTokens":0,"completionTokens":0,"cachedTokens":0,"cost":0,"byProvider":{},"byModel":{},"byAccount":{},"byApiKey":{},"byEndpoint":{}}),
         };
         aggregate_detail_into_day(&mut day, detail);
-        conn.execute("INSERT INTO usageDaily(dateKey, data) VALUES(?1, ?2) ON CONFLICT(dateKey) DO UPDATE SET data = excluded.data", rusqlite::params![date_key, serde_json::to_string(&day).unwrap_or_else(|_| "{}".to_string())]).map_err(|e| e.to_string())?;
-        let _ = conn
-            .execute_batch("CREATE TABLE IF NOT EXISTS _meta (key TEXT PRIMARY KEY, value TEXT)");
-        let cur: i64 = conn
+        tx.execute("INSERT INTO usageDaily(dateKey, data) VALUES(?1, ?2) ON CONFLICT(dateKey) DO UPDATE SET data = excluded.data", rusqlite::params![date_key, serde_json::to_string(&day).unwrap_or_else(|_| "{}".to_string())]).map_err(|e| e.to_string())?;
+        let _ =
+            tx.execute_batch("CREATE TABLE IF NOT EXISTS _meta (key TEXT PRIMARY KEY, value TEXT)");
+        let cur: i64 = tx
             .query_row(
                 "SELECT value FROM _meta WHERE key = 'totalRequestsLifetime'",
                 [],
@@ -1986,7 +2142,8 @@ impl SqliteStore {
             .and_then(|s| s.parse().ok())
             .unwrap_or(0);
         let next = cur + 1;
-        let _ = conn.execute("INSERT INTO _meta(key, value) VALUES('totalRequestsLifetime', ?1) ON CONFLICT(key) DO UPDATE SET value = excluded.value", rusqlite::params![next.to_string()]);
+        let _ = tx.execute("INSERT INTO _meta(key, value) VALUES('totalRequestsLifetime', ?1) ON CONFLICT(key) DO UPDATE SET value = excluded.value", rusqlite::params![next.to_string()]);
+        tx.commit().map_err(|e| e.to_string())?;
         Ok(())
     }
 
@@ -2065,6 +2222,7 @@ impl SqliteStore {
     }
     pub fn kv_delete(&self, scope: &str, key: &str) -> Result<(), String> {
         let conn = self.lock()?;
+        self.bump_write_gen();
         conn.execute("DELETE FROM kv WHERE scope = ?1 AND key = ?2", [scope, key])
             .map_err(|e| e.to_string())?;
         Ok(())
@@ -2384,6 +2542,7 @@ impl Store for SqliteStore {
 
     fn execute(&self, sql: &str, params: &[Value]) -> Result<usize, String> {
         let conn = self.lock()?;
+        self.bump_write_gen();
         let mut stmt = conn.prepare(sql).map_err(|e| e.to_string())?;
         let bound: Vec<rusqlite::types::Value> = params.iter().map(value_to_sql).collect();
         stmt.execute(rusqlite::params_from_iter(bound))
@@ -2392,6 +2551,9 @@ impl Store for SqliteStore {
 
     fn query(&self, sql: &str, params: &[Value]) -> Result<Vec<Value>, String> {
         let conn = self.lock()?;
+        // Raw SQL can write (e.g. INSERT ... RETURNING); treat
+        // every call as a potential write for cache invalidation.
+        self.bump_write_gen();
         let mut stmt = conn.prepare(sql).map_err(|e| e.to_string())?;
         let bound: Vec<rusqlite::types::Value> = params.iter().map(value_to_sql).collect();
         let mut rows = stmt
@@ -2838,6 +3000,177 @@ mod providers_models_tests {
         assert_eq!(store.get_total_requests_lifetime().expect("lifetime2"), 2);
     }
 
+    fn temp_db_path(tag: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "openproxy-db-test-{tag}-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        dir.join("test.db")
+    }
+
+    fn cleanup_db(path: &std::path::Path) {
+        if let Some(dir) = path.parent() {
+            let _ = std::fs::remove_dir_all(dir);
+        }
+    }
+
+    #[test]
+    fn file_db_opens_in_wal_with_normal_synchronous() {
+        let path = temp_db_path("wal");
+        {
+            let store = SqliteStore::open(&path).expect("open");
+            let conn = store.lock().expect("lock");
+            let mode: String = conn
+                .query_row("PRAGMA journal_mode", [], |r| r.get(0))
+                .expect("journal_mode");
+            assert_eq!(mode, "wal");
+            let synchronous: i64 = conn
+                .query_row("PRAGMA synchronous", [], |r| r.get(0))
+                .expect("synchronous");
+            // 1 = NORMAL (only paired with WAL; see `configure`).
+            assert_eq!(synchronous, 1);
+            let busy_timeout: i64 = conn
+                .query_row("PRAGMA busy_timeout", [], |r| r.get(0))
+                .expect("busy_timeout");
+            assert_eq!(busy_timeout, 5000);
+        }
+        cleanup_db(&path);
+    }
+
+    #[test]
+    fn usage_cache_byte_identical_and_invalidated_by_own_writes() {
+        let store = SqliteStore::open_in_memory().expect("store");
+        let detail = json!({"id":"a","timestamp":"2026-12-11T10:00:00.000Z","provider":"openai","model":"gpt-5","connectionId":"conn1","apiKey":"k","promptTokens":10,"completionTokens":5,"cachedTokens":2,"cost":0.01,"status":"ok","endpoint":"/v1/chat/completions","tokens":{"prompt_tokens":10,"completion_tokens":5,"cached_tokens":2}});
+        store.kv_set("usageDetails", "a", &detail).expect("kv");
+        store.insert_usage_history_compat(&detail).expect("hist");
+        store
+            .insert_request_detail_compat("a", &detail)
+            .expect("rd");
+
+        let first = store.kv_get_all("usageDetails").expect("rows1");
+        let first_bytes = serde_json::to_vec(&first).expect("bytes1");
+        let cached_ptr = {
+            let cache = store.usage_cache.lock().expect("cache");
+            Arc::as_ptr(&cache.get("usageDetails").expect("cached").rows)
+        };
+        // Second read: byte-identical and served from the same
+        // cached allocation (no re-read/re-parse).
+        let second = store.kv_get_all("usageDetails").expect("rows2");
+        assert_eq!(serde_json::to_vec(&second).expect("bytes2"), first_bytes);
+        {
+            let cache = store.usage_cache.lock().expect("cache");
+            assert!(std::ptr::eq(
+                cached_ptr,
+                Arc::as_ptr(&cache.get("usageDetails").expect("cached").rows)
+            ));
+        }
+        let rd_first = store.kv_get_all("requestDetails").expect("rd1");
+        assert_eq!(rd_first.len(), 1);
+        assert_eq!(
+            serde_json::to_vec(&store.kv_get_all("requestDetails").expect("rd2"))
+                .expect("rd bytes"),
+            serde_json::to_vec(&rd_first).expect("rd bytes1")
+        );
+
+        // In-place update with the same serialized length must
+        // still invalidate (write_gen, not a size/count heuristic).
+        let mut updated = detail.clone();
+        updated["model"] = json!("gpt-6");
+        store.kv_set("usageDetails", "a", &updated).expect("kv2");
+        let after_update = store.kv_get_all("usageDetails").expect("rows3");
+        assert_ne!(
+            serde_json::to_vec(&after_update).expect("bytes3"),
+            first_bytes
+        );
+        assert!(
+            after_update
+                .iter()
+                .any(|(k, v)| k == "a" && v.get("model").and_then(Value::as_str) == Some("gpt-6"))
+        );
+
+        // History insert, request-detail insert, kv delete, and
+        // snapshot replace each invalidate.
+        store.insert_usage_history_compat(&detail).expect("hist2");
+        assert_eq!(
+            store.kv_get_all("usageDetails").expect("rows4").len(),
+            after_update.len() + 1
+        );
+        store
+            .insert_request_detail_compat("b", &detail)
+            .expect("rd b");
+        assert_eq!(store.kv_get_all("requestDetails").expect("rd3").len(), 2);
+        store.kv_delete("usageDetails", "a").expect("del");
+        assert!(
+            store
+                .kv_get_all("usageDetails")
+                .expect("rows5")
+                .iter()
+                .all(|(k, _)| k != "a")
+        );
+        store.replace_snapshot(&json!({})).expect("snapshot");
+        // kv rows are gone; legacy usageHistory rows remain.
+        let after_snapshot = store.kv_get_all("usageDetails").expect("rows6");
+        assert!(!after_snapshot.is_empty());
+        assert!(
+            after_snapshot
+                .iter()
+                .all(|(k, _)| k.starts_with("usageHistory:"))
+        );
+    }
+
+    #[test]
+    fn usage_cache_invalidated_by_other_connection_writes() {
+        let path = temp_db_path("cache-xconn");
+        let detail = json!({"id":"a","timestamp":"2026-12-11T10:00:00.000Z","provider":"openai","model":"gpt-5","connectionId":"conn1","apiKey":"k","promptTokens":10,"completionTokens":5,"cost":0.01,"status":"ok","endpoint":"/v1/chat/completions","tokens":{"prompt_tokens":10,"completion_tokens":5}});
+        {
+            let store_a = SqliteStore::open(&path).expect("open a");
+            store_a.kv_set("usageDetails", "a", &detail).expect("kv a");
+            let first = store_a.kv_get_all("usageDetails").expect("rows1");
+            assert_eq!(first.len(), 1);
+            // Warm both caches on A.
+            assert_eq!(store_a.kv_get_all("requestDetails").expect("rd1").len(), 0);
+
+            // A second store (another connection, as the gateway
+            // usage writer / another process would be) writes:
+            // data_version must invalidate A's cache, including a
+            // same-length in-place update.
+            let store_b = SqliteStore::open(&path).expect("open b");
+            let mut updated = detail.clone();
+            updated["model"] = json!("gpt-6");
+            store_b.kv_set("usageDetails", "a", &updated).expect("kv b");
+            store_b
+                .insert_request_detail_compat("a", &detail)
+                .expect("rd b");
+            let after = store_a.kv_get_all("usageDetails").expect("rows2");
+            assert_eq!(after.len(), 1);
+            assert_eq!(
+                after[0].1.get("model").and_then(Value::as_str),
+                Some("gpt-6")
+            );
+            assert_eq!(store_a.kv_get_all("requestDetails").expect("rd2").len(), 1);
+
+            // Raw SQL through a bare connection (external process)
+            // also invalidates.
+            {
+                let raw = rusqlite::Connection::open(&path).expect("raw");
+                raw.execute(
+                    "INSERT INTO kv(scope, key, value) VALUES('usageDetails', 'raw', ?1)",
+                    [serde_json::to_string(&detail).expect("json")],
+                )
+                .expect("raw insert");
+            }
+            let after_raw = store_a.kv_get_all("usageDetails").expect("rows3");
+            assert_eq!(after_raw.len(), 2);
+            assert!(after_raw.iter().any(|(k, _)| k == "raw"));
+        }
+        cleanup_db(&path);
+    }
+
     #[test]
     fn kv_and_disabled_roundtrip() {
         let store = SqliteStore::open_in_memory().unwrap();
@@ -2947,6 +3280,7 @@ impl SqliteStore {
     /// `dump_store_snapshot` / db-backups export). Transactional.
     pub fn replace_snapshot(&self, snapshot: &Value) -> Result<(), String> {
         let conn = self.lock()?;
+        self.bump_write_gen();
         let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
         for t in [
             "settings",
