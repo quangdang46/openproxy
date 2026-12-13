@@ -130,7 +130,7 @@ pub fn missing_field_body(has_api_key: bool) -> (u16, Value) {
 /// POST/PATCH privilege error (`route.js:106-111,174-179`).
 pub fn privilege_error_body(is_win: bool, action: &str) -> (u16, Value) {
     let error = match (is_win, action) {
-        (true, _) => "Administrator required \u{2014} restart 9Router as Administrator",
+        (true, _) => "Administrator required \u{2014} restart OpenProxy as Administrator",
         (false, "start") => "Root or sudo password required to start MITM",
         (false, _) => "Root or sudo password required to modify DNS",
     };

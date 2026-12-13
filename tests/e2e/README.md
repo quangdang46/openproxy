@@ -76,13 +76,11 @@ re-auth, media TTS-voices validation, MCP browsermcp initialize,
 provider-specific OAuth validation sweep, web-login validation,
 simulation mode end-to-end (mock-mode chat with no connection), chat
 tool-calling via an extended mock upstream, v1 error shapes +
-models-kind sweep, and 27 static web pages (was 8). One known-fail
-check guards a product bug (`POST /api/oauth/xai/manual-code` without
-a session returns 500 instead of 4xx;
-`OPENPROXY_E2E_XAI_MANUAL_CODE=strict` enforces it). The browser
-check currently fails on missing provider-logo PNGs
-(`/providers/codebuddy-intl.png` etc. 404) — a web asset bug, kept
-strict on purpose. Note the password-change check runs last and the
+models-kind sweep, and 27 static web pages (was 8). The xAI
+manual-code check started as a known-fail and the missing
+provider-logo PNGs failed the browser check; both bugs were fixed
+in round 14, so no `checkKnownFail` guards remain and every check
+is enforced. Note the password-change check runs last and the
 browser login uses the new password (`ctx.password`); the default
 `123456` cannot be restored (new passwords need >= 8 chars).
 

@@ -20,7 +20,7 @@ use serde_json::{json, Value};
 use crate::AppState;
 
 const RESET_HINT: &str =
-    "Forgot password? Reset to default via 9Router CLI → Settings → Reset Password to Default.";
+    "Forgot password? Reset to default via OpenProxy CLI → Settings → Reset Password to Default.";
 const DEFAULT_PASSWORD: &str = "123456";
 
 fn truthy(v: Option<&Value>) -> bool {

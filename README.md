@@ -87,7 +87,8 @@ Live-provider E2E (your own key, never committed):
 
 ```sh
 OPENPROXY_LIVE_BASE_URL=https://provider.example/v1 \
-OPENPROXY_LIVE_API_KEY=... OPENPROXY_LIVE_MODEL=model-id \
+OPENPROXY_LIVE_API_KEY=... OPENPROXY_LIVE_MODEL=model-id \ \
+OPENPROXY_LIVE_MODEL=<upstream-model-id> \
   node tests/e2e/live.mjs
 ```
 

@@ -15,17 +15,13 @@ web/.astro
 node_modules
 dist
 
-# Oracle / reference trees are not part of the product image
-js
-reference
+# Docs / tests are not part of the product image
 docs
 tests
 
 # Repo tooling / docs not needed by either build stage
 .github
-scripts
 *.md
-scaffold.txt
 
 # Runtime data and local env (inject at runtime, never bake in)
 .env

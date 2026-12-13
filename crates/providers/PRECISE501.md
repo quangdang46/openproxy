@@ -1,5 +1,10 @@
 # PRECISE501 — round-6 precise-501 providers: verdicts, blockers, wiring
 
+> Historical record (2026-12-12, round 6; later rounds wired several
+> items below — see `docs/feature-matrix.md` and
+> `docs/feature-test-matrix.md` for current status). Test counts and
+> worker/coordinator references below are as recorded then.
+
 Worker J, 2026-12-12. Scope: provider-side transports in
 `crates/providers/**` only. Server wiring (`crates/server/src/lib.rs`
 `PRECISE_CHAT_PROVIDERS` / `media_gate()`) is the coordinator's; exact

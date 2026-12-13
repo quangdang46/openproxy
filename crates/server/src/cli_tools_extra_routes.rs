@@ -1468,7 +1468,7 @@ pub async fn antigravity_mitm_post(
     }
     if !mitm_privilege_ok(pwd_supplied) {
         let msg = if cfg!(windows) {
-            "Administrator required — restart 9Router as Administrator"
+            "Administrator required — restart OpenProxy as Administrator"
         } else {
             "Root or sudo password required to start MITM"
         };
@@ -1523,7 +1523,7 @@ pub async fn antigravity_mitm_patch(
     }
     if !mitm_privilege_ok(pwd_supplied) {
         let msg = if cfg!(windows) {
-            "Administrator required — restart 9Router as Administrator"
+            "Administrator required — restart OpenProxy as Administrator"
         } else {
             "Root or sudo password required to modify DNS"
         };

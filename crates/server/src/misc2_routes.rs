@@ -882,7 +882,7 @@ pub async fn headroom_start_post(State(state): State<AppState>) -> Response {
     let settings = state.store.get_settings().unwrap_or(Value::Null);
     let url = headroom_url_from_settings(&settings);
     if !is_loopback_headroom_url(&url) {
-        return (StatusCode::BAD_REQUEST, Json(json!({"error":"External Headroom proxies must be started outside 9Router","code":"EXTERNAL_PROXY"}))).into_response();
+        return (StatusCode::BAD_REQUEST, Json(json!({"error":"External Headroom proxies must be started outside OpenProxy","code":"EXTERNAL_PROXY"}))).into_response();
     }
     let port = parse_port_from_url(&url).unwrap_or(8787);
     let code_aware = settings

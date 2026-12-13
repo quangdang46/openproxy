@@ -336,7 +336,7 @@ pub async fn mitm_start_post(State(state): State<AppState>, body: Option<Json<Va
                 return (
                     StatusCode::FORBIDDEN,
                     Json(json!({
-                        "error": format!("Cannot bind port {port} ({e}). Administrator required — restart 9Router as Administrator; sudoPassword elevation is not supported on Windows."),
+                        "error": format!("Cannot bind port {port} ({e}). Administrator required — restart OpenProxy as Administrator; sudoPassword elevation is not supported on Windows."),
                         "code": "PRIVILEGE_REQUIRED",
                         "certGenerated": cert_generated,
                         "instructions": instructions,
@@ -365,7 +365,7 @@ pub async fn mitm_start_post(State(state): State<AppState>, body: Option<Json<Va
                 StatusCode::FORBIDDEN,
                 Json(json!({
                     "error": if cfg!(windows) {
-                        format!("Cannot bind port {port} ({e}). Administrator required — restart 9Router as Administrator.")
+                        format!("Cannot bind port {port} ({e}). Administrator required — restart OpenProxy as Administrator.")
                     } else {
                         format!("Cannot bind port {port} ({e}). Root or sudo password required to start MITM.")
                     },

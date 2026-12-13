@@ -12,14 +12,13 @@
 
 ## Changes
 
-- Rust implementation:
-- N-API integration:
-- Disabled legacy JS logic:
+- Backend (`crates/`):
+- Dashboard (`web/`):
 
 ## Tests
 
 - [ ] Rust unit tests PASS
-- [ ] JS↔Rust parity tests PASS
+- [ ] Web unit tests / build PASS (if `web/` touched)
 - [ ] Integration tests PASS
 - [ ] Regression tests PASS
 

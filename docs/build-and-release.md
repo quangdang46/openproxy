@@ -183,8 +183,8 @@ product's port `4623` instead of the oracle's `20128`. The build
 fails on web/workspace version drift, and on an
 `OPENPROXY_VERSION` build arg that disagrees with `Cargo.toml`
 (the arg stamps the `org.opencontainers.image.version` label;
-CI/release always pass it). `.dockerignore` keeps the oracle tree,
-docs, tests, and repo tooling out of the build context; runtime
+CI/release always pass it). `.dockerignore` keeps docs, tests, and
+repo tooling out of the build context; runtime
 data and `.env` are never baked in. Compose builds locally by
 default; tagged releases also publish a multi-arch
 (linux/amd64 + linux/arm64) image to

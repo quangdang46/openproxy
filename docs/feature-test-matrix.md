@@ -9,16 +9,16 @@ below is faked: checks that need a real account/key/device are marked
 `needs-credential` with the reason, and only their validation/status
 surface is exercised locally.
 
-Base: `main` 77e5a51f plus parallel round-14 workers' uncommitted
-changes in tree (auth/db/translator crates, web a11y, dep audit) —
-preserved untouched; this round only edited `tests/e2e/*` and this
-file. Local only, mocks/fixtures only, no credentials, CI/CD ignored.
+Base: round 14 (2026-12-13), landed and carried into this repo with
+the Rust tree. Local only, mocks/fixtures only, no credentials,
+CI/CD ignored. Counts below are the round-14 record; the grep-based
+counts (routes, test attributes, web tests) were re-verified against
+this tree on 2026-12-13.
 
 ## Evidence inventory (exact counts, 2026-12-13 working tree)
 
-- **Registered routes:** 238 unique `.route(...)` registrations in
-  `crates/server/src/lib.rs` (grep count; matches the round-6 audit's
-  238 unique / 272 literals in `docs/feature-test-matrix.md`).
+- **Registered routes:** 238 `.route(...)` registrations in
+  `crates/server/src/lib.rs` (grep count).
 - **Rust unit tests:** 1,862 `#[test]`/`#[tokio::test]` in `crates/**`
   (grep count in the dirty tree; committed baseline was 1,850 —
   parallel workers added tests). Per crate: auth 130, cli 56, core

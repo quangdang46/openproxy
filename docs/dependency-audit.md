@@ -239,3 +239,107 @@ HTTP/3 later does not inherit known DoS/panic bugs.
 - Files changed: `Cargo.lock` (20 lines), `web/package.json`
   (4 range bumps + `pnpm.overrides`), `web/pnpm-lock.yaml`
   (511 lines), this doc. No source, manifest (Rust), or CI changes.
+
+## Round 15 major-upgrade evaluation — 2026-12-13 (scratch only, NOT applied)
+
+Evaluated in a scratch copy (`/tmp/op-r15b`, since wiped by a VM
+restart; web build rerun from `~/.cache/op-r15b-home/web` because
+`/tmp` is a 512MiB tmpfs and a pnpm virtual-store outside the
+project broke Astro 7 module resolution). No main-tree files were
+changed except this section. Latest versions seen: astro 7.5.1,
+@astrojs/react 7.1.10, monaco-editor 0.58.0, dompurify 3.5.1,
+sharp 0.35.6, zod 4.6.7, css-what 8.1.0, esbuild 0.28.2,
+minimatch 11.0.13, rsa 0.10.0, x25519-dalek 3.0.0,
+curve25519-dalek 5.1.0.
+
+### Web: Astro 5→7 set works; advisories 46 → 0
+
+Scratch changes that were installed, tested, and built:
+
+- `web/package.json`: `astro ^5.18.1→^7.5.1`,
+  `@astrojs/react ^4.2.1→^7.1.10`, `monaco-editor ^0.55.1→^0.58.0`,
+  **remove `@astrojs/tailwind`** (latest 6.0.2 peers astro ≤5 only;
+  Tailwind 3 already runs via `postcss.config.mjs` +
+  `@tailwind` directives in `global.css`), `engines.node
+  >=20.3.0→>=22.23.4` (astro 7 requirement; Dockerfile/CI already
+  node:24, but `docs/build-and-release.md` "Node ≥ 20.3" line needs
+  updating when applied). Overrides: remove `vite ^6.4.4` and
+  `devalue ^5.9.3` (astro 7 needs vite 8 / devalue 6), add
+  `dompurify ^3.5.1`, `css-what ^8.1.0`, `css-select ^7.0.0`,
+  `minimatch ^11.0.8`, `esbuild ^0.28.1`.
+- `web/astro.config.mjs`: drop tailwind integration and
+  `experimentalReact`; `manualChunks` object → function form
+  (vite 8/rolldown rejects the object form).
+- `web/src/components/MonacoEditor.tsx`: worker imports
+  `monaco-editor/esm/vs/editor/editor.worker?worker` →
+  `monaco-editor/editor/editor.worker?worker` (same for
+  `language/json/json.worker`); monaco 0.58's exports map
+  (`./*` → `./esm/vs/*.js`) breaks the old paths — this was the
+  only build failure before the fix.
+- Lockfile resolves: astro 7.5.1, vite 8.4.2, sharp 0.35.6
+  (astro 7 optional `^0.35.4`), zod 4.6.7, dompurify 3.5.1,
+  css-what 8.1.0 / css-select 7.0.0 (svgo 4.1.0 still declares
+  css-what ^7 / css-select ^6, hence overrides), minimatch
+  11.0.13 (eslint stayed 10.9.0; eslint 10.17.0 would also fix it
+  via minimatch ^11.0.5, untested), devalue 6.0.4. The esbuild
+  override made pnpm drop esbuild entirely (vite 8 optional peer
+  `^0.27.0 || ^0.28.0` left unsatisfied) and the build passed
+  without it; adding `esbuild ^0.28.2` as a devDependency to
+  satisfy the peer is the alternative if a future vite needs it.
+  Astro 6.4.8 was rejected: still sharp `^0.34.0` + esbuild
+  `^0.27.3`, so it does not clear sharp/esbuild.
+- Monaco 0.58.0 still exact-pins dompurify 3.4.17 (< 3.5.0), so
+  the dompurify override is still required; editor runtime smoke
+  test in a real browser was **not** done (build + worker chunks
+  verified only).
+- Verification (scratch): `pnpm install --frozen-lockfile
+  --ignore-scripts` clean, no peer warnings; `node --test
+  tests/*.test.ts` 40/40; `check:providers` OK; `pnpm build`
+  exit 0, **249 pages**, Tailwind utilities present in dist CSS
+  (`.bg-brand-coral{…}`), monaco editor/json workers bundled.
+  Warnings: lightningcss `Unknown at rule: @theme` (pre-existing
+  Tailwind-v4 syntax at `global.css:303`, inert under v3),
+  terser chunk timings (build ~6min under parallel load).
+  Bulk-advisory re-audit of the new lockfile: **0 advisories**
+  (same script reproduces 46 on the current lockfile).
+
+### Rust: rsa 0.10 + x25519-dalek 3 migration compiles; audit 2 → 0
+
+Scratch migration (16 files, ~+203/−168 plus Cargo.lock) reached
+`cargo check -j2 -p openproxy-auth -p openproxy-core
+-p openproxy-providers` **exit 0** and `cargo audit --no-fetch`
+on the scratch lock: **0 vulnerabilities**, only the chrono
+unmaintained warning. `cargo test -p openproxy-auth
+-p openproxy-providers` was still compiling when a VM restart
+wiped the scratch — **test result unknown, not claimed**; server
+crate and clippy were not run. Coordinator must re-apply and run
+full verify. API changes required:
+
+- Manifests: `rsa 0.9→0.10` everywhere with features
+  `["getrandom","pkcs1v15","sha1"]` (auth; pkcs1v15/sha1 are now
+  opt-in), `["getrandom","pkcs1v15"]` (providers, server+dev),
+  `{version="0.10", features=["pkcs1v15"]}` (core, still no
+  getrandom); `x25519-dalek 2→3` (auth, `static_secrets` kept;
+  pulls curve25519-dalek 5.1.0, API at the one call site
+  unchanged); new direct deps `getrandom = "0.4"` (auth,
+  providers, server dev, core dev replacing `rand_core = "0.6"`),
+  `num-bigint = "0.4"` (auth), auth `sha1 0.10→0.11`.
+- `rsa::RsaPrivateKey/RsaPublicKey` (deprecated aliases) →
+  `rsa::PrivateKey/PublicKey`; pkcs1 trait names
+  (`DecodeRsaPublicKey` etc.) unchanged.
+- `rsa::BigUint` is gone: EC math in `oidc_jwt.rs` moves to
+  `num_bigint::BigUint` (one `bits()` u64 cast), JWK construction
+  uses `rsa::BoxedUint::from_be_slice_vartime(&n/e)`;
+  `pubkey.n()/e().to_bytes_be()` →
+  `.to_be_bytes_trimmed_vartime()`.
+- `rsa::rand_core::OsRng` is gone (rand_core 0.10):
+  `getrandom::SysRng` + `TryRng::try_fill_bytes`;
+  `CoreRng` (core) and `PoolRng` (providers) re-implemented as
+  `TryRng<Error=Infallible> + TryCryptoRng`.
+- Digest ecosystem: rsa 0.10 needs digest 0.11 types, workspace
+  sha2 stays 0.10 for hashing; scheme type params switch to
+  `rsa::sha2::Sha256/384/512` (auth sha1 bumped to 0.11 instead).
+  Generics moved onto the type: `rsa::Oaep::<D>::new()`,
+  `rsa::Pss::<D>::new()`, `rsa::Oaep::<D,M>::new_with_mgf_hash()`,
+  `…::new_with_mgf_hash_and_label(l.as_bytes().to_vec())`.
+  `Pkcs1v15Sign::new::<D>()` unchanged.

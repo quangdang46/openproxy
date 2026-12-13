@@ -5,6 +5,5 @@ JavaScript-value semantics for the OpenProxy Rust backend: truthiness,
 transport for values JSON cannot express (`undefined`, lone surrogates,
 NaN/Infinity/-0, byte arrays).
 
-This is the clean successor of the former `rust/js-bridge` scaffold helper.
-Domain crates depend on it as `js-values`; the old micro-crates under
-`rust/` are being restructured into domain crates under `crates/`.
+Domain crates depend on it as `js-values` (path dependency within the
+workspace).
