@@ -705,7 +705,7 @@ export function TtsExampleCard({ providerId }: { providerId: string }) {
             </pre>
           </div>
 
-          {error && <p className="text-xs text-red-700 dark:text-red-400 break-words">{error}</p>}
+          {error && <p role="alert" className="text-xs text-red-700 dark:text-red-400 break-words">{error}</p>}
 
           {audioUrl ? (
             <div>
@@ -796,7 +796,7 @@ export function TtsExampleCard({ providerId }: { providerId: string }) {
             </div>
 
             <div className="overflow-y-auto flex-1 p-2">
-              {modalError && <p className="text-xs text-red-700 dark:text-red-400 px-2 py-1">{modalError}</p>}
+              {modalError && <p role="alert" className="text-xs text-red-700 dark:text-red-400 px-2 py-1">{modalError}</p>}
               {modalLoading ? (
                 <p className="text-xs text-text-muted px-2 py-3">Loading...</p>
               ) : (

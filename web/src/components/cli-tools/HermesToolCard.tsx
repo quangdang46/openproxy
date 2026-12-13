@@ -1,6 +1,7 @@
 "use client";
 
 import { disclosureKeyDown } from "@/shared/utils/disclosure";
+import { announceCopy } from "@/shared/hooks/useCopyToClipboard";
 import { useState, useEffect, useRef } from "react";
 import type { ChangeEvent } from "react";
 import { Card, Button, ModelSelectModal, ManualConfigModal } from "@/shared/components";
@@ -228,10 +229,11 @@ export default function HermesToolCard({
   const copyCommand = async (cmd: string): Promise<void> => {
     try {
       await navigator.clipboard.writeText(cmd);
+      announceCopy();
       setCopiedCommand(cmd);
       setTimeout(() => setCopiedCommand(""), 2000);
     } catch (error) {
-      console.log("Copy failed", error);
+      announceCopy("Copy failed");
     }
   };
 
@@ -666,7 +668,7 @@ export default function HermesToolCard({
               </div>
 
               {message && (
-                <div className={`flex items-center gap-2 px-2 py-1.5 rounded text-xs ${message.type === "success" ? "bg-green-500/10 text-green-800 dark:text-green-400" : "bg-red-500/10 text-red-700 dark:text-red-400"}`}>
+                <div role={message.type === "success" ? "status" : "alert"} className={`flex items-center gap-2 px-2 py-1.5 rounded text-xs ${message.type === "success" ? "bg-green-500/10 text-green-800 dark:text-green-400" : "bg-red-500/10 text-red-700 dark:text-red-400"}`}>
                   <span aria-hidden="true" className="material-symbols-outlined text-[14px]">{message.type === "success" ? "check_circle" : "error"}</span>
                   <span>{message.text}</span>
                 </div>

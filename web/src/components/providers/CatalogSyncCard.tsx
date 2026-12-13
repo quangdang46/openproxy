@@ -99,7 +99,7 @@ export default function CatalogSyncCard() {
             </p>
           )}
           {error && !failed && (
-            <p className="mt-1 text-xs text-red-700 dark:text-red-400">{error}</p>
+            <p role="alert" className="mt-1 text-xs text-red-700 dark:text-red-400">{error}</p>
           )}
         </div>
         <div className="flex shrink-0 gap-2">

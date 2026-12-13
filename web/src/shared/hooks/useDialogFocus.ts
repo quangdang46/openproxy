@@ -15,6 +15,11 @@ import { useEffect, useRef } from "react";
  * role="dialog" aria-modal="true" (plus aria-labelledby/aria-label).
  * Nested dialogs (e.g. ConfirmModal inside PricingModal) stack: only the
  * topmost dialog traps Tab and answers Escape.
+ *
+ * While open, everything outside the dialog is also made inert (see
+ * inertBackground): aria-modal alone does not stop screen-reader
+ * virtual-cursor browsing or pointer hits on the page underneath in
+ * every browser, and the Tab trap only covers keyboard focus.
  */
 
 const FOCUSABLE =
@@ -23,10 +28,48 @@ const FOCUSABLE =
 // Panels of currently-open dialogs, innermost last.
 const openStack: HTMLElement[] = [];
 
-function focusableIn(panel: HTMLElement): HTMLElement[] {
+export function focusableIn(panel: HTMLElement): HTMLElement[] {
   return Array.from(panel.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
     (el) => el.offsetParent !== null || el === document.activeElement,
   );
+}
+
+/**
+ * Make everything outside `root` inert; returns a restore function.
+ *
+ * Walks from `root` up to <body>, inerting each ancestor's other
+ * children. Only elements this call actually flipped are restored, so
+ * stacked dialogs compose: an inner dialog inerting the outer panel's
+ * content does not un-inert the page when it closes, and vice versa.
+ *
+ * Exempt siblings, which must stay live above/behind a modal:
+ * - [data-live-region]: toast stack and the clipboard announcer —
+ *   inerting them would swallow the very announcements (action errors,
+ *   "Copied") a modal produces.
+ * - [data-dialog-overlay]: the click-to-close backdrop. Callers pass
+ *   the dialog wrapper as root (panel's parent) so the overlay inside
+ *   it is untouched anyway; the mobile nav drawer passes itself as
+ *   root with its overlay as a sibling, hence the marker.
+ */
+export function inertBackground(root: HTMLElement): () => void {
+  const flipped: HTMLElement[] = [];
+  let node: HTMLElement | null = root;
+  while (node && node !== document.body) {
+    const parent: HTMLElement | null = node.parentElement;
+    if (!parent) break;
+    for (const sibling of Array.from(parent.children)) {
+      if (sibling === node || !(sibling instanceof HTMLElement)) continue;
+      if (sibling.inert) continue;
+      if (sibling.hasAttribute("data-live-region")) continue;
+      if (sibling.hasAttribute("data-dialog-overlay")) continue;
+      sibling.inert = true;
+      flipped.push(sibling);
+    }
+    node = parent;
+  }
+  return () => {
+    for (const el of flipped) el.inert = false;
+  };
 }
 
 export function useDialogFocus<T extends HTMLElement = HTMLDivElement>(
@@ -52,6 +95,10 @@ export function useDialogFocus<T extends HTMLElement = HTMLDivElement>(
     openStack.push(panel);
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
+    // Inert from the wrapper (panel + overlay) outward, so the
+    // overlay's click-to-close keeps working. Inerting the trigger
+    // drops focus to <body>; initial focus below lands it in-panel.
+    const restoreBackground = inertBackground(panel.parentElement ?? panel);
 
     // Initial focus: explicit autofocus, else first form field, else first
     // focusable, else the panel itself (needs tabIndex={-1}).
@@ -102,6 +149,9 @@ export function useDialogFocus<T extends HTMLElement = HTMLDivElement>(
       if (openStack.length === 0) {
         document.body.style.overflow = prevOverflow;
       }
+      // Un-inert before restoring focus: focus() on an inert element
+      // is a no-op, and the trigger lives in the inert background.
+      restoreBackground();
       if (previouslyFocused && document.contains(previouslyFocused)) {
         previouslyFocused.focus();
       }

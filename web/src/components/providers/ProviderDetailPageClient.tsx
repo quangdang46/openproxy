@@ -1991,7 +1991,7 @@ export default function ProviderDetailPageClient() {
           })()}
         </div>
         {!!modelsTestError && (
-          <p className="text-xs text-red-700 dark:text-red-400 mb-3 break-words">{modelsTestError}</p>
+          <p role="alert" className="text-xs text-red-700 dark:text-red-400 mb-3 break-words">{modelsTestError}</p>
         )}
         {renderModelsSection()}
       </Card>

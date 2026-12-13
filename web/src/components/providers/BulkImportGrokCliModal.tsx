@@ -268,12 +268,12 @@ export default function BulkImportGrokCliModal({ isOpen, onClose, onSuccess }: B
         )}
 
         {parseError && (
-          <p className="text-xs text-red-700 dark:text-red-400 break-words">{parseError}</p>
+          <p role="alert" className="text-xs text-red-700 dark:text-red-400 break-words">{parseError}</p>
         )}
 
         {result && result.failed > 0 && (
           <div className="flex flex-col gap-2">
-            <div className="text-sm font-medium text-yellow-800 dark:text-yellow-400">
+            <div role="status" className="text-sm font-medium text-yellow-800 dark:text-yellow-400">
               ✗ {result.failed} failed
             </div>
             {failedItems.length > 0 && (

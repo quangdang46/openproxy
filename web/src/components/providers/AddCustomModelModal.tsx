@@ -124,13 +124,13 @@ export default function AddCustomModelModal({ isOpen, providerAlias, providerDis
         </div>
 
         {testStatus === "ok" && (
-          <div className="flex items-center gap-2 text-sm text-green-800 dark:text-green-400">
+          <div role="status" className="flex items-center gap-2 text-sm text-green-800 dark:text-green-400">
             <span aria-hidden="true" className="material-symbols-outlined text-base">check_circle</span>
             Model is reachable
           </div>
         )}
         {testStatus === "error" && (
-          <div className="flex items-start gap-2 text-sm text-red-700 dark:text-red-400">
+          <div role="alert" className="flex items-start gap-2 text-sm text-red-700 dark:text-red-400">
             <span aria-hidden="true" className="material-symbols-outlined text-base shrink-0">cancel</span>
             <span>{testError || "Model not reachable"}</span>
           </div>

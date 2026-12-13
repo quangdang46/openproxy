@@ -709,7 +709,7 @@ export default function GenericCliToolCard({
 
               {/* Messages */}
               {message && (
-                <div
+                <div role={message.type === "success" ? "status" : "alert"}
                   className={`p-3 rounded-lg text-sm ${
                     message.type === "success"
                       ? "bg-green-500/10 text-green-800 dark:text-green-400 border border-green-500/20"

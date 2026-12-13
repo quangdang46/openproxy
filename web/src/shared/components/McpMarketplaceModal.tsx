@@ -203,7 +203,7 @@ export default function McpMarketplaceModal({
         </div>
 
         {error && (
-          <div className="px-2 py-1.5 rounded text-xs bg-red-500/10 text-red-700 dark:text-red-400">{error}</div>
+          <div role="alert" className="px-2 py-1.5 rounded text-xs bg-red-500/10 text-red-700 dark:text-red-400">{error}</div>
         )}
 
         {loading && (
@@ -295,7 +295,7 @@ export default function McpMarketplaceModal({
                         </p>
                       )}
                       {!isLoadingTools && cache?.error && !cache?.requiresAuth && (
-                        <p className="text-[10px] text-red-700 dark:text-red-400 bg-red-500/10 px-2 py-1 rounded">
+                        <p role="alert" className="text-[10px] text-red-700 dark:text-red-400 bg-red-500/10 px-2 py-1 rounded">
                           Probe failed: {cache.error}
                         </p>
                       )}

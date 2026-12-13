@@ -293,7 +293,7 @@ export default function XiaomiMimoAuthModal({ isOpen, onSuccess, onClose }: Xiao
           {sessBusy ? "Starting..." : "Choose cluster & sign in"}
         </Button>
       )}
-      {sessError && <p className="text-[11px] text-red-700 dark:text-red-400">{sessError}</p>}
+      {sessError && <p role="alert" className="text-[11px] text-red-700 dark:text-red-400">{sessError}</p>}
     </div>
   );
 
@@ -331,7 +331,7 @@ export default function XiaomiMimoAuthModal({ isOpen, onSuccess, onClose }: Xiao
             </div>
 
             {error && (
-              <div className="bg-red-50 dark:bg-red-900/20 p-3 rounded-lg border border-red-200 dark:border-red-800">
+              <div role="alert" className="bg-red-50 dark:bg-red-900/20 p-3 rounded-lg border border-red-200 dark:border-red-800">
                 <p className="text-sm text-red-700 dark:text-red-400">{error}</p>
               </div>
             )}

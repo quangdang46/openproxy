@@ -185,7 +185,7 @@ export default function CursorAuthModal({ isOpen, onSuccess, onClose }: CursorAu
 
             {/* Error Display */}
             {error && (
-              <div className="bg-red-50 dark:bg-red-900/20 p-3 rounded-lg border border-red-200 dark:border-red-800">
+              <div role="alert" className="bg-red-50 dark:bg-red-900/20 p-3 rounded-lg border border-red-200 dark:border-red-800">
                 <p className="text-sm text-red-700 dark:text-red-400">{error}</p>
               </div>
             )}

@@ -6,6 +6,7 @@ import Sidebar from "../Sidebar";
 import Header from "../Header";
 import React from "react";
 import { initializeApp } from "@/shared/services/initializeApp";
+import { focusableIn, inertBackground } from "@/shared/hooks/useDialogFocus";
 
 interface DashboardLayoutProps {
   children: React.ReactNode;
@@ -72,6 +73,21 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
       return;
     }
     sidebarWasOpen.current = true;
+    // The open drawer is a modal dialog (role/aria-modal below): make
+    // the page behind it inert, like useDialogFocus does for modals.
+    // The overlay (data-dialog-overlay) and toast stack
+    // (data-live-region) stay live. Restored in cleanup, before the
+    // closed-branch effect returns focus to the menu button.
+    const restoreBackground = mobileSidebarRef.current
+      ? inertBackground(mobileSidebarRef.current)
+      : () => {};
+    // Resizing/rotating to desktop hides the drawer (lg:hidden) but
+    // would leave sidebarOpen — and now an inert <main> — behind.
+    const desktop = window.matchMedia("(min-width: 1024px)");
+    const onDesktop = () => {
+      if (desktop.matches) setSidebarOpen(false);
+    };
+    desktop.addEventListener("change", onDesktop);
     // Move focus into the drawer so keyboard/SR users land on the nav
     // they just opened instead of staying behind the overlay. Deferred
     // a tick: the drawer's visibility transition still computes
@@ -89,12 +105,37 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
       }, ms),
     );
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setSidebarOpen(false);
+      const drawer = mobileSidebarRef.current;
+      if (!drawer) return;
+      // A modal opened from inside the sidebar (update/promo) is the
+      // topmost dialog: it owns Escape and the Tab trap, not us.
+      if (drawer.querySelector('[role="dialog"]')) return;
+      if (e.key === "Escape") {
+        setSidebarOpen(false);
+        return;
+      }
+      if (e.key !== "Tab") return;
+      // Trap Tab inside the drawer (inert already blocks the page,
+      // but focus would otherwise fall to <body>/browser chrome).
+      const items = focusableIn(drawer);
+      if (items.length === 0) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      const active = document.activeElement;
+      if (e.shiftKey && (active === first || !drawer.contains(active))) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && (active === last || !drawer.contains(active))) {
+        e.preventDefault();
+        first.focus();
+      }
     };
     document.addEventListener("keydown", onKey);
     return () => {
       focusTimers.forEach(clearTimeout);
       document.removeEventListener("keydown", onKey);
+      desktop.removeEventListener("change", onDesktop);
+      restoreBackground();
     };
   }, [sidebarOpen]);
 
@@ -109,7 +150,9 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
       >
         Skip to main content
       </a>
-      <div className="fixed top-4 right-4 z-[80] flex w-[min(92vw,380px)] flex-col gap-2">
+      {/* data-live-region: exempt from dialog inert background so
+          toasts raised from inside a modal still announce. */}
+      <div data-live-region="true" className="fixed top-4 right-4 z-[80] flex w-[min(92vw,380px)] flex-col gap-2">
         {notifications.map((n) => {
           const style = getToastStyle(n.type);
           return (
@@ -143,6 +186,8 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
       {/* Mobile sidebar overlay */}
       {sidebarOpen && (
         <div
+          data-dialog-overlay="true"
+          aria-hidden="true"
           className="fixed inset-0 z-40 bg-black/20 lg:hidden"
           onClick={() => setSidebarOpen(false)}
         />
@@ -157,6 +202,12 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
       <div
         ref={mobileSidebarRef}
         id="mobile-sidebar"
+        // Modal-dialog semantics only while open; closed, the
+        // invisible drawer is out of the tab order/a11y tree via
+        // visibility and must not claim to be a dialog.
+        role={sidebarOpen ? "dialog" : undefined}
+        aria-modal={sidebarOpen ? "true" : undefined}
+        aria-label={sidebarOpen ? "Dashboard navigation" : undefined}
         className={`fixed inset-y-0 left-0 z-50 transform lg:hidden transition-[transform,visibility] duration-300 ease-in-out ${
           sidebarOpen ? "translate-x-0 visible" : "-translate-x-full invisible"
         }`}

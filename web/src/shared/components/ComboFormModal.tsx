@@ -515,7 +515,7 @@ export function ComboFormModal({ isOpen, combo, onClose, onSave, activeProviders
                   <input value={name} onChange={handleNameChange} placeholder="my-combo"
                     className="flex-1 min-w-0 rounded-r border border-black/10 dark:border-white/10 bg-white dark:bg-black/20 px-2 py-1.5 font-mono text-sm outline-none focus:border-primary" />
                 </div>
-                {nameError && <p className="text-[11px] text-red-700 dark:text-red-400 mt-0.5">{nameError}</p>}
+                {nameError && <p role="alert" className="text-[11px] text-red-700 dark:text-red-400 mt-0.5">{nameError}</p>}
               </>
             ) : (
               <Input

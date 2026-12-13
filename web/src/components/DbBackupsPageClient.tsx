@@ -45,7 +45,7 @@ function StatusAlert({ status }: { status: StatusMessage | null }) {
       ? "border-red-300 bg-red-50 text-red-800 dark:border-red-700 dark:bg-red-900/30 dark:text-red-200"
       : "border-blue-300 bg-blue-50 text-blue-800 dark:border-blue-700 dark:bg-blue-900/30 dark:text-blue-200";
   return (
-    <div className={`mt-3 rounded-md border px-3 py-2 text-sm ${cls}`}>{status.text}</div>
+    <div role={status.type === "error" ? "alert" : "status"} className={`mt-3 rounded-md border px-3 py-2 text-sm ${cls}`}>{status.text}</div>
   );
 }
 

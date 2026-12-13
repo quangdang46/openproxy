@@ -596,7 +596,7 @@ export default function TokenSaverPageClient() {
               )}
             </div>
             {extrasActionError && (
-              <p className="text-xs text-error mt-1">{extrasActionError}</p>
+              <p role="alert" className="text-xs text-error mt-1">{extrasActionError}</p>
             )}
             {restartingProxy && (
               <p className="text-xs text-text-muted mt-1">Restarting proxy…</p>
@@ -853,7 +853,7 @@ export default function TokenSaverPageClient() {
             </div>
           )}
           {headroomActionError && (
-            <p className="text-sm text-warning">{headroomActionError}</p>
+            <p role="alert" className="text-sm text-warning">{headroomActionError}</p>
           )}
           <div className="flex gap-2">
             <Button

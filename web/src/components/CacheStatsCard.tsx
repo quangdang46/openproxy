@@ -57,7 +57,7 @@ export default function CacheStatsCard() {
         Response Cache
       </h2>
       {error ? (
-        <p className="text-sm text-text-muted">Unavailable: {error}</p>
+        <p role="alert" className="text-sm text-text-muted">Unavailable: {error}</p>
       ) : !stats ? (
         <p className="text-sm text-text-muted">Loading…</p>
       ) : (

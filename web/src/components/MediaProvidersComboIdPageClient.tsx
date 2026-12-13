@@ -351,7 +351,7 @@ export default function MediaProvidersComboIdPageClient() {
             {curlExample}
           </pre>
           {testError && (
-            <p className="mt-3 text-xs text-red-700 dark:text-red-400 break-words">{testError}</p>
+            <p role="alert" className="mt-3 text-xs text-red-700 dark:text-red-400 break-words">{testError}</p>
           )}
           {testResult && (
             <div className="mt-3 flex flex-col gap-3">

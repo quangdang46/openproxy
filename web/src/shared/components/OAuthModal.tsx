@@ -703,7 +703,7 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
         )}
 
         {step === "error" && (
-          <div className="text-center py-6">
+          <div role="alert" className="text-center py-6">
             <div className="size-16 mx-auto mb-4 rounded-full bg-red-100 dark:bg-red-900/30 flex items-center justify-center">
               <span aria-hidden="true" className="material-symbols-outlined text-3xl text-red-700 dark:text-red-400">error</span>
             </div>

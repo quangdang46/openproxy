@@ -490,7 +490,7 @@ api_key = "${keyToUse}"
               </div>
 
               {message && (
-                <div
+                <div role={message.type === "success" ? "status" : "alert"}
                   className={`flex items-center gap-2 px-2 py-1.5 rounded text-xs ${
                     message.type === "success"
                       ? "bg-green-500/10 text-green-800 dark:text-green-400"

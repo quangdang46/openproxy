@@ -86,7 +86,7 @@ export default function ChangelogModal({ isOpen, onClose }: ChangelogModalProps)
             </div>
           )}
           {error && (
-            <div className="text-red-700 dark:text-red-400 py-4">Failed to load changelog: {error}</div>
+            <div role="alert" className="text-red-700 dark:text-red-400 py-4">Failed to load changelog: {error}</div>
           )}
           {!loading && !error && html && (
             <div

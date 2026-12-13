@@ -1486,7 +1486,7 @@ function AddOpenAICompatibleModal({ isOpen, onClose, onCreated }) {
     return (
       <div className="flex flex-col gap-1">
         <Badge variant="error">Invalid</Badge>
-        {error && <span className="text-sm text-red-700 dark:text-red-400">{error}</span>}
+        {error && <span role="alert" className="text-sm text-red-700 dark:text-red-400">{error}</span>}
       </div>
     );
   };
@@ -1676,7 +1676,7 @@ function AddAnthropicCompatibleModal({ isOpen, onClose, onCreated }) {
     return (
       <div className="flex flex-col gap-1">
         <Badge variant="error">Invalid</Badge>
-        {error && <span className="text-sm text-red-700 dark:text-red-400">{error}</span>}
+        {error && <span role="alert" className="text-sm text-red-700 dark:text-red-400">{error}</span>}
       </div>
     );
   };

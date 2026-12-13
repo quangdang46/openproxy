@@ -325,7 +325,7 @@ export default function MitmToolCard({
               onKeyDown={(e: KeyboardEvent<HTMLInputElement>) => { if (e.key === "Enter" && !loading) handleConfirmPassword(); }}
             />
             {modalError && (
-              <div className="flex items-center gap-2 px-2 py-1.5 rounded text-xs bg-red-500/10 text-red-700 dark:text-red-400">
+              <div role="alert" className="flex items-center gap-2 px-2 py-1.5 rounded text-xs bg-red-500/10 text-red-700 dark:text-red-400">
                 <span aria-hidden="true" className="material-symbols-outlined text-[14px]">error</span>
                 <span>{modalError}</span>
               </div>

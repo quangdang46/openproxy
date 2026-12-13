@@ -110,12 +110,13 @@ export default function BulkImportCodexModal({ isOpen, onClose, onSuccess }: Bul
         />
 
         {parseError && (
-          <p className="text-xs text-red-700 dark:text-red-400 break-words">{parseError}</p>
+          <p role="alert" className="text-xs text-red-700 dark:text-red-400 break-words">{parseError}</p>
         )}
 
         {result && (
           <div className="flex flex-col gap-2">
             <div
+              role="status"
               className={`text-sm font-medium ${
                 result.failed > 0 ? "text-yellow-800 dark:text-yellow-400" : "text-green-800 dark:text-green-400"
               }`}
