@@ -1610,6 +1610,7 @@ dependencies = [
  "chrono",
  "getrandom 0.4.4",
  "hmac 0.12.1",
+ "iana-time-zone",
  "js-values",
  "openproxy-db",
  "rand 0.9.5",

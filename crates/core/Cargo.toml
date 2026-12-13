@@ -17,7 +17,6 @@ js-values = { path = "../js-values" }
 regex = "1"
 sha2 = { version = "0.10", features = ["oid"] }
 hmac = "0.12"
-chrono = { version = "0.4", default-features = false, features = ["std", "alloc", "clock"] }
 url = "2"
 rand = "0.9"
 unicode-normalization = "0.1"
@@ -26,7 +25,20 @@ openproxy-db = { path = "../db" }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "socks"] }
 rsa = { version = "0.10", default-features = false, features = ["std", "encoding", "pkcs1v15"] }
 
+# Chrono remains only where the internal time_compat implementation
+# cannot go: Windows local-zone conversion is kernel32 FFI and this
+# crate forbids unsafe code. On Unix the host zone is resolved
+# internally (TZif/POSIX), with iana-time-zone for the fallback zone
+# name, exactly as chrono's Local did. See src/time_compat.rs.
+[target.'cfg(windows)'.dependencies]
+chrono = { version = "0.4", default-features = false, features = ["std", "alloc", "clock"] }
+
+[target.'cfg(unix)'.dependencies]
+iana-time-zone = "0.1"
+
 [dev-dependencies]
+# Equivalence oracle for time_compat tests only; not shipped.
+chrono = { version = "0.4", default-features = false, features = ["std", "alloc", "clock"] }
 tokio = { version = "1", features = ["rt", "macros", "time"] }
 getrandom = { version = "0.4", features = ["sys_rng"] }
 

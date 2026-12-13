@@ -576,3 +576,26 @@ jiff-with-divergences vs internal timezone module; (2) reimplement
 tests, updating expectations only where a divergence is accepted;
 (3) drop chrono from `crates/core/Cargo.toml`, regenerate
 `Cargo.lock`, confirm `cargo audit` 0 vulnerabilities / 0 warnings.
+
+### Migration step 2 applied — internal time_compat implementation (2026-12-13, round 26)
+
+`core::time_compat` is now an internal implementation behind the
+unchanged facade: proleptic-Gregorian UTC/civil math over chrono's
+full range, chrono-exact RFC 3339 parse leniency (leap-second
+retention), documented `format_utc` specifier subset, and Unix
+local-zone resolution replicating chrono 0.4.45 `Local` semantics
+(TZ order, TZif v1/v2/v3, POSIX rules, `iana-time-zone` fallback).
+Equivalence: 14 oracle tests vs chrono (sampled full-range instants,
+DST transitions, parse/format batteries, all host zoneinfo files),
+run under 21 TZ values + unset, all passing.
+
+Chrono removed from core's normal deps: the Linux/macOS shipped
+binary contains no chrono (`cargo tree --edges normal` clean).
+Remainder, documented in module docs: chrono kept as
+`cfg(windows)` dep for the single `host_offset_at` call (Windows
+`Local` is kernel32 FFI; core forbids unsafe) and as
+dev-dependency test oracle. `Cargo.lock` therefore still lists
+chrono and the RUSTSEC-2026-0543 audit warning is **not** cleared;
+clearing it needs a Windows replacement plus converting oracle
+tests to known answers. Windows runtime behavior untested in this
+sandbox (chrono path retained verbatim for offset).
