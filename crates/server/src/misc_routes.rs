@@ -344,74 +344,162 @@ pub const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const DEFAULT_UPDATE_CHECK_URL: &str =
     "https://api.github.com/repos/quangdang46/openproxy/releases/latest";
 
-/// How long a successful update check is reused.
+/// How long a successful update check is reused before a
+/// background refresh is triggered.
 const UPDATE_CHECK_SUCCESS_TTL_MS: i64 = 3_600_000;
-/// How long a failed update check is reused (negative caching,
-/// public-routes audit R2): `GET /api/version` is unauthenticated,
-/// so without this every call while the feed is unreachable would
-/// trigger a fresh outbound fetch. Shorter than the success TTL so
-/// recovery is noticed promptly.
+/// How long a failed update check suppresses the next background
+/// refresh (negative caching, public-routes audit R2):
+/// `GET /api/version` is unauthenticated, so without this every
+/// call while the feed is unreachable would trigger a fresh
+/// outbound fetch. Shorter than the success TTL so recovery is
+/// noticed promptly.
 const UPDATE_CHECK_FAILURE_TTL_MS: i64 = 300_000;
+/// Bound on one background refresh. The request path never waits
+/// for it (see [`check_for_update_swr`]); this only caps how long
+/// the spawned task may hold the single-flight slot. Explicit
+/// checks (`POST /api/version/update`, CLI `--check`) keep the
+/// longer client timeout in [`check_for_update_from_url`].
+const UPDATE_CHECK_REFRESH_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(4);
 
-/// Cached update check shared by `GET /api/version` and
-/// `GET /api/version/update` so both report the same latest version.
-/// Successes are cached 1h, failures 5m. The lock is held across the
-/// fetch (single-flight) so a concurrent burst on the public route
-/// cannot stampede the feed before the first result lands in cache;
-/// waiters then read the cached outcome.
-async fn check_for_update_cached() -> Result<UpdateInfo, String> {
-    static CACHE: tokio::sync::Mutex<Option<(i64, Result<UpdateInfo, String>)>> =
-        tokio::sync::Mutex::const_new(None);
-    let now = std::time::SystemTime::now()
+/// Stale-while-revalidate state for the update check shared by
+/// `GET /api/version` and `GET /api/version/update`.
+#[derive(Default)]
+struct UpdateCheckCache {
+    /// Last completed outcome, served as-is (fresh or stale).
+    entry: Option<Result<UpdateInfo, String>>,
+    /// A background refresh is in flight (single-flight: a burst
+    /// on the public route cannot stampede the feed).
+    refreshing: bool,
+    /// Earliest `now_ms` at which another refresh may start:
+    /// start-of-refresh + success/failure TTL.
+    next_refresh_at_ms: i64,
+}
+
+/// Non-blocking update check for the GET routes: returns the
+/// cached outcome immediately (`None` before the first refresh
+/// completes, i.e. `latestVersion: null` on the very first call)
+/// and, when the entry is absent/stale and no refresh is running,
+/// spawns one bounded background refresh. The request never waits
+/// on the network — first-call latency used to be the full
+/// upstream fetch (measured 0.46-9.46s against the 10s client
+/// timeout).
+fn check_for_update_swr() -> Option<Result<UpdateInfo, String>> {
+    static CACHE: std::sync::OnceLock<std::sync::Arc<std::sync::Mutex<UpdateCheckCache>>> =
+        std::sync::OnceLock::new();
+    let cache = CACHE
+        .get_or_init(|| std::sync::Arc::new(std::sync::Mutex::new(UpdateCheckCache::default())));
+    let now_ms = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_millis() as i64)
         .unwrap_or(0);
-    check_for_update_cached_with(&CACHE, now, check_for_update).await
+    let (outcome, _refresh) = check_for_update_swr_with(
+        cache,
+        now_ms,
+        UPDATE_CHECK_REFRESH_TIMEOUT,
+        check_for_update,
+    );
+    outcome
 }
 
-/// Cache core of [`check_for_update_cached`], split out so tests can
-/// inject the clock and the fetch (no network, no global state).
-async fn check_for_update_cached_with<F, Fut>(
-    cache: &tokio::sync::Mutex<Option<(i64, Result<UpdateInfo, String>)>>,
+/// Cache core of [`check_for_update_swr`], split out so tests can
+/// inject the clock, timeout, and fetch (no network, no global
+/// state). Returns the snapshot to serve now plus the refresh
+/// task handle when one was spawned (production drops it; tests
+/// await it). A failed refresh keeps a previous success as the
+/// served entry (stale-while-error) and only throttles the next
+/// attempt by the failure TTL.
+fn check_for_update_swr_with<F, Fut>(
+    cache: &std::sync::Arc<std::sync::Mutex<UpdateCheckCache>>,
     now_ms: i64,
+    timeout: std::time::Duration,
     fetch: F,
-) -> Result<UpdateInfo, String>
+) -> (
+    Option<Result<UpdateInfo, String>>,
+    Option<tokio::task::JoinHandle<()>>,
+)
 where
-    F: FnOnce() -> Fut,
-    Fut: std::future::Future<Output = Result<UpdateInfo, String>>,
+    F: FnOnce() -> Fut + Send + 'static,
+    Fut: std::future::Future<Output = Result<UpdateInfo, String>> + Send + 'static,
 {
-    let mut cache = cache.lock().await;
-    if let Some((at, outcome)) = &*cache {
-        let ttl = if outcome.is_ok() {
-            UPDATE_CHECK_SUCCESS_TTL_MS
-        } else {
-            UPDATE_CHECK_FAILURE_TTL_MS
-        };
-        if now_ms - at < ttl {
-            return outcome.clone();
+    let snapshot = {
+        let mut state = cache.lock().unwrap_or_else(|p| p.into_inner());
+        let snapshot = state.entry.clone();
+        if state.refreshing || now_ms < state.next_refresh_at_ms {
+            return (snapshot, None);
         }
-    }
-    let outcome = fetch().await;
-    *cache = Some((now_ms, outcome.clone()));
-    outcome
+        state.refreshing = true;
+        snapshot
+    };
+    // No runtime (should not happen on the request path): serve
+    // the snapshot rather than panicking in `tokio::spawn`.
+    let Ok(runtime) = tokio::runtime::Handle::try_current() else {
+        cache.lock().unwrap_or_else(|p| p.into_inner()).refreshing = false;
+        return (snapshot, None);
+    };
+    let task_cache = cache.clone();
+    let refresh = runtime.spawn(async move {
+        // Release the single-flight slot even if the fetch panics
+        // (and throttle the retry like a failure); on normal
+        // completion the outcome below already set the throttle.
+        struct RefreshSlotGuard {
+            cache: std::sync::Arc<std::sync::Mutex<UpdateCheckCache>>,
+            started_ms: i64,
+        }
+        impl Drop for RefreshSlotGuard {
+            fn drop(&mut self) {
+                let mut state = self.cache.lock().unwrap_or_else(|p| p.into_inner());
+                state.refreshing = false;
+                if state.next_refresh_at_ms <= self.started_ms {
+                    state.next_refresh_at_ms =
+                        self.started_ms.saturating_add(UPDATE_CHECK_FAILURE_TTL_MS);
+                }
+            }
+        }
+        let _slot = RefreshSlotGuard {
+            cache: task_cache.clone(),
+            started_ms: now_ms,
+        };
+        let outcome = match tokio::time::timeout(timeout, fetch()).await {
+            Ok(outcome) => outcome,
+            Err(_) => Err(format!(
+                "update check timed out after {}ms",
+                timeout.as_millis()
+            )),
+        };
+        let mut state = task_cache.lock().unwrap_or_else(|p| p.into_inner());
+        match outcome {
+            Ok(info) => {
+                state.entry = Some(Ok(info));
+                state.next_refresh_at_ms = now_ms.saturating_add(UPDATE_CHECK_SUCCESS_TTL_MS);
+            }
+            Err(e) => {
+                state.next_refresh_at_ms = now_ms.saturating_add(UPDATE_CHECK_FAILURE_TTL_MS);
+                if !matches!(state.entry, Some(Ok(_))) {
+                    state.entry = Some(Err(e));
+                }
+            }
+        }
+    });
+    (snapshot, Some(refresh))
 }
 
 /// GET /api/version — oracle response shape (`version/route.js:62-69`:
 /// `{ currentVersion, latestVersion, hasUpdate }`), but
 /// `currentVersion` is the workspace product version and
 /// `latestVersion` comes from the product update feed above, not
-/// the oracle npm package. Lookup failure (offline, or no release
-/// published yet → GitHub 404) yields `latestVersion: null`,
-/// `hasUpdate: false`.
+/// the oracle npm package. Served stale-while-revalidate (see
+/// [`check_for_update_swr`]): before the first background refresh
+/// lands, and on lookup failure (offline, or no release published
+/// yet → GitHub 404), `latestVersion: null`, `hasUpdate: false`.
 pub async fn version_get() -> Response {
-    match check_for_update_cached().await {
-        Ok(info) => Json(json!({
+    match check_for_update_swr() {
+        Some(Ok(info)) => Json(json!({
             "currentVersion": info.current,
             "latestVersion": info.latest,
             "hasUpdate": info.has_update,
         }))
         .into_response(),
-        Err(_) => Json(json!({
+        Some(Err(_)) | None => Json(json!({
             "currentVersion": CURRENT_VERSION,
             "latestVersion": Value::Null,
             "hasUpdate": false,
@@ -420,15 +508,18 @@ pub async fn version_get() -> Response {
     }
 }
 
-/// GET /api/version/update — update *check* (cached, shared with
-/// `/api/version`: successes 1h, failures 5m). Check URL configurable via
-/// `OPENPROXY_UPDATE_CHECK_URL` (legacy `OPENPROXY_NPM_REGISTRY_URL`
-/// still honored as an override); payload may carry
-/// `downloadUrl`+`sha256` for the Rust binary artifact.
+/// GET /api/version/update — update *check* (stale-while-revalidate,
+/// shared with `/api/version`: successes 1h, failures 5m; the first
+/// call before any refresh completes reports `latest: null` with
+/// the error body and refreshes in the background). Check URL
+/// configurable via `OPENPROXY_UPDATE_CHECK_URL` (legacy
+/// `OPENPROXY_NPM_REGISTRY_URL` still honored as an override);
+/// payload may carry `downloadUrl`+`sha256` for the Rust binary
+/// artifact.
 pub async fn version_update_get() -> Response {
-    match check_for_update_cached().await {
-        Ok(info) => Json(update_info_json(&info)).into_response(),
-        Err(_) => Json(json!({
+    match check_for_update_swr() {
+        Some(Ok(info)) => Json(update_info_json(&info)).into_response(),
+        Some(Err(_)) | None => Json(json!({
             "current": CURRENT_VERSION, "latest": Value::Null,
             "hasUpdate": false, "error": "Failed to check for updates",
         }))
@@ -567,10 +658,16 @@ pub fn parse_update_payload(current: &str, body: &Value) -> UpdateInfo {
     }
 }
 
-/// Fetch + parse the update check (no cache; route layer caches).
+/// Fetch + parse the update check (no cache; GET routes go
+/// through the stale-while-revalidate cache, explicit
+/// apply/CLI checks call this directly and wait for the result).
 pub async fn check_for_update() -> Result<UpdateInfo, String> {
+    check_for_update_from_url(update_check_url()).await
+}
+
+/// [`check_for_update`] against an explicit URL (mock-feed tests).
+pub async fn check_for_update_from_url(url: String) -> Result<UpdateInfo, String> {
     let current = CURRENT_VERSION;
-    let url = update_check_url();
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(10))
         // The GitHub API rejects requests without a User-Agent.
@@ -948,13 +1045,20 @@ mod version_tests {
         }
     }
 
+    fn swr_cache() -> std::sync::Arc<std::sync::Mutex<UpdateCheckCache>> {
+        std::sync::Arc::new(std::sync::Mutex::new(UpdateCheckCache::default()))
+    }
+
     #[tokio::test]
-    async fn update_check_cache_negative_caches_failures() {
-        // Audit R2: a failed check is reused for the failure TTL
-        // instead of re-fetching on every unauthenticated
-        // /api/version call; successes keep the 1h TTL.
+    async fn update_check_swr_negative_caches_and_keeps_stale_success() {
+        // Audit R2 + SWR: the first call serves nothing yet and
+        // refreshes in the background; a failed check is then
+        // reused for the failure TTL instead of re-fetching on
+        // every unauthenticated /api/version call; successes keep
+        // the 1h TTL, are served stale past it while refreshing,
+        // and survive a failed refresh (retry throttled 5m).
         use std::sync::atomic::{AtomicUsize, Ordering};
-        let cache = tokio::sync::Mutex::new(None);
+        let cache = swr_cache();
         let fetches = std::sync::Arc::new(AtomicUsize::new(0));
         let fetch = |outcome: Result<UpdateInfo, String>| {
             let fetches = fetches.clone();
@@ -963,82 +1067,254 @@ mod version_tests {
                 outcome
             }
         };
+        let timeout = std::time::Duration::from_secs(4);
 
-        // t=0: fetch fails.
-        let out = check_for_update_cached_with(&cache, 0, fetch(Err("offline".to_string()))).await;
-        assert_eq!(out.unwrap_err(), "offline");
+        // t=0: nothing cached yet -> serve None now, refresh async.
+        let (out, refresh) =
+            check_for_update_swr_with(&cache, 0, timeout, fetch(Err("offline".to_string())));
+        assert!(out.is_none());
+        refresh.expect("refresh spawned").await.unwrap();
         assert_eq!(fetches.load(Ordering::SeqCst), 1);
 
         // Within the failure TTL: cached error, no new fetch even
         // though the feed would now succeed.
-        let out = check_for_update_cached_with(
+        let (out, refresh) = check_for_update_swr_with(
             &cache,
             UPDATE_CHECK_FAILURE_TTL_MS - 1,
+            timeout,
             fetch(Ok(cached_info("9.9.9"))),
-        )
-        .await;
-        assert_eq!(out.unwrap_err(), "offline");
+        );
+        assert_eq!(out.unwrap().unwrap_err(), "offline");
+        assert!(refresh.is_none());
         assert_eq!(fetches.load(Ordering::SeqCst), 1);
 
-        // At the failure TTL boundary: refetch, now succeeds.
+        // At the failure TTL boundary: stale error served now,
+        // background refresh lands the success.
         let t_ok = UPDATE_CHECK_FAILURE_TTL_MS;
-        let out = check_for_update_cached_with(&cache, t_ok, fetch(Ok(cached_info("9.9.9"))))
-            .await
-            .unwrap();
-        assert_eq!(out.latest.as_deref(), Some("9.9.9"));
+        let (out, refresh) =
+            check_for_update_swr_with(&cache, t_ok, timeout, fetch(Ok(cached_info("9.9.9"))));
+        assert_eq!(out.unwrap().unwrap_err(), "offline");
+        refresh.expect("refresh spawned").await.unwrap();
         assert_eq!(fetches.load(Ordering::SeqCst), 2);
 
-        // Within the success TTL: cached success, no new fetch.
-        let out = check_for_update_cached_with(
+        // Within the success TTL: cache hit, no new fetch.
+        let (out, refresh) = check_for_update_swr_with(
             &cache,
             t_ok + UPDATE_CHECK_SUCCESS_TTL_MS - 1,
+            timeout,
             fetch(Err("down".to_string())),
-        )
-        .await
-        .unwrap();
-        assert_eq!(out.latest.as_deref(), Some("9.9.9"));
+        );
+        assert_eq!(out.unwrap().unwrap().latest.as_deref(), Some("9.9.9"));
+        assert!(refresh.is_none());
         assert_eq!(fetches.load(Ordering::SeqCst), 2);
 
-        // At the success TTL boundary: refetch.
-        let out = check_for_update_cached_with(
-            &cache,
-            t_ok + UPDATE_CHECK_SUCCESS_TTL_MS,
-            fetch(Err("down".to_string())),
-        )
-        .await;
-        assert_eq!(out.unwrap_err(), "down");
+        // At the success TTL boundary: stale success served now;
+        // the refresh fails but must not evict it.
+        let t_stale = t_ok + UPDATE_CHECK_SUCCESS_TTL_MS;
+        let (out, refresh) =
+            check_for_update_swr_with(&cache, t_stale, timeout, fetch(Err("down".to_string())));
+        assert_eq!(out.unwrap().unwrap().latest.as_deref(), Some("9.9.9"));
+        refresh.expect("refresh spawned").await.unwrap();
         assert_eq!(fetches.load(Ordering::SeqCst), 3);
+
+        // Retry is throttled by the failure TTL: stale success,
+        // no immediate re-refresh.
+        let (out, refresh) = check_for_update_swr_with(
+            &cache,
+            t_stale + UPDATE_CHECK_FAILURE_TTL_MS - 1,
+            timeout,
+            fetch(Ok(cached_info("10.0.0"))),
+        );
+        assert_eq!(out.unwrap().unwrap().latest.as_deref(), Some("9.9.9"));
+        assert!(refresh.is_none());
+        assert_eq!(fetches.load(Ordering::SeqCst), 3);
+
+        // After the throttle: refresh again, then the new version
+        // is the cache hit.
+        let t_retry = t_stale + UPDATE_CHECK_FAILURE_TTL_MS;
+        let (out, refresh) =
+            check_for_update_swr_with(&cache, t_retry, timeout, fetch(Ok(cached_info("10.0.0"))));
+        assert_eq!(out.unwrap().unwrap().latest.as_deref(), Some("9.9.9"));
+        refresh.expect("refresh spawned").await.unwrap();
+        let (out, refresh) =
+            check_for_update_swr_with(&cache, t_retry, timeout, fetch(Err("down".to_string())));
+        assert_eq!(out.unwrap().unwrap().latest.as_deref(), Some("10.0.0"));
+        assert!(refresh.is_none());
+        assert_eq!(fetches.load(Ordering::SeqCst), 4);
     }
 
     #[tokio::test]
-    async fn update_check_cache_single_flight() {
-        // Concurrent callers share one fetch: the second waits on
-        // the cache lock, then reads the first caller's outcome.
+    async fn update_check_swr_slow_upstream_never_blocks_and_single_flight() {
+        // A 250ms upstream must not delay the request path, on
+        // the cold call or when serving stale; concurrent callers
+        // share the one in-flight refresh.
         use std::sync::atomic::{AtomicUsize, Ordering};
-        let cache = tokio::sync::Mutex::new(None);
+        let cache = swr_cache();
         let fetches = std::sync::Arc::new(AtomicUsize::new(0));
-        let slow_fetch = {
+        let slow_fetch = |latest: &'static str| {
             let fetches = fetches.clone();
             move || async move {
                 fetches.fetch_add(1, Ordering::SeqCst);
-                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+                tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+                Ok(cached_info(latest))
+            }
+        };
+        let timeout = std::time::Duration::from_secs(4);
+
+        let started = std::time::Instant::now();
+        let (out, refresh) = check_for_update_swr_with(&cache, 0, timeout, slow_fetch("9.9.9"));
+        assert!(out.is_none(), "cold call serves current-only");
+        assert!(
+            started.elapsed() < std::time::Duration::from_millis(100),
+            "cold call blocked on upstream: {:?}",
+            started.elapsed()
+        );
+        // Concurrent caller: same snapshot, no second fetch.
+        let (out, second) = check_for_update_swr_with(&cache, 0, timeout, slow_fetch("0.0.1"));
+        assert!(out.is_none());
+        assert!(second.is_none(), "single-flight: no second refresh");
+        refresh.expect("refresh spawned").await.unwrap();
+        assert_eq!(fetches.load(Ordering::SeqCst), 1);
+
+        let (out, refresh) = check_for_update_swr_with(&cache, 0, timeout, slow_fetch("0.0.1"));
+        assert_eq!(out.unwrap().unwrap().latest.as_deref(), Some("9.9.9"));
+        assert!(refresh.is_none(), "fresh cache hit");
+
+        // Stale + slow refresh: stale value immediately.
+        let started = std::time::Instant::now();
+        let (out, refresh) = check_for_update_swr_with(
+            &cache,
+            UPDATE_CHECK_SUCCESS_TTL_MS,
+            timeout,
+            slow_fetch("10.0.0"),
+        );
+        assert_eq!(out.unwrap().unwrap().latest.as_deref(), Some("9.9.9"));
+        assert!(
+            started.elapsed() < std::time::Duration::from_millis(100),
+            "stale call blocked on upstream: {:?}",
+            started.elapsed()
+        );
+        refresh.expect("refresh spawned").await.unwrap();
+        let (out, _) = check_for_update_swr_with(
+            &cache,
+            UPDATE_CHECK_SUCCESS_TTL_MS,
+            timeout,
+            slow_fetch("0.0.1"),
+        );
+        assert_eq!(out.unwrap().unwrap().latest.as_deref(), Some("10.0.0"));
+        assert_eq!(fetches.load(Ordering::SeqCst), 2);
+    }
+
+    #[tokio::test]
+    async fn update_check_swr_refresh_timeout_is_bounded_and_negative_cached() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let cache = swr_cache();
+        let fetches = std::sync::Arc::new(AtomicUsize::new(0));
+        let hanging_fetch = {
+            let fetches = fetches.clone();
+            move || async move {
+                fetches.fetch_add(1, Ordering::SeqCst);
+                tokio::time::sleep(std::time::Duration::from_secs(30)).await;
                 Ok(cached_info("9.9.9"))
             }
         };
-        let must_not_fetch = {
-            let fetches = fetches.clone();
-            move || async move {
-                fetches.fetch_add(1, Ordering::SeqCst);
-                Err("second caller fetched".to_string())
-            }
-        };
-        let (a, b) = tokio::join!(
-            check_for_update_cached_with(&cache, 0, slow_fetch),
-            check_for_update_cached_with(&cache, 0, must_not_fetch),
+        let started = std::time::Instant::now();
+        let (out, refresh) = check_for_update_swr_with(
+            &cache,
+            0,
+            std::time::Duration::from_millis(20),
+            hanging_fetch,
         );
-        assert_eq!(a.unwrap().latest.as_deref(), Some("9.9.9"));
-        assert_eq!(b.unwrap().latest.as_deref(), Some("9.9.9"));
+        assert!(out.is_none());
+        // The refresh task itself is cut off at the timeout, not
+        // left holding the single-flight slot for 30s.
+        refresh.expect("refresh spawned").await.unwrap();
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(2),
+            "refresh not bounded: {:?}",
+            started.elapsed()
+        );
+        let (out, refresh) =
+            check_for_update_swr_with(&cache, 1, std::time::Duration::from_millis(20), || async {
+                Ok(cached_info("10.0.0"))
+            });
+        let err = out.unwrap().unwrap_err();
+        assert!(err.contains("timed out"), "{err}");
+        assert!(refresh.is_none(), "timeout negative-cached");
         assert_eq!(fetches.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn update_check_swr_slow_mock_feed_over_http() {
+        // Real HTTP mock feed that answers after 300ms: cold call
+        // returns immediately, the refreshed value is then cached.
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            if let Ok((mut stream, _)) = listener.accept() {
+                use std::io::{Read, Write};
+                let mut buf = [0u8; 4096];
+                let _ = stream.read(&mut buf);
+                std::thread::sleep(std::time::Duration::from_millis(300));
+                let body = r#"{"tag_name":"v9.9.9","assets":[]}"#;
+                let resp = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                let _ = stream.write_all(resp.as_bytes());
+            }
+        });
+        let cache = swr_cache();
+        let url = format!("http://127.0.0.1:{port}/releases/latest");
+        let started = std::time::Instant::now();
+        let (out, refresh) =
+            check_for_update_swr_with(&cache, 0, UPDATE_CHECK_REFRESH_TIMEOUT, move || {
+                check_for_update_from_url(url)
+            });
+        assert!(out.is_none());
+        assert!(
+            started.elapsed() < std::time::Duration::from_millis(150),
+            "cold call blocked on mock feed: {:?}",
+            started.elapsed()
+        );
+        refresh.expect("refresh spawned").await.unwrap();
+        let (out, refresh) =
+            check_for_update_swr_with(&cache, 0, UPDATE_CHECK_REFRESH_TIMEOUT, || async {
+                Err("must not fetch on cache hit".to_string())
+            });
+        let info = out.unwrap().unwrap();
+        assert_eq!(info.latest.as_deref(), Some("9.9.9"));
+        assert!(info.has_update);
+        assert!(refresh.is_none());
+    }
+
+    #[tokio::test]
+    async fn update_check_swr_panicking_refresh_releases_slot() {
+        let cache = swr_cache();
+        let timeout = std::time::Duration::from_secs(4);
+        let (out, refresh) = check_for_update_swr_with(&cache, 0, timeout, || async {
+            panic!("feed exploded");
+            #[allow(unreachable_code)]
+            Ok(cached_info("9.9.9"))
+        });
+        assert!(out.is_none());
+        assert!(refresh.expect("refresh spawned").await.is_err());
+        // Slot released but retry throttled like a failure.
+        let (out, refresh) =
+            check_for_update_swr_with(&cache, 1, timeout, || async { Ok(cached_info("9.9.9")) });
+        assert!(out.is_none());
+        assert!(refresh.is_none());
+        let (out, refresh) =
+            check_for_update_swr_with(&cache, UPDATE_CHECK_FAILURE_TTL_MS, timeout, || async {
+                Ok(cached_info("9.9.9"))
+            });
+        assert!(out.is_none());
+        refresh.expect("refresh spawned").await.unwrap();
+        let (out, _) =
+            check_for_update_swr_with(&cache, UPDATE_CHECK_FAILURE_TTL_MS, timeout, || async {
+                Err("must not fetch".to_string())
+            });
+        assert_eq!(out.unwrap().unwrap().latest.as_deref(), Some("9.9.9"));
     }
 
     #[tokio::test]

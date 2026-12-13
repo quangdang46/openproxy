@@ -331,13 +331,16 @@ function defineChecks(ctx) {
     assert(size > 0, "openproxy.db is empty");
     return `${ctx.dataDir} created, openproxy.db ${size} bytes`;
   });
-  // GET /api/version hardcodes the npm registry (no env seam in
-  // health_version::get_version), so offline E2E exercises the version
-  // surface via /api/version/update, whose OPENPROXY_UPDATE_CHECK_URL
-  // seam points at the mock. Do not call /api/version here: it would
-  // attempt real external network.
+  // Version surface via /api/version/update, whose
+  // OPENPROXY_UPDATE_CHECK_URL seam points at the mock. Stale-while-
+  // revalidate: cold call returns immediately (latest null) and spawns
+  // a background refresh, so poll until it lands.
   check("fresh: GET /api/version/update via mock update-check seam", async () => {
-    const r = await req("GET", "/api/version/update");
+    let r = await req("GET", "/api/version/update");
+    for (let i = 0; i < 50 && r.json?.latest !== "9.9.9"; i++) {
+      await new Promise((res) => setTimeout(res, 100));
+      r = await req("GET", "/api/version/update");
+    }
     eq(r.status, 200, `status ${r.text.slice(0, 200)}`);
     assert(typeof r.json?.current === "string" && r.json.current.length > 0,
       `current version missing ${r.text.slice(0, 200)}`);
@@ -1252,7 +1255,341 @@ async function browserChecks(ctx) {
     results.push({ name, status: "fail",
       detail: `${e.message}\nurl: ${page.url()}\nbody: ${bodyText.slice(0, 400)}\nconsole: ${consoleErrors.slice(0, 5).join("; ")}\nbad: ${badResponses.slice(0, 8).join("; ")}` });
     console.log(`FAIL ${name} — ${String(e.message).split("\n")[0].slice(0, 250)}`);
-  } finally { await browser.close(); }
+  }
+  await keyboardChecks(browser, ctx);
+  await browser.close();
+}
+
+// ------------------------------------------------- keyboard / a11y journeys
+// Full keyboard-only journeys on the key pages (login, providers,
+// combos, endpoint, basic-chat) in a fresh context with reduced motion
+// emulated (a real user mode the global CSS honors). Every check drives
+// Tab/Shift+Tab/Enter/Space/Escape/arrow keys only — no mouse, no
+// programmatic .focus() except blur() to reset to the top of the tab
+// order after navigation. "Visible focus" is asserted from computed
+// style after transitions settle: a non-zero outline or a box-shadow
+// ring, non-zero size, and effective opacity > 0.5 (hover-only icon
+// buttons must reveal themselves on focus). A modal dialog trapping
+// Tab *inside itself* is correct behavior; the no-trap assertion is
+// that Escape always exits it, focus returns to the trigger, and on
+// plain pages Tab cycles through every stop and back to the top.
+async function keyboardChecks(browser, ctx) {
+  const context = await browser.newContext({ reducedMotion: "reduce" });
+  const page = await context.newPage();
+  const pageErrors = [];
+  await page.route("**/*", (route) => {
+    const u = new URL(route.request().url());
+    if (["127.0.0.1", "localhost", "::1"].includes(u.hostname) || u.protocol === "data:" || u.protocol === "blob:") return route.continue();
+    return route.abort();
+  });
+  page.on("pageerror", (e) => pageErrors.push(e.message));
+
+  const focusInfo = () => page.evaluate(() => {
+    const el = document.activeElement;
+    if (!el || el === document.body) return { tag: "BODY", type: "", role: "", label: "", text: "", href: "" };
+    const cs = getComputedStyle(el);
+    const r = el.getBoundingClientRect();
+    let opacity = 1, node = el;
+    while (node) { opacity *= parseFloat(getComputedStyle(node).opacity); node = node.parentElement; }
+    return {
+      // Unique identity among focusable elements: distinct controls
+      // can share a descriptor (two "Copy" buttons, two switches).
+      ordinal: [...document.querySelectorAll(
+        'a[href], button, input, select, textarea, [tabindex]')].indexOf(el),
+      tag: el.tagName, type: el.getAttribute("type") || "", role: el.getAttribute("role") || "",
+      label: el.getAttribute("aria-label") || el.getAttribute("placeholder") || el.getAttribute("title") || "",
+      text: (el.innerText || el.value || "").trim().replace(/\s+/g, " ").slice(0, 60),
+      href: el.getAttribute("href") || "",
+      outlineWidth: parseFloat(cs.outlineWidth) || 0, outlineStyle: cs.outlineStyle,
+      shadow: cs.boxShadow !== "none", width: r.width, height: r.height,
+      opacity, visibility: cs.visibility,
+      inDialog: !!el.closest('[role="dialog"]'), inMenu: !!el.closest('[role="menu"]'),
+      expanded: el.getAttribute("aria-expanded"),
+      checked: typeof el.checked === "boolean" ? el.checked : el.getAttribute("aria-checked"),
+    };
+  });
+  const describe = (f) => `${f.tag}${f.type ? `[${f.type}]` : ""} "${f.label || f.text}"${f.href ? ` -> ${f.href}` : ""}`;
+  const hasVisibleFocus = (f) => f.tag !== "BODY" && f.width > 0 && f.height > 0 &&
+    f.visibility === "visible" && f.opacity > 0.5 &&
+    ((f.outlineStyle !== "none" && f.outlineWidth >= 1) || f.shadow);
+  // Focus indicators/opacity animate in via transition-all on many
+  // controls; poll until settled instead of sampling mid-transition.
+  async function settledFocus(what) {
+    let f = await focusInfo();
+    for (let i = 0; i < 40 && !hasVisibleFocus(f); i++) { await sleep(25); f = await focusInfo(); }
+    assert(hasVisibleFocus(f),
+      `${what}: focused element has no visible focus after settle: ${describe(f)} ` +
+      `outline=${f.outlineStyle}/${f.outlineWidth}px shadow=${f.shadow} opacity=${f.opacity?.toFixed(2)} size=${Math.round(f.width)}x${Math.round(f.height)}`);
+    return f;
+  }
+  async function tabTo(pred, what, max = 70) {
+    for (let i = 0; i < max; i++) {
+      await page.keyboard.press("Tab");
+      const f = await focusInfo();
+      if (pred(f)) return settledFocus(what);
+    }
+    throw new Error(`Tab never reached ${what} within ${max} presses (url ${page.url()}, focus ${describe(await focusInfo())})`);
+  }
+  // Tab from the top until focus wraps back to the first stop (via
+  // BODY), asserting every stop is visibly focused and focus actually
+  // moves each press (no keyboard trap / stuck element).
+  async function tabCycle(what, max = 90) {
+    await page.evaluate(() => { if (document.activeElement) document.activeElement.blur(); });
+    const stops = [];
+    for (let i = 0; i < max; i++) {
+      await page.keyboard.press("Tab");
+      const f = await focusInfo();
+      if (f.tag === "BODY") { if (stops.length) break; continue; }
+      if (stops.length && f.ordinal === stops[0].ordinal) break;
+      assert(stops.length === 0 || f.ordinal !== stops[stops.length - 1].ordinal,
+        `${what}: Tab focus stuck on ${describe(f)} (keyboard trap)`);
+      assert(f.label || f.text,
+        `${what}: tab stop ${stops.length + 1} has no accessible name: ${describe(f)} role=${f.role}`);
+      await settledFocus(`${what} stop ${stops.length + 1}`);
+      stops.push(f);
+    }
+    assert(stops.length >= 10, `${what}: only ${stops.length} tab stops before wrapping`);
+    return stops;
+  }
+  async function gotoKb(p) {
+    await page.goto(BASE + p, { waitUntil: "networkidle", timeout: 30000 });
+    await sleep(400); // React hydration of the page island
+    await page.evaluate(() => { if (document.activeElement) document.activeElement.blur(); });
+  }
+  async function kbCheck(name, fn) {
+    const errorsBefore = pageErrors.length;
+    try {
+      const detail = (await fn()) || "";
+      assert(pageErrors.length === errorsBefore,
+        `pageerrors during journey: ${pageErrors.slice(errorsBefore).join("; ")}`);
+      results.push({ name, status: "pass", detail });
+      console.log(`PASS ${name}${detail ? ` — ${detail.split("\n")[0].slice(0, 250)}` : ""}`);
+    } catch (e) {
+      results.push({ name, status: "fail", detail: `${e.message}\nurl: ${page.url()}` });
+      console.log(`FAIL ${name} — ${String(e.message).split("\n")[0].slice(0, 250)}`);
+    }
+  }
+
+  await kbCheck("keyboard: login Tab order, visible focus, Enter submits", async () => {
+    await page.goto(`${BASE}/login`, { waitUntil: "networkidle", timeout: 30000 });
+    await page.locator('input[type="password"]').first().waitFor({ timeout: 10000 });
+    const pw = await tabTo((f) => f.type === "password", "login password field", 8);
+    await page.keyboard.press("Tab");
+    const submit = await settledFocus("login submit button");
+    assert(submit.type === "submit" || /sign in|login/i.test(submit.text),
+      `Tab after password should reach submit, got ${describe(submit)}`);
+    await page.keyboard.press("Shift+Tab");
+    const back = await settledFocus("login password after Shift+Tab");
+    eq(back.type, "password", "Shift+Tab returns to password field");
+    await page.keyboard.type(ctx.password || "123456");
+    await page.keyboard.press("Enter");
+    await page.waitForURL(/dashboard/, { timeout: 15000 });
+    return `password (${describe(pw)}) -> submit -> Shift+Tab back -> Enter -> ${page.url()}`;
+  });
+
+  await kbCheck("keyboard: providers skip-link, Space expands accordion, Enter activates nav link", async () => {
+    await gotoKb("/dashboard/providers");
+    await page.keyboard.press("Tab");
+    const skip = await settledFocus("skip-to-main-content link");
+    assert(skip.href === "#main-content", `first Tab should be the skip link, got ${describe(skip)}`);
+    await page.keyboard.press("Enter");
+    await sleep(200);
+    const main = await focusInfo();
+    eq(main.tag, "MAIN", "skip link Enter moves focus to <main>");
+    await page.keyboard.press("Tab");
+    const afterSkip = await settledFocus("first stop after skip target");
+    assert(afterSkip.href !== "/dashboard/endpoint" && !afterSkip.text.includes("Endpoint & Key"),
+      `Tab after skip link should land in main content, not the sidebar: ${describe(afterSkip)}`);
+    await gotoKb("/dashboard/providers");
+    const media = await tabTo((f) => f.text.includes("Media Providers"), "Media Providers accordion");
+    eq(media.expanded, "false", "Media Providers aria-expanded before Space");
+    await page.keyboard.press("Space");
+    await sleep(200);
+    eq((await focusInfo()).expanded, "true", "Media Providers aria-expanded after Space");
+    await page.keyboard.press("Tab");
+    const nested = await settledFocus("first expanded Media Providers link");
+    assert(nested.href.startsWith("/dashboard/media-providers/"),
+      `Tab into expanded accordion should reach a media link, got ${describe(nested)}`);
+    await gotoKb("/dashboard/providers");
+    await tabTo((f) => f.href === "/dashboard/combos", "Combos nav link");
+    await page.keyboard.press("Enter");
+    await page.waitForURL(/\/dashboard\/combos/, { timeout: 15000 });
+    return `skip link -> main -> ${describe(afterSkip)}; Space expanded accordion; Enter nav -> combos`;
+  });
+
+  await kbCheck("keyboard: providers Tab sweep moves with visible focus (no trap)", async () => {
+    await gotoKb("/dashboard/providers");
+    const stops = [];
+    for (let i = 0; i < 45; i++) {
+      await page.keyboard.press("Tab");
+      const f = await settledFocus(`providers stop ${i + 1}`);
+      assert(stops.length === 0 || f.ordinal !== stops[stops.length - 1].ordinal,
+        `providers: Tab focus stuck on ${describe(f)}`);
+      assert(f.label || f.text,
+        `providers: tab stop ${i + 1} has no accessible name: ${describe(f)} role=${f.role}`);
+      stops.push(f);
+    }
+    assert(stops.some((f) => f.label.includes("Search providers")), "sweep never reached provider search");
+    assert(stops.some((f) => f.href.startsWith("/dashboard/providers/")), "sweep never reached a provider card link");
+    return `45 stops, all visibly focused, search + provider cards reached`;
+  });
+
+  await kbCheck("keyboard: combos full Tab cycle, visible focus, wraps to top (no trap)", async () => {
+    await gotoKb("/dashboard/combos");
+    const stops = await tabCycle("combos");
+    assert(stops.some((f) => f.label === "Search combos"), "cycle never reached combo search");
+    assert(stops.some((f) => f.text.includes("Create Combo")), "cycle never reached Create Combo");
+    assert(stops.some((f) => f.label === `Select ${ctx.combo}`), "cycle never reached combo select checkbox");
+    return `${stops.length} stops in full cycle, all visibly focused`;
+  });
+
+  await kbCheck("keyboard: combos Create dialog traps Tab inside, Escape closes + restores focus; Space toggles checkbox", async () => {
+    await gotoKb("/dashboard/combos");
+    await tabTo((f) => f.text.includes("Create Combo"), "Create Combo button");
+    await page.keyboard.press("Enter");
+    await page.locator('[role="dialog"]').first().waitFor({ timeout: 10000 });
+    const initial = await settledFocus("create-combo dialog initial focus");
+    assert(initial.inDialog, `dialog open but focus outside it: ${describe(initial)}`);
+    const seen = new Set();
+    for (let i = 0; i < 10; i++) {
+      await page.keyboard.press("Tab");
+      const f = await settledFocus(`dialog Tab ${i + 1}`);
+      assert(f.inDialog, `Tab escaped the modal dialog to ${describe(f)}`);
+      seen.add(`${f.tag}|${f.label}|${f.text}`);
+    }
+    assert(seen.size >= 3, `dialog Tab cycle suspiciously small: ${[...seen].join(", ")}`);
+    await page.keyboard.press("Shift+Tab");
+    assert((await focusInfo()).inDialog, "Shift+Tab escaped the modal dialog");
+    await page.keyboard.press("Escape");
+    await sleep(300);
+    eq(await page.locator('[role="dialog"]').count(), 0, "dialog count after Escape");
+    const restored = await settledFocus("focus restored after dialog Escape");
+    assert(restored.text.includes("Create Combo"),
+      `focus should return to Create Combo trigger, got ${describe(restored)}`);
+    await gotoKb("/dashboard/combos");
+    const box = await tabTo((f) => f.label === `Select ${ctx.combo}`, "combo select checkbox");
+    await page.keyboard.press("Space");
+    await sleep(200);
+    eq((await focusInfo()).checked, !box.checked, "Space toggles combo checkbox");
+    return `dialog focus trapped inside (${seen.size} stops), Escape closed + restored; checkbox Space toggled`;
+  });
+
+  await kbCheck("keyboard: header Menu Enter opens, arrows move, Escape closes + restores focus", async () => {
+    await gotoKb("/dashboard/combos");
+    const trigger = await tabTo((f) => f.label === "Menu", "header Menu button");
+    eq(trigger.expanded, "false", "Menu aria-expanded before Enter");
+    await page.keyboard.press("Enter");
+    await page.locator('[role="menu"]').first().waitFor({ timeout: 10000 });
+    eq((await focusInfo()).expanded, "true", "Menu aria-expanded after Enter");
+    await page.keyboard.press("ArrowDown");
+    const first = await settledFocus("first menu item");
+    assert(first.inMenu && first.role === "menuitem", `ArrowDown should focus a menuitem, got ${describe(first)}`);
+    await page.keyboard.press("ArrowDown");
+    const second = await settledFocus("second menu item");
+    assert(second.inMenu && second.text !== first.text,
+      `ArrowDown should move within menu: ${describe(first)} -> ${describe(second)}`);
+    await page.keyboard.press("ArrowUp");
+    eq((await focusInfo()).text, first.text, "ArrowUp returns to first menu item");
+    await page.keyboard.press("Escape");
+    await sleep(300);
+    eq(await page.locator('[role="menu"]').count(), 0, "menu count after Escape");
+    const restored = await settledFocus("focus restored after menu Escape");
+    assert(restored.label === "Menu" && restored.expanded === "false",
+      `focus should return to Menu trigger (collapsed), got ${describe(restored)} expanded=${restored.expanded}`);
+    return `menu opened, ArrowDown/Up moved (${first.text} <-> ${second.text}), Escape closed + restored`;
+  });
+
+  await kbCheck("keyboard: endpoint full Tab cycle incl. hover-only key actions; Create Key dialog Space/Escape", async () => {
+    await gotoKb("/dashboard/endpoint");
+    const stops = await tabCycle("endpoint");
+    for (const label of ["Show key", "Copy", "Delete API key"]) {
+      assert(stops.some((f) => f.label === label),
+        `endpoint cycle never reached hover-only "${label}" action (stops: ${stops.map((s) => s.label || s.text).join(", ")})`);
+    }
+    assert(stops.some((f) => f.text.includes("Create Key")), "endpoint cycle never reached Create Key");
+    await gotoKb("/dashboard/endpoint");
+    await tabTo((f) => f.label === "Show key", "Show key button");
+    await page.keyboard.press("Space");
+    await sleep(300);
+    eq((await focusInfo()).label, "Hide key", "Space on Show key reveals key (label flips)");
+    await gotoKb("/dashboard/endpoint");
+    await tabTo((f) => f.text.includes("Create Key"), "Create Key button");
+    await page.keyboard.press("Space");
+    await page.locator('[role="dialog"]').first().waitFor({ timeout: 10000 });
+    const initial = await settledFocus("create-key dialog initial focus");
+    assert(initial.inDialog, `dialog open but focus outside it: ${describe(initial)}`);
+    await page.keyboard.type("kb-e2e-key");
+    const typed = await focusInfo();
+    assert(typed.inDialog && typed.text.includes("kb-e2e-key"),
+      `typing should land in the dialog name field, got ${describe(typed)}`);
+    await page.keyboard.press("Escape");
+    await sleep(300);
+    eq(await page.locator('[role="dialog"]').count(), 0, "dialog count after Escape (no key created)");
+    const restored = await settledFocus("focus restored after create-key Escape");
+    assert(restored.text.includes("Create Key"),
+      `focus should return to Create Key trigger, got ${describe(restored)}`);
+    return `${stops.length} stops full cycle; Show key Space worked; dialog typed + Escape closed + restored`;
+  });
+
+  await kbCheck("keyboard: basic-chat Tab to model menu/History/message, Escape closes menus, typing works", async () => {
+    await gotoKb("/dashboard/basic-chat");
+    const stops = await tabCycle("basic-chat");
+    assert(stops.some((f) => f.tag === "TEXTAREA" && f.label === "Message"),
+      "basic-chat cycle never reached the Message textarea");
+    assert(stops.some((f) => f.text === "History"), "basic-chat cycle never reached History");
+    await gotoKb("/dashboard/basic-chat");
+    // The model button's text is the selected model's name (unknown
+    // here); identify it as the aria-expanded button that is neither
+    // the sidebar accordion, the header Menu, nor History.
+    const modelBtn = await tabTo(
+      (f) => f.tag === "BUTTON" && f.expanded !== null && f.label !== "Menu" &&
+        !f.text.includes("Media Providers") && f.text !== "History",
+      "model menu button");
+    await page.keyboard.press("Enter");
+    await sleep(500);
+    assert((await page.locator("body").innerText()).includes("Only from connected providers"),
+      "Enter on model button did not open the model menu");
+    eq((await focusInfo()).expanded, "true", "model button aria-expanded after Enter");
+    // Tab moves on (into the menu's model buttons when models exist,
+    // else to History — the seeded custom node exposes no chat models
+    // here); Shift+Tab returns. Focus must not be trapped either way.
+    await page.keyboard.press("Tab");
+    const inMenu = await settledFocus("first stop after model button with menu open");
+    assert(inMenu.text !== modelBtn.text, `Tab did not move focus with model menu open: ${describe(inMenu)}`);
+    await page.keyboard.press("Shift+Tab");
+    eq((await focusInfo()).text, modelBtn.text, "Shift+Tab returns to model button");
+    await page.keyboard.press("Escape");
+    await sleep(300);
+    assert(!(await page.locator("body").innerText()).includes("Only from connected providers"),
+      "Escape did not close the model menu");
+    const restoredModel = await settledFocus("focus restored after model menu Escape");
+    assert(restoredModel.text === modelBtn.text,
+      `focus should return to model button, got ${describe(restoredModel)}`);
+    await gotoKb("/dashboard/basic-chat");
+    await tabTo((f) => f.text === "History", "History button");
+    await page.keyboard.press("Enter");
+    await sleep(400);
+    assert(/recent chats/i.test(await page.locator("body").innerText()),
+      "Enter on History did not open the history panel");
+    eq((await focusInfo()).expanded, "true", "History aria-expanded after Enter");
+    await page.keyboard.press("Escape");
+    await sleep(300);
+    assert(!/recent chats/i.test(await page.locator("body").innerText()),
+      "Escape did not close the history panel");
+    eq((await settledFocus("focus restored after history Escape")).text, "History",
+      "focus returns to History button");
+    await gotoKb("/dashboard/basic-chat");
+    await tabTo((f) => f.tag === "TEXTAREA" && f.label === "Message", "Message textarea");
+    await page.keyboard.type("hello keyboard");
+    await page.keyboard.press("Shift+Enter");
+    await page.keyboard.type("second line");
+    const draft = await page.evaluate(() => document.activeElement?.value || "");
+    assert(draft.includes("hello keyboard") && draft.includes("second line"),
+      `textarea draft after typing + Shift+Enter: ${JSON.stringify(draft)}`);
+    return `${stops.length} stops full cycle; model + history menus Enter/Escape; message typing + Shift+Enter newline`;
+  });
+
+  await context.close();
 }
 
 main().catch((e) => { console.error("HARNESS ERROR", e); process.exit(2); });

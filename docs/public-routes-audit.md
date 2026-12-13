@@ -58,7 +58,7 @@ the complete list; anything else under `/api/` requires auth.
 | `/api/auth/saml/start` | GET | SSO start must be reachable pre-auth | Signed AuthnRequest redirect to the **operator-configured** IdP entry point | guard (same) |
 | `/api/auth/saml/acs` | POST | IdP assertion consumer | Login limiter, `InResponseTo` vs `saml_state` cookie, XML-DSig validation against configured IdP cert; session minted only on verified assertion | allow-list unit test; auth round-3 tests |
 | `/api/auth/saml/metadata` | GET | IdPs fetch SP metadata to configure trust | SP entityID, ACS URL, SP **public** cert (public by SAML design) | allow-list unit test; `missing_api_routes` metadata test |
-| `/api/version` | GET | Update banner, incl. on login page | Current/latest version + `hasUpdate`; no download URL. Triggers the update check against the operator-configured feed (success cached 1h, failure negative-cached 5m, single-flight; R2 closed round 26) | allow-list unit test; smoke guard test |
+| `/api/version` | GET | Update banner, incl. on login page | Current/latest version + `hasUpdate`; no download URL. Triggers the update check against the operator-configured feed (stale-while-revalidate, success cached 1h, failure negative-cached 5m, single-flight background refresh; R2 closed round 26, SWR round 28) | allow-list unit test; smoke guard test |
 | `/api/settings/require-login` | GET | Shell must know whether to show login | `requireLogin`, `tunnelDashboardAccess` only (R1 closed round 26; tunnel URLs only on authenticated `/api/tunnel/status`) | guard (same); smoke `init_require_login_locale_public_contracts` |
 | `/api/catalog` | GET | Web catalog store auto-loads on module import, pre-login pages included | Static provider/model metadata snapshot; no credentials, no per-user data | guard (same) |
 
@@ -153,9 +153,11 @@ classification record but no longer decide `/api/*` access.
   `requireLogin` + `tunnelDashboardAccess`; tunnel/tailscale URLs
   remain only on authenticated `/api/tunnel/status`. Contract tests
   assert neither keys nor seeded values appear pre-auth.
-- **R2 — CLOSED round 26.** `/api/version` update check: success
-  cached 1h, failures negative-cached 5m, single-flight lock across
-  the fetch; response shapes unchanged. Authenticated
+- **R2 — CLOSED round 26, SWR round 28.** `/api/version` update
+  check: stale-while-revalidate (request never blocks on feed,
+  cold call `latestVersion: null`), success cached 1h, failures
+  negative-cached 5m keeping stale success, single-flight
+  background refresh bounded 4s; response shapes unchanged. Authenticated
   `GET /api/version/update` shares the cache (may report cached
   failure up to 5m after feed recovery); apply path uncached.
 - **R3 — dead `/api/v1*` public-LLM prefixes** (see §D). Fail-closed
