@@ -3794,6 +3794,20 @@ fn random_uuid() -> String {
 // `{success:false, reason:"port_busy"}` (oracle shape), never a fake
 // success. Idle timeouts: 300 s codex/xai, 600 s zed.
 //
+// Slowloris hardening mirrors the main listener (`crate::serve`,
+// round 18): the same `ServeConfig::from_env()` budget (header-read
+// timeout 30 s, connection cap 1024, same env knobs) bounds the
+// pre-header phase of every loopback callback listener (this file
+// and the Trae/Windsurf listener in `oauth_routes.rs`, which shares
+// `run_callback_listener` / `read_callback_head` below). Previously
+// these accept loops handled one connection at a time with no cap,
+// so a single idle/dribbling client blocked the real browser
+// callback until the whole proxy lifetime expired. Now head reads
+// run concurrently under the cap and are cut at the budget, while
+// dispatch (session check + token exchange) stays serialized so a
+// duplicate callback cannot race a second exchange; the timeout
+// covers only the request head, never the exchange that follows.
+//
 // Test/deployment seams (env, unset in normal operation):
 // `CODEX_PROXY_PORT`, `XAI_PROXY_PORT` override the fixed bind ports;
 // `CODEX_TOKEN_URL`, `XAI_TOKEN_URL`, `ZED_USER_URL` override upstream
@@ -3858,6 +3872,163 @@ fn proxy_env_port(var: &str, default: u16) -> u16 {
         .unwrap_or(default)
 }
 
+/// One accepted callback connection. Returns `true` when terminal
+/// (the listener stops, oracle `stop*Proxy()` in finally). The
+/// handler owns the socket, including shutting it down.
+pub(crate) type CallbackHandler = Arc<
+    dyn Fn(
+            tokio::net::TcpStream,
+        ) -> std::pin::Pin<Box<dyn std::future::Future<Output = bool> + Send>>
+        + Send
+        + Sync,
+>;
+
+/// Accept loop shared by every OAuth loopback callback listener:
+/// bounded concurrency (`limits.max_connections`, `0` = unlimited;
+/// over-cap connections are closed immediately, as in
+/// `crate::serve`), stops on the first terminal callback or when
+/// `lifetime` expires, and aborts any still in-flight connections
+/// on exit (previously they queued unaccepted in the backlog and
+/// were dropped with the listener).
+pub(crate) async fn run_callback_listener(
+    listener: tokio::net::TcpListener,
+    limits: crate::serve::ServeConfig,
+    lifetime: std::time::Duration,
+    handler: CallbackHandler,
+) {
+    let semaphore = (limits.max_connections > 0)
+        .then(|| Arc::new(tokio::sync::Semaphore::new(limits.max_connections)));
+    let (terminal_tx, mut terminal_rx) = tokio::sync::watch::channel(false);
+    let mut connections = tokio::task::JoinSet::new();
+    let deadline = tokio::time::sleep(lifetime);
+    tokio::pin!(deadline);
+    loop {
+        while connections.try_join_next().is_some() {}
+        let (socket, _peer) = tokio::select! {
+            () = &mut deadline => break,
+            changed = terminal_rx.changed() => {
+                if changed.is_err() || *terminal_rx.borrow() {
+                    break;
+                }
+                continue;
+            }
+            accepted = listener.accept() => match accepted {
+                Ok(pair) => pair,
+                Err(_) => {
+                    // Transient accept failures must not kill the
+                    // login listener; back off instead of spinning
+                    // (the lifetime deadline still bounds the loop).
+                    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+                    continue;
+                }
+            },
+        };
+        let permit = match &semaphore {
+            Some(sem) => match sem.clone().try_acquire_owned() {
+                Ok(permit) => Some(permit),
+                Err(_) => {
+                    drop(socket);
+                    continue;
+                }
+            },
+            None => None,
+        };
+        let handler = handler.clone();
+        let terminal_tx = terminal_tx.clone();
+        connections.spawn(async move {
+            let _permit = permit;
+            if handler(socket).await {
+                let _ = terminal_tx.send(true);
+            }
+        });
+    }
+    drop(listener);
+    connections.abort_all();
+    while connections.join_next().await.is_some() {}
+}
+
+/// Read one callback request head under the header-read budget.
+/// Returns `None` when the budget expires before the head completes
+/// (slowloris: connection is dropped unanswered) or the peer sent
+/// nothing at all. A head terminated by EOF or exceeding
+/// `max_bytes` is still returned for parsing, preserving the prior
+/// dispatch behavior for those clients; only the previously
+/// unbounded wait is now bounded.
+pub(crate) async fn read_callback_head(
+    socket: &mut tokio::net::TcpStream,
+    timeout: Option<std::time::Duration>,
+    max_bytes: usize,
+) -> Option<Vec<u8>> {
+    use tokio::io::AsyncReadExt as _;
+    let read = async {
+        let mut buf = Vec::with_capacity(4096);
+        let mut chunk = [0u8; 4096];
+        loop {
+            match socket.read(&mut chunk).await {
+                Ok(0) | Err(_) => break,
+                Ok(n) => {
+                    buf.extend_from_slice(&chunk[..n]);
+                    if buf.windows(4).any(|w| w == b"\r\n\r\n") || buf.len() > max_bytes {
+                        break;
+                    }
+                }
+            }
+        }
+        buf
+    };
+    let buf = match timeout {
+        Some(budget) => tokio::time::timeout(budget, read).await.ok()?,
+        None => read.await,
+    };
+    (!buf.is_empty()).then_some(buf)
+}
+
+/// Serve one loopback proxy listener until a terminal callback or
+/// `lifetime` expiry. Head reads run concurrently under the cap /
+/// header budget; dispatch is serialized behind a mutex (with a
+/// terminal latch) so concurrent duplicate callbacks cannot race
+/// two token exchanges — the second is closed unanswered, as it
+/// was when it queued behind the terminal callback in the backlog.
+async fn serve_proxy_listener(
+    listener: tokio::net::TcpListener,
+    provider: ProxyProvider,
+    app_port: u16,
+    store: Arc<openproxy_db::sqlite_store::SqliteStore>,
+    limits: crate::serve::ServeConfig,
+    lifetime: std::time::Duration,
+) {
+    let dispatch = Arc::new(tokio::sync::Mutex::new(()));
+    let terminal_done = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let handler: CallbackHandler = Arc::new(move |mut socket| {
+        let store = store.clone();
+        let dispatch = dispatch.clone();
+        let terminal_done = terminal_done.clone();
+        Box::pin(async move {
+            use std::sync::atomic::Ordering;
+            use tokio::io::AsyncWriteExt as _;
+            let Some(raw) =
+                read_callback_head(&mut socket, limits.header_read_timeout, 16_384).await
+            else {
+                let _ = socket.shutdown().await;
+                return false;
+            };
+            let _guard = dispatch.lock().await;
+            if terminal_done.load(Ordering::SeqCst) {
+                let _ = socket.shutdown().await;
+                return true;
+            }
+            let terminal =
+                handle_proxy_connection(provider, &mut socket, app_port, &store, &raw).await;
+            if terminal {
+                terminal_done.store(true, Ordering::SeqCst);
+            }
+            let _ = socket.shutdown().await;
+            terminal
+        })
+    });
+    run_callback_listener(listener, limits, lifetime, handler).await;
+}
+
 /// Bind the loopback listener and spawn the accept loop. Returns the
 /// bound port, or the oracle `reason` string on failure
 /// (`"port_busy"` for EADDRINUSE on a fixed port).
@@ -3891,24 +4062,15 @@ async fn start_loopback_proxy(
     };
     let port = listener.local_addr().map_err(|e| e.to_string())?.port();
     let task = tokio::spawn(async move {
-        let deadline = tokio::time::sleep(provider.timeout());
-        tokio::pin!(deadline);
-        loop {
-            tokio::select! {
-                _ = &mut deadline => break,
-                accepted = listener.accept() => {
-                    let Ok((mut socket, _peer)) = accepted else { break };
-                    let terminal = handle_proxy_connection(
-                        provider, &mut socket, app_port, &store,
-                    ).await;
-                    use tokio::io::AsyncWriteExt as _;
-                    let _ = socket.shutdown().await;
-                    if terminal {
-                        break;
-                    }
-                }
-            }
-        }
+        serve_proxy_listener(
+            listener,
+            provider,
+            app_port,
+            store,
+            crate::serve::ServeConfig::from_env(),
+            provider.timeout(),
+        )
+        .await;
         // Clear our own slot (unless a newer proxy replaced it).
         let mut guard = proxy_slot(provider)
             .lock()
@@ -4038,34 +4200,18 @@ fn is_loopback_origin(origin: Option<&str>) -> bool {
     }
 }
 
-/// Handle one loopback connection. Returns true when the proxy should
-/// stop (terminal callback handled, oracle `stop*Proxy()` in finally).
+/// Dispatch one loopback callback whose request head (`raw`, read
+/// under the header budget by `read_callback_head`) is complete.
+/// Returns true when the proxy should stop (terminal callback
+/// handled, oracle `stop*Proxy()` in finally).
 async fn handle_proxy_connection(
     provider: ProxyProvider,
     socket: &mut tokio::net::TcpStream,
     app_port: u16,
     store: &Arc<openproxy_db::sqlite_store::SqliteStore>,
+    raw: &[u8],
 ) -> bool {
-    use tokio::io::AsyncReadExt as _;
-    let mut buf = Vec::with_capacity(4096);
-    let mut chunk = [0u8; 4096];
-    let read = tokio::time::timeout(std::time::Duration::from_secs(5), async {
-        loop {
-            match socket.read(&mut chunk).await {
-                Ok(0) => break,
-                Ok(n) => {
-                    buf.extend_from_slice(&chunk[..n]);
-                    if buf.windows(4).any(|w| w == b"\r\n\r\n") || buf.len() > 16_384 {
-                        break;
-                    }
-                }
-                Err(_) => break,
-            }
-        }
-    })
-    .await;
-    let _ = read;
-    let text = String::from_utf8_lossy(&buf).into_owned();
+    let text = String::from_utf8_lossy(raw).into_owned();
     let mut lines = text.lines();
     let request_line = lines.next().unwrap_or("");
     let mut parts = request_line.split_whitespace();
@@ -4709,5 +4855,132 @@ mod tests {
             normalize_kiro_arn_region("arn:aws:codewhisperer:eu-west-1:123:profile/abc"),
             "arn:aws:codewhisperer:us-east-1:123:profile/abc"
         );
+    }
+    async fn spawn_codex_callback_listener(
+        limits: crate::serve::ServeConfig,
+    ) -> (u16, tokio::task::JoinHandle<()>) {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let store = test_state().store;
+        let task = tokio::spawn(serve_proxy_listener(
+            listener,
+            ProxyProvider::Codex,
+            20128,
+            store,
+            limits,
+            std::time::Duration::from_secs(30),
+        ));
+        (port, task)
+    }
+
+    async fn raw_callback_request(port: u16, raw: &str) -> String {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let mut stream = tokio::net::TcpStream::connect(("127.0.0.1", port))
+            .await
+            .unwrap();
+        stream.write_all(raw.as_bytes()).await.unwrap();
+        let mut out = Vec::new();
+        let _ = tokio::time::timeout(
+            std::time::Duration::from_secs(5),
+            stream.read_to_end(&mut out),
+        )
+        .await;
+        String::from_utf8_lossy(&out).into_owned()
+    }
+
+    #[tokio::test]
+    async fn codex_callback_slowloris_cut_and_normal_flow_works() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let (port, task) = spawn_codex_callback_listener(crate::serve::ServeConfig {
+            header_read_timeout: Some(std::time::Duration::from_millis(300)),
+            max_connections: 8,
+        })
+        .await;
+        // Slowloris: partial head, never terminated. Previously this
+        // blocked the serial accept loop for the proxy's whole life.
+        let mut slow = tokio::net::TcpStream::connect(("127.0.0.1", port))
+            .await
+            .unwrap();
+        slow.write_all(b"GET /callback HTTP/1.1\r\nHost: x\r\n")
+            .await
+            .unwrap();
+        // Normal flow is served promptly while the slowloris is held.
+        let resp = raw_callback_request(
+            port,
+            "GET /nope HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n",
+        )
+        .await;
+        assert!(resp.contains("404"), "{resp}");
+        // The slowloris is dropped at the header budget, unanswered.
+        let mut out = Vec::new();
+        tokio::time::timeout(
+            std::time::Duration::from_secs(3),
+            slow.read_to_end(&mut out),
+        )
+        .await
+        .expect("slowloris callback connection not cut")
+        .unwrap();
+        assert!(out.is_empty(), "{}", String::from_utf8_lossy(&out));
+        // Terminal callback (no session: Mode B 302) stops the listener.
+        let resp = raw_callback_request(
+            port,
+            "GET /callback?code=x HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n",
+        )
+        .await;
+        assert!(resp.contains("302"), "{resp}");
+        tokio::time::timeout(std::time::Duration::from_secs(5), task)
+            .await
+            .expect("listener did not stop after terminal callback")
+            .unwrap();
+    }
+
+    #[tokio::test]
+    async fn codex_callback_connection_cap_closes_excess_and_recovers() {
+        use tokio::io::AsyncWriteExt;
+        let (port, task) = spawn_codex_callback_listener(crate::serve::ServeConfig {
+            header_read_timeout: Some(std::time::Duration::from_secs(30)),
+            max_connections: 1,
+        })
+        .await;
+        let mut held = tokio::net::TcpStream::connect(("127.0.0.1", port))
+            .await
+            .unwrap();
+        // Partial non-terminal head: at EOF it dispatches as a 404,
+        // freeing the slot without stopping the listener.
+        held.write_all(b"GET /nope HTTP/1.1\r\n").await.unwrap();
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        // Over cap: closed without a response.
+        let resp = raw_callback_request(
+            port,
+            "GET /nope HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n",
+        )
+        .await;
+        assert!(!resp.contains("404"), "over-cap request served: {resp}");
+        // Freeing the slot lets normal requests through again.
+        drop(held);
+        let mut ok = false;
+        for _ in 0..40 {
+            let resp = raw_callback_request(
+                port,
+                "GET /nope HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n",
+            )
+            .await;
+            if resp.contains("404") {
+                ok = true;
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        assert!(ok, "listener did not recover after slot freed");
+        let resp = raw_callback_request(
+            port,
+            "GET /callback?code=x HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n",
+        )
+        .await;
+        assert!(resp.contains("302"), "{resp}");
+        tokio::time::timeout(std::time::Duration::from_secs(5), task)
+            .await
+            .expect("listener did not stop after terminal callback")
+            .unwrap();
     }
 }

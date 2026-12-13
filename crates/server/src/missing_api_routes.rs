@@ -386,7 +386,7 @@ pub async fn mitm_start_post(State(state): State<AppState>, body: Option<Json<Va
         ca_cert_pem: std::fs::read_to_string(&cert_path).unwrap_or_default(),
         ca_key_pem: std::fs::read_to_string(&key_path).unwrap_or_default(),
     };
-    match spawn_mitm_proxy(listener, config) {
+    match spawn_mitm_proxy(listener, config, crate::serve::ServeConfig::from_env()) {
         Ok(running) => {
             let bound_port = running.port;
             if let Ok(mut guard) = MITM_PROXY.lock() {
@@ -662,7 +662,7 @@ pub async fn run_mitm_proxy_cli() -> i32 {
             return 1;
         }
     };
-    match spawn_mitm_proxy(listener, config) {
+    match spawn_mitm_proxy(listener, config, crate::serve::ServeConfig::from_env()) {
         Ok(running) => {
             println!("mitm-proxy listening on :{}", running.port);
             let _ = tokio::signal::ctrl_c().await;
@@ -679,16 +679,29 @@ pub async fn run_mitm_proxy_cli() -> i32 {
 
 // --- Proxy serving (TLS termination cfg-gated; request handling
 // transport-agnostic and unit-tested over plain duplex streams). ---
+//
+// Slowloris hardening mirrors the main listener (`crate::serve`,
+// round 18): the same `ServeConfig::from_env()` budget (header-read
+// timeout 30 s, connection cap 1024, same env knobs). The deadline
+// starts at accept and covers the TLS handshake plus the request
+// head — previously both waited forever and connections spawned
+// without bound. Once the head is parsed the deadline is gone:
+// request bodies and streamed responses are never cut by it (the
+// forwarder's own 600 s upstream timeout still applies), and
+// connections count against the cap for their whole lifetime.
 
 #[cfg(feature = "mitm-tls")]
 fn spawn_mitm_proxy(
     listener: std::net::TcpListener,
     config: MitmProxyConfig,
+    limits: crate::serve::ServeConfig,
 ) -> Result<MitmRunning, String> {
     let port = listener.local_addr().map(|a| a.port()).unwrap_or(443);
     listener.set_nonblocking(true).map_err(|e| e.to_string())?;
     let listener = tokio::net::TcpListener::from_std(listener).map_err(|e| e.to_string())?;
     let acceptor = mitm_tls_acceptor(&config)?;
+    let semaphore = (limits.max_connections > 0)
+        .then(|| std::sync::Arc::new(tokio::sync::Semaphore::new(limits.max_connections)));
     let (shutdown_tx, mut shutdown_rx) = tokio::sync::oneshot::channel::<()>();
     let join = tokio::spawn(async move {
         loop {
@@ -697,14 +710,47 @@ fn spawn_mitm_proxy(
                 accepted = listener.accept() => {
                     match accepted {
                         Ok((stream, _peer)) => {
+                            // Over-cap connections are closed
+                            // immediately, not queued (as in
+                            // `crate::serve`).
+                            let permit = match &semaphore {
+                                Some(sem) => match sem.clone().try_acquire_owned() {
+                                    Ok(permit) => Some(permit),
+                                    Err(_) => {
+                                        drop(stream);
+                                        continue;
+                                    }
+                                },
+                                None => None,
+                            };
+                            let head_deadline = limits
+                                .header_read_timeout
+                                .map(|budget| tokio::time::Instant::now() + budget);
                             let acceptor = acceptor.clone();
                             let config = config.clone();
                             tokio::spawn(async move {
-                                match acceptor.accept(stream).await {
-                                    Ok(tls) => {
-                                        let _ = handle_mitm_connection(tls, &config).await;
+                                let _permit = permit;
+                                let handshake = acceptor.accept(stream);
+                                let accepted = match head_deadline {
+                                    Some(deadline) => {
+                                        tokio::time::timeout_at(deadline, handshake).await
                                     }
-                                    Err(e) => eprintln!("mitm tls accept: {e}"),
+                                    None => Ok(handshake.await),
+                                };
+                                match accepted {
+                                    Ok(Ok(tls)) => {
+                                        let _ = handle_mitm_connection(
+                                            tls,
+                                            &config,
+                                            head_deadline,
+                                        )
+                                        .await;
+                                    }
+                                    Ok(Err(e)) => eprintln!("mitm tls accept: {e}"),
+                                    // Handshake slowloris: drop
+                                    // silently, as `crate::serve`
+                                    // does for header timeouts.
+                                    Err(_elapsed) => {}
                                 }
                             });
                         }
@@ -728,6 +774,7 @@ fn spawn_mitm_proxy(
 fn spawn_mitm_proxy(
     _listener: std::net::TcpListener,
     _config: MitmProxyConfig,
+    _limits: crate::serve::ServeConfig,
 ) -> Result<MitmRunning, String> {
     Err(
         "MITM TLS proxy is not compiled into this binary (cargo feature `mitm-tls` / \
@@ -828,8 +875,15 @@ fn mitm_tls_acceptor(config: &MitmProxyConfig) -> Result<tokio_rustls::TlsAccept
 }
 
 /// Handle one decrypted HTTP/1.1 request (oracle server.js handler).
+/// `head_deadline` bounds only the request-head read (it starts at
+/// accept, covering the TLS handshake); the body read and the
+/// streamed response below are deliberately not timed out by it.
 #[allow(dead_code)] // used by mitm-tls serving + unit tests
-async fn handle_mitm_connection<S>(mut stream: S, config: &MitmProxyConfig) -> Result<(), String>
+async fn handle_mitm_connection<S>(
+    mut stream: S,
+    config: &MitmProxyConfig,
+    head_deadline: Option<tokio::time::Instant>,
+) -> Result<(), String>
 where
     S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
 {
@@ -837,18 +891,29 @@ where
     // Read head + body (content-length or chunked, 64 MiB cap).
     let mut buf: Vec<u8> = Vec::new();
     let mut chunk = [0u8; 16384];
-    let (head, head_len) = loop {
-        if let Some(parsed) = openproxy_gateway::mitm::parse_http_head(&buf) {
-            break parsed;
+    let read_head = async {
+        loop {
+            if let Some(parsed) = openproxy_gateway::mitm::parse_http_head(&buf) {
+                return Ok(Some(parsed));
+            }
+            if buf.len() > 1_048_576 {
+                return Err("request head too large".to_string());
+            }
+            let n = stream.read(&mut chunk).await.map_err(|e| e.to_string())?;
+            if n == 0 {
+                return Ok(None);
+            }
+            buf.extend_from_slice(&chunk[..n]);
         }
-        if buf.len() > 1_048_576 {
-            return Err("request head too large".into());
-        }
-        let n = stream.read(&mut chunk).await.map_err(|e| e.to_string())?;
-        if n == 0 {
-            return Ok(());
-        }
-        buf.extend_from_slice(&chunk[..n]);
+    };
+    let parsed = match head_deadline {
+        Some(deadline) => tokio::time::timeout_at(deadline, read_head)
+            .await
+            .map_err(|_| "request head timeout".to_string())??,
+        None => read_head.await?,
+    };
+    let Some((head, head_len)) = parsed else {
+        return Ok(());
     };
     let mut body: Vec<u8> = buf[head_len..].to_vec();
     if head.chunked {
@@ -3283,7 +3348,8 @@ mod tests {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
         let (mut client, server) = tokio::io::duplex(65536);
         let handle = tokio::spawn(async move {
-            let _ = handle_mitm_connection(server, &config).await;
+            let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(30);
+            let _ = handle_mitm_connection(server, &config, Some(deadline)).await;
         });
         client.write_all(raw.as_bytes()).await.unwrap();
         let mut out = Vec::new();
@@ -3357,5 +3423,168 @@ mod tests {
                 .contains("authorization: bearer sk-test"),
             "{forwarded}"
         );
+    }
+    #[tokio::test]
+    async fn mitm_slowloris_head_is_cut() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let config = test_mitm_config("http://127.0.0.1:1".into());
+        let (mut client, server) = tokio::io::duplex(65536);
+        let deadline = tokio::time::Instant::now() + std::time::Duration::from_millis(300);
+        let handle =
+            tokio::spawn(
+                async move { handle_mitm_connection(server, &config, Some(deadline)).await },
+            );
+        // Partial head, dribbled, never terminated.
+        client
+            .write_all(b"GET /_mitm_health HTTP/1.1\r\nHost: x\r\n")
+            .await
+            .unwrap();
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        let _ = client.write_all(b"X-Dribble: 1\r\n").await;
+        let started = std::time::Instant::now();
+        let result = tokio::time::timeout(std::time::Duration::from_secs(3), handle)
+            .await
+            .expect("slowloris head not cut")
+            .unwrap();
+        assert!(started.elapsed() < std::time::Duration::from_secs(3));
+        assert_eq!(result.unwrap_err(), "request head timeout");
+        // Nothing was served on the cut connection.
+        let mut out = Vec::new();
+        let _ = client.read_to_end(&mut out).await;
+        assert!(out.is_empty(), "{}", String::from_utf8_lossy(&out));
+    }
+
+    #[tokio::test]
+    async fn mitm_slow_body_after_head_is_not_cut() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        // The head deadline must not become a body/stream timeout:
+        // head arrives instantly, body dribbles past the budget.
+        let config = test_mitm_config("http://127.0.0.1:1".into());
+        let (mut client, server) = tokio::io::duplex(65536);
+        let deadline = tokio::time::Instant::now() + std::time::Duration::from_millis(300);
+        let handle = tokio::spawn(async move {
+            let _ = handle_mitm_connection(server, &config, Some(deadline)).await;
+        });
+        client
+            .write_all(b"POST /_mitm_health HTTP/1.1\r\nHost: x\r\nContent-Length: 2\r\n\r\n{")
+            .await
+            .unwrap();
+        tokio::time::sleep(std::time::Duration::from_millis(600)).await;
+        client.write_all(b"}").await.unwrap();
+        let mut out = Vec::new();
+        tokio::time::timeout(
+            std::time::Duration::from_secs(5),
+            client.read_to_end(&mut out),
+        )
+        .await
+        .expect("slow body was cut")
+        .unwrap();
+        let _ = handle.await;
+        let out = String::from_utf8_lossy(&out);
+        assert!(out.contains("200"), "{out}");
+        assert!(out.contains("\"ok\":true"), "{out}");
+    }
+
+    #[cfg(feature = "mitm-tls")]
+    #[tokio::test]
+    async fn mitm_listener_cap_and_handshake_timeout_then_normal_tls() {
+        use tokio::io::AsyncReadExt;
+        // Real listener: cap 1, 300 ms accept budget for the
+        // cap/timeout phase; the normal-TLS phase below uses the
+        // production defaults (first handshake also generates the
+        // per-host leaf cert, which a 300 ms budget cannot cover
+        // under parallel test load).
+        let dir = std::env::temp_dir().join(format!(
+            "openproxy-mitm-slowloris-test-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        let (cert_path, key_path, _) =
+            openproxy_core::antigravity_mitm::ensure_root_ca(&dir).unwrap();
+        let mut config = test_mitm_config("http://127.0.0.1:1".into());
+        config.ca_cert_pem = std::fs::read_to_string(&cert_path).unwrap();
+        config.ca_key_pem = std::fs::read_to_string(&key_path).unwrap();
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let running = spawn_mitm_proxy(
+            listener,
+            config.clone(),
+            crate::serve::ServeConfig {
+                header_read_timeout: Some(std::time::Duration::from_millis(300)),
+                max_connections: 1,
+            },
+        )
+        .unwrap();
+
+        // First connection idles pre-handshake, holding the only slot.
+        let mut held = tokio::net::TcpStream::connect(("127.0.0.1", port))
+            .await
+            .unwrap();
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        // Second connection is over cap: closed immediately, well
+        // before the held one's handshake budget expires.
+        let mut excess = tokio::net::TcpStream::connect(("127.0.0.1", port))
+            .await
+            .unwrap();
+        async fn closed_at(stream: &mut tokio::net::TcpStream) -> std::time::Instant {
+            let mut buf = [0u8; 64];
+            loop {
+                match stream.read(&mut buf).await {
+                    Ok(0) | Err(_) => return std::time::Instant::now(),
+                    Ok(_) => {}
+                }
+            }
+        }
+        let (excess_closed, held_closed) =
+            tokio::time::timeout(std::time::Duration::from_secs(5), async {
+                tokio::join!(closed_at(&mut excess), closed_at(&mut held))
+            })
+            .await
+            .expect("cap/timeout did not close connections");
+        assert!(
+            excess_closed <= held_closed,
+            "over-cap connection not closed before handshake timeout"
+        );
+
+        // Slot freed: a fresh connection is accepted and held for
+        // its budget instead of being closed over-cap immediately.
+        let mut recovered = tokio::net::TcpStream::connect(("127.0.0.1", port))
+            .await
+            .unwrap();
+        let mut buf = [0u8; 64];
+        assert!(
+            tokio::time::timeout(
+                std::time::Duration::from_millis(100),
+                recovered.read(&mut buf),
+            )
+            .await
+            .is_err(),
+            "recovered connection closed immediately; slot not freed"
+        );
+        drop(recovered);
+        let _ = running.shutdown.send(());
+        running.join.abort();
+
+        // Normal flow: real TLS request under production defaults.
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let running =
+            spawn_mitm_proxy(listener, config, crate::serve::ServeConfig::default()).unwrap();
+        let client = reqwest::Client::builder()
+            .danger_accept_invalid_certs(true)
+            .timeout(std::time::Duration::from_secs(30))
+            .build()
+            .unwrap();
+        let resp = client
+            .get(format!("https://127.0.0.1:{port}/_mitm_health"))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(resp.status().as_u16(), 200);
+        assert!(resp.text().await.unwrap().contains("\"ok\":true"));
+
+        let _ = running.shutdown.send(());
+        running.join.abort();
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

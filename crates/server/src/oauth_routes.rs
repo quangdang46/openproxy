@@ -596,28 +596,17 @@ fn query_param(query: &str, key: &str) -> Option<String> {
     })
 }
 
-/// Handle one callback connection. Returns true when terminal (the
-/// oracle stops the proxy after a done/error exchange).
+/// Dispatch one callback whose request head (`raw`, read under the
+/// header budget by `oauth_extra_routes::read_callback_head`) is
+/// complete. Returns true when terminal (the oracle stops the proxy
+/// after a done/error exchange).
 async fn handle_ide_callback(
     p: IdeProvider,
     socket: &mut tokio::net::TcpStream,
     app_state: &AppState,
+    raw: &[u8],
 ) -> bool {
-    use tokio::io::AsyncReadExt as _;
-    let mut raw: Vec<u8> = Vec::new();
-    let mut buf = [0u8; 4096];
-    loop {
-        match socket.read(&mut buf).await {
-            Ok(0) | Err(_) => break,
-            Ok(n) => {
-                raw.extend_from_slice(&buf[..n]);
-                if raw.windows(4).any(|w| w == b"\r\n\r\n") || raw.len() > 64 * 1024 {
-                    break;
-                }
-            }
-        }
-    }
-    let text = String::from_utf8_lossy(&raw).into_owned();
+    let text = String::from_utf8_lossy(raw).into_owned();
     let mut lines = text.lines();
     let request_line = lines.next().unwrap_or("");
     let target = request_line.split_whitespace().nth(1).unwrap_or("/");
@@ -752,6 +741,59 @@ async fn handle_ide_callback(
     true
 }
 
+/// Serve one IDE callback listener until a terminal callback or
+/// `lifetime` expiry, with the main listener's slowloris treatment
+/// (`crate::serve` budget: header-read timeout + connection cap,
+/// shared accept loop in `oauth_extra_routes`). Previously this
+/// loop handled one connection at a time and read its head with no
+/// timeout, so one idle client blocked the real callback for the
+/// listener's whole 600 s life. Head reads now run concurrently
+/// under the cap and are cut at the budget; dispatch stays
+/// serialized (terminal latch) so a duplicate callback cannot race
+/// a second exchange, and the budget never covers the exchange.
+async fn serve_ide_listener(
+    listener: tokio::net::TcpListener,
+    p: IdeProvider,
+    app_state: AppState,
+    limits: crate::serve::ServeConfig,
+    lifetime: std::time::Duration,
+) {
+    let dispatch = std::sync::Arc::new(tokio::sync::Mutex::new(()));
+    let terminal_done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let handler: crate::oauth_extra_routes::CallbackHandler =
+        std::sync::Arc::new(move |mut socket| {
+            let app_state = app_state.clone();
+            let dispatch = dispatch.clone();
+            let terminal_done = terminal_done.clone();
+            Box::pin(async move {
+                use std::sync::atomic::Ordering;
+                use tokio::io::AsyncWriteExt as _;
+                let Some(raw) = crate::oauth_extra_routes::read_callback_head(
+                    &mut socket,
+                    limits.header_read_timeout,
+                    64 * 1024,
+                )
+                .await
+                else {
+                    let _ = socket.shutdown().await;
+                    return false;
+                };
+                let _guard = dispatch.lock().await;
+                if terminal_done.load(Ordering::SeqCst) {
+                    let _ = socket.shutdown().await;
+                    return true;
+                }
+                let terminal = handle_ide_callback(p, &mut socket, &app_state, &raw).await;
+                if terminal {
+                    terminal_done.store(true, Ordering::SeqCst);
+                }
+                let _ = socket.shutdown().await;
+                terminal
+            })
+        });
+    crate::oauth_extra_routes::run_callback_listener(listener, limits, lifetime, handler).await;
+}
+
 async fn start_ide_proxy(p: IdeProvider, app_state: AppState) -> Response {
     {
         let guard = ide_proxy_slot(p).lock().unwrap_or_else(|e| e.into_inner());
@@ -777,20 +819,14 @@ async fn start_ide_proxy(p: IdeProvider, app_state: AppState) -> Response {
         }
     };
     let task = tokio::spawn(async move {
-        let deadline = tokio::time::sleep(std::time::Duration::from_secs(600));
-        tokio::pin!(deadline);
-        loop {
-            tokio::select! {
-                _ = &mut deadline => break,
-                accepted = listener.accept() => {
-                    let Ok((mut socket, _peer)) = accepted else { break };
-                    let terminal = handle_ide_callback(p, &mut socket, &app_state).await;
-                    use tokio::io::AsyncWriteExt as _;
-                    let _ = socket.shutdown().await;
-                    if terminal { break; }
-                }
-            }
-        }
+        serve_ide_listener(
+            listener,
+            p,
+            app_state,
+            crate::serve::ServeConfig::from_env(),
+            std::time::Duration::from_secs(600),
+        )
+        .await;
         let mut guard = ide_proxy_slot(p).lock().unwrap_or_else(|e| e.into_inner());
         if guard.as_ref().is_some_and(|(pt, _)| *pt == port) {
             *guard = None;
@@ -976,4 +1012,132 @@ pub async fn trae_ide_status() -> Response {
 /// GET /api/oauth/windsurf/ide-status.
 pub async fn windsurf_ide_status() -> Response {
     Json(detect_ide_installed(IdeProvider::Windsurf)).into_response()
+}
+
+#[cfg(test)]
+mod ide_listener_tests {
+    use super::*;
+
+    fn test_state() -> AppState {
+        AppState {
+            data_dir: None,
+            store: std::sync::Arc::new(
+                openproxy_db::sqlite_store::SqliteStore::open_in_memory().unwrap(),
+            ),
+        }
+    }
+
+    async fn spawn_trae_listener(
+        limits: crate::serve::ServeConfig,
+    ) -> (u16, tokio::task::JoinHandle<()>) {
+        // Deterministic dispatch: no active session, so the callback
+        // path answers the non-terminal "no session" page.
+        *ide_session_slot(IdeProvider::Trae)
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()) = None;
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let task = tokio::spawn(serve_ide_listener(
+            listener,
+            IdeProvider::Trae,
+            test_state(),
+            limits,
+            std::time::Duration::from_secs(30),
+        ));
+        (port, task)
+    }
+
+    async fn raw_request(port: u16, raw: &str) -> String {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let mut stream = tokio::net::TcpStream::connect(("127.0.0.1", port))
+            .await
+            .unwrap();
+        stream.write_all(raw.as_bytes()).await.unwrap();
+        let mut out = Vec::new();
+        let _ = tokio::time::timeout(
+            std::time::Duration::from_secs(5),
+            stream.read_to_end(&mut out),
+        )
+        .await;
+        String::from_utf8_lossy(&out).into_owned()
+    }
+
+    #[tokio::test]
+    async fn trae_callback_slowloris_cut_and_normal_flow_works() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let (port, task) = spawn_trae_listener(crate::serve::ServeConfig {
+            header_read_timeout: Some(std::time::Duration::from_millis(300)),
+            max_connections: 8,
+        })
+        .await;
+        // Slowloris: partial head, never terminated. Previously this
+        // blocked the serial accept loop for the listener's whole
+        // 600 s life (the head read had no timeout at all).
+        let mut slow = tokio::net::TcpStream::connect(("127.0.0.1", port))
+            .await
+            .unwrap();
+        slow.write_all(b"GET /callback HTTP/1.1\r\nHost: x\r\n")
+            .await
+            .unwrap();
+        // Normal flow is served promptly while the slowloris is held.
+        let resp = raw_request(
+            port,
+            "GET /callback HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n",
+        )
+        .await;
+        assert!(resp.contains("200"), "{resp}");
+        assert!(resp.contains("No active Trae login session"), "{resp}");
+        // The slowloris is dropped at the header budget, unanswered.
+        let mut out = Vec::new();
+        tokio::time::timeout(
+            std::time::Duration::from_secs(3),
+            slow.read_to_end(&mut out),
+        )
+        .await
+        .expect("slowloris callback connection not cut")
+        .unwrap();
+        assert!(out.is_empty(), "{}", String::from_utf8_lossy(&out));
+        task.abort();
+    }
+
+    #[tokio::test]
+    async fn trae_callback_connection_cap_closes_excess_and_recovers() {
+        use tokio::io::AsyncWriteExt;
+        let (port, task) = spawn_trae_listener(crate::serve::ServeConfig {
+            header_read_timeout: Some(std::time::Duration::from_secs(30)),
+            max_connections: 1,
+        })
+        .await;
+        let mut held = tokio::net::TcpStream::connect(("127.0.0.1", port))
+            .await
+            .unwrap();
+        // Partial non-terminal head: at EOF it dispatches as a 404,
+        // freeing the slot without stopping the listener.
+        held.write_all(b"GET /nope HTTP/1.1\r\n").await.unwrap();
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        // Over cap: closed without a response.
+        let resp = raw_request(
+            port,
+            "GET /nope HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n",
+        )
+        .await;
+        assert!(!resp.contains("404"), "over-cap request served: {resp}");
+        // Freeing the slot lets normal requests through again.
+        drop(held);
+        let mut ok = false;
+        for _ in 0..40 {
+            let resp = raw_request(
+                port,
+                "GET /nope HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n",
+            )
+            .await;
+            if resp.contains("404") {
+                ok = true;
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        assert!(ok, "listener did not recover after slot freed");
+        task.abort();
+    }
 }
