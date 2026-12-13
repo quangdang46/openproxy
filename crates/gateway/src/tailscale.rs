@@ -506,6 +506,7 @@ fn spawn_detached(program: &str, args: &[String], stdin_data: Option<&str>) -> R
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .current_dir(std::env::temp_dir());
+    crate::proc_util::own_process_group(&mut cmd);
     let mut child = cmd.spawn().map_err(|e| e.to_string())?;
     if let Some(data) = stdin_data
         && let Some(mut stdin) = child.stdin.take()

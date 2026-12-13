@@ -425,6 +425,11 @@ fn run_pip_capture(py: &str, args: &[&str], log_path: &std::path::Path) -> (bool
                 use std::io::Write;
                 let _ = f.write_all(text.as_bytes());
             }
+            let _ = openproxy_gateway::proc_util::bound_log_file(
+                log_path,
+                openproxy_gateway::proc_util::MAX_SIDECAR_LOG_BYTES,
+                openproxy_gateway::proc_util::SIDECAR_LOG_KEEP_BYTES,
+            );
             let code = o.code.unwrap_or(-1);
             (o.success, code, text)
         }
@@ -646,7 +651,10 @@ fn spawn_headroom(
     ensure_headroom_dir(state)
         .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string(), None))?;
     let log_path = headroom_log_path(state);
-    let log = std::fs::OpenOptions::new()
+    // Fail fast if the log is unwritable (previous behavior);
+    // the sidecar itself gets pipes drained into the
+    // disk-bounded log by proc_util, not an append fd.
+    std::fs::OpenOptions::new()
         .create(true)
         .append(true)
         .open(&log_path)
@@ -657,13 +665,6 @@ fn spawn_headroom(
                 Some("SPAWN_FAILED".into()),
             )
         })?;
-    let err_log = log.try_clone().map_err(|e| {
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            e.to_string(),
-            Some("SPAWN_FAILED".into()),
-        )
-    })?;
     let mut cmd = std::process::Command::new(&binary);
     cmd.arg("proxy").arg("--port").arg(port.to_string());
     if code_aware {
@@ -673,13 +674,9 @@ fn spawn_headroom(
         cmd.arg("--disable-kompress");
     }
     cmd.stdin(std::process::Stdio::null())
-        .stdout(log)
-        .stderr(err_log);
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::CommandExt;
-        cmd.process_group(0);
-    }
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped());
+    openproxy_gateway::proc_util::own_process_group(&mut cmd);
     let mut child = cmd.spawn().map_err(|e| {
         (
             StatusCode::INTERNAL_SERVER_ERROR,
@@ -687,6 +684,13 @@ fn spawn_headroom(
             Some("SPAWN_FAILED".into()),
         )
     })?;
+    openproxy_gateway::proc_util::drain_to_bounded_log(
+        child.stdout.take(),
+        child.stderr.take(),
+        log_path,
+        openproxy_gateway::proc_util::MAX_SIDECAR_LOG_BYTES,
+        openproxy_gateway::proc_util::SIDECAR_LOG_KEEP_BYTES,
+    );
     let pid = child.id() as i64;
     let _ = std::fs::write(headroom_pid_path(state), pid.to_string());
     // brief startup probe (oracle waits up to 8s); 500ms grace is enough to
@@ -696,6 +700,8 @@ fn spawn_headroom(
         .try_wait()
         .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string(), None))?
     {
+        // Leader died early; do not leave its grandchildren.
+        openproxy_gateway::proc_util::kill_child_tree(&mut child, true);
         let _ = std::fs::remove_file(headroom_pid_path(state));
         let code = status
             .code()
@@ -717,41 +723,13 @@ fn stop_headroom(state: &AppState) -> Result<Value, (StatusCode, String, Option<
     let Some(pid) = read_managed_pid(state) else {
         return Ok(json!({"stopped": false, "reason": "not_running"}));
     };
-    #[cfg(unix)]
-    {
-        let _ = probe_capped(
-            "kill",
-            &["-TERM", &pid.to_string()],
-            std::time::Duration::from_secs(10),
-        );
-    }
-    #[cfg(windows)]
-    {
-        let _ = probe_capped(
-            "taskkill",
-            &["/PID", &pid.to_string(), "/T"],
-            std::time::Duration::from_secs(10),
-        );
-    }
-    // grace then force (oracle 2s). Keep short.
-    std::thread::sleep(std::time::Duration::from_millis(300));
-    if pid_alive(pid) {
-        #[cfg(unix)]
-        {
-            let _ = probe_capped(
-                "kill",
-                &["-KILL", &pid.to_string()],
-                std::time::Duration::from_secs(10),
-            );
-        }
-        #[cfg(windows)]
-        {
-            let _ = probe_capped(
-                "taskkill",
-                &["/PID", &pid.to_string(), "/T", "/F"],
-                std::time::Duration::from_secs(10),
-            );
-        }
+    if pid > 1 {
+        // TERM the whole tree (unix process group / windows
+        // taskkill /T), grace, then KILL whatever ignored TERM
+        // — including grandchildren whose leader already died.
+        openproxy_gateway::proc_util::kill_process_tree(pid as u32, false);
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        openproxy_gateway::proc_util::kill_process_tree(pid as u32, true);
     }
     let _ = std::fs::remove_file(headroom_pid_path(state));
     Ok(json!({"stopped": true, "pid": pid}))

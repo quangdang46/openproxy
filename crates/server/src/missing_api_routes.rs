@@ -452,23 +452,6 @@ async fn mitm_start_via_sudo(
         Err(e) => return err(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string()),
     };
     let log_path = dir.join("mitm.log");
-    let log = std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(&log_path);
-    let (stdout, stderr) = match log {
-        Ok(f) => {
-            let f2 = f.try_clone().unwrap_or_else(|_| {
-                std::fs::OpenOptions::new()
-                    .create(true)
-                    .append(true)
-                    .open(&log_path)
-                    .expect("mitm log")
-            });
-            (std::process::Stdio::from(f), std::process::Stdio::from(f2))
-        }
-        Err(_) => (std::process::Stdio::null(), std::process::Stdio::null()),
-    };
     let aliases_json = serde_json::to_string(aliases).unwrap_or_else(|_| "{}".into());
     let mut cmd = std::process::Command::new("sudo");
     cmd.args(["-S", "-E"])
@@ -480,13 +463,9 @@ async fn mitm_start_via_sudo(
         .env("ROUTER_API_KEY", api_key)
         .env("MITM_ALIASES_JSON", aliases_json)
         .stdin(std::process::Stdio::piped())
-        .stdout(stdout)
-        .stderr(stderr);
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::CommandExt;
-        cmd.process_group(0);
-    }
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped());
+    openproxy_gateway::proc_util::own_process_group(&mut cmd);
     let mut child = match cmd.spawn() {
         Ok(c) => c,
         Err(e) => {
@@ -496,6 +475,14 @@ async fn mitm_start_via_sudo(
             );
         }
     };
+    // Disk-bounded mitm.log via drained pipes, not append fd.
+    openproxy_gateway::proc_util::drain_to_bounded_log(
+        child.stdout.take(),
+        child.stderr.take(),
+        log_path.clone(),
+        openproxy_gateway::proc_util::MAX_SIDECAR_LOG_BYTES,
+        openproxy_gateway::proc_util::SIDECAR_LOG_KEEP_BYTES,
+    );
     if let Some(mut stdin) = child.stdin.take() {
         use std::io::Write;
         let _ = writeln!(stdin, "{sudo_password}");
@@ -519,9 +506,10 @@ async fn mitm_start_via_sudo(
         }
     }
     if !healthy {
-        let _ = child.kill();
+        openproxy_gateway::proc_util::kill_child_tree(&mut child, true);
+        let _ = child.wait();
         let _ = std::fs::remove_file(dir.join(".mitm.pid"));
-        let tail = std::fs::read_to_string(&log_path).unwrap_or_default();
+        let tail = openproxy_gateway::proc_util::read_tail_capped(&log_path, 64 * 1024);
         let last = tail.lines().last().unwrap_or("").to_string();
         return (
             StatusCode::INTERNAL_SERVER_ERROR,
@@ -535,6 +523,9 @@ async fn mitm_start_via_sudo(
         )
             .into_response();
     }
+    // Detached sidecar, reaped on exit (no zombie) — this path
+    // previously dropped the handle unreaped.
+    openproxy_gateway::proc_util::reap_detached(child);
     let _ = state.store.update_settings(&json!({
         "mitmEnabled": true, "mitmCertInstalled": true,
     }));
@@ -568,12 +559,14 @@ pub async fn mitm_stop_post(State(state): State<AppState>, body: Option<Json<Val
         .ok()
         .and_then(|t| t.trim().parse::<i64>().ok());
     if let Some(pid) = pid {
-        if pid != std::process::id() as i64 && mitm_pid_alive(pid) {
-            kill_pid_signal(pid, false);
+        if pid > 1 && pid != std::process::id() as i64 && mitm_pid_alive(pid) {
+            // Tree kill: sudo's child (the proxy) and any
+            // grandchildren get the signal, not just sudo.
+            // KILL is unconditional after grace so a
+            // TERM-ignoring grandchild cannot outlive the leader.
+            openproxy_gateway::proc_util::kill_process_tree(pid as u32, false);
             tokio::time::sleep(std::time::Duration::from_millis(500)).await;
-            if mitm_pid_alive(pid) {
-                kill_pid_signal(pid, true);
-            }
+            openproxy_gateway::proc_util::kill_process_tree(pid as u32, true);
             stopped = true;
         }
     }
@@ -606,23 +599,6 @@ pub async fn mitm_stop_post(State(state): State<AppState>, body: Option<Json<Val
         "dnsNote": dns_note,
     }))
     .into_response()
-}
-
-fn kill_pid_signal(pid: i64, force: bool) {
-    #[cfg(windows)]
-    {
-        let mut args = vec!["/PID".to_string(), pid.to_string()];
-        if force {
-            args.push("/F".to_string());
-        }
-        let _ = std::process::Command::new("taskkill").args(args).output();
-    }
-    #[cfg(not(windows))]
-    {
-        let _ = std::process::Command::new("kill")
-            .args([if force { "-KILL" } else { "-TERM" }, &pid.to_string()])
-            .output();
-    }
 }
 
 /// Hidden subcommand entry (`__mitm-proxy`, sudo child): config from

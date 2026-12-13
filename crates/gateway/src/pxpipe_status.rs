@@ -217,32 +217,26 @@ pub mod sidecar {
         let bin = discover(dir).ok_or_else(|| not_installed_error(dir))?;
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
         let log_path = dir.join("runtime.log");
-        let log = std::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(&log_path);
-        let (stdout, stderr) = match log {
-            Ok(f) => {
-                let f2 = f.try_clone().map_err(|e| e.to_string())?;
-                (std::process::Stdio::from(f), std::process::Stdio::from(f2))
-            }
-            Err(_) => (std::process::Stdio::null(), std::process::Stdio::null()),
-        };
         let mut cmd = std::process::Command::new(&bin);
         cmd.current_dir(dir)
             .env("PORT", port.to_string())
             .env("PXPIPE_PORT", port.to_string())
             .stdin(std::process::Stdio::null())
-            .stdout(stdout)
-            .stderr(stderr);
-        #[cfg(unix)]
-        {
-            use std::os::unix::process::CommandExt;
-            cmd.process_group(0);
-        }
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped());
+        crate::proc_util::own_process_group(&mut cmd);
         let mut child = cmd
             .spawn()
             .map_err(|e| format!("spawn pxpipe {}: {e}", bin.display()))?;
+        // Disk-bounded runtime.log (was append-only unbounded):
+        // drained through proc_util, truncated at the cap.
+        crate::proc_util::drain_to_bounded_log(
+            child.stdout.take(),
+            child.stderr.take(),
+            log_path.clone(),
+            crate::proc_util::MAX_SIDECAR_LOG_BYTES,
+            crate::proc_util::SIDECAR_LOG_KEEP_BYTES,
+        );
         let pid = child.id();
         let deadline = std::time::Instant::now() + health_timeout;
         loop {
@@ -250,8 +244,10 @@ pub mod sidecar {
             // answering on `port` must not make a dead child look
             // healthy (and get its pid recorded).
             if let Ok(Some(status)) = child.try_wait() {
-                // runtime.log is append-only across restarts: read
-                // only its tail, never the whole file.
+                // Leader died; do not leave its grandchildren.
+                crate::proc_util::kill_child_tree(&mut child, true);
+                // runtime.log persists across restarts (bounded):
+                // read only its tail, never the whole file.
                 let tail = crate::proc_util::read_tail_capped(&log_path, 64 * 1024);
                 let last = tail.lines().last().unwrap_or("").to_string();
                 return Err(format!("pxpipe exited ({status}): {last}"));
@@ -259,7 +255,7 @@ pub mod sidecar {
             if health_ok(port, "/health", std::time::Duration::from_millis(300)) {
                 if let Err(e) = std::fs::write(pid_file(dir), format!("{pid}\n")) {
                     // Never leak a running sidecar we failed to record.
-                    let _ = child.kill();
+                    crate::proc_util::kill_child_tree(&mut child, true);
                     let _ = child.wait();
                     return Err(e.to_string());
                 }
@@ -277,7 +273,7 @@ pub mod sidecar {
                 return Ok(pid);
             }
             if std::time::Instant::now() >= deadline {
-                let _ = child.kill();
+                crate::proc_util::kill_child_tree(&mut child, true);
                 let _ = child.wait();
                 return Err(format!(
                     "pxpipe did not become healthy on port {port} within {:?}",
@@ -296,51 +292,20 @@ pub mod sidecar {
             let _ = std::fs::remove_file(pid_file(dir));
             return false;
         };
-        kill_pid(pid, false);
+        crate::proc_util::kill_process_tree(pid, false);
         for _ in 0..20 {
             if !pid_alive(pid) {
                 break;
             }
             std::thread::sleep(std::time::Duration::from_millis(100));
         }
-        if pid_alive(pid) {
-            kill_pid(pid, true);
-        }
+        // Unconditional: a grandchild that ignored TERM must not
+        // survive just because the leader died. No-op if the
+        // whole tree is already gone.
+        crate::proc_util::kill_process_tree(pid, true);
         let _ = std::fs::remove_file(pid_file(dir));
         let _ = std::fs::remove_file(dir.join("pxpipe-ready.json"));
         true
-    }
-
-    fn kill_pid(pid: u32, force: bool) {
-        #[cfg(windows)]
-        {
-            let mut args = vec!["/PID".to_string(), pid.to_string(), "/T".into()];
-            if force {
-                args.push("/F".into());
-            }
-            let _ = crate::proc_util::run_capped(
-                "taskkill",
-                &args,
-                None,
-                std::time::Duration::from_secs(10),
-                64 * 1024,
-                None,
-            );
-        }
-        #[cfg(not(windows))]
-        {
-            let _ = crate::proc_util::run_capped(
-                "kill",
-                &[
-                    if force { "-KILL" } else { "-TERM" }.to_string(),
-                    pid.to_string(),
-                ],
-                None,
-                std::time::Duration::from_secs(10),
-                64 * 1024,
-                None,
-            );
-        }
     }
 
     /// SHA-256 hex (hand-rolled; gateway has no sha2 dep).

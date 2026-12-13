@@ -399,10 +399,7 @@ pub async fn enable_post(State(state): State<AppState>) -> Response {
         Ok(f) => f,
         Err(e) => return err(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string()),
     };
-    let stderr_file = match log_file.try_clone() {
-        Ok(f) => f,
-        Err(e) => return err(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string()),
-    };
+    drop(log_file);
     let mut cmd = std::process::Command::new(&bin);
     cmd.args([
         "tunnel",
@@ -411,13 +408,9 @@ pub async fn enable_post(State(state): State<AppState>) -> Response {
         "--no-autoupdate",
     ])
     .stdin(std::process::Stdio::null())
-    .stdout(log_file)
-    .stderr(stderr_file);
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::CommandExt;
-        cmd.process_group(0);
-    }
+    .stdout(std::process::Stdio::piped())
+    .stderr(std::process::Stdio::piped());
+    openproxy_gateway::proc_util::own_process_group(&mut cmd);
     let mut child = match cmd.spawn() {
         Ok(c) => c,
         Err(e) => {
@@ -427,6 +420,16 @@ pub async fn enable_post(State(state): State<AppState>) -> Response {
             );
         }
     };
+    // Disk-bounded cloudflared.log: drained/truncated by
+    // proc_util instead of an unbounded append fd. Chunks are
+    // flushed promptly, so the URL poll below still sees them.
+    openproxy_gateway::proc_util::drain_to_bounded_log(
+        child.stdout.take(),
+        child.stderr.take(),
+        log_path.clone(),
+        openproxy_gateway::proc_util::MAX_SIDECAR_LOG_BYTES,
+        openproxy_gateway::proc_util::SIDECAR_LOG_KEEP_BYTES,
+    );
     let pid = child.id() as i64;
     let _ = std::fs::write(&pid_path, pid.to_string());
     // Poll log for tunnel URL (trycloudflare.com) up to ~20s.
@@ -446,7 +449,7 @@ pub async fn enable_post(State(state): State<AppState>) -> Response {
         }
     }
     if tunnel_url.is_empty() {
-        let _ = child.kill();
+        openproxy_gateway::proc_util::kill_child_tree(&mut child, true);
         let _ = child.wait();
         let _ = std::fs::remove_file(&pid_path);
         return err(
@@ -533,7 +536,13 @@ pub async fn disable_post(State(state): State<AppState>) -> Response {
     let pid_path = data_dir.join("tunnel.pid");
     if let Ok(text) = std::fs::read_to_string(&pid_path) {
         if let Ok(pid) = text.trim().parse::<i64>() {
-            kill_pid(pid);
+            if pid > 1 {
+                // TERM the whole tree, grace, then KILL whatever
+                // ignored TERM (leader or grandchild).
+                openproxy_gateway::proc_util::kill_process_tree(pid as u32, false);
+                tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+                openproxy_gateway::proc_util::kill_process_tree(pid as u32, true);
+            }
         }
         let _ = std::fs::remove_file(&pid_path);
     }
@@ -552,33 +561,6 @@ pub async fn disable_post(State(state): State<AppState>) -> Response {
         .store
         .update_settings(&json!({"tunnelEnabled": false, "tunnelUrl": ""}));
     Json(json!({"success": true})).into_response()
-}
-
-fn kill_pid(pid: i64) {
-    if pid <= 0 {
-        return;
-    }
-    #[cfg(windows)]
-    {
-        let _ = probe_capped(
-            "taskkill",
-            &[
-                "/PID".to_string(),
-                pid.to_string(),
-                "/T".to_string(),
-                "/F".to_string(),
-            ],
-            std::time::Duration::from_secs(10),
-        );
-    }
-    #[cfg(not(windows))]
-    {
-        let _ = probe_capped(
-            "kill",
-            &["-TERM".to_string(), pid.to_string()],
-            std::time::Duration::from_secs(10),
-        );
-    }
 }
 
 /// GET /api/tunnel/tailscale-check — oracle probes binary/daemon/login

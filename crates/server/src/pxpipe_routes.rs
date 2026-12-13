@@ -650,18 +650,13 @@ pub async fn restart_post(State(state): State<AppState>) -> Response {
 }
 
 fn append_install_log(dir: &Path, msg: &str) {
-    let path = install_log_path_in(dir);
-    if let Some(parent) = path.parent() {
-        let _ = std::fs::create_dir_all(parent);
-    }
-    use std::io::Write;
-    if let Ok(mut f) = std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(path)
-    {
-        let _ = f.write_all(msg.as_bytes());
-    }
+    // Bounded: install.log was append-only across installs.
+    let _ = openproxy_gateway::proc_util::append_bounded_log(
+        &install_log_path_in(dir),
+        msg.as_bytes(),
+        openproxy_gateway::proc_util::MAX_SIDECAR_LOG_BYTES,
+        openproxy_gateway::proc_util::SIDECAR_LOG_KEEP_BYTES,
+    );
 }
 
 /// POST /api/pxpipe/install — download the native binary from
