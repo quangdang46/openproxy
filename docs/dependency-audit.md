@@ -604,3 +604,171 @@ sandbox (chrono path retained verbatim for offset).
 ## Round 27 update — chrono removed
 
 Windows `host_offset` now replicates chrono 0.4.45's algorithm via direct kernel32 `GetTimeZoneInformationForYear` FFI in `core::time_compat` (no new dependency); oracle tests converted to frozen known-answer vectors. `chrono` is absent from `Cargo.toml`/`Cargo.lock` (`cargo tree -i chrono` matches nothing); `cargo audit --no-fetch`: 340 crates, 0 vulnerabilities, 0 warnings. Windows runtime unverified live (no Windows host); equivalence via transcribed algorithm + pure-logic tests + windows-gnu cross-clippy/link.
+
+## Final audit + license inventory + SBOM — 2026-12-13 (round 30, at `ba3f79d`)
+
+Lockfiles audited as committed at `ba3f79d`; neither lockfile was
+modified by this audit. This is the full dependency closure
+(all targets, dev dependencies, and every platform variant in the
+pnpm lockfile), not only what ships in the release binary or the
+static web bundle — exposure notes below say where that matters.
+
+### Vulnerabilities: Rust 0, web 0
+
+- **Rust**: `cargo audit` 0.23.0 (fetch attempted; advisory DB
+  1641 advisories, last commit `9af89d8dc`, 2026-12-11),
+  dependency-count 340: **0 vulnerabilities, 0 warnings**
+  (unmaintained/unsound/notice all empty; chrono is gone, see
+  round 27 above). Caveat: the yanked-crate registry check timed
+  out in this sandbox, so yanked status is unverified; the
+  advisory result itself is from the fetched DB. A `--no-fetch`
+  re-run against the same DB agrees.
+- **Web**: `pnpm audit` could not be run to completion here
+  (`npx pnpm@10.33.2 audit` produced no output within 90s; pnpm
+  is not installed on PATH). Instead the npm bulk-advisories
+  endpoint (`POST registry.npmjs.org/-/npm/v1/security/advisories/bulk`,
+  the data `pnpm audit` consumes, same method as the rounds
+  above) was queried with every name/version in
+  `web/pnpm-lock.yaml` `packages:` — **659 package versions,
+  625 names: 0 advisories** (`{}`). Endpoint liveness was
+  control-checked in the same session: `lodash@4.17.20` and
+  `astro@5.18.1` return advisories, so the empty result is a
+  real zero for the locked versions, not a dead endpoint.
+
+### License inventory: Rust (326 external crates)
+
+Source: `cargo metadata --locked --offline` license fields.
+**All 326 external crates declare a license; 0 unknown, 0 with
+mandatory copyleft** (no GPL/AGPL/LGPL-only crate). 30 distinct
+expressions; the bulk is permissive dual-licensing:
+
+| Expression | Crates |
+|---|---|
+| MIT OR Apache-2.0 (either order, incl. legacy `MIT/Apache-2.0` spellings) | 216 |
+| MIT | 38 |
+| Unicode-3.0 (incl. 2× `(MIT OR Apache-2.0) AND Unicode-3.0`) | 20 |
+| BSD-3-Clause (incl. AND/OR combinations with MIT/BSD-2-Clause) | 17 |
+| Apache-2.0 | 8 |
+| ISC (incl. combinations) | 6 |
+| Zlib (incl. combinations) | 5 |
+| Unlicense OR MIT | 3 |
+| Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | 3 |
+| CDLA-Permissive-2.0 | 2 |
+| MIT OR Apache-2.0 OR LGPL-2.1-or-later | 2 |
+| BSD-2-Clause OR Apache-2.0 OR MIT | 2 |
+| 0BSD / BSD-1-Clause / BSL-1.0 / MIT-0 (each in an OR with MIT/Apache-2.0) | 4 |
+
+Flagged, no action required beyond electing the permissive arm
+where offered:
+
+- `r-efi` 5.3.0 and 7.2.0 offer LGPL-2.1-or-later as one arm of
+  `MIT OR Apache-2.0 OR LGPL-2.1-or-later` — elect MIT/Apache-2.0;
+  no LGPL obligation is taken on.
+- `webpki-roots` / `webpki-root-certs` 1.0.12 are
+  CDLA-Permissive-2.0 (permissive data license for the bundled
+  root-certificate data; keep attribution notices when
+  redistributing).
+- The 14 workspace crates declare **no `license` field** in
+  their manifests (`publish = false`); the project license is
+  the root `LICENSE` (MIT). Recommendation, not done here: add
+  `license = "MIT"` to `[workspace.package]` and
+  `license.workspace = true` per crate so tooling does not
+  report the project's own crates as unlicensed.
+
+### License inventory: web (659 package versions)
+
+Source: `license` fields of exact name@version matches installed
+under `web/node_modules/.pnpm` (580/659), plus npm registry
+metadata for the 79 locked versions not installed on this host
+(all platform/optional native-binding variants: astro compiler,
+satteri, sharp/libvips, rolldown, lightningcss, emnapi/wasm,
+fsevents). Note the installed tree is stale relative to the
+lockfile (205 extra older versions present, ignored here), so
+installed-tree data was only used on exact version matches.
+**0 unknown** after the registry check; no AGPL/SSPL/
+UNLICENSED/SEE-LICENSE entries.
+
+| Expression | Versions |
+|---|---|
+| MIT | 513 |
+| ISC | 42 |
+| Apache-2.0 | 35 |
+| BSD-2-Clause | 15 |
+| BSD-3-Clause | 12 |
+| MPL-2.0 | 12 |
+| LGPL-3.0-or-later | 10 |
+| BlueOak-1.0.0 | 5 |
+| Apache-2.0 AND LGPL-3.0-or-later (one also AND MIT) | 4 |
+| CC-BY-4.0 | 2 |
+| CC0-1.0 | 2 |
+| 0BSD | 2 |
+| `(MPL-2.0 OR Apache-2.0)`, `(MIT OR WTFPL)`, `(BSD-3-Clause OR GPL-2.0)`, `(BSD-2-Clause OR MIT OR Apache-2.0)`, `MIT AND ISC` | 1 each |
+
+Copyleft / attribution flags (all build-time or electable):
+
+- **LGPL-3.0-or-later, mandatory in 14 entries**:
+  `@img/sharp-libvips-*@1.3.5` (10 platform variants) and
+  `@img/sharp-win32-{arm64,ia32,x64}@0.35.6` +
+  `@img/sharp-wasm32@0.35.6` (`AND LGPL-3.0-or-later`). These
+  arrive via sharp, Astro's optional build-time image service;
+  the shipped product is the Rust binary plus static web output,
+  so libvips is not redistributed in the release artifact. If
+  sharp/libvips binaries are ever shipped, LGPL obligations
+  (license text, relink/source offer for the library) apply.
+  Only the linux-x64 variant is installed on this host.
+- **MPL-2.0 in 12 entries**: `lightningcss@1.33.0` + 11
+  platform variants (build-time CSS tooling; file-level
+  copyleft, unmodified use). `dompurify@3.5.1` is
+  `(MPL-2.0 OR Apache-2.0)` — elect Apache-2.0; it does ship in
+  the browser bundle via Monaco.
+- `node-forge@1.4.4` is `(BSD-3-Clause OR GPL-2.0)` — elect
+  BSD-3-Clause; no GPL obligation taken on.
+- `caniuse-lite` (2 versions) is CC-BY-4.0 build data
+  (attribution); `mdn-data` (2) is CC0-1.0; 5 packages are
+  BlueOak-1.0.0 (permissive). Everything else is
+  MIT/ISC/Apache/BSD/0BSD.
+
+### SBOM generation
+
+`scripts/generate-sbom.mjs` (Node built-ins only, no network, no
+new dependencies) emits a **CycloneDX 1.5** JSON SBOM from
+`Cargo.lock` + `web/pnpm-lock.yaml`:
+
+```sh
+node scripts/generate-sbom.mjs            # writes dist/sbom.cdx.json
+node scripts/generate-sbom.mjs --check    # validate + summary, no write
+node scripts/generate-sbom.mjs --out <path> [--no-license-enrichment]
+SOURCE_DATE_EPOCH=<epoch> node scripts/generate-sbom.mjs  # reproducible
+```
+
+- Default output `dist/sbom.cdx.json` is gitignored (`dist/`);
+  regenerate per release rather than committing it.
+- Components carry purls (`pkg:cargo/…`, `pkg:npm/…`), lockfile
+  hashes (SHA-256 for crates, SHA-512 from pnpm integrity), and
+  dependency edges from the Cargo.lock dependency arrays and
+  pnpm `snapshots:`/`importers:` (peer suffixes merged). The
+  root component depends on the 14 workspace crates + 38 direct
+  web dependencies. Dev/prod scope is not distinguished (the
+  lockfiles do not record it per package), so this is a
+  full-closure SBOM, not a shipped-artifact-only one.
+- Licenses are not in either lockfile, so the script enriches
+  locally: Rust via `cargo metadata --locked --offline`
+  (workspace crates take MIT from the root `LICENSE`, marked
+  with a `openproxy:license-source` property), web via exact
+  matches in `web/node_modules/.pnpm`. Anything not found
+  locally is `NOASSERTION`, never guessed — on this host that
+  is the 79 uninstalled platform variants inventoried above
+  from the registry. `--no-license-enrichment` skips both
+  lookups (all `NOASSERTION`).
+- The script self-validates (duplicate bom-refs, dangling
+  edges, hash shape, count drift vs both lockfiles, unresolved
+  edges) and exits non-zero on failure.
+- Verified at `ba3f79d`: **999 components** (cargo 340 incl.
+  14 workspace, npm 659), **2024 dependency edges**, hashes on
+  326 crates + 659 npm packages, licenses enriched cargo
+  340/340 and npm 580/659 (79 `NOASSERTION`), output 799,376
+  bytes; two runs under a fixed `SOURCE_DATE_EPOCH` are
+  byte-identical. This is structural validation by the
+  generator plus independent JSON/count checks, not validation
+  against an external CycloneDX schema validator (none
+  available offline here).
