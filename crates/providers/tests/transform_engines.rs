@@ -356,6 +356,16 @@ fn parse_loose_json_object_table() {
 }
 
 #[test]
+fn parse_loose_json_object_deeply_nested_rejected() {
+    // Past MAX_JSON_DEPTH the web-tools parser rejects (null) instead
+    // of recursing toward a stack-overflow abort; normal nesting ok.
+    let deep = format!("{{\"a\":{}}}", "[".repeat(100_000) + &"]".repeat(100_000));
+    assert_eq!(parse_loose_json_object(json!(deep)).unwrap(), Value::Null);
+    let normal = format!("{{\"a\":{}}}", "[".repeat(32) + "1" + &"]".repeat(32));
+    assert!(parse_loose_json_object(json!(normal)).unwrap().is_object());
+}
+
+#[test]
 fn parse_loose_json_object_non_string_errors() {
     assert_eq!(
         parse_loose_json_object(json!(42)).unwrap_err(),

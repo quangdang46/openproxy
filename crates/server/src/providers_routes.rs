@@ -124,7 +124,7 @@ pub async fn providers_get(State(state): State<AppState>) -> Response {
             return err(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "Failed to fetch providers",
-            )
+            );
         }
     };
     let nodes = state.store.get_provider_nodes(None).unwrap_or_default();
@@ -364,7 +364,7 @@ pub async fn provider_put(
             return err(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "Failed to update connection",
-            )
+            );
         }
     };
     // Proxy config: only when any of the three fields is present.
@@ -525,7 +525,7 @@ pub async fn providers_client_get(
             return err(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "Failed to fetch providers",
-            )
+            );
         }
     };
     // Move/filter in place: each stage used to deep-clone every

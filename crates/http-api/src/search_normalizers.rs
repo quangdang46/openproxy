@@ -1326,7 +1326,9 @@ fn normalize_glm_search(
         "text",
     )?;
     if js_typeof(&text_content) == "string" {
-        if let Ok(parsed) = serde_json::from_str::<Value>(&js_to_string(&text_content)) {
+        if let Ok(parsed) =
+            openproxy_core::json_depth::parse_guarded_json_str(&js_to_string(&text_content))
+        {
             payload = parsed;
         } else {
             payload = obj(vec![]);

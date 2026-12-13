@@ -571,7 +571,8 @@ pub fn cursor_parse_response(body: &[u8], model: &str) -> TransportResult<ChatOu
             if !outcome.content.is_empty() || !tool_map.is_empty() {
                 break;
             }
-            let parsed: Value = serde_json::from_str(text).unwrap_or(Value::Null);
+            let parsed: Value =
+                openproxy_core::json_depth::parse_guarded_json_str(text).unwrap_or(Value::Null);
             let message = parsed
                 .pointer("/error/details/0/debug/details/title")
                 .and_then(Value::as_str)
@@ -1012,7 +1013,7 @@ pub fn qoder_parse_sse(sse_text: &str) -> TransportResult<QoderOutcome> {
         if data == "[DONE]" {
             break;
         }
-        let Ok(envelope) = serde_json::from_str::<Value>(data) else {
+        let Ok(envelope) = openproxy_core::json_depth::parse_guarded_json_str(data) else {
             continue;
         };
         let status = envelope
@@ -1054,7 +1055,7 @@ pub fn qoder_parse_sse(sse_text: &str) -> TransportResult<QoderOutcome> {
         if inner.trim() == "[DONE]" {
             break;
         }
-        let Ok(chunk) = serde_json::from_str::<Value>(&inner) else {
+        let Ok(chunk) = openproxy_core::json_depth::parse_guarded_json_str(&inner) else {
             continue;
         };
         if let Some(delta) = chunk
@@ -1395,6 +1396,11 @@ pub fn devin_acp_chat_with_body(
     if let Some(config) = &mcp_config {
         command.env("XDG_CONFIG_HOME", &config.dir);
     }
+    // Own process group: the Devin CLI spawns the client-tools
+    // MCP bridge (and tool subprocesses) as grandchildren, so
+    // ending the turn must tree-kill, not just kill the leader
+    // and orphan them holding the stdio pipes.
+    openproxy_core::proc_util::own_process_group(&mut command);
     let mut child = command
         .spawn()
         .map_err(|e| TransportError::new(503, format!("Devin CLI spawn error: {e} (bin={bin})")))?;
@@ -1488,7 +1494,7 @@ pub fn devin_acp_chat_with_body(
                     return Err(upstream("Devin CLI exited before completing the turn"));
                 }
             };
-            let Ok(msg) = serde_json::from_str::<Value>(&line) else {
+            let Ok(msg) = openproxy_core::json_depth::parse_guarded_json_str(&line) else {
                 continue;
             };
             if let Some(error) = msg.get("error")
@@ -1686,8 +1692,10 @@ pub fn devin_acp_chat_with_body(
             }
         }
     })();
-    let _ = child.kill();
-    let _ = child.wait();
+    // Short grace: this runs at the end of every turn, and the
+    // tree normally dies on TERM immediately (group-empty probe
+    // returns early); a TERM-ignoring tree is KILLed after it.
+    openproxy_core::proc_util::terminate_child_tree(&mut child, Duration::from_millis(500));
     result
 }
 

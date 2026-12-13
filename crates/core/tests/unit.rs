@@ -5145,6 +5145,19 @@ mod web_tools {
         assert_eq!(parse_loose_json_object("not json").unwrap(), None);
         // Non-object JSON parses but maps to None (JS returns null).
         assert_eq!(parse_loose_json_object("[1,2]").unwrap(), None);
+        // Deeply nested upstream tool text is a parse failure (None),
+        // not a stack-overflow abort in the serde fast path or the
+        // hand parser; normal nesting still parses.
+        let deep = format!("{{\"a\":{}}}", "[".repeat(100_000) + &"]".repeat(100_000));
+        assert_eq!(parse_loose_json_object(&deep).unwrap(), None);
+        // Lone-surrogate escape forces the hand parser; deep there too.
+        let deep_hand = format!(
+            "{{\"a\":\"\\ud800\",\"b\":{}}}",
+            "[".repeat(100_000) + &"]".repeat(100_000)
+        );
+        assert_eq!(parse_loose_json_object(&deep_hand).unwrap(), None);
+        let normal = format!("{{\"a\":{}}}", "[".repeat(32) + "1" + &"]".repeat(32));
+        assert!(parse_loose_json_object(&normal).unwrap().is_some());
     }
 
     #[test]

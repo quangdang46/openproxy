@@ -424,6 +424,9 @@ fn backup_filename(reason: &str) -> String {
 /// backup directory is tightened to 0700 on creation, best-effort
 /// (a pre-existing directory keeps operator-chosen permissions).
 fn write_snapshot_file(dir: &std::path::Path, filename: &str, bytes: &[u8]) -> Result<(), String> {
+    // Only the unix permission tightening below reads this;
+    // ungated it is an unused variable on Windows.
+    #[cfg(unix)]
     let existed = dir.exists();
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     #[cfg(unix)]

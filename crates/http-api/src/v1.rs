@@ -116,7 +116,7 @@ fn shape_response(resp: UpstreamResponse, stream: bool) -> Result<Value, String>
             "body": resp.body,
         }));
     }
-    match serde_json::from_str::<Value>(&resp.body) {
+    match openproxy_core::json_depth::parse_guarded_json_str(&resp.body) {
         Ok(payload) => Ok(json!({
             "status": resp.status,
             "headers": header_map,
@@ -468,6 +468,36 @@ mod tests {
         .unwrap();
         assert_eq!(out["status"], 401);
         assert_eq!(out["body"]["error"]["message"], "bad key");
+    }
+
+    #[test]
+    fn post_chat_deeply_nested_upstream_rejected_not_crash() {
+        // Hostile upstream: nesting past MAX_JSON_DEPTH must take the
+        // existing non-JSON branch, never recurse in serde_json.
+        let deep = format!(
+            "{{\"choices\":{}}}",
+            "[".repeat(100_000) + &"]".repeat(100_000)
+        );
+        let fake = FakeUpstream::new(200, &deep);
+        assert_eq!(
+            block_on(post_chat(
+                json!({"model": "m", "messages": [{"role": "user", "content": "hi"}]}),
+                &config(),
+                &fake,
+            ))
+            .unwrap_err(),
+            "Upstream returned a non-JSON response"
+        );
+        // Deep error-status body keeps the error-text passthrough shape.
+        let fake = FakeUpstream::new(500, &deep);
+        let out = block_on(post_chat(
+            json!({"model": "m", "messages": [{"role": "user", "content": "hi"}]}),
+            &config(),
+            &fake,
+        ))
+        .unwrap();
+        assert_eq!(out["status"], 500);
+        assert_eq!(out["body"]["error"].as_str().unwrap(), deep);
     }
 
     #[test]

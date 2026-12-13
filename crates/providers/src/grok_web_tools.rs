@@ -591,11 +591,16 @@ impl<'a> JsonParser<'a> {
         }
     }
     fn parse_value(&mut self, depth: usize) -> Result<Value, ()> {
-        if depth > 10000 {
-            return Err(());
-        }
         self.ws();
         let c = self.peek().ok_or(())?;
+        // `depth` counts enclosing containers; reject a new container
+        // past the shared MAX_JSON_DEPTH instead of recursing toward
+        // a stack-overflow abort on hostile upstream text.
+        if depth >= openproxy_core::json_depth::MAX_JSON_DEPTH
+            && (c == b'{' as u16 || c == b'[' as u16)
+        {
+            return Err(());
+        }
         if c == b'{' as u16 {
             self.parse_object(depth)
         } else if c == b'[' as u16 {

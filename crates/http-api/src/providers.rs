@@ -522,7 +522,11 @@ pub async fn get_cli_all_statuses_from_base(base: &str) -> Result<Value, String>
     for id in STATUS_TOOL_IDS {
         let url = format!("{base}/api/cli-tools/{id}-settings");
         let value = match client.get(&url).send().await {
-            Ok(r) if r.status().is_success() => r.json::<Value>().await.unwrap_or(Value::Null),
+            Ok(r) if r.status().is_success() => match r.bytes().await {
+                Ok(bytes) => openproxy_core::json_depth::parse_guarded_json_slice(&bytes)
+                    .unwrap_or(Value::Null),
+                Err(_) => Value::Null,
+            },
             _ => Value::Null,
         };
         entries.push((id.to_string(), value));

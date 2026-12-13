@@ -163,7 +163,8 @@ async fn deepseek_json(
     let res = req.send().await.map_err(|e| upstream(e.to_string()))?;
     let status = res.status().as_u16();
     let text = res.text().await.map_err(|e| upstream(e.to_string()))?;
-    let parsed: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
+    let parsed: Value =
+        openproxy_core::json_depth::parse_guarded_json_str(&text).unwrap_or(Value::Null);
     Ok((status, parsed, text))
 }
 
@@ -212,7 +213,7 @@ pub fn deepseek_parse_sse(sse_text: &str, model: &str) -> ChatOutcome {
         if payload == "[DONE]" {
             break;
         }
-        let Ok(data) = serde_json::from_str::<Value>(payload) else {
+        let Ok(data) = openproxy_core::json_depth::parse_guarded_json_str(payload) else {
             continue;
         };
         let p = data.get("p").and_then(Value::as_str).unwrap_or("");
@@ -557,7 +558,7 @@ async fn deepseek_completion(
         return Err(TransportError::new(status, message));
     }
     // Error payload can arrive as JSON instead of SSE.
-    if let Ok(parsed) = serde_json::from_str::<Value>(&text) {
+    if let Ok(parsed) = openproxy_core::json_depth::parse_guarded_json_str(&text) {
         let code = parsed.get("code").and_then(Value::as_i64).unwrap_or(0);
         if code != 0 {
             let msg = parsed
@@ -710,7 +711,7 @@ async fn chatgpt_post_json(
             ),
         ));
     }
-    serde_json::from_str(&text).map_err(|_| {
+    openproxy_core::json_depth::parse_guarded_json_str(&text).map_err(|_| {
         let path = url::Url::parse(url)
             .map(|u| u.path().to_string())
             .unwrap_or_default();
@@ -894,9 +895,8 @@ pub fn chatgpt_flatten_messages(messages: &[Value]) -> String {
                     .cloned()
                     .unwrap_or(Value::Null);
                 let args = match &args_raw {
-                    Value::String(s) => {
-                        serde_json::from_str::<Value>(s).unwrap_or_else(|_| args_raw.clone())
-                    }
+                    Value::String(s) => openproxy_core::json_depth::parse_guarded_json_str(s)
+                        .unwrap_or_else(|_| args_raw.clone()),
                     other => other.clone(),
                 };
                 parts.push(format!(
@@ -1141,7 +1141,8 @@ pub async fn chatgpt_web_chat(
         }
         if let Ok(res) = req.send().await
             && res.status().is_success()
-            && let Ok(document) = res.json::<Value>().await
+            && let Ok(bytes) = res.bytes().await
+            && let Ok(document) = openproxy_core::json_depth::parse_guarded_json_slice(&bytes)
             && let Some((text, error_text)) = chatgpt_finished_text(&document)
         {
             if text.trim().is_empty() && !error_text.is_empty() {

@@ -601,7 +601,7 @@ pub async fn chart_get(
             return err(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "Failed to fetch chart data",
-            )
+            );
         }
     };
     let now_ms = now_unix_secs() * 1000;
@@ -979,7 +979,7 @@ pub async fn request_details_get(
             return err(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "Failed to fetch request details",
-            )
+            );
         }
     };
     // Compat: JS oracle reads requestDetails table; include those rows when present.
@@ -1946,7 +1946,7 @@ async fn fetch_commandcode_usage(api_key: &str) -> Value {
     let who = match make("/alpha/whoami?limits=1").send().await {
         Ok(r) => r,
         Err(e) => {
-            return json!({"plan":"Command Code","message":format!("Command Code error: {e}")})
+            return json!({"plan":"Command Code","message":format!("Command Code error: {e}")});
         }
     };
     let who_status = who.status();
@@ -2218,7 +2218,7 @@ async fn fetch_codebuddy_usage(provider: &str, token: &str) -> Value {
     {
         Ok(r) => r,
         Err(e) => {
-            return json!({"plan": plan_fallback, "message": format!("{plan_fallback} error: {e}")})
+            return json!({"plan": plan_fallback, "message": format!("{plan_fallback} error: {e}")});
         }
     };
     let status = resp.status();
@@ -2605,7 +2605,7 @@ async fn fetch_simple_bearer_usage(
             return json!({
                 "plan": plan,
                 "message": format!("{plan} balance response was not JSON."),
-            })
+            });
         }
     };
     match provider {
@@ -3201,7 +3201,7 @@ async fn fetch_minimax_code_usage(provider: &str, conn: &Value) -> Value {
                 who = Some(u);
             }
             Err(e) if e.starts_with("auth:") => {
-                return json!({"message":"MiniMax Code sign-in expired — unauthorized, please re-authorize"})
+                return json!({"message":"MiniMax Code sign-in expired — unauthorized, please re-authorize"});
             }
             Err(e) => return json!({"message": format!("MiniMax Code usage error: {e}")}),
         }
@@ -4222,7 +4222,7 @@ async fn fetch_claude_usage_legacy(access_token: &str) -> Value {
     let settings = match settings {
         Ok(r) => r,
         Err(e) => {
-            return json!({"message": format!("Claude connected. Unable to fetch usage: {e}")})
+            return json!({"message": format!("Claude connected. Unable to fetch usage: {e}")});
         }
     };
     if !settings.status().is_success() {
@@ -4934,8 +4934,7 @@ fn parse_clinepass_usage_response(body: &Value) -> Value {
 // `OPENPROXY_MIMO_DESKTOP_COOKIES` (cookie DB path override).
 // ---------------------------------------------------------------------------
 
-const MIMO_API_UA: &str =
-    "miNative PC/Normal Windows_NT/10.0.19045 SDKV/1.0.0 DEVT/PC DEVS/Windows APP/miaccount_desktop APPV/0.1.0";
+const MIMO_API_UA: &str = "miNative PC/Normal Windows_NT/10.0.19045 SDKV/1.0.0 DEVT/PC DEVS/Windows APP/miaccount_desktop APPV/0.1.0";
 const MIMO_SSO_UA: &str = "MiClaw/1.0";
 
 fn mimo_server_base(psd: &Value) -> String {
@@ -5456,7 +5455,7 @@ pub async fn connection_usage_get(
                                 StatusCode::UNAUTHORIZED,
                                 Json(json!({"error": format!("Credential refresh failed: {e}")})),
                             )
-                                .into_response()
+                                .into_response();
                         }
                     }
                 }
@@ -5476,7 +5475,7 @@ pub async fn connection_usage_get(
                                 StatusCode::UNAUTHORIZED,
                                 Json(json!({"error": format!("Credential refresh failed: {e}")})),
                             )
-                                .into_response()
+                                .into_response();
                         }
                     }
                 }
@@ -5522,7 +5521,7 @@ pub async fn connection_usage_get(
                                 StatusCode::UNAUTHORIZED,
                                 Json(json!({"error": format!("Credential refresh failed: {e}")})),
                             )
-                                .into_response()
+                                .into_response();
                         }
                     }
                 }
@@ -5559,7 +5558,7 @@ pub async fn connection_usage_get(
                                 StatusCode::UNAUTHORIZED,
                                 Json(json!({"error": format!("Credential refresh failed: {e}")})),
                             )
-                                .into_response()
+                                .into_response();
                         }
                     }
                 }
@@ -5632,7 +5631,7 @@ pub async fn connection_usage_get(
                                 StatusCode::UNAUTHORIZED,
                                 Json(json!({"error": format!("Credential refresh failed: {e}")})),
                             )
-                                .into_response()
+                                .into_response();
                         }
                     }
                 }
@@ -5705,7 +5704,7 @@ pub async fn connection_usage_get(
                                 StatusCode::UNAUTHORIZED,
                                 Json(json!({"error": format!("Credential refresh failed: {e}")})),
                             )
-                                .into_response()
+                                .into_response();
                         }
                     }
                 }
@@ -5775,7 +5774,7 @@ pub async fn connection_usage_get(
                                 StatusCode::UNAUTHORIZED,
                                 Json(json!({"error": format!("Credential refresh failed: {e}")})),
                             )
-                                .into_response()
+                                .into_response();
                         }
                     }
                 }
@@ -5838,7 +5837,7 @@ pub async fn connection_usage_get(
                                 StatusCode::UNAUTHORIZED,
                                 Json(json!({"error": format!("Credential refresh failed: {e}")})),
                             )
-                                .into_response()
+                                .into_response();
                         }
                     }
                 }
@@ -5907,7 +5906,7 @@ pub async fn connection_usage_get(
                                 StatusCode::UNAUTHORIZED,
                                 Json(json!({"error": format!("Credential refresh failed: {e}")})),
                             )
-                                .into_response()
+                                .into_response();
                         }
                     }
                 }
@@ -7061,7 +7060,7 @@ pub async fn codex_reset_credits_get(
                             StatusCode::UNAUTHORIZED,
                             Json(json!({"error": format!("Credential refresh failed: {e}")})),
                         )
-                            .into_response()
+                            .into_response();
                     }
                 }
             }
@@ -7213,7 +7212,7 @@ pub async fn codex_reset_credits_post(
                             StatusCode::UNAUTHORIZED,
                             Json(json!({"error": format!("Credential refresh failed: {e}")})),
                         )
-                            .into_response()
+                            .into_response();
                     }
                 }
             }

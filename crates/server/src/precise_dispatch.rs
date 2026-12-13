@@ -1063,9 +1063,7 @@ pub(crate) async fn precise_chat_attempt(
         }
         "chatgpt-web" => {
             let raw = psd_field(&psd, &["storageState"])
-                .or_else(|| {
-                    psd.get("storageState").map(|value| value.to_string())
-                })
+                .or_else(|| psd.get("storageState").map(|value| value.to_string()))
                 .unwrap_or_else(|| api_key_of(&connection));
             let cookie = chatgpt_cookie(&raw);
             let token_result = if cookie.is_empty() && !access_token_of(&connection).is_empty() {
@@ -1231,16 +1229,8 @@ pub(crate) async fn precise_chat_attempt(
                     None,
                 ) {
                     Ok(parsed) => {
-                        let calls = parsed
-                            .tool_calls
-                            .as_array()
-                            .cloned()
-                            .unwrap_or_default();
-                        let content = parsed
-                            .content
-                            .as_str()
-                            .unwrap_or_default()
-                            .to_string();
+                        let calls = parsed.tool_calls.as_array().cloned().unwrap_or_default();
+                        let content = parsed.content.as_str().unwrap_or_default().to_string();
                         apply_tool_parse(outcome, content, calls, None)
                     }
                     Err(_) => outcome,
@@ -1264,16 +1254,16 @@ pub(crate) async fn precise_chat_attempt(
             outcome_result_attempt(state, &target, result, is_stream)
         }
         "perplexity-web" => {
-            let endpoint = endpoint_override(
-                base.clone(),
-                "/rest/sse/perplexity_ask",
-                "perplexity_ask",
-            );
+            let endpoint =
+                endpoint_override(base.clone(), "/rest/sse/perplexity_ask", "perplexity_ask");
             let access = access_token_of(&connection);
             let session = api_key_of(&connection);
             let (history, current) = perplexity_history(&messages);
             let follow_up = perplexity_session_lookup(&connection, &history);
-            let thinking = body.get("thinking").and_then(Value::as_bool).unwrap_or(false)
+            let thinking = body
+                .get("thinking")
+                .and_then(Value::as_bool)
+                .unwrap_or(false)
                 || body.get("reasoning_effort").is_some();
             let result = pc::perplexity_chat(
                 (!access.is_empty()).then_some(access.as_str()),
@@ -1325,8 +1315,7 @@ pub(crate) async fn precise_chat_attempt(
                     api_key_of(&connection)
                 }
             };
-            let result =
-                pc::windsurf_chat(&token, &model, &messages, endpoint.as_deref()).await;
+            let result = pc::windsurf_chat(&token, &model, &messages, endpoint.as_deref()).await;
             outcome_result_attempt(state, &target, result, is_stream)
         }
         "cursor" => {
@@ -1339,11 +1328,7 @@ pub(crate) async fn precise_chat_attempt(
                 }
             };
             let machine_id = psd_field(&psd, &["machineId"]).or_else(|| {
-                let clean = access
-                    .split("::")
-                    .nth(1)
-                    .unwrap_or(&access)
-                    .to_string();
+                let clean = access.split("::").nth(1).unwrap_or(&access).to_string();
                 openproxy_providers::cursor_checksum::generate_hashed_64_hex(
                     &json!(clean),
                     Some(&json!("machineId")),
@@ -1401,10 +1386,7 @@ pub(crate) async fn precise_chat_attempt(
                     qoder_model_config(&target, &connection, &creds, &model, base.as_deref()).await
                 }
             };
-            let replays = psd
-                .get("queueReplays")
-                .and_then(Value::as_u64)
-                .unwrap_or(3) as u32;
+            let replays = psd.get("queueReplays").and_then(Value::as_u64).unwrap_or(3) as u32;
             let delay = Duration::from_millis(
                 psd.get("queueDelayMs")
                     .and_then(Value::as_u64)

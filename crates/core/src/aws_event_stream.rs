@@ -955,7 +955,11 @@ pub fn parse_event_frame_value(data: Value, limits: Value) -> Result<Value, Stri
 //   recursion limit is stack-dependent, ours is a fixed DEPTH_CAP with
 //   the same RangeError message text.
 
-const JSON_DEPTH_CAP: usize = 10_000;
+/// Same cap as every other JSON entry point
+/// (`json_depth::MAX_JSON_DEPTH`): this parser recurses per
+/// container on upstream Bedrock payloads, so the old 10_000 cap
+/// could overflow the stack before it ever fired.
+const JSON_DEPTH_CAP: usize = crate::json_depth::MAX_JSON_DEPTH;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum JsonTok {

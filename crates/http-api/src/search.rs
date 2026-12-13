@@ -248,7 +248,7 @@ pub async fn post_with_upstream<U: crate::v1::UpstreamTransport>(
         let err = upstream.body.chars().take(200).collect::<String>();
         return Err(format!("{provider_id} returned {}: {err}", upstream.status));
     }
-    let data: Value = serde_json::from_str(&upstream.body)
+    let data: Value = openproxy_core::json_depth::parse_guarded_json_str(&upstream.body)
         .map_err(|_| format!("{provider_id} returned a non-JSON response"))?;
     let normalized =
         normalize_search_response(json!(provider_id), data, json!(query), json!(search_type))?;
@@ -1464,7 +1464,10 @@ fn extract_chat_answer(provider_id: &str, data: &Value) -> (String, Vec<Value>, 
                 for call in calls {
                     let args = call.get("function").and_then(|f| f.get("arguments"));
                     let parsed: Value = match args {
-                        Some(Value::String(s)) => serde_json::from_str(s).unwrap_or(Value::Null),
+                        Some(Value::String(s)) => {
+                            openproxy_core::json_depth::parse_guarded_json_str(s)
+                                .unwrap_or(Value::Null)
+                        }
                         Some(v) => v.clone(),
                         None => Value::Null,
                     };
@@ -1724,7 +1727,7 @@ pub async fn chat_search_with_upstream<U: crate::v1::UpstreamTransport>(
         .await
         .map_err(|e| format!("Network error: {e}"))?;
     let upstream_ms = upstream_start.elapsed().as_millis() as u64;
-    let data: Value = serde_json::from_str(&resp.body)
+    let data: Value = openproxy_core::json_depth::parse_guarded_json_str(&resp.body)
         .map_err(|_| format!("Invalid upstream response (status {})", resp.status))?;
     if !(200..300).contains(&resp.status) {
         let msg = data

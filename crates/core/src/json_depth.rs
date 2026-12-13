@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
-//! Malformed-input depth guard for JSON request bodies.
+//! Malformed-input depth guard for JSON request bodies and
+//! upstream response bodies.
 //!
 //! Every crate in this workspace enables serde_json's
 //! `unbounded_depth` feature (needed by the recorded parity corpora),
@@ -75,6 +76,67 @@ pub fn check_json_depth(bytes: &[u8]) -> Result<(), String> {
     }
 }
 
+/// UTF-16 twin of [`json_depth_exceeds`] for the hand-written
+/// web-tools JSON parsers, which work over UTF-16 units (JS string
+/// semantics): without it, serde_json's rejection of deep input
+/// falls through to a hand parser that recurses per container.
+pub fn json_depth_exceeds_utf16(units: &[u16], max: usize) -> bool {
+    let mut depth: usize = 0;
+    let mut in_string = false;
+    let mut escaped = false;
+    for &u in units {
+        if in_string {
+            if escaped {
+                escaped = false;
+            } else if u == 0x5c {
+                escaped = true;
+            } else if u == 0x22 {
+                in_string = false;
+            }
+            continue;
+        }
+        match u {
+            0x22 => in_string = true,
+            0x5b | 0x7b => {
+                depth += 1;
+                if depth > max {
+                    return true;
+                }
+            }
+            0x5d | 0x7d => depth = depth.saturating_sub(1),
+            _ => {}
+        }
+    }
+    false
+}
+
+/// Parse an upstream JSON response body into a [`Value`] under the
+/// same depth cap as client bodies. A user-configured provider is
+/// not trusted input: a hostile or compromised upstream returning
+/// `[[[[…]]]]` must be rejected explicitly and consistently at
+/// every parse site, not left to whichever recursion counter a
+/// given parser happens to have (serde_json's default, the
+/// `disable_recursion_limit` wire parsers, or the hand-written
+/// web-tools parsers that used to allow 10_000 levels). Depth
+/// overflow surfaces as the V8 `JSON.parse` RangeError message the
+/// oracle would throw, so callers' existing non-JSON/error
+/// branches handle it unchanged; ordinary syntax errors keep
+/// serde_json's message verbatim.
+pub fn parse_guarded_json_str(text: &str) -> Result<Value, String> {
+    if json_depth_exceeds(text.as_bytes(), MAX_JSON_DEPTH) {
+        return Err("Maximum call stack size exceeded".to_string());
+    }
+    serde_json::from_str(text).map_err(|e| e.to_string())
+}
+
+/// Bytes twin of [`parse_guarded_json_str`].
+pub fn parse_guarded_json_slice(bytes: &[u8]) -> Result<Value, String> {
+    if json_depth_exceeds(bytes, MAX_JSON_DEPTH) {
+        return Err("Maximum call stack size exceeded".to_string());
+    }
+    serde_json::from_slice(bytes).map_err(|e| e.to_string())
+}
+
 /// Iterative depth check for an already-parsed [`Value`] (explicit
 /// stack, so checking a hostile value cannot itself overflow).
 /// Depth of a scalar is 0; `[]`/`{}` are 1.
@@ -126,6 +188,57 @@ mod tests {
         assert!(check_json_depth(ok.as_bytes()).is_ok());
         let over = "[".repeat(MAX_JSON_DEPTH + 1) + &"]".repeat(MAX_JSON_DEPTH + 1);
         assert!(check_json_depth(over.as_bytes()).is_err());
+    }
+
+    #[test]
+    fn upstream_parse_rejects_deep_and_accepts_normal() {
+        // Normal upstream payloads parse identically to serde_json.
+        let normal = r#"{"choices":[{"message":{"content":"[[{{]]","tool_calls":[{"function":{"arguments":"{\"a\":[1,2]}"}}]}}]}"#;
+        assert_eq!(
+            parse_guarded_json_str(normal).unwrap(),
+            serde_json::from_str::<Value>(normal).unwrap()
+        );
+        assert_eq!(
+            parse_guarded_json_slice(normal.as_bytes()).unwrap(),
+            serde_json::from_str::<Value>(normal).unwrap()
+        );
+        // Just under the cap parses (serde_json's own recursion
+        // counter trips at the cap itself); past it, rejection is
+        // ours, with the V8 RangeError message, before serde_json.
+        let under_cap = "[".repeat(MAX_JSON_DEPTH - 1) + &"]".repeat(MAX_JSON_DEPTH - 1);
+        assert!(parse_guarded_json_str(&under_cap).is_ok());
+        let deep = "[".repeat(MAX_JSON_DEPTH + 1) + &"]".repeat(MAX_JSON_DEPTH + 1);
+        assert_eq!(
+            parse_guarded_json_str(&deep).unwrap_err(),
+            "Maximum call stack size exceeded"
+        );
+        assert_eq!(
+            parse_guarded_json_slice(deep.as_bytes()).unwrap_err(),
+            "Maximum call stack size exceeded"
+        );
+        // Hostile depth inside an object value is caught too.
+        let deep_obj = format!("{{\"a\":{}}}", "[".repeat(100_000));
+        assert!(parse_guarded_json_str(&deep_obj).is_err());
+        // Ordinary syntax errors keep serde_json's message.
+        assert_eq!(
+            parse_guarded_json_str("{nope").unwrap_err(),
+            serde_json::from_str::<Value>("{nope")
+                .unwrap_err()
+                .to_string()
+        );
+    }
+
+    #[test]
+    fn utf16_scan_matches_byte_scan() {
+        let units: Vec<u16> = "{\"a\":[\"[[{{\"]}".encode_utf16().collect();
+        assert!(!json_depth_exceeds_utf16(&units, 2));
+        let deep: Vec<u16> = "[".repeat(MAX_JSON_DEPTH + 1).encode_utf16().collect();
+        assert!(json_depth_exceeds_utf16(&deep, MAX_JSON_DEPTH));
+        let at_cap: Vec<u16> = "[".repeat(MAX_JSON_DEPTH).encode_utf16().collect();
+        assert!(!json_depth_exceeds_utf16(&at_cap, MAX_JSON_DEPTH));
+        // Escaped quote does not end the string.
+        let esc: Vec<u16> = "{\"a\":\"\\\"[[[\"}".encode_utf16().collect();
+        assert!(!json_depth_exceeds_utf16(&esc, 1));
     }
 
     #[test]

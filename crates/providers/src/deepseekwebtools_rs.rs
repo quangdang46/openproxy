@@ -303,6 +303,17 @@ fn match_literal_units_at(u: &[u16], i: usize, lit: &str) -> bool {
 /// serde_json; falls back to a hand-rolled parser that accepts what JS
 /// accepts but serde rejects (`1e999` → Infinity, lone-surrogate escapes).
 fn js_json_parse_units(text: &[u16]) -> Result<Value, ()> {
+    // Depth cap before either parser (serde_json rejects deep input,
+    // then the hand parser below would recurse to its old 10_000 cap):
+    // upstream
+    // tool-call text nested past MAX_JSON_DEPTH is a parse error,
+    // like V8's JSON.parse RangeError, not a stack-overflow abort.
+    if openproxy_core::json_depth::json_depth_exceeds_utf16(
+        text,
+        openproxy_core::json_depth::MAX_JSON_DEPTH,
+    ) {
+        return Err(());
+    }
     if let Ok(s) = String::from_utf16(text)
         && let Ok(v) = serde_json::from_str::<Value>(&s)
     {
@@ -343,10 +354,15 @@ impl JsonParser {
     }
 
     fn value(&mut self, depth: usize) -> Result<Value, ()> {
-        if depth > 10000 {
+        self.ws();
+        // `depth` counts enclosing containers; a new container past
+        // MAX_JSON_DEPTH is rejected (defense in depth behind the
+        // pre-scan in js_json_parse_units).
+        if depth >= openproxy_core::json_depth::MAX_JSON_DEPTH
+            && matches!(self.unit(), Some(0x7b | 0x5b))
+        {
             return Err(());
         }
-        self.ws();
         match self.unit().ok_or(())? {
             0x7b => self.object(depth),
             0x5b => self.array(depth),

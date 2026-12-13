@@ -105,7 +105,8 @@ pub async fn execute_http(descriptor: &Value) -> Result<Value, String> {
     let resp = req.send().await.map_err(|e| e.to_string())?;
     let status = resp.status().as_u16();
     let text = resp.text().await.map_err(|e| e.to_string())?;
-    let json_body = serde_json::from_str::<Value>(&text).unwrap_or(Value::Null);
+    let json_body =
+        openproxy_core::json_depth::parse_guarded_json_str(&text).unwrap_or(Value::Null);
     Ok(json!({"status": status, "json": json_body, "text": text}))
 }
 

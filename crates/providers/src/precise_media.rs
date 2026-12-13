@@ -202,14 +202,14 @@ pub fn parse_google_tts_response(data: &str) -> TransportResult<String> {
         .lines()
         .nth(3)
         .ok_or_else(|| TransportError::upstream("Google TTS returned empty audio"))?;
-    let split: Value = serde_json::from_str(line)
+    let split: Value = openproxy_core::json_depth::parse_guarded_json_str(line)
         .map_err(|e| TransportError::upstream(format!("Google TTS parse failed: {e}")))?;
     let inner = split
         .get(0)
         .and_then(|v| v.get(2))
         .and_then(Value::as_str)
         .ok_or_else(|| TransportError::upstream("Google TTS returned empty audio"))?;
-    let parsed: Value = serde_json::from_str(inner)
+    let parsed: Value = openproxy_core::json_depth::parse_guarded_json_str(inner)
         .map_err(|e| TransportError::upstream(format!("Google TTS parse failed: {e}")))?;
     let base64 = parsed
         .get(0)
@@ -468,9 +468,11 @@ pub async fn edge_tts_voices(base_url_override: Option<&str>) -> TransportResult
             res.status().as_u16()
         )));
     }
-    res.json::<Value>()
+    let bytes = res
+        .bytes()
         .await
-        .map_err(|e| TransportError::upstream(e.to_string()))
+        .map_err(|e| TransportError::upstream(e.to_string()))?;
+    openproxy_core::json_depth::parse_guarded_json_slice(&bytes).map_err(TransportError::upstream)
 }
 
 // ---------------------------------------------------------------------------
@@ -531,7 +533,7 @@ fn split_two_spaces(line: &str) -> Option<(&str, &str)> {
 /// Parse Windows SAPI voice JSON (`[{Name,Culture,Gender}]` or one
 /// object; Gender 1=Male, 2=Female).
 pub fn parse_win_voices(raw: &str) -> Vec<LocalVoice> {
-    let Ok(parsed) = serde_json::from_str::<Value>(raw.trim()) else {
+    let Ok(parsed) = openproxy_core::json_depth::parse_guarded_json_str(raw.trim()) else {
         return Vec::new();
     };
     let list: Vec<Value> = match parsed {

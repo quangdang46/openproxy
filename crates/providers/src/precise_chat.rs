@@ -160,7 +160,8 @@ async fn zed_fetch_json(
     let res = req.send().await.map_err(|e| upstream(e.to_string()))?;
     let status = res.status().as_u16();
     let text = res.text().await.map_err(|e| upstream(e.to_string()))?;
-    let data: Value = serde_json::from_str(&text).unwrap_or_else(|_| json!({"raw": text}));
+    let data: Value = openproxy_core::json_depth::parse_guarded_json_str(&text)
+        .unwrap_or_else(|_| json!({"raw": text}));
     if status != 200 {
         let message = data
             .get("message")
@@ -271,7 +272,8 @@ pub fn zed_parse_ndjson(body: &str, model: &str) -> TransportResult<Vec<Value>> 
 
 /// Oracle `parseError` for non-200 completions.
 pub fn zed_parse_error(status: u16, body_text: &str) -> TransportError {
-    let parsed: Value = serde_json::from_str(body_text).unwrap_or(Value::Null);
+    let parsed: Value =
+        openproxy_core::json_depth::parse_guarded_json_str(body_text).unwrap_or(Value::Null);
     let code = parsed
         .get("code")
         .and_then(Value::as_str)
@@ -399,7 +401,7 @@ pub async fn zed_models(
             format!("Zed models failed: {status} {text}"),
         ));
     }
-    serde_json::from_str(&text).map_err(|e| upstream(e.to_string()))
+    openproxy_core::json_depth::parse_guarded_json_str(&text).map_err(|e| upstream(e.to_string()))
 }
 
 // ---------------------------------------------------------------------------
@@ -487,8 +489,8 @@ pub fn trae_parse_events(sse_text: &str) -> TransportResult<ChatOutcome> {
             event = Some(rest.trim().to_string());
         } else if let Some(rest) = line.strip_prefix("data:") {
             let payload = rest.trim();
-            let data: Value =
-                serde_json::from_str(payload).unwrap_or_else(|_| json!({"_raw": payload}));
+            let data: Value = openproxy_core::json_depth::parse_guarded_json_str(payload)
+                .unwrap_or_else(|_| json!({"_raw": payload}));
             match event.as_deref() {
                 Some("error") => {
                     let code = data.get("code").and_then(Value::as_str).unwrap_or("");
@@ -598,8 +600,8 @@ pub async fn trae_chat(
     if status != 200 {
         return Err(TransportError::new(status, format!("[{status}] {text}")));
     }
-    let body: Value =
-        serde_json::from_str(&text).map_err(|e| upstream(format!("Trae parse: {e}")))?;
+    let body: Value = openproxy_core::json_depth::parse_guarded_json_str(&text)
+        .map_err(|e| upstream(format!("Trae parse: {e}")))?;
     if body.get("code").and_then(Value::as_i64) != Some(0) {
         return Err(upstream(format!("Trae create_session: {body}")));
     }
@@ -902,7 +904,7 @@ pub fn perplexity_parse_sse(sse_text: &str) -> TransportResult<ChatOutcome> {
         if trimmed.is_empty() || trimmed == "[DONE]" {
             return true;
         }
-        if let Ok(parsed) = serde_json::from_str::<Value>(trimmed) {
+        if let Ok(parsed) = openproxy_core::json_depth::parse_guarded_json_str(trimmed) {
             events.push(parsed);
         }
         false
@@ -1377,7 +1379,7 @@ pub fn grok_parse_ndjson(text: &str, is_thinking: bool) -> TransportResult<ChatO
         if line.is_empty() {
             continue;
         }
-        let Ok(event) = serde_json::from_str::<Value>(line) else {
+        let Ok(event) = openproxy_core::json_depth::parse_guarded_json_str(line) else {
             continue;
         };
         if let Some(error) = event.get("error") {
@@ -1598,7 +1600,7 @@ pub async fn grok_web_media(
             if !line.starts_with('{') {
                 continue;
             }
-            let Ok(outer) = serde_json::from_str::<Value>(line) else {
+            let Ok(outer) = openproxy_core::json_depth::parse_guarded_json_str(line) else {
                 continue;
             };
             let Some(card) = outer
@@ -1607,7 +1609,7 @@ pub async fn grok_web_media(
             else {
                 continue;
             };
-            let Ok(inner) = serde_json::from_str::<Value>(card) else {
+            let Ok(inner) = openproxy_core::json_depth::parse_guarded_json_str(card) else {
                 continue;
             };
             if let Some(chunk) = inner.get("image_chunk") {
@@ -1816,7 +1818,8 @@ pub async fn uc_mint_session(
             ),
         ));
     }
-    let body: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
+    let body: Value =
+        openproxy_core::json_depth::parse_guarded_json_str(&text).unwrap_or(Value::Null);
     let jwt = body
         .get("jwt")
         .and_then(Value::as_str)
@@ -2073,7 +2076,8 @@ pub async fn uc_web_media(
                 ),
             ));
         }
-        let body: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
+        let body: Value =
+            openproxy_core::json_depth::parse_guarded_json_str(&text).unwrap_or(Value::Null);
         let result_url = body
             .get("url")
             .and_then(Value::as_str)
@@ -2173,7 +2177,8 @@ pub async fn uc_web_media(
                 ),
             ));
         }
-        let signed: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
+        let signed: Value =
+            openproxy_core::json_depth::parse_guarded_json_str(&text).unwrap_or(Value::Null);
         let (signed_url, blob_name) = (
             signed.get("signed_url").and_then(Value::as_str),
             signed.get("blob_name").and_then(Value::as_str),
@@ -2217,7 +2222,8 @@ pub async fn uc_web_media(
             ),
         ));
     }
-    let body: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
+    let body: Value =
+        openproxy_core::json_depth::parse_guarded_json_str(&text).unwrap_or(Value::Null);
     let result_url = body
         .get("url")
         .and_then(Value::as_str)

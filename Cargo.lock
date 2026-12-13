@@ -1660,6 +1660,7 @@ name = "openproxy-http-api"
 version = "0.3.0"
 dependencies = [
  "js-values",
+ "openproxy-core",
  "reqwest",
  "serde",
  "serde_json",

@@ -2703,7 +2703,11 @@ fn build_target_plan(
                     StatusCode::BAD_REQUEST,
                     format!(
                         "Bedrock model {model:?} is not supported by the {provider} provider, which expects {} models. Model families on Bedrock use different request and response shapes, so each gets its own provider entry.",
-                        if claude_wire { "Anthropic Claude" } else { "xAI Grok" }
+                        if claude_wire {
+                            "Anthropic Claude"
+                        } else {
+                            "xAI Grok"
+                        }
                     ),
                 ));
             }
@@ -4164,7 +4168,7 @@ fn parse_sse_chunks(text: &str) -> Vec<Value> {
         if payload.is_empty() || payload == "[DONE]" {
             continue;
         }
-        if let Ok(value) = serde_json::from_str::<Value>(payload) {
+        if let Ok(value) = openproxy_core::json_depth::parse_guarded_json_str(payload) {
             out.push(value);
         }
     }
@@ -4575,7 +4579,7 @@ async fn v1_post_chat_openai_compat(
             );
         }
     };
-    let payload: Value = match serde_json::from_str(&text) {
+    let payload: Value = match openproxy_core::json_depth::parse_guarded_json_str(&text) {
         Ok(v) => unwrap_cline_envelope(&target, v),
         Err(_) => {
             if (200..300).contains(&status_code) {
@@ -4701,7 +4705,7 @@ async fn v1_post_chat_deployment(
             );
         }
     };
-    let payload: Value = match serde_json::from_str(&text) {
+    let payload: Value = match openproxy_core::json_depth::parse_guarded_json_str(&text) {
         Ok(v) => v,
         Err(_) => {
             if (200..300).contains(&status_code) {
@@ -4923,7 +4927,7 @@ async fn v1_post_chat_anthropic_native(
             );
         }
     };
-    let payload: Value = match serde_json::from_str(&text) {
+    let payload: Value = match openproxy_core::json_depth::parse_guarded_json_str(&text) {
         Ok(v) => v,
         Err(_) => {
             if (200..300).contains(&status_code) {
@@ -5053,10 +5057,11 @@ fn anthropic_stream_to_openai_sse(
                             (src, buf, st, usage, true, target, store),
                         ));
                     }
-                    let chunk: Value = match serde_json::from_str(&payload_str) {
-                        Ok(v) => v,
-                        Err(_) => continue,
-                    };
+                    let chunk: Value =
+                        match openproxy_core::json_depth::parse_guarded_json_str(&payload_str) {
+                            Ok(v) => v,
+                            Err(_) => continue,
+                        };
                     let translated = match openproxy_translate::claude::claude_to_openai_response::claude_to_open_ai_response(&chunk, &st, &anthropic_now_entropy()) {
                     Ok(v) => v,
                     Err(_) => continue,
@@ -5094,7 +5099,9 @@ fn anthropic_stream_to_openai_sse(
                 if let Some(stripped) = trimmed.strip_prefix("data:") {
                     let payload_str = stripped.trim().to_string();
                     if !payload_str.is_empty() && payload_str != "[DONE]" {
-                        if let Ok(chunk) = serde_json::from_str::<Value>(&payload_str) {
+                        if let Ok(chunk) =
+                            openproxy_core::json_depth::parse_guarded_json_str(&payload_str)
+                        {
                             if let Ok(translated) = openproxy_translate::claude::claude_to_openai_response::claude_to_open_ai_response(&chunk, &st, &anthropic_now_entropy()) {
                             let response = translated.get("response").cloned().unwrap_or(Value::Null);
                             let items: Vec<Value> = match response {
@@ -5864,9 +5871,10 @@ fn parse_eventstream_frames(bytes: &[u8]) -> Vec<EventStreamFrame> {
             headers.push((name, value));
         }
         let payload_bytes = &bytes[headers_end..payload_end];
-        let payload: Value = serde_json::from_slice(payload_bytes).unwrap_or_else(
-            |_| json!({"_raw": String::from_utf8_lossy(payload_bytes).into_owned()}),
-        );
+        let payload: Value = openproxy_core::json_depth::parse_guarded_json_slice(payload_bytes)
+            .unwrap_or_else(
+                |_| json!({"_raw": String::from_utf8_lossy(payload_bytes).into_owned()}),
+            );
         frames.push(EventStreamFrame { headers, payload });
         offset += total_len;
     }
@@ -6246,7 +6254,7 @@ fn bedrock_frames_to_events(frames: &[EventStreamFrame]) -> Vec<Value> {
     for frame in frames {
         if let Some(encoded) = frame.payload.get("bytes").and_then(Value::as_str) {
             if let Ok(decoded) = base64::engine::general_purpose::STANDARD.decode(encoded) {
-                if let Ok(value) = serde_json::from_slice::<Value>(&decoded) {
+                if let Ok(value) = openproxy_core::json_depth::parse_guarded_json_slice(&decoded) {
                     events.push(value);
                     continue;
                 }
@@ -6334,7 +6342,7 @@ fn convert_translated_body(
     let text = String::from_utf8_lossy(bytes).into_owned();
     match kind {
         TranslatedKind::Responses => {
-            if let Ok(payload) = serde_json::from_str::<Value>(&text) {
+            if let Ok(payload) = openproxy_core::json_depth::parse_guarded_json_str(&text) {
                 if payload.get("output").is_some()
                     || payload.get("object").and_then(Value::as_str) == Some("response")
                 {
@@ -6362,7 +6370,7 @@ fn convert_translated_body(
             Ok(aggregate_chat_chunks(&chunks, &target.model))
         }
         TranslatedKind::Ollama => {
-            if let Ok(payload) = serde_json::from_str::<Value>(&text) {
+            if let Ok(payload) = openproxy_core::json_depth::parse_guarded_json_str(&text) {
                 if payload.get("message").is_some() {
                     return openproxy_gateway::chat_core::translate_non_streaming_response(
                         &payload,
@@ -6379,7 +6387,7 @@ fn convert_translated_body(
             let mut state = json!({});
             let mut chunks = Vec::new();
             for line in text.lines() {
-                if let Ok(event) = serde_json::from_str::<Value>(line.trim()) {
+                if let Ok(event) = openproxy_core::json_depth::parse_guarded_json_str(line.trim()) {
                     chunks.extend(convert_stream_event(
                         kind,
                         &event,
@@ -6394,7 +6402,7 @@ fn convert_translated_body(
             Ok(aggregate_chat_chunks(&chunks, &target.model))
         }
         TranslatedKind::Gemini | TranslatedKind::CloudCode => {
-            if let Ok(payload) = serde_json::from_str::<Value>(&text) {
+            if let Ok(payload) = openproxy_core::json_depth::parse_guarded_json_str(&text) {
                 let inner = if kind == TranslatedKind::CloudCode {
                     payload
                         .get("response")
@@ -6442,7 +6450,7 @@ fn convert_translated_body(
                 if line.is_empty() || line == "[DONE]" {
                     continue;
                 }
-                if let Ok(event) = serde_json::from_str::<Value>(line) {
+                if let Ok(event) = openproxy_core::json_depth::parse_guarded_json_str(line) {
                     if event.get("type").and_then(Value::as_str) == Some("error") {
                         let parsed =
                             openproxy_providers::executors_commandcode::parse_command_code_error(
@@ -6464,7 +6472,7 @@ fn convert_translated_body(
                 }
             }
             if chunks.is_empty() {
-                if let Ok(payload) = serde_json::from_str::<Value>(&text) {
+                if let Ok(payload) = openproxy_core::json_depth::parse_guarded_json_str(&text) {
                     if payload.get("choices").is_some() {
                         return Ok(payload);
                     }
@@ -6476,7 +6484,7 @@ fn convert_translated_body(
         TranslatedKind::Kiro => {
             let frames = parse_eventstream_frames(bytes);
             if frames.is_empty() {
-                if let Ok(payload) = serde_json::from_str::<Value>(&text) {
+                if let Ok(payload) = openproxy_core::json_depth::parse_guarded_json_str(&text) {
                     if payload.get("choices").is_some() {
                         return Ok(payload);
                     }
@@ -6500,7 +6508,7 @@ fn convert_translated_body(
             Ok(aggregate_chat_chunks(&chunks, &target.model))
         }
         TranslatedKind::BedrockClaude => {
-            if let Ok(payload) = serde_json::from_str::<Value>(&text) {
+            if let Ok(payload) = openproxy_core::json_depth::parse_guarded_json_str(&text) {
                 if payload.get("content").is_some()
                     || payload.get("type").and_then(Value::as_str) == Some("message")
                 {
@@ -6541,7 +6549,7 @@ fn convert_translated_body(
             Ok(aggregate_chat_chunks(&chunks, &target.model))
         }
         TranslatedKind::BedrockOpenAi => {
-            if let Ok(payload) = serde_json::from_str::<Value>(&text) {
+            if let Ok(payload) = openproxy_core::json_depth::parse_guarded_json_str(&text) {
                 if payload.get("choices").is_some() {
                     return Ok(payload);
                 }
@@ -6701,8 +6709,8 @@ async fn execute_translated_chat(
     };
     let text = String::from_utf8_lossy(&bytes).into_owned();
     if !(200..300).contains(&status_code) {
-        let payload: Value =
-            serde_json::from_str(&text).unwrap_or_else(|_| json!({"error": text.clone()}));
+        let payload: Value = openproxy_core::json_depth::parse_guarded_json_str(&text)
+            .unwrap_or_else(|_| json!({"error": text.clone()}));
         let should_fallback = record_account_outcome(&state.store, &target, status_code, &text);
         let mut resp = (status, Json(payload)).into_response();
         if let Some(map) = v1::cors_headers_chat().as_object() {
@@ -6773,7 +6781,9 @@ fn translated_stream_to_openai_sse(
                         if payload.is_empty() || payload == "[DONE]" {
                             continue;
                         }
-                        if let Ok(event) = serde_json::from_str::<Value>(payload) {
+                        if let Ok(event) =
+                            openproxy_core::json_depth::parse_guarded_json_str(payload)
+                        {
                             for chunk in
                                 convert_stream_event(kind, &event, &mut conv_state, &target.model)
                             {
@@ -6848,7 +6858,9 @@ fn translated_stream_to_openai_sse(
                                 if payload.is_empty() || payload == "[DONE]" {
                                     continue;
                                 }
-                                if let Ok(event) = serde_json::from_str::<Value>(payload) {
+                                if let Ok(event) =
+                                    openproxy_core::json_depth::parse_guarded_json_str(payload)
+                                {
                                     for chunk in convert_stream_event(
                                         kind,
                                         &event,
@@ -6958,8 +6970,7 @@ async fn v1_post_chat_mimo_free(
             );
         }
     };
-    const MARKER: &str =
-        "You are MiMoCode, an interactive CLI tool that helps users with software engineering tasks.";
+    const MARKER: &str = "You are MiMoCode, an interactive CLI tool that helps users with software engineering tasks.";
     let mut upstream_body = transform_openai_body(&target, &body, is_stream);
     if let Some(obj) = upstream_body.as_object_mut() {
         obj.insert("model".to_string(), json!(target.model));
@@ -7200,8 +7211,8 @@ async fn v1_responses_native_attempt(
             );
         }
     };
-    let payload: Value =
-        serde_json::from_str(&text).unwrap_or_else(|_| json!({"error": text.clone()}));
+    let payload: Value = openproxy_core::json_depth::parse_guarded_json_str(&text)
+        .unwrap_or_else(|_| json!({"error": text.clone()}));
     let should_fallback = record_account_outcome(&state.store, &target, status_code, &text);
     let mut resp = (status, Json(payload.clone())).into_response();
     if let Some(map) = v1::cors_headers_responses().as_object() {
@@ -7288,7 +7299,7 @@ async fn v1_responses_via_chat_attempt(
             );
         }
     };
-    let payload: Value = match serde_json::from_slice(&bytes) {
+    let payload: Value = match openproxy_core::json_depth::parse_guarded_json_slice(&bytes) {
         Ok(v) => v,
         Err(_) => {
             let error = "Upstream returned a non-JSON response";
@@ -7410,7 +7421,7 @@ fn chat_sse_to_responses_sse(
                 if data.is_empty() || data == "[DONE]" {
                     continue;
                 }
-                let Ok(chunk) = serde_json::from_str::<Value>(data) else {
+                let Ok(chunk) = openproxy_core::json_depth::parse_guarded_json_str(data) else {
                     continue;
                 };
                 let translated = match openproxy_translate::responses::openai_responses_response::openai_to_open_ai_responses_response(&chunk, &st) {
@@ -7442,7 +7453,9 @@ fn chat_sse_to_responses_sse(
                     if let Some(data) = trimmed.strip_prefix("data:") {
                         let data = data.trim();
                         if !data.is_empty() && data != "[DONE]" {
-                            if let Ok(chunk) = serde_json::from_str::<Value>(data) {
+                            if let Ok(chunk) =
+                                openproxy_core::json_depth::parse_guarded_json_str(data)
+                            {
                                 if let Ok(translated) = openproxy_translate::responses::openai_responses_response::openai_to_open_ai_responses_response(&chunk, &st) {
                                     let response = translated.get("response").cloned().unwrap_or(Value::Null);
                                     let items: Vec<Value> = match response {
@@ -7563,7 +7576,10 @@ async fn fetch_compatible_model_ids(connection: &Value) -> Vec<String> {
     if !resp.status().is_success() {
         return Vec::new();
     }
-    let Ok(payload) = resp.json::<Value>().await else {
+    let Ok(bytes) = resp.bytes().await else {
+        return Vec::new();
+    };
+    let Ok(payload) = openproxy_core::json_depth::parse_guarded_json_slice(&bytes) else {
         return Vec::new();
     };
     let mut ids: Vec<String> = Vec::new();
@@ -8276,7 +8292,8 @@ async fn media_poll_json(
                 &content_type,
             ));
         }
-        let value: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+        let value: Value =
+            openproxy_core::json_depth::parse_guarded_json_slice(&bytes).unwrap_or(Value::Null);
         if let Some(result) = done(&value) {
             return result.map_err(|message| {
                 let should_fallback = record_account_outcome(&state.store, target, 502, &message);
@@ -8347,7 +8364,8 @@ async fn v1_embeddings_attempt(
                 if !(200..300).contains(&(status as i32)) {
                     return media_upstream_error(state, &target, status, bytes, &content_type);
                 }
-                let value: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+                let value: Value = openproxy_core::json_depth::parse_guarded_json_slice(&bytes)
+                    .unwrap_or(Value::Null);
                 let embeddings: Vec<Value> =
                     if let Some(list) = value.get("embeddings").and_then(Value::as_array) {
                         list.iter()
@@ -8810,7 +8828,8 @@ async fn v1_audio_speech_attempt(
             }
         }
         "xiaomi-audio" => {
-            let value: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+            let value: Value =
+                openproxy_core::json_depth::parse_guarded_json_slice(&bytes).unwrap_or(Value::Null);
             value
                 .pointer("/choices/0/message/audio/data")
                 .and_then(Value::as_str)
@@ -8818,7 +8837,8 @@ async fn v1_audio_speech_attempt(
                 .map(|audio| (audio, "audio/wav"))
         }
         "gemini-audio" => {
-            let value: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+            let value: Value =
+                openproxy_core::json_depth::parse_guarded_json_slice(&bytes).unwrap_or(Value::Null);
             let mut audio = None;
             if let Some(parts) = value
                 .pointer("/candidates/0/content/parts")
@@ -8834,7 +8854,8 @@ async fn v1_audio_speech_attempt(
             audio
         }
         "minimax-audio" => {
-            let value: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+            let value: Value =
+                openproxy_core::json_depth::parse_guarded_json_slice(&bytes).unwrap_or(Value::Null);
             let base_resp = value.get("base_resp").cloned().unwrap_or(Value::Null);
             let status_code = base_resp
                 .get("status_code")
@@ -8860,7 +8881,8 @@ async fn v1_audio_speech_attempt(
                 .map(|audio| (audio, "audio/mpeg"))
         }
         "inworld-audio" => {
-            let value: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+            let value: Value =
+                openproxy_core::json_depth::parse_guarded_json_slice(&bytes).unwrap_or(Value::Null);
             value
                 .get("audioContent")
                 .and_then(Value::as_str)
@@ -8959,7 +8981,7 @@ pub async fn v1_audio_transcriptions_post(
         .nth(1)
         .map(|b| b.trim().trim_matches('"').to_string());
     let Some(boundary) = boundary else {
-        if let Ok(v) = serde_json::from_slice::<Value>(&bytes) {
+        if let Ok(v) = openproxy_core::json_depth::parse_guarded_json_slice(&bytes) {
             if v1_str(&v, "model").is_none() {
                 return v1_chat_error(StatusCode::BAD_REQUEST, "Missing model");
             }
@@ -9168,7 +9190,8 @@ async fn v1_audio_transcriptions_attempt(
                     if !(200..300).contains(&(status as i32)) {
                         return media_upstream_error(state, &target, status, bytes, &response_ct);
                     }
-                    let value: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+                    let value: Value = openproxy_core::json_depth::parse_guarded_json_slice(&bytes)
+                        .unwrap_or(Value::Null);
                     let text = value
                         .get("text")
                         .and_then(Value::as_str)
@@ -9212,7 +9235,8 @@ async fn v1_audio_transcriptions_attempt(
                     if !(200..300).contains(&(status as i32)) {
                         return media_upstream_error(state, &target, status, bytes, &response_ct);
                     }
-                    let value: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+                    let value: Value = openproxy_core::json_depth::parse_guarded_json_slice(&bytes)
+                        .unwrap_or(Value::Null);
                     let text = if target.native_format == "stt-deepgram" {
                         value
                             .pointer("/results/channels/0/alternatives/0/transcript")
@@ -9255,7 +9279,8 @@ async fn v1_audio_transcriptions_attempt(
             if !(200..300).contains(&(status as i32)) {
                 return media_upstream_error(state, &target, status, bytes, &response_ct);
             }
-            let upload_value: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+            let upload_value: Value =
+                openproxy_core::json_depth::parse_guarded_json_slice(&bytes).unwrap_or(Value::Null);
             let Some(audio_url) = upload_value.get("upload_url").and_then(Value::as_str) else {
                 return media_upstream_error(state, &target, 502, bytes, &response_ct);
             };
@@ -9272,7 +9297,8 @@ async fn v1_audio_transcriptions_attempt(
             if !(200..300).contains(&(status as i32)) {
                 return media_upstream_error(state, &target, status, bytes, &response_ct);
             }
-            let created: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+            let created: Value =
+                openproxy_core::json_depth::parse_guarded_json_slice(&bytes).unwrap_or(Value::Null);
             let Some(id) = created.get("id").and_then(Value::as_str) else {
                 return media_upstream_error(state, &target, 502, bytes, &response_ct);
             };
@@ -9312,7 +9338,8 @@ async fn v1_audio_transcriptions_attempt(
                     if !(200..300).contains(&(status as i32)) {
                         return media_upstream_error(state, &target, status, bytes, &response_ct);
                     }
-                    let value: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+                    let value: Value = openproxy_core::json_depth::parse_guarded_json_slice(&bytes)
+                        .unwrap_or(Value::Null);
                     let text = value
                         .pointer("/candidates/0/content/parts")
                         .and_then(Value::as_array)
@@ -9464,7 +9491,9 @@ async fn v1_images_attempt(
                     if !(200..300).contains(&(status as i32)) {
                         return media_upstream_error(state, &target, status, bytes, &response_ct);
                     }
-                    let mut value: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+                    let mut value: Value =
+                        openproxy_core::json_depth::parse_guarded_json_slice(&bytes)
+                            .unwrap_or(Value::Null);
                     if let Some(inner) = value.get("response").cloned() {
                         value = inner;
                     }
@@ -9502,7 +9531,8 @@ async fn v1_images_attempt(
                     if !(200..300).contains(&(status as i32)) {
                         return media_upstream_error(state, &target, status, bytes, &response_ct);
                     }
-                    let value: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+                    let value: Value = openproxy_core::json_depth::parse_guarded_json_slice(&bytes)
+                        .unwrap_or(Value::Null);
                     let items = value
                         .get("images")
                         .and_then(Value::as_array)
@@ -9532,7 +9562,9 @@ async fn v1_images_attempt(
                         return media_upstream_error(state, &target, status, bytes, &response_ct);
                     }
                     if response_ct.contains("json") {
-                        let value: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+                        let value: Value =
+                            openproxy_core::json_depth::parse_guarded_json_slice(&bytes)
+                                .unwrap_or(Value::Null);
                         if let Some(image) = value.pointer("/result/image").and_then(Value::as_str)
                         {
                             return media_json_success(
@@ -9563,7 +9595,8 @@ async fn v1_images_attempt(
             if !(200..300).contains(&(status as i32)) {
                 return media_upstream_error(state, &target, status, bytes, &response_ct);
             }
-            let submit: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+            let submit: Value =
+                openproxy_core::json_depth::parse_guarded_json_slice(&bytes).unwrap_or(Value::Null);
             let final_value = if submit.get("images").is_some() {
                 submit.clone()
             } else {
@@ -9603,7 +9636,8 @@ async fn v1_images_attempt(
                                             &response_ct,
                                         );
                                     }
-                                    serde_json::from_slice(&bytes).unwrap_or(Value::Null)
+                                    openproxy_core::json_depth::parse_guarded_json_slice(&bytes)
+                                        .unwrap_or(Value::Null)
                                 }
                                 Err(attempt) => return attempt,
                             }
@@ -9637,7 +9671,8 @@ async fn v1_images_attempt(
             if !(200..300).contains(&(status as i32)) {
                 return media_upstream_error(state, &target, status, bytes, &response_ct);
             }
-            let submit: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+            let submit: Value =
+                openproxy_core::json_depth::parse_guarded_json_slice(&bytes).unwrap_or(Value::Null);
             let Some(id) = submit.get("id").and_then(Value::as_str) else {
                 return media_upstream_error(state, &target, 502, bytes, &response_ct);
             };
@@ -9723,7 +9758,8 @@ async fn v1_images_attempt(
             if !(200..300).contains(&(status as i32)) {
                 return media_upstream_error(state, &target, status, bytes, &response_ct);
             }
-            let submit: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+            let submit: Value =
+                openproxy_core::json_depth::parse_guarded_json_slice(&bytes).unwrap_or(Value::Null);
             let Some(id) = submit.get("id").and_then(Value::as_str) else {
                 return media_upstream_error(state, &target, 502, bytes, &response_ct);
             };
@@ -9783,7 +9819,8 @@ async fn v1_images_attempt(
             if !(200..300).contains(&(status as i32)) {
                 return media_upstream_error(state, &target, status, bytes, &response_ct);
             }
-            let submit: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+            let submit: Value =
+                openproxy_core::json_depth::parse_guarded_json_slice(&bytes).unwrap_or(Value::Null);
             if submit.get("code").and_then(Value::as_i64) != Some(200) {
                 return media_upstream_error(state, &target, 502, bytes, &response_ct);
             }
@@ -10128,7 +10165,7 @@ async fn v1_video_create_handler(
     let is_json = content_type.contains("application/json");
     let mut forward_body: Vec<u8> = raw.to_vec();
     if is_json {
-        let parsed: Value = match serde_json::from_slice(&raw) {
+        let parsed: Value = match openproxy_core::json_depth::parse_guarded_json_slice(&raw) {
             Ok(v) => v,
             Err(_) => return v1_video_error(StatusCode::BAD_REQUEST, "Invalid JSON body"),
         };
@@ -10383,7 +10420,7 @@ async fn v1_video_proxy_create(
     }
     // Model for lock selection/marking: JSON body's `model`
     // (provider prefix stripped), when present.
-    let video_model = serde_json::from_slice::<Value>(&forward_body)
+    let video_model = openproxy_core::json_depth::parse_guarded_json_slice(&forward_body)
         .ok()
         .and_then(|v| v.get("model").and_then(Value::as_str).map(str::to_string))
         .map(|m| {
@@ -10462,10 +10499,11 @@ async fn v1_video_proxy_create(
                     &format!("Vertex video supports 'generations' only (got '{action}')"),
                 );
             }
-            let parsed: Value = match serde_json::from_slice(&forward_body) {
-                Ok(value) => value,
-                Err(_) => return v1_video_error(StatusCode::BAD_REQUEST, "Invalid JSON body"),
-            };
+            let parsed: Value =
+                match openproxy_core::json_depth::parse_guarded_json_slice(&forward_body) {
+                    Ok(value) => value,
+                    Err(_) => return v1_video_error(StatusCode::BAD_REQUEST, "Invalid JSON body"),
+                };
             let Some(model) = video_model.clone() else {
                 return v1_video_error(
                     StatusCode::BAD_REQUEST,
@@ -10674,7 +10712,8 @@ async fn v1_video_proxy_create(
             return response;
         }
         if provider == "vertex" {
-            let value: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+            let value: Value =
+                openproxy_core::json_depth::parse_guarded_json_slice(&bytes).unwrap_or(Value::Null);
             let job = vertex_operation_to_job(&value);
             return v1_video_response(
                 serde_json::to_vec(&job).unwrap_or_default().into(),
@@ -10917,7 +10956,8 @@ async fn v1_video_get_handler(
         );
     }
     if provider == "vertex" {
-        let value: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+        let value: Value =
+            openproxy_core::json_depth::parse_guarded_json_slice(&bytes).unwrap_or(Value::Null);
         let job = vertex_operation_to_job(&value);
         return v1_video_response(
             serde_json::to_vec(&job).unwrap_or_default().into(),
