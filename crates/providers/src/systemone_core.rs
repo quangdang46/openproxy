@@ -124,7 +124,6 @@ fn last_index_of_slash(u: &[u16]) -> isize {
         .unwrap_or(-1)
 }
 
-/// Port of `buildSystemoneUrl` (`systemoneCore.js:17`).
 pub fn build_systemone_url(
     override_: serde_json::Value,
     cfg: serde_json::Value,

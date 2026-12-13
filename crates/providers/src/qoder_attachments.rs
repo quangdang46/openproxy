@@ -288,7 +288,6 @@ fn concat_arg_error(v: &Value) -> String {
     )
 }
 
-/// Port of `buildMultipartFile` (`open-sse/shared/qoder/attachments.js:56`).
 pub fn build_multipart_file(
     buffer: serde_json::Value,
     arg1: serde_json::Value,
@@ -352,7 +351,7 @@ pub fn build_multipart_file(
     }))
 }
 
-/// Port of `clearQoderUploadCache` (`open-sse/shared/qoder/attachments.js:334`)
+/// Port of `clearQoderUploadCache`
 /// — an empty function in the JS original ("upload memo is now
 /// per-request").
 pub fn clear_qoder_upload_cache() -> Result<serde_json::Value, String> {

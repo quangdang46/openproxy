@@ -195,8 +195,7 @@ fn normalize(raw: &str, cookie_name: Option<&str>) -> String {
 /// Normalize a pasted Gemini cookie header, bare PSID, or
 /// browser-export JSON into `name=value; …` cookie pairs.
 ///
-/// Port of `normalizeGeminiCookieInput`
-/// (`open-sse/utils/geminiCookies.js`). Returns `""` for empty input.
+/// Returns `""` for empty input.
 pub fn normalize_gemini_cookie_input(raw: &str, cookie_name: Option<&str>) -> String {
     normalize(raw, cookie_name)
 }
@@ -217,8 +216,7 @@ fn strip_cookie_prefix(s: &str) -> &str {
 /// Normalize a pasted Gemini credential for the connection test and
 /// require a non-empty `__Secure-1PSID` cookie.
 ///
-/// Port of `normalizeGeminiValidationCookie`
-/// (`open-sse/utils/geminiCookies.js`). `None` models JS `null` (no
+/// `None` models JS `null` (no
 /// usable PSID found).
 pub fn normalize_gemini_validation_cookie(raw: &str) -> Option<String> {
     let trimmed = js_trim(raw);

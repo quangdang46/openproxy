@@ -3,7 +3,7 @@
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 
-/// `candidateDevinPaths()` (`route.js:14`): platform/env-conditional
+/// `candidateDevinPaths`: platform/env-conditional
 /// candidate install locations, in JS order. `home` and `platform`
 /// are parameters so the helper stays pure; `local_app_data` is the
 /// `LOCALAPPDATA` fallback (`home/AppData/Local`) when unset.
@@ -107,7 +107,7 @@ fn read_devin_version() -> Option<String> {
         .map(str::to_string)
 }
 
-/// GET (`route.js`): install detection only — no config to write.
+/// GET: install detection only — no config to write.
 pub async fn get() -> Result<Value, String> {
     let Some(source) = check_devin_installed() else {
         return Ok(serde_json::json!({

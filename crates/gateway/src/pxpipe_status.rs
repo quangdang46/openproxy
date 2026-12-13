@@ -1,12 +1,12 @@
 //! Pure core ported from `src/app/api/pxpipe/status/route.js`
-//! (settings overlay) + the round-3 native-binary sidecar
+//! (settings overlay) + the native-binary sidecar
 //! lifecycle (`sidecar` module, no Node).
 
 use serde_json::{Map, Value, json};
 
 /// `{...status, enabled: !!settings.pxpipeEnabled,
 /// autoInstall: !!settings.pxpipeAutoInstall,
-/// minChars, timeoutMs}` (`route.js:11`).
+/// minChars, timeoutMs}`.
 pub fn overlay_settings(status: &Value, settings: &Value) -> Value {
     let mut out = match status.as_object() {
         Some(o) => o.clone(),
@@ -35,7 +35,7 @@ pub async fn get() -> Result<Value, String> {
 }
 
 // ---------------------------------------------------------------------------
-// Round 3: PXPIPE sidecar lifecycle in Rust, no Node.
+// PXPIPE sidecar lifecycle in Rust, no Node.
 //
 // The oracle loads the `pxpipe-proxy` npm library in-process
 // (`transformAnthropicMessages`); that JS library cannot run without

@@ -810,7 +810,6 @@ fn add_buffer_fields(obj: &mut JsObject) -> Result<(), String> {
     Ok(())
 }
 
-/// Port of `addBufferToUsage` (`open-sse/utils/usageTracking.js:33`).
 pub fn add_buffer_to_usage(usage: Value) -> Result<Value, String> {
     if !js_truthy(&usage) || js_typeof(&usage) != "object" {
         return Ok(usage);
@@ -870,7 +869,6 @@ const PROTO_MEMBERS: &[&str] = &[
     "__lookupSetter__",
 ];
 
-/// Port of `filterUsageForFormat` (`open-sse/utils/usageTracking.js:59`).
 pub fn filter_usage_for_format(usage: Value, target_format: Value) -> Result<Value, String> {
     if !js_truthy(&usage) || js_typeof(&usage) != "object" {
         return Ok(usage);
@@ -920,7 +918,6 @@ fn assign_number(out: &mut JsObject, key: &str, value: Option<&Value>) {
     }
 }
 
-/// Port of `normalizeUsage` (`open-sse/utils/usageTracking.js:117`).
 pub fn normalize_usage(usage: Value) -> Result<Value, String> {
     if !js_truthy(&usage) || js_typeof(&usage) != "object" || usage.is_array() {
         return Ok(Value::Null);
@@ -967,7 +964,6 @@ fn nullish_or<'a>(a: Option<&'a Value>, b: Option<&'a Value>) -> Option<&'a Valu
     }
 }
 
-/// Port of `canonicalizeUsage` (`open-sse/utils/usageTracking.js:164`).
 pub fn canonicalize_usage(usage: Value) -> Result<Option<Value>, String> {
     if !js_truthy(&usage) || js_typeof(&usage) != "object" || usage.is_array() {
         return Ok(None);
@@ -1025,7 +1021,6 @@ pub fn canonicalize_usage(usage: Value) -> Result<Option<Value>, String> {
     Ok(Some(out.into_value()))
 }
 
-/// Port of `hasValidUsage` (`open-sse/utils/usageTracking.js:217`).
 pub fn has_valid_usage(usage: Value) -> Result<Value, String> {
     if !js_truthy(&usage) || js_typeof(&usage) != "object" {
         return Ok(Value::Bool(false));
@@ -1070,7 +1065,6 @@ fn nested<'a>(v: &'a Value, path: &[&str]) -> Option<&'a Value> {
     Some(cur)
 }
 
-/// Port of `extractUsage` (`open-sse/utils/usageTracking.js:239`).
 pub fn extract_usage(chunk: Value) -> Result<Value, String> {
     if !js_truthy(&chunk) || js_typeof(&chunk) != "object" {
         return Ok(Value::Null);
@@ -1278,7 +1272,6 @@ pub fn extract_usage(chunk: Value) -> Result<Value, String> {
     Ok(Value::Null)
 }
 
-/// Port of `mergeUsage` (`open-sse/utils/usageTracking.js:323`).
 pub fn merge_usage(prev: Value, next: Value) -> Result<Value, String> {
     if !js_truthy(&prev) {
         return Ok(if js_truthy(&next) { next } else { Value::Null });
@@ -1341,19 +1334,16 @@ fn estimate_output_tokens_inner(content_length: &Value) -> Result<f64, String> {
     ))
 }
 
-/// Port of `estimateInputTokens` (`open-sse/utils/usageTracking.js:343`).
 pub fn estimate_input_tokens(body: Value) -> Result<Value, String> {
     Ok(js_values::js::number(estimate_input_tokens_inner(&body)?))
 }
 
-/// Port of `estimateOutputTokens` (`open-sse/utils/usageTracking.js:362`).
 pub fn estimate_output_tokens(content_length: Value) -> Result<Value, String> {
     Ok(js_values::js::number(estimate_output_tokens_inner(
         &content_length,
     )?))
 }
 
-/// Port of `formatUsage` (`open-sse/utils/usageTracking.js:373`).
 pub fn format_usage(
     input_tokens: Value,
     output_tokens: Value,
@@ -1378,7 +1368,6 @@ pub fn format_usage(
     Ok(obj.into_value())
 }
 
-/// Port of `estimateUsage` (`open-sse/utils/usageTracking.js:398`).
 pub fn estimate_usage(
     body: Value,
     content_length: Value,

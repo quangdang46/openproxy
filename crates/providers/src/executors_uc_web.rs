@@ -280,12 +280,10 @@ fn list_models(table: &Value) -> Value {
     Value::Array(out)
 }
 
-/// Port of `listUcImageModels` (`open-sse/executors/uc-web.js:109`).
 pub fn list_uc_image_models_value() -> Result<serde_json::Value, String> {
     Ok(list_models(&uc_image_models()))
 }
 
-/// Port of `listUcVideoModels` (`open-sse/executors/uc-web.js:113`).
 pub fn list_uc_video_models_value() -> Result<serde_json::Value, String> {
     Ok(list_models(&uc_video_models()))
 }

@@ -50,7 +50,7 @@ fn strip_trailing_commas(s: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-/// `readSettings` (`route.js:45`): tolerant parse; missing/unparseable → None.
+/// `readSettings`: tolerant parse; missing/unparseable → None.
 fn read_settings() -> Option<Value> {
     let content = std::fs::read_to_string(settings_path()).ok()?;
     serde_json::from_str(&strip_trailing_commas(&content)).ok()
@@ -93,7 +93,7 @@ fn status_body(status: u32, body: Value) -> Value {
     json!({"status": status, "body": body})
 }
 
-/// `readAgentModel(agentDir)` (`route.js:66`): first 9router model id.
+/// `readAgentModel(agentDir)`: first 9router model id.
 fn read_agent_model(agent_dir: &str) -> Option<Value> {
     let path = PathBuf::from(agent_dir).join("models.json");
     let content = std::fs::read_to_string(path).ok()?;
@@ -108,7 +108,7 @@ fn read_agent_model(agent_dir: &str) -> Option<Value> {
         .filter(|v| !matches!(v, Value::Null))
 }
 
-/// `writeAgentModels` (`route.js:120`).
+/// `writeAgentModels`.
 fn write_agent_models(
     agent_dir: &str,
     model: &str,
@@ -231,7 +231,7 @@ pub async fn get() -> Result<Value, String> {
     }))
 }
 
-/// POST handler (`route.js:138`).
+/// POST handler.
 pub async fn post(request: Value) -> Result<Value, String> {
     let req = if request.is_object() {
         &request
@@ -403,7 +403,7 @@ pub async fn post(request: Value) -> Result<Value, String> {
     }))
 }
 
-/// DELETE handler (`route.js:238`).
+/// DELETE handler.
 pub async fn delete() -> Result<Value, String> {
     let fail = || "Failed to reset openclaw settings".to_string();
     // JS: ENOENT → "No settings file to reset"; other read errors throw.

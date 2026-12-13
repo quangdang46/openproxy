@@ -214,19 +214,19 @@ fn build_stored_zip(files: &[(&str, &[u8])]) -> Vec<u8> {
 
 // ---- typed API -----------------------------------------------------------------
 
-/// Port of `sha1Hex` (`netlifyRelay.js:98`): lowercase hex SHA-1 of
+/// Lowercase hex SHA-1 of
 /// `data`. JS string inputs are UTF-8 encoded first — pass
 /// `s.as_bytes()`.
 pub fn sha1_hex(data: &[u8]) -> String {
     hex_lower(&sha1_bytes(data))
 }
 
-/// Port of `sha256Hex` (`netlifyRelay.js:102`): lowercase hex SHA-256.
+/// Lowercase hex SHA-256.
 pub fn sha256_hex(data: &[u8]) -> String {
     sha256_hex_bytes(data)
 }
 
-/// Port of `crc32` (`netlifyRelay.js:119`): CRC-32 (IEEE, reflected)
+/// CRC-32 (IEEE, reflected)
 /// over `data` as byte values. See divergences for the JS string-input
 /// semantics this deliberately does not reproduce.
 pub fn crc32(data: &[u8]) -> u32 {
@@ -240,7 +240,7 @@ pub struct RelayFunctionZip {
 }
 
 /// Port of `buildRelayFunctionZip`: the embedded Netlify relay
-/// function (`relay.js`) as a stored ZIP plus its SHA-256.
+/// function as a stored ZIP plus its SHA-256.
 pub fn build_relay_function_zip() -> RelayFunctionZip {
     let content = NETLIFY_RELAY_FUNCTION_CODE.as_bytes();
     let name = format!("{NETLIFY_FUNCTION_NAME}.js");
@@ -264,7 +264,7 @@ pub fn build_index_file() -> IndexFile {
     }
 }
 
-/// Port of `buildRelayUrl` (`netlifyRelay.js:187`):
+/// Port of `buildRelayUrl`:
 /// `${String(siteUrl || "").replace(/\/$/, "")}${NETLIFY_FUNCTION_PATH}`.
 /// An empty `site_url` maps to the JS falsy branch; one trailing `/`
 /// is stripped.
@@ -277,7 +277,7 @@ pub fn build_relay_url(site_url: &str) -> String {
     format!("{base}{NETLIFY_FUNCTION_PATH}")
 }
 
-/// Port of `netlifyHeaders` (`netlifyRelay.js:191`):
+/// Port of `netlifyHeaders`:
 /// `{ Authorization: "Bearer " + token, "User-Agent": "9Router" }`,
 /// returned as ordered header pairs.
 pub fn netlify_headers(token: &str) -> Vec<(String, String)> {

@@ -288,7 +288,6 @@ fn spread_with_reset_ms(c: &Value, reset_ms: f64) -> Value {
     Value::Object(out)
 }
 
-/// Port of `getAntigravityModelFamily` (`src/sse/services/antigravityQuota.js:55`).
 pub fn get_antigravity_model_family_value(
     model: serde_json::Value,
 ) -> Result<serde_json::Value, String> {
@@ -316,7 +315,6 @@ pub fn get_antigravity_model_family_value(
     Ok(Value::Null)
 }
 
-/// Port of `getAntigravityModelQuota` (`src/sse/services/antigravityQuota.js:75`).
 pub fn get_antigravity_model_quota_value(
     quotas: serde_json::Value,
     model: serde_json::Value,

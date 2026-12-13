@@ -182,7 +182,6 @@ fn out(s: String) -> String {
     s
 }
 
-/// Port of `buildOutput` (`open-sse/rtk/filters/buildOutput.js:9`).
 pub fn build_output(input: &str) -> String {
     let lines: Vec<String> = input.split('\n').map(str::to_string).collect();
     if lines.is_empty() {
@@ -331,7 +330,6 @@ pub fn build_output(input: &str) -> String {
     }
 }
 
-/// Port of `dedupLog` (`open-sse/rtk/filters/dedupLog.js:4`).
 pub fn dedup_log(input: &str) -> String {
     let lines: Vec<String> = input.split('\n').map(str::to_string).collect();
     let mut out_lines: Vec<String> = Vec::new();
@@ -377,7 +375,6 @@ pub fn dedup_log(input: &str) -> String {
     out(out_lines.join("\n"))
 }
 
-/// Port of `find` (`open-sse/rtk/filters/find.js:5`).
 pub fn find(input: &str) -> String {
     let lines: Vec<String> = input
         .split('\n')
@@ -446,7 +443,6 @@ pub fn find(input: &str) -> String {
     out(result)
 }
 
-/// Port of `gitDiff` (`open-sse/rtk/filters/gitDiff.js:5`).
 pub fn git_diff(diff: &str, max_lines: Option<f64>) -> String {
     let lines: Vec<String> = diff.split('\n').map(str::to_string).collect();
     // JS default param: maxLines = 500 applies only for undefined.
@@ -535,7 +531,6 @@ pub fn git_diff(diff: &str, max_lines: Option<f64>) -> String {
     out(result.join("\n"))
 }
 
-/// Port of `gitLog` (`open-sse/rtk/filters/gitLog.js:6`).
 pub fn git_log(text: &str, max_lines: Option<f64>) -> String {
     if text.is_empty() {
         return String::new();
@@ -640,7 +635,6 @@ pub fn git_log(text: &str, max_lines: Option<f64>) -> String {
     out(result)
 }
 
-/// Port of `gitStatus` (`open-sse/rtk/filters/gitStatus.js:13`).
 pub fn git_status(input: &str) -> String {
     let lines: Vec<String> = input.split('\n').map(str::to_string).collect();
     if lines.len() == 1 && lines[0].trim().is_empty() {
@@ -763,7 +757,6 @@ pub fn git_status(input: &str) -> String {
     out(result.trim_end_matches('\n').to_string())
 }
 
-/// Port of `grep` (`open-sse/rtk/filters/grep.js:5`).
 pub fn grep(input: &str) -> String {
     let lines: Vec<String> = input.split('\n').map(str::to_string).collect();
 
@@ -820,7 +813,6 @@ pub fn grep(input: &str) -> String {
     out(result)
 }
 
-/// Port of `ls` (`open-sse/rtk/filters/ls.js:34`).
 pub fn ls(input: &str) -> String {
     let lines: Vec<String> = input.split('\n').map(str::to_string).collect();
 
@@ -952,7 +944,6 @@ pub fn ls(input: &str) -> String {
     out(result)
 }
 
-/// Port of `readNumbered` (`open-sse/rtk/filters/readNumbered.js:7`).
 pub fn read_numbered(input: &str) -> String {
     let lines: Vec<String> = input.split('\n').map(str::to_string).collect();
     if lines.len() < SMART_TRUNCATE_MIN_LINES {
@@ -968,7 +959,6 @@ pub fn read_numbered(input: &str) -> String {
     out(out_lines.join("\n"))
 }
 
-/// Port of `searchList` (`open-sse/rtk/filters/searchList.js:7`).
 pub fn search_list(input: &str) -> String {
     let lines: Vec<String> = input.split('\n').map(str::to_string).collect();
     if lines.is_empty() {
@@ -1036,7 +1026,6 @@ pub fn search_list(input: &str) -> String {
     out(result.trim_end_matches('\n').to_string())
 }
 
-/// Port of `smartTruncate` (`open-sse/rtk/filters/smartTruncate.js:5`).
 pub fn smart_truncate(input: &str) -> String {
     let lines: Vec<String> = input.split('\n').map(str::to_string).collect();
     if lines.len() < SMART_TRUNCATE_MIN_LINES {
@@ -1051,7 +1040,6 @@ pub fn smart_truncate(input: &str) -> String {
     out(out_lines.join("\n"))
 }
 
-/// Port of `tree` (`open-sse/rtk/filters/tree.js:5`).
 pub fn tree(input: &str) -> String {
     let lines: Vec<String> = input.split('\n').map(str::to_string).collect();
     if lines.is_empty() {

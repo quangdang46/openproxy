@@ -5,7 +5,7 @@
 //! `usageDetails` (written by `/v1` handlers) — same source as
 //! `/api/usage/stats`. Version update check/apply and shutdown
 //! follow the oracle gates (`version/*`, `shutdown/route.js`);
-//! the updater itself is in-process Rust (round 3, no Node script);
+//! the updater itself is in-process Rust;
 //! `OPENPROXY_*_DRY_RUN=1` exercises them in
 //! tests without exiting or spawning.
 
@@ -346,7 +346,7 @@ pub const DEFAULT_UPDATE_CHECK_URL: &str =
 
 /// 1h-cached update check shared by `GET /api/version` and
 /// `GET /api/version/update` so both report the same latest version.
-/// Only successful lookups are cached (oracle `route.js:51-60`).
+/// Only successful lookups are cached.
 async fn check_for_update_cached() -> Result<UpdateInfo, String> {
     static CACHE: std::sync::Mutex<Option<(i64, UpdateInfo)>> = std::sync::Mutex::new(None);
     let now = std::time::SystemTime::now()
@@ -719,7 +719,7 @@ fn schedule_exit() {
     });
 }
 
-/// POST /api/version/update — Rust updater (round 3, replaces
+/// POST /api/version/update — Rust updater (replaces
 /// oracle `appUpdater.js` Node script): production gate (or
 /// `OPENPROXY_UPDATE_ALLOW=1`), check, download + SHA-256 verify +
 /// atomic replace with backup, then exit for restart. Dry-run

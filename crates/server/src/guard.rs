@@ -13,7 +13,7 @@
 //! `custom-server.js`); in oneshot tests there is no peer, treated as
 //! loopback.
 //!
-//! Header trust (round 7): inbound `x-9r-real-ip` / `x-9r-via-proxy`
+//! Header trust: inbound `x-9r-real-ip` / `x-9r-via-proxy`
 //! are only honored when `x-9r-peer-token` proves the trusted proxy
 //! hop (`NINEROUTER_PEER_TOKEN`, constant-time compare). Otherwise
 //! both are stripped and `x-9r-real-ip` is re-stamped from the socket
@@ -301,7 +301,7 @@ fn unauthorized(msg: &str) -> Response {
     (StatusCode::UNAUTHORIZED, Json(json!({"error": msg}))).into_response()
 }
 
-/// Oracle `errorResponse(status, message)` (`open-sse/utils/error.js`):
+/// Oracle `errorResponse(status, message)`:
 /// `{error:{message,type,code}}` + `Access-Control-Allow-Origin: *`.
 fn error_response(status: StatusCode, message: &str) -> Response {
     let body = openproxy_core::errors::build_error_body(&json!(status.as_u16()), &json!(message))
@@ -444,7 +444,7 @@ fn settings_truthy(v: Option<&Value>) -> bool {
 
 /// `requireApiKey` verdict: `Some(response)` rejects. `native_tts`
 /// selects the Gemini-native extraction (no `x-api-key`) and its
-/// `{error:{message}}` envelope (`v1beta/.../route.js:181-196`).
+/// `{error:{message}}` envelope.
 fn require_api_key(
     state: &AppState,
     ctx: &Ctx,

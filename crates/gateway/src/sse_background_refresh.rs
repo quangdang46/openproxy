@@ -19,7 +19,7 @@
 
 use serde_json::Value;
 
-/// `BACKGROUND_REFRESH_LEAD_MS` (`backgroundTokenRefresh.js:9`).
+/// `BACKGROUND_REFRESH_LEAD_MS`.
 const BACKGROUND_REFRESH_LEAD_MS: f64 = 30.0 * 60.0 * 1000.0;
 
 // ---- JS-semantics helpers (same conventions as sibling port crates) ----------
@@ -277,8 +277,6 @@ fn now_ms() -> f64 {
 
 // ---- exports ---------------------------------------------------------------------
 
-/// Port of `selectConnectionsNeedingRefresh`
-/// (`src/sse/services/backgroundTokenRefresh.js:48`).
 ///
 /// The JS signature is `(connections, nowMs = Date.now())`; the generated
 /// binding passes `now_ms: Option<Value>` where `None`/`{"$undefined":true}`
@@ -539,7 +537,6 @@ pub fn start_background_token_refresh_with(
     Ok(true)
 }
 
-/// Port of `startBackgroundTokenRefresh` (`backgroundTokenRefresh.js:146`).
 pub fn start_background_token_refresh(arg0: Option<serde_json::Value>) -> Result<bool, String> {
     let interval = arg0
         .as_ref()
@@ -548,7 +545,7 @@ pub fn start_background_token_refresh(arg0: Option<serde_json::Value>) -> Result
     start_background_token_refresh_with(interval, 10_000, std::sync::Arc::new(default_tick))
 }
 
-/// Port of `stopBackgroundTokenRefresh` (`backgroundTokenRefresh.js:172`):
+/// Port of `stopBackgroundTokenRefresh`:
 /// abort timers, reset started flag. Returns whether it was running.
 pub fn stop_background_token_refresh() -> Result<serde_json::Value, String> {
     let mut state = scheduler().lock().unwrap_or_else(|p| p.into_inner());

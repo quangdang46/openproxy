@@ -39,7 +39,7 @@ use std::{
 };
 use tokio::sync::{broadcast, Mutex};
 
-/// Local plugins served natively (oracle `LOCAL_STDIO_PLUGINS`).
+/// Local plugins served natively.
 const LOCAL_PLUGINS: &[&str] = &["browsermcp"];
 
 fn find_plugin(name: &str) -> Option<&'static str> {

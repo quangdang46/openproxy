@@ -13,7 +13,7 @@
 //! ms>}`. `now` feeds `buildToolAwareResult`'s `${idSeed}-${Date.now()}`
 //! seed; absent it falls back to the OS clock, matching `Date.now()`.
 //!
-//! `findTagBlocks` (`open-sse/utils/tagBlocks.js`) is inlined: its only
+//! `findTagBlocks` is inlined: its only
 //! consumer is this module and its RegExp parameters are the literal
 //! `<tool>`/`<tool_call>` patterns below, so the port scans UTF-16 units
 //! directly with identical leftmost-non-overlapping semantics (an

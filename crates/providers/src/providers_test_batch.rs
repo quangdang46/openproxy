@@ -2,19 +2,19 @@
 
 use serde_json::{Value, json};
 
-/// `OPENAI_COMPATIBLE_PREFIX` (`providers.js:88`).
+/// `OPENAI_COMPATIBLE_PREFIX`.
 pub const OPENAI_COMPATIBLE_PREFIX: &str = "openai-compatible-";
-/// `ANTHROPIC_COMPATIBLE_PREFIX` (`providers.js:89`).
+/// `ANTHROPIC_COMPATIBLE_PREFIX`.
 pub const ANTHROPIC_COMPATIBLE_PREFIX: &str = "anthropic-compatible-";
 
-/// `isCompatibleProvider(providerId)` (`route.js:35`).
+/// `isCompatibleProvider(providerId)`.
 pub fn is_compatible_provider(provider_id: &Value) -> bool {
     provider_id.as_str().is_some_and(|s| {
         s.starts_with(OPENAI_COMPATIBLE_PREFIX) || s.starts_with(ANTHROPIC_COMPATIBLE_PREFIX)
     })
 }
 
-/// `getAuthGroup(providerId, connection)` (`route.js:12`).
+/// `getAuthGroup(providerId, connection)`.
 pub fn get_auth_group(
     provider_id: &Value,
     connection: Option<&Value>,
@@ -63,7 +63,7 @@ fn auth_group(conn: &Value) -> String {
     )
 }
 
-/// POST core with injected store + tester (`test-batch/route.js`).
+/// POST core with injected store + tester.
 pub fn post_with(
     store: &crate::handler_seam::SqliteStore,
     tester: Tester,

@@ -258,7 +258,7 @@ fn to_number(v: &Value) -> f64 {
 
 /// `buildErrorBody(statusCode, message)` → [`ErrorBody`].
 ///
-/// Port of `buildErrorBody` (`open-sse/utils/error.js`): looks up
+/// Looks up
 /// `statusCode` (JS `ToPropertyKey` coercion) in `ERROR_TYPES`; on a miss,
 /// `Number(statusCode) >= 500` selects `server_error`/`internal_server_error`
 /// and anything else selects `invalid_request_error`/`""`. `message`

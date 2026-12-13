@@ -3,7 +3,7 @@
 //! `enableTunnel()`, the monitor reconfigure and the 8s wait stay JS.
 
 use serde_json::{Value, json};
-/// `DNS_WARMUP_DELAY_MS` (`route.js:6`).
+/// `DNS_WARMUP_DELAY_MS`.
 pub const DNS_WARMUP_DELAY_MS: i64 = 8000;
 
 /// Catch body (`route.js:19`).

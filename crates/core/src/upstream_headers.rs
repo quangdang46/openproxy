@@ -71,7 +71,7 @@ fn is_forwarded(lowered: &str) -> bool {
 ///
 /// Port of the pair-filtering core shared by `upstreamResponseHeaders`
 /// and its adapter `upstreamResponseHeadersPairs`
-/// (`open-sse/utils/upstreamHeaders.js`). Accepts any iterator of
+/// Accepts any iterator of
 /// `(name, value)` pairs — `Headers::for_each`-style callbacks,
 /// `Vec<(String, String)>`, `&[(&str, &Value)]`, etc. Names are
 /// lowercased with Unicode case folding before matching; values are
@@ -147,7 +147,6 @@ fn collect(pairs: impl IntoIterator<Item = (Value, Value)>) -> Result<Value, Str
     Ok(Value::Object(out))
 }
 
-/// Port of `upstreamResponseHeaders` (`upstreamHeaders.js:4`).
 ///
 /// JS: `if (typeof headers?.forEach !== "function") return {}`. JSON-representable
 /// values with a `forEach` method are Array, Map (`$map`), and Set (`$set`);

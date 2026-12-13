@@ -7,7 +7,7 @@
 
 use serde_json::{Map, Value, json};
 
-/// `normalizeProxyConfig(body)` (`route.js:16`). Returns either
+/// `normalizeProxyConfig(body)`. Returns either
 /// `{"error": ...}` or the normalised config object.
 pub fn normalize_proxy_config(body: &Value) -> Value {
     let enabled = body.get("connectionProxyEnabled") == Some(&Value::Bool(true));
@@ -32,7 +32,7 @@ pub fn normalize_proxy_config(body: &Value) -> Value {
     })
 }
 
-/// `normalizeProxyPoolId` sentinels (`route.js:32`): `undefined`,
+/// `normalizeProxyPoolId` sentinels: `undefined`,
 /// `null`, `""`, `"__none__"` all normalise to a null pool id.
 pub fn proxy_pool_sentinel(id: Option<&Value>) -> Option<Value> {
     match id {
@@ -42,7 +42,7 @@ pub fn proxy_pool_sentinel(id: Option<&Value>) -> Option<Value> {
     }
 }
 
-/// Pure half of `normalizeProxyPoolId` (`route.js:32`): trims the
+/// Pure half of `normalizeProxyPoolId`: trims the
 /// id via JS `String()` coercion. `None` means the caller must do
 /// the `getProxyPoolById` lookup; whitespace-only trims to null.
 pub fn normalize_proxy_pool_id(id: Option<&Value>) -> Option<String> {
@@ -85,7 +85,7 @@ pub async fn post(request: Value) -> Result<Value, String> {
 // `isLeaseConnection` (already ported in minimax-code-lease) — the
 // lease check is inlined here from `minimaxCodeLease.js:54`.
 
-/// `SAFE_FIELDS` (`route.js:8`).
+/// `SAFE_FIELDS`.
 pub const SAFE_FIELDS: &[&str] = &[
     "id",
     "provider",
@@ -108,7 +108,7 @@ pub const SAFE_FIELDS: &[&str] = &[
     "updatedAt",
 ];
 
-/// `SAFE_PSD_FIELDS` (`route.js:15`).
+/// `SAFE_PSD_FIELDS`.
 pub const SAFE_PSD_FIELDS: &[&str] = &[
     "baseUrl",
     "azureEndpoint",
@@ -134,7 +134,7 @@ pub const SAFE_PSD_FIELDS: &[&str] = &[
     "profileArn",
 ];
 
-/// `maskName(name)` (`route.js:27`): long names containing a
+/// `maskName(name)`: long names containing a
 /// 32+ char `[A-Za-z0-9_-]` run are masked to `first8***`.
 pub fn mask_name(name: &Value) -> Value {
     let Some(s) = name.as_str() else {
@@ -165,7 +165,7 @@ pub fn mask_name(name: &Value) -> Value {
     }
 }
 
-/// `sanitize(c)` (`route.js:33`): whitelisted fields only, name
+/// `sanitize(c)`: whitelisted fields only, name
 /// masked, `providerSpecificData` whitelisted when present.
 pub fn sanitize(c: &Value) -> Value {
     let mut safe = Map::new();
@@ -195,12 +195,12 @@ pub fn sanitize(c: &Value) -> Value {
 }
 
 /// `isLeaseConnection(credentials)` inlined
-/// (`minimaxCodeLease.js:54`): `authType === "mcode-lease"`.
+/// `authType === "mcode-lease"`.
 fn is_lease_connection(c: &Value) -> bool {
     c.get("authType") == Some(&Value::String("mcode-lease".into()))
 }
 
-/// `isUsageEligible(connection)` (`route.js:47`) over explicit
+/// `isUsageEligible(connection)` over explicit
 /// provider tables (the JS reads `USAGE_SUPPORTED_PROVIDERS` /
 /// `USAGE_APIKEY_PROVIDERS`).
 pub fn is_usage_eligible(
@@ -217,7 +217,7 @@ pub fn is_usage_eligible(
             || apikey_providers.contains(&provider))
 }
 
-/// `parsePositiveInt(value, fallback)` (`route.js:53`):
+/// `parsePositiveInt(value, fallback)`:
 /// `parseInt(value, 10)`, finite and > 0, else `fallback`.
 pub fn parse_positive_int(value: Option<&Value>, fallback: i64) -> i64 {
     let raw = match value {
@@ -245,7 +245,7 @@ pub fn parse_int10(s: &str) -> Option<i64> {
     taken.parse::<i64>().ok().map(|n| sign * n)
 }
 
-/// `sortConnections(connections, sort)` (`route.js:58`): provider
+/// `sortConnections(connections, sort)`: provider
 /// order by supported-list index then localeCompare, or priority
 /// (`?? MAX_SAFE_INTEGER`) then provider localeCompare. JS sort is
 /// stable; `localeCompare` is approximated by code-unit order.
@@ -324,7 +324,7 @@ pub fn caller_key(caller_key: Option<&str>) -> Option<String> {
 // `src/app/api/cli-tools/codewhale-settings/route.js`; route
 // handlers need native IO.
 
-/// `has9RouterConfig(content)` (`route.js:33`) — falsy content ->
+/// `has9RouterConfig(content)` — falsy content ->
 /// false; else contains the managed-by marker or the local port.
 pub fn has_9_router_config(content: &str) -> bool {
     if content.is_empty() {
@@ -333,7 +333,7 @@ pub fn has_9_router_config(content: &str) -> bool {
     content.contains("managed by 9Router") || content.contains("localhost:20128")
 }
 
-/// Base-URL `/v1` normalisation from the POST handler (`route.js:97`).
+/// Base-URL `/v1` normalisation from the POST handler.
 pub fn normalize_base_url_v1(base_url: &str) -> String {
     if base_url.ends_with("/v1") {
         base_url.to_string()
@@ -374,7 +374,7 @@ pub async fn delete() -> Result<serde_json::Value, String> {
 // `src/app/api/cli-tools/grok-build-settings/route.js` (`:49-74`);
 // route handlers need native IO.
 
-/// `has9RouterConfig(settings)` (`route.js:74`) —
+/// `has9RouterConfig(settings)`
 /// `Boolean(settings?.model?.base_url)`.
 pub fn grok_has_9_router_config(settings: &Value) -> bool {
     settings
@@ -387,7 +387,7 @@ pub fn grok_has_9_router_config(settings: &Value) -> bool {
         })
 }
 
-/// Explicit branch of `normalizeContextWindow` (`route.js:49`): a
+/// Explicit branch of `normalizeContextWindow`: a
 /// finite positive `Number(value)` floors; anything else falls back
 /// to the capability lookup (JS-side), represented here as `None`.
 pub fn explicit_context_window(value: &Value) -> Option<i64> {
@@ -442,7 +442,7 @@ pub async fn delete_grok_build_settings(stdout: &mut String) -> Result<Value, St
 // (`STATUS_GETTERS` keys + the `Object.fromEntries` assembly);
 // the per-tool GET calls need native IO.
 
-/// `STATUS_GETTERS` keys in declaration order (`route.js:28`).
+/// `STATUS_GETTERS` keys in declaration order.
 pub const STATUS_TOOL_IDS: &[&str] = &[
     "claude",
     "codex",
@@ -465,7 +465,7 @@ pub const STATUS_TOOL_IDS: &[&str] = &[
     "codewhale",
 ];
 
-/// `Object.fromEntries(entries)` (`route.js:58`): later values
+/// `Object.fromEntries(entries)`: later values
 /// overwrite earlier ones; key order follows first insertion.
 pub fn from_entries(entries: &[(String, Value)]) -> Value {
     let mut map = Map::new();
@@ -475,7 +475,7 @@ pub fn from_entries(entries: &[(String, Value)]) -> Value {
     Value::Object(map)
 }
 
-/// Aggregation core (`all-statuses/route.js:47-60`): call each
+/// Aggregation core: call each
 /// STATUS_GETTER, throwing getter -> `null`, `Object.fromEntries`.
 /// Injectable getter seam for tests / in-process server wiring.
 pub fn get_cli_all_statuses_with<F>(mut getter: F) -> Value

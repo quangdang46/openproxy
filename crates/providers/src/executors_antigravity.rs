@@ -299,7 +299,7 @@ static RES_SUFFIX_PATTERN: LazyLock<regex::Regex> =
 
 // ─── sanitizeFunctionName ────────────────────────────────────────────────────
 
-/// Port of `sanitizeFunctionName` (`oracle.mjs`): falsy → `"_unknown"`;
+/// Falsy → `"_unknown"`;
 /// truthy non-strings throw `name.replace is not a function`; the replace and
 /// `substring(0, 64)` run on UTF-16 code units (JS regex sees each surrogate
 /// half separately).
@@ -379,7 +379,7 @@ pub fn strip_blacklisted_value(obj: Value) -> Result<Value, String> {
 
 // ─── isImageModel ────────────────────────────────────────────────────────────
 
-/// Port of `isImageModel` (`oracle.mjs`): falsy → false; truthy →
+/// Falsy → false; truthy →
 /// `IMAGE_MODEL_PATTERNS.some(p => p.test(model))` where `test` does
 /// `ToString(model)`. `/image/i` subsumes `/imagen/i` and
 /// `/image-generation/i`.
@@ -393,7 +393,6 @@ pub fn is_image_model_value(model: Value) -> Result<Value, String> {
 
 // ─── parseImageConfig ────────────────────────────────────────────────────────
 
-/// Port of `parseImageConfig` (`oracle.mjs`).
 pub fn parse_image_config_value(model: Value) -> Result<Value, String> {
     if matches!(model, Value::Null) {
         return Err("Cannot read properties of null (reading 'match')".into());
@@ -443,7 +442,7 @@ fn js_gcd_value(a: f64, b: f64) -> f64 {
 
 // ─── uuidFromSeed ────────────────────────────────────────────────────────────
 
-/// Port of `uuidFromSeed` (`oracle.mjs`): sha256 of
+/// Sha256 of
 /// `String(seed || "antigravity")`, first 16 bytes with v4/variant bits set,
 /// dashed hex.
 pub fn uuid_from_seed_value(seed: Value) -> Result<Value, String> {

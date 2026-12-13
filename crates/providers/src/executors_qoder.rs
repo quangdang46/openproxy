@@ -197,7 +197,6 @@ fn contains_bigint(v: &Value) -> bool {
 
 // ─── Ports ──────────────────────────────────────────────────────────────────
 
-/// Port of `normalizeMessages` (`qoder.js:59`).
 pub fn normalize_messages(messages: serde_json::Value) -> Result<serde_json::Value, String> {
     let Value::Array(items) = &messages else {
         return Ok(json!({ "messages": [], "systemText": "" }));
@@ -263,7 +262,6 @@ fn spread_clone(msg: &Value) -> Value {
     }
 }
 
-/// Port of `normalizeContent` (`qoder.js:95`).
 pub fn normalize_content(content: serde_json::Value) -> Result<serde_json::Value, String> {
     if js_is_string(&content) {
         return Ok(content);
@@ -390,7 +388,6 @@ pub fn normalize_content(content: serde_json::Value) -> Result<serde_json::Value
     Ok(Value::Array(blocks))
 }
 
-/// Port of `extractText` (`qoder.js:149`).
 pub fn extract_text(content: serde_json::Value) -> Result<serde_json::Value, String> {
     if js_is_string(&content) {
         return Ok(content);
@@ -420,7 +417,6 @@ pub fn extract_text(content: serde_json::Value) -> Result<serde_json::Value, Str
     Ok(Value::String(js_to_string(&content)))
 }
 
-/// Port of `lastUserText` (`qoder.js:168`).
 pub fn last_user_text(messages: serde_json::Value) -> Result<serde_json::Value, String> {
     // `messages.length` — null/undefined throw on property read; other
     // non-indexable shapes give undefined → NaN → loop never runs → "".
@@ -502,7 +498,6 @@ fn index_get(v: &Value, i: f64) -> Option<&Value> {
     }
 }
 
-/// Port of `stableHash` (`qoder.js:178`).
 pub fn stable_hash(
     prefix: serde_json::Value,
     parts: Option<Vec<serde_json::Value>>,
@@ -517,7 +512,6 @@ pub fn stable_hash(
     Ok(Value::String(h.hex16()))
 }
 
-/// Port of `stableChatRecordId` (`qoder.js:188`).
 pub fn stable_chat_record_id(
     model: serde_json::Value,
     messages: serde_json::Value,
@@ -569,7 +563,6 @@ pub fn stable_chat_record_id(
     Ok(Value::String(h.hex16()))
 }
 
-/// Port of `truncate` (`qoder.js:235`).
 pub fn truncate(s: serde_json::Value, n: serde_json::Value) -> Result<serde_json::Value, String> {
     if !js_truthy(&s) {
         return Ok(Value::String(String::new()));
@@ -667,7 +660,6 @@ fn js_slice(v: &Value, start: f64, end: f64) -> Result<Value, String> {
     }
 }
 
-/// Port of `isBillingBlock` (`qoder.js:391`).
 static BILLING_CODE_RE: LazyLock<regex::Regex> =
     LazyLock::new(|| regex::Regex::new(r#""code"\s*:\s*"112""#).expect("valid regex"));
 

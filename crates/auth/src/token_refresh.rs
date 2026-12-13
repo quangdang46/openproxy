@@ -1,4 +1,4 @@
-//! Token-refresh classification, lead times, credential formatting (`tokenRefresh.js`).
+//! Token-refresh classification, lead times, credential formatting.
 
 use js_values::js::{as_number, is_undefined, number, number_to_string, string_units};
 use serde_json::{Map, Value, json};
@@ -161,7 +161,7 @@ fn strict_str_eq(v: &Value, s: &str) -> bool {
 
 // ---- config snapshots ---------------------------------------------------------
 
-/// Own enumerable keys of `PROVIDERS` (`open-sse/config/providers.js`),
+/// Own enumerable keys of `PROVIDERS`,
 /// snapshot at port time. `PROVIDERS[k]` is also truthy for `Object.prototype`
 /// member names (`constructor`, `__proto__`, …) via the prototype chain.
 const PROVIDERS_OWN: &[&str] = &[
@@ -480,9 +480,8 @@ pub fn format_provider_credentials(provider: &Value, credentials: &Value) -> Res
     Ok(Value::Object(out))
 }
 
-// ---- provider refresh classification (`tokenRefresh/providers.js`) ----
+// ---- provider refresh classification ----
 
-/// Port of `classifyOAuthRefreshError` (`providers.js:236`).
 ///
 /// `error_text`: the raw provider error body — parsed as JSON when
 /// non-empty (`errorText ? JSON.parse(errorText) : null`, parse
@@ -539,12 +538,12 @@ pub fn classify_o_auth_refresh_error(error_text: Option<&str>, status: Option<f6
     Value::Object(out)
 }
 
-/// Port of `refreshZedToken` (`providers.js:693`) — always `null`.
+/// Always `null`.
 pub fn refresh_zed_token() -> Value {
     Value::Null
 }
 
-/// Port of `refreshWindsurfToken` (`providers.js:687`) — always `null`
+/// Always `null`
 /// (the JS body only logs; arguments are unused).
 pub fn refresh_windsurf_token() -> Value {
     Value::Null

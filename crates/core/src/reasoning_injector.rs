@@ -259,7 +259,6 @@ fn apply_rule(body: Option<&Value>, scope: Option<&str>) -> Result<Option<Value>
     Ok(Some(Value::Object(out)))
 }
 
-/// Port of `applyDeepSeekV4ProAlias`.
 fn apply_deepseek_alias(
     provider: Option<&Value>,
     model: Option<&Value>,
@@ -324,8 +323,6 @@ fn model_rule(model: Option<&Value>) -> Option<&'static str> {
     None
 }
 
-/// Port of `injectReasoningContent`
-/// (`open-sse/utils/reasoningContentInjector.js`).
 ///
 /// `arg` is the destructured `{ provider, model, body }` argument:
 /// `null` reproduces the JS `TypeError`; a non-object argument yields

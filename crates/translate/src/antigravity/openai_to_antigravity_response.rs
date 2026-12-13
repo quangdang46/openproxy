@@ -1133,7 +1133,6 @@ fn opt_index0(v: &Value) -> Result<Option<Value>, String> {
     index_read(v, "0")
 }
 
-/// Port of `openaiToAntigravityResponse` (`openai-to-antigravity.js:12`).
 ///
 /// Staged contract: `(chunk, state, entropy) -> { response, state }`.
 /// `entropy.now` replaces `Date.now()` in the `resp_${Date.now()}` fallback.
@@ -1488,7 +1487,7 @@ fn inner_impl(chunk: &Value, state: &mut Value, now: Option<&Value>) -> Result<V
     Ok(json!({ "response": response }))
 }
 
-/// Port of `extractReasoningText` (`concerns/reasoning.js:29`) — inlined
+/// Port of `extractReasoningText` — inlined
 /// (incl. a colliding `rustAnythingWireInit`) into this cdylib.
 fn extract_reasoning_text(delta: &Value) -> Result<Value, String> {
     if !js_truthy(delta) || js_typeof(delta) != "object" {

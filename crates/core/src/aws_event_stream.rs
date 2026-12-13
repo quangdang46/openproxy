@@ -69,7 +69,7 @@ fn crc32_bytes(data: &[u8]) -> u32 {
 /// CRC-32 (IEEE, reflected — the same polynomial Node's `zlib.crc32`
 /// and the AWS EventStream prelude/message CRCs use) over raw bytes.
 ///
-/// Port of `crc32` (`open-sse/utils/awsEventStream.js:23`) restricted
+/// Port of `crc32` restricted
 /// to the byte-slice domain — see the module docs for the JS
 /// iterable/`ToInt32` divergence.
 pub fn crc32(bytes: &[u8]) -> u32 {
@@ -211,7 +211,7 @@ fn write_json(v: &Value, out: &mut String) {
 
 /// `encodeEventFrame(headers, payload)` → the frame bytes.
 ///
-/// Port of `encodeEventFrame` (`open-sse/utils/awsEventStream.js:147`)
+/// Port of `encodeEventFrame`
 /// restricted to the JSON domain:
 ///
 /// - `headers`: `None` or `{"$undefined":true}` models the JS `= {}`
@@ -484,7 +484,6 @@ fn to_int32(v: &Value) -> u32 {
     }
 }
 
-/// Port of `crc32` (`open-sse/utils/awsEventStream.js:23`).
 pub fn crc32_value(bytes: Value) -> Result<Value, String> {
     let items = iter_bytes(&bytes)?;
     let mut crc = 0xffff_ffffu32;
@@ -650,7 +649,6 @@ fn write_json_value(v: &Value, out: &mut String) {
     }
 }
 
-/// Port of `encodeEventFrame` (`open-sse/utils/awsEventStream.js:147`).
 pub fn encode_event_frame_value(headers: Value, payload: Value) -> Result<Value, String> {
     // headers default {} applies only to undefined; null throws in Object.entries.
     let headers = if is_undef(&headers) {
@@ -740,7 +738,7 @@ fn utf8_encode_lossy(s: &str) -> Vec<u8> {
 
 // ============================ parseEventFrame ============================
 //
-// Port of `parseEventFrame` (`open-sse/utils/awsEventStream.js:29`). The
+// Port of `parseEventFrame`. The
 // `instanceof Uint8Array` guard is expressible on the wire: a JS Uint8Array
 // same "shorter than 16 bytes" error the original raises for non-Uint8Array.
 //
@@ -750,7 +748,6 @@ fn utf8_encode_lossy(s: &str) -> Vec<u8> {
 const AWS_EVENTSTREAM_MAX_MESSAGE_BYTES: f64 = 24.0 * 1024.0 * 1024.0;
 const AWS_EVENTSTREAM_MAX_HEADERS_BYTES: f64 = 128.0 * 1024.0;
 
-/// Port of `parseEventFrame` (`open-sse/utils/awsEventStream.js:29`).
 pub fn parse_event_frame_value(data: Value, limits: Value) -> Result<Value, String> {
     // `limits = AWS_EVENTSTREAM` default applies only for `undefined`.
     let limits = if is_undef(&limits) {

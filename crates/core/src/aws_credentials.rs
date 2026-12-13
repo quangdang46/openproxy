@@ -379,7 +379,7 @@ fn read_profile_credentials(
     ))
 }
 
-/// `resolveAwsCredentials(credentials)` (`awsCredentials.js`):
+/// `resolveAwsCredentials(credentials)`:
 /// profile mode wins; static mode reads psd.accessKeyId + apiKey
 /// secret (+ optional sessionToken, ASIA guard).
 pub fn resolve_aws_credentials(credentials: &Value) -> Result<ResolvedAwsCredentials, String> {

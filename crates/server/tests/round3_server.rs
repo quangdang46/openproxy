@@ -1,4 +1,4 @@
-//! Round-3 coordinator-merge tests (subagent F): E2E bugs 1-4
+//! E2E bugs 1-4
 //! (static Astro `.html` routes, provider-node prefix models,
 //! /v1/models combos+node models, x-9r-via-proxy guard), B3
 //! deployment providers in the chat pipeline, A3 provider

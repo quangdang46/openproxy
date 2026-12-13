@@ -4,7 +4,7 @@
 
 use serde_json::Value;
 
-/// `sanitizeSiteName(raw)` (`route.js:13`): trim/lowercase,
+/// `sanitizeSiteName(raw)`: trim/lowercase,
 /// non-`[a-z0-9-]` → `-`, collapse `-` runs, strip edge hyphens.
 /// Empty results fall back to `relay-<base36(Date.now())>` in JS;
 /// the timestamp is a parameter here so the helper stays pure.

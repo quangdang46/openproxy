@@ -17,20 +17,20 @@
 //! guard layer is added, `Extension<AppState>` outermost) so account-SPA
 //! paths (`/fe/…`, `/pass/…`, `/__mimo_login/mimo/…`) are relayed only for
 //! dashboard-authenticated requests carrying a live login session
-//! (`src/proxy.js:18-49`). Exact snippet: `~/workspace/openproxy-work/A2-routes.txt`.
+//! Exact snippet: `~/workspace/openproxy-work/A2-routes.txt`.
 //!
 //! Security / SSRF notes:
 //! - Upstream hosts are allow-listed: mimo-server base comes from the region
-//!   table (`mimoLoginSession.js:30-36`), account host is fixed
+//!   table, account host is fixed
 //!   `account.xiaomi.com`. Redirect hops are re-validated against those hosts
 //!   (the oracle only substring-matched `account.xiaomi.com`,
 //!   `login/start/route.js:100`).
 //! - The jar (incl. `passToken`) stays server-side in
 //!   `openproxy_providers::mimo_login_status::MimoLoginStore` (15 min TTL);
 //!   the browser cookie carries only the opaque state. The oracle carried the
-//!   unsigned jar in the cookie (`mimoLoginSession.js:63-66`).
+//!   unsigned jar in the cookie.
 //! - Relay strips `authorization`/`proxy-authorization`/`cookie`/`host` and
-//!   hop-by-hop headers (`mimoLoginSession.js:447-452`) and never replays
+//!   hop-by-hop headers and never replays
 //!   upstream `Set-Cookie` to the browser (`:566-569`). Unlike the oracle
 //!   (`:528`) it never falls back to forwarding the browser's own Cookie
 //!   header upstream — that would leak the dashboard `auth_token` to Xiaomi.
@@ -41,7 +41,7 @@
 //!   `OPENPROXY_MIMO_LOGIN_UPSTREAM_BASE` and
 //!   `OPENPROXY_MIMO_LOGIN_ACCOUNT_BASE` override the mimo/account bases
 //!   (mocked upstreams in tests; shape-validated, no credentials in URL),
-//!   `MIMO_LOGIN_PROXY` sets the egress proxy (`login/start/route.js:14-16`).
+//!   `MIMO_LOGIN_PROXY` sets the egress proxy.
 
 use std::collections::HashMap;
 use std::sync::OnceLock;
@@ -63,7 +63,7 @@ pub const ENV_UPSTREAM_BASE: &str = "OPENPROXY_MIMO_LOGIN_UPSTREAM_BASE";
 pub const ENV_ACCOUNT_BASE: &str = "OPENPROXY_MIMO_LOGIN_ACCOUNT_BASE";
 pub const ENV_PROXY: &str = "MIMO_LOGIN_PROXY";
 
-/// Local HTTP proxy ports probed for non-CN egress (`login/start/route.js:22`).
+/// Local HTTP proxy ports probed for non-CN egress.
 const LOCAL_PROXY_PORTS: [u16; 8] = [10808, 10809, 7890, 7891, 1080, 1081, 8080, 8888];
 /// Relay request-body cap (oracle buffers unbounded, `mimoLoginSession.js:506`).
 const MAX_RELAY_BODY: usize = 16 * 1024 * 1024;
@@ -225,7 +225,7 @@ fn set_cookie_values(headers: &reqwest::header::HeaderMap) -> Vec<String> {
 
 /// Validate a redirect `Location` hop target: must resolve to the session's
 /// account origin (scheme + host + port). Returns the absolute URL string.
-/// Stronger than the oracle's substring check (`login/start/route.js:100`).
+/// Stronger than the oracle's substring check.
 pub fn validate_account_location(location: &str, account_base: &str) -> Option<String> {
     let base = reqwest::Url::parse(account_base).ok()?;
     let url = base.join(location).ok()?;
@@ -278,7 +278,7 @@ async fn hop(
     url: &str,
     ua: &str,
 ) -> Result<(u16, Option<String>), String> {
-    // `hop` (`login/start/route.js:63-69`): manual redirects, 15s timeout.
+    // `hop`: manual redirects, 15s timeout.
     let mut req = client
         .get(url)
         .header(header::USER_AGENT, ua)
@@ -303,7 +303,7 @@ async fn hop(
     Ok((status, location))
 }
 
-/// `POST /api/oauth/xiaomi-mimo/login/start` (`login/start/route.js:71-140`).
+/// `POST /api/oauth/xiaomi-mimo/login/start`.
 /// Body: `{ region: "cn" | "sgp" | "ams" | "ru" | "in" }` (default cn).
 pub async fn xiaomi_mimo_login_start(
     State(_state): State<AppState>,
@@ -397,7 +397,7 @@ pub async fn xiaomi_mimo_login_start(
             .into_response();
     };
 
-    // Same-origin path for the SPA (`login/start/route.js:118-128`); the
+    // Same-origin path for the SPA; the
     // session travels only in the httpOnly cookie, never in the URL.
     let origin = origin_of(&headers);
     let page = reqwest::Url::parse(&page_url_abs).expect("validated above");
@@ -431,7 +431,7 @@ pub async fn xiaomi_mimo_login_start(
 }
 
 /// `GET /api/oauth/xiaomi-mimo/login/status?state=…`
-/// (`login/status/route.js:11-45`). One-shot: a `done` read consumes the
+/// One-shot: a `done` read consumes the
 /// session and clears the cookie; the modal then persists the identity via
 /// the session-only `api-key` import.
 pub async fn xiaomi_mimo_login_status(
@@ -446,14 +446,14 @@ pub async fn xiaomi_mimo_login_status(
         return (StatusCode::NOT_FOUND, Json(json!({ "status": "expired" }))).into_response();
     };
 
-    // AUTHORIZATION = passToken in the jar (`login/status/route.js:19-23`).
+    // AUTHORIZATION = passToken in the jar.
     if sess.status != mimo::SessionStatus::Done && sess.identity().is_some() {
         sess.status = mimo::SessionStatus::Done;
         store().merge_back(sess.clone(), now_ms());
     }
 
     if sess.status != mimo::SessionStatus::Done {
-        // Re-arm the cookie on every poll (`login/status/route.js:25-30`).
+        // Re-arm the cookie on every poll.
         return with_cookie(
             Json(json!({ "status": "pending", "region": sess.region })).into_response(),
             session_cookie(&sess.state),
@@ -471,7 +471,7 @@ pub async fn xiaomi_mimo_login_status(
         );
     };
 
-    // One-shot: don't let the identity linger (`login/status/route.js:40-44`).
+    // One-shot: don't let the identity linger.
     store().remove(&sess.state);
     with_cookie(
         Json(identity.status_payload(&sess.region)).into_response(),
@@ -499,7 +499,7 @@ async fn is_dashboard_authenticated(state: &AppState, headers: &HeaderMap) -> bo
     settings.get("requireLogin") == Some(&Value::Bool(false))
 }
 
-/// Cookie-relay middleware (`src/proxy.js:13-69`). Only acts when the
+/// Cookie-relay middleware. Only acts when the
 /// `9r_mimo_login` cookie is present; everything else falls through to the
 /// normal router/guard. A forged/stale cookie without dashboard auth is
 /// cleared and never turns the app into an unauthenticated forwarder.
@@ -527,7 +527,7 @@ pub async fn mimo_login_proxy(
 
     let origin = origin_of(req.headers());
     if mimo::is_mimo_takeover_path(&pathname) {
-        // `runTakeover` (`mimoLoginSession.js:598-617`): passToken captured
+        // `runTakeover`: passToken captured
         // is completion; no upstream fetch in the current oracle.
         if sess.identity().is_some() {
             sess.status = mimo::SessionStatus::Done;
@@ -555,7 +555,7 @@ pub async fn mimo_login_proxy(
 }
 
 fn takeover_page(done: bool) -> Response {
-    // `donePage`/`pendingPage` (`mimoLoginSession.js:619-636`).
+    // `donePage`/`pendingPage`.
     let (title, lines, auto_close) = if done {
         (
             "登录成功 ✅",
@@ -638,7 +638,7 @@ async fn proxy_account_request(
     }
 
     // Forward browser headers minus the strip set; fix Origin/Referer to the
-    // account origin (`mimoLoginSession.js:468-502`).
+    // account origin.
     let mut headers: Vec<(String, String)> = Vec::new();
     let mut raw_origin: Option<String> = None;
     let mut raw_referer: Option<String> = None;
@@ -673,7 +673,7 @@ async fn proxy_account_request(
     headers.push(("Referer".into(), fixed_referer));
 
     // Reverse proxy-space callback params echoed in text bodies
-    // (`mimoLoginSession.js:504-523`); body contents are never logged.
+    // ; body contents are never logged.
     let mut body = body_bytes.to_vec();
     if !body.is_empty() && method != Method::GET && method != Method::HEAD {
         let content_type = headers
@@ -702,7 +702,7 @@ async fn proxy_account_request(
     let client = build_client(sess.proxy_url.as_deref()).map_err(|_| ())?;
 
     // Follow same-host redirects server-side (they carry Set-Cookie we must
-    // keep), max 8 hops (`mimoLoginSession.js:525-549`). Cookie header is
+    // keep), max 8 hops. Cookie header is
     // recomputed per hop from the jar (oracle computed it once, `:528`).
     let mut current = upstream;
     for hop_idx in 0..8 {
@@ -780,7 +780,7 @@ async fn proxy_account_request(
     Err(())
 }
 
-/// `fixOriginUrl` (`mimoLoginSession.js:479-491`): same-origin referers move
+/// `fixOriginUrl`: same-origin referers move
 /// to the account origin keeping path/query; account referers pass; others
 /// are dropped in favour of the forced account referer.
 fn fix_origin_url(value: &str, origin: &str, account_base: &str) -> Option<String> {
@@ -803,7 +803,7 @@ fn fix_origin_url(value: &str, origin: &str, account_base: &str) -> Option<Strin
     None
 }
 
-/// `buildBrowserResponse` (`mimoLoginSession.js:554-592`): pass a small
+/// `buildBrowserResponse`: pass a small
 /// header allow-list, force `Cache-Control: no-store`, never replay upstream
 /// `Set-Cookie`, rewrite mimo/account bases in text bodies into proxy space.
 async fn build_browser_response(

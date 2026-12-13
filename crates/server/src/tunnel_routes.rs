@@ -227,7 +227,7 @@ fn cf_pid_alive(pid: i64) -> bool {
     }
 }
 
-/// `ensureCloudflared` (`cloudflared.js`): download the platform
+/// `ensureCloudflared`: download the platform
 /// asset from the oracle GitHub release URL into `{data_dir}/bin`,
 /// verify >1MB, chmod +x (extract .tgz on macOS). `CLOUDFLARED_BIN`
 /// env overrides discovery (tests); `TUNNEL_NO_DOWNLOAD=1` disables
@@ -726,7 +726,7 @@ mod tests {
         assert_eq!(s["enabled"], json!(false));
         assert_eq!(s["running"], json!(false));
         assert_eq!(s["tunnelUrl"], json!("https://x.trycloudflare.com"));
-        // Non-true flag values are not enabled (oracle `=== true`).
+        // Non-true flag values are not enabled.
         let s2 = tunnel_status(&no_state, &json!({"tunnelEnabled": "yes"}), false);
         assert_eq!(s2["settingsEnabled"], json!(false));
         assert_eq!(s2["tunnelUrl"], json!(""));

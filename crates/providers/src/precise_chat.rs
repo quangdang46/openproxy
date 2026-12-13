@@ -1,4 +1,4 @@
-//! Round-6 precise-501 chat/media transports whose oracle protocol is
+//! Precise-501 chat/media transports whose oracle protocol is
 //! plain HTTP given a stored credential: zed, trae, windsurf,
 //! perplexity-web, grok-web (chat + image/video), uc-web (image/video).
 //!
@@ -409,7 +409,6 @@ pub async fn zed_models(
 pub const TRAE_BASE: &str = "https://core-normal.trae.ai/api/remote/v1";
 const TRAE_UA: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/149.0.0.0 Safari/537.36";
 
-/// Oracle `resolveMode`.
 pub fn trae_resolve_mode(model: &str) -> (&'static str, &'static str, String) {
     let m = model.trim().to_lowercase();
     if matches!(m.as_str(), "work" | "auto-work" | "solo-work") {
@@ -1507,7 +1506,7 @@ pub async fn grok_web_chat(
     grok_parse_ndjson(&text, is_thinking)
 }
 
-/// grok-web image/video generation (oracle `generateMedia`).
+/// grok-web image/video generation.
 /// Video is never looped (quota ~1/day).
 #[allow(clippy::too_many_arguments)]
 pub async fn grok_web_media(
@@ -1712,7 +1711,7 @@ pub struct UcSession {
     pub rotated_cookie_header: Option<String>,
 }
 
-/// Oracle `mintSession`: `__client` cookie → session id (legacy
+/// `__client` cookie → session id (legacy
 /// `sid` claim or GET /v1/client) → POST tokens → `__session` JWT.
 pub async fn uc_mint_session(
     cookie_header: &str,
@@ -1863,7 +1862,6 @@ const UC_ASPECT_SIZES: [(&str, &str, &str); 10] = [
     ("21:9", "1344", "576"),
 ];
 
-/// Oracle `aspectFor`.
 pub fn uc_aspect_for(size: Option<&str>, allowed: &[String]) -> (String, String, String) {
     let pick = |candidate: &str| -> Option<(String, String, String)> {
         let (_, w, h) = UC_ASPECT_SIZES.iter().find(|(a, _, _)| *a == candidate)?;

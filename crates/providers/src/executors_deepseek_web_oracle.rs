@@ -61,7 +61,7 @@ fn body_true(body: &Value, key: &str) -> bool {
 
 /// Resolve DeepSeek request options from a model id string and body object.
 ///
-/// Port of `resolveModelOptions` (`oracle.mjs`): `(model || "")` lowers,
+/// `(model || "")` lowers,
 /// `pro`/`expert` selects the expert family, and the boolean flags come
 /// from the name (`r1`/`think`/`reason`/`search`) or strict `=== true`
 /// body fields (`thinking_enabled`/`thinking`/`search_enabled`/
@@ -192,7 +192,6 @@ fn num_to_string(v: &Value) -> String {
 
 // ─── resolveModelOptions ─────────────────────────────────────────────────────
 
-/// Port of `resolveModelOptions` (`oracle.mjs`).
 pub fn resolve_model_options_value(model: Value, body_obj: Value) -> Result<Value, String> {
     // `(model || "").toLowerCase()` — falsy → ""; truthy non-strings throw.
     let m_val = if js::js_truthy(&model) {
@@ -234,7 +233,6 @@ pub fn resolve_model_options_value(model: Value, body_obj: Value) -> Result<Valu
 
 // ─── parseDeepSeekErrorPayload ───────────────────────────────────────────────
 
-/// Port of `parseDeepSeekErrorPayload` (`oracle.mjs`).
 pub fn parse_deep_seek_error_payload_value(payload: Value) -> Result<Value, String> {
     // `!payload || typeof payload !== "object"` → null. Arrays count as objects.
     if !js::js_truthy(&payload) || !matches!(payload, Value::Object(_) | Value::Array(_)) {

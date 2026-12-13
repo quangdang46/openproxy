@@ -187,7 +187,7 @@ fn console_line(stdout: &mut String, s: &str) {
 
 // ---------- ports ----------
 
-/// Port of `copyToClipboard` (`src/cli/utils/clipboard.js:8`): shells out to
+/// Shells out to
 /// `pbcopy`/`clip`, or `xclip -selection clipboard` then `xsel --clipboard
 /// --input`. The original never throws — purely returns whether copy worked,
 /// so every failure maps to `Ok(false)` and success to `Ok(true)`.
@@ -229,7 +229,6 @@ pub fn copy_to_clipboard(text: String) -> Result<bool, String> {
     Ok(ok)
 }
 
-/// Port of `comboModelId` (`src/cli/utils/comboModelId.js:1`).
 pub fn combo_model_id_value(model: serde_json::Value) -> Result<serde_json::Value, String> {
     // `typeof model === "string"` → return it.
     if let Value::String(s) = &model {
@@ -253,7 +252,6 @@ pub fn combo_model_id_value(model: serde_json::Value) -> Result<serde_json::Valu
     Ok(Value::Null)
 }
 
-/// Port of `showBox` (`src/cli/utils/display.js:32`).
 pub fn show_box_port(
     title: String,
     content: String,
@@ -289,7 +287,6 @@ pub fn show_box_port(
     Ok(())
 }
 
-/// Port of `showMenu` (`src/cli/utils/display.js:64`).
 pub fn show_menu_port(
     title: String,
     items: Vec<String>,
@@ -370,7 +367,7 @@ fn cell_text(v: Option<Value>) -> String {
     }
 }
 
-/// Port of `showTable` (`src/cli/utils/display.js:83`). `rows` stays a `Value`
+/// Port of `showTable`. `rows` stays a `Value`
 /// because JS reads `rows.length` and calls `rows.map`/`rows.forEach` — non-array
 /// values either early-return (falsy `length`) or throw TypeErrors.
 pub fn show_table_port(
@@ -449,7 +446,6 @@ pub fn show_table_port(
     Ok(undef())
 }
 
-/// Port of `showStatus` (`src/cli/utils/display.js:114`).
 pub fn show_status_port(
     message: String,
     r#type: Option<String>,
@@ -468,7 +464,6 @@ pub fn show_status_port(
     Ok(())
 }
 
-/// Port of `showHeader` (`src/cli/utils/display.js:140`).
 pub fn show_header_port(
     title: String,
     subtitle: String,
@@ -483,7 +478,7 @@ pub fn show_header_port(
     Ok(())
 }
 
-/// Pure core of `getEndpoint` (`src/cli/utils/endpoint.js:13-21`):
+/// Pure core of `getEndpoint`:
 /// `result.success && result.data?.enabled === true` (strict), publicUrl
 /// `result.success ? data?.publicUrl : ""`, `tunnelEnabled && publicUrl`
 /// (truthiness) → `${publicUrl}/v1` else localhost `${port}` via `String()`.
@@ -514,7 +509,7 @@ pub fn shape_endpoint(result: &Value, port: f64) -> Value {
     serde_json::json!({"endpoint": endpoint, "tunnelEnabled": tunnel_enabled})
 }
 
-/// Pure core of `getEndpointColored` (`endpoint.js:27-30`): green-wrap iff
+/// Pure core of `getEndpointColored`: green-wrap iff
 /// `tunnelEnabled` truthy (`COLORS.green/reset`).
 pub fn shape_endpoint_colored(shaped: &Value) -> String {
     let endpoint = shaped
@@ -538,7 +533,6 @@ pub fn get_endpoint_colored(_port: f64) -> Result<String, String> {
     Err("getEndpointColored calls getEndpoint (HTTP) — not done in this crate".to_string())
 }
 
-/// Port of `truncate` (`src/cli/utils/format.js:7`).
 pub fn truncate(text: String, max_length: f64) -> Result<String, String> {
     let units = js_values::utf16::units(&text);
     // `!text || text.length <= maxLength` → return text unchanged.
@@ -552,7 +546,7 @@ pub fn truncate(text: String, max_length: f64) -> Result<String, String> {
     ))
 }
 
-/// Port of `maskKey` (`src/cli/utils/format.js:19`). Returns the result as UTF-16
+/// Port of `maskKey`. Returns the result as UTF-16
 /// code units: `substring` can split a surrogate pair, so the JS string may be
 /// ill-formed — a Rust `String` cannot hold it (the wire path emits tag 4).
 pub fn mask_key(key: String) -> Result<Vec<u16>, String> {
@@ -1124,7 +1118,7 @@ fn parse_js_date_str(s: &str) -> Option<f64> {
         .or_else(|| parse_v8_legacy(s))
 }
 
-/// `formatDate` (`src/cli/utils/format.js:33`): local `YYYY-MM-DD HH:mm:ss`.
+/// `formatDate`: local `YYYY-MM-DD HH:mm:ss`.
 /// Local getters are reproduced as UTC (see module docs).
 pub fn format_date(date: serde_json::Value) -> Result<String, String> {
     let Some(ms) = js_date_ms(&date) else {
@@ -1267,7 +1261,6 @@ fn js_to_locale_enus(x: f64) -> String {
     if neg { format!("-{body}") } else { body }
 }
 
-/// Port of `formatNumber` (`src/cli/utils/format.js:54`).
 pub fn format_number(num: f64) -> Result<String, String> {
     // `typeof num !== "number" || isNaN(num)` → "0".
     if num.is_nan() {
@@ -1276,7 +1269,6 @@ pub fn format_number(num: f64) -> Result<String, String> {
     Ok(js_to_locale_enus(num))
 }
 
-/// Port of `formatBytes` (`src/cli/utils/format.js:66`).
 pub fn format_bytes(bytes: f64) -> Result<String, String> {
     if bytes.is_nan() || bytes < 0.0 {
         return Ok("0 B".to_string());
@@ -1347,7 +1339,6 @@ fn js_to_fixed(x: f64, f: usize) -> String {
     if neg { format!("-{body}") } else { body }
 }
 
-/// Port of `getRelativeTime` (`src/cli/utils/format.js:88`).
 pub fn get_relative_time(date: serde_json::Value) -> Result<String, String> {
     let Some(d_ms) = js_date_ms(&date) else {
         return Ok("Invalid Date".to_string());
@@ -1416,7 +1407,7 @@ fn echo_block(stdout: &mut String, block: &str) {
     let _ = std::io::stdout().flush();
 }
 
-/// Port of `prompt` (`src/cli/utils/input.js:49`): print the question, read
+/// Print the question, read
 /// one stdin line, return it trimmed (empty string on EOF).
 pub fn prompt(question: serde_json::Value) -> Result<serde_json::Value, String> {
     use std::io::Write as _;
@@ -1428,7 +1419,7 @@ pub fn prompt(question: serde_json::Value) -> Result<serde_json::Value, String> 
     ))
 }
 
-/// Port of `select` (`src/cli/utils/input.js:59`): list options, then loop on
+/// List options, then loop on
 /// `prompt` until a valid 1-based number is entered.
 pub fn select(
     question: serde_json::Value,
@@ -1475,7 +1466,7 @@ pub fn select(
     }
 }
 
-/// Port of `confirm` (`src/cli/utils/input.js:70`): loop asking
+/// Loop asking
 /// `QUESTION (y/n): ` until `parse_confirm_answer` accepts the answer.
 pub fn confirm(
     question: serde_json::Value,
@@ -1493,7 +1484,7 @@ pub fn confirm(
     }
 }
 
-/// Port of `pause` (`src/cli/utils/input.js:80`): print the message, read one
+/// Print the message, read one
 /// line (content ignored), return null.
 pub fn pause(message: Option<String>) -> Result<serde_json::Value, String> {
     use std::io::Write as _;
@@ -1504,7 +1495,7 @@ pub fn pause(message: Option<String>) -> Result<serde_json::Value, String> {
     Ok(Value::Null)
 }
 
-/// Port of `selectMenu` (`src/cli/utils/input.js:92`): numbered-list menu over
+/// Numbered-list menu over
 /// stdin lines. ponytail: arrow-key raw mode deferred — add a raw-mode TTY
 /// loop when an interactive terminal driver is wired up.
 pub fn select_menu(
@@ -1594,7 +1585,7 @@ pub fn select_menu(
     }
 }
 
-/// Port of `getPidFilePath` (`src/cli/utils/launcherProcess.js:19`):
+/// Port of `getPidFilePath`:
 /// `path.join(dataDir, "launcher.pid")` — platform path semantics.
 pub fn get_pid_file_path(data_dir: serde_json::Value) -> Result<serde_json::Value, String> {
     let Some(dir) = js_string_arg(&data_dir) else {
@@ -1749,7 +1740,7 @@ fn normalize_posix_path(p: &str) -> String {
     }
 }
 
-/// `Number.isSafeInteger(v) && v > 0 ? v : null` (`launcherProcess.js:22`):
+/// `Number.isSafeInteger(v) && v > 0 ? v: null`:
 /// strict number type — `"5"`/bool/null → null; 1.0 ok; 2^53 and negatives null.
 fn to_pid(v: Option<&Value>) -> Option<i64> {
     match v {
@@ -1761,7 +1752,7 @@ fn to_pid(v: Option<&Value>) -> Option<i64> {
     }
 }
 
-/// Pure core of `readPidRecord` (`launcherProcess.js:39-55`): JSON text in,
+/// Pure core of `readPidRecord`: JSON text in,
 /// validated record or null out. `!parsed || typeof !== "object"` → null
 /// (arrays pass the typeof check in JS but have no cliPid → null anyway);
 /// `cliPid` via `toPid`, `exe` must be a non-empty string (`!parsed.exe` —
@@ -1798,7 +1789,7 @@ pub fn parse_pid_record(text: &str) -> Option<Value> {
     }))
 }
 
-/// `readPidRecord` (`launcherProcess.js:41`): non-string path or any read
+/// `readPidRecord`: non-string path or any read
 /// error → `Ok(None)` (the original swallows read/parse errors to null);
 /// otherwise the validated record via [`parse_pid_record`].
 pub fn read_pid_record(file: serde_json::Value) -> Result<Option<serde_json::Value>, String> {
@@ -1811,7 +1802,7 @@ pub fn read_pid_record(file: serde_json::Value) -> Result<Option<serde_json::Val
     }
 }
 
-/// `kill(pid, 0)` core (`launcherProcess.js:65`): true when the process
+/// `kill(pid, 0)` core: true when the process
 /// exists. Unix: `kill -0` exit status, "Operation not permitted" (EPERM)
 /// also means alive, with a `ps` fallback if `kill` is missing. Windows:
 /// `tasklist` output contains the pid.
@@ -1844,7 +1835,7 @@ fn pid_alive_core(pid: i64) -> bool {
     }
 }
 
-/// Port of `isPidAlive` (`src/cli/utils/launcherProcess.js:65`): invalid pid
+/// Invalid pid
 /// (per `toPid`) → false; otherwise probe via [`pid_alive_core`].
 pub fn is_pid_alive(
     pid: serde_json::Value,
@@ -1857,7 +1848,7 @@ pub fn is_pid_alive(
 }
 
 /// `String(name || "").trim().toLowerCase().replace(/\.exe$/, "")`
-/// (`launcherProcess.js:76`): `||` falsy → "", one trailing `.exe` stripped
+/// `||` falsy → "", one trailing `.exe` stripped
 /// after lowercasing (so `.EXE` strips too).
 pub fn normalize_exe_name(name: &Value) -> String {
     let s = if js_truthy(name) {
@@ -1870,7 +1861,7 @@ pub fn normalize_exe_name(name: &Value) -> String {
 }
 
 /// `path.basename` on a `/proc/.../exe` readlink or `ps` comm line
-/// (`launcherProcess.js:100`): POSIX separators; trailing `/` ignored,
+/// POSIX separators; trailing `/` ignored,
 /// `""`/`"/"` → `""`/`"/"` per Node posix rules (simplified: last segment).
 fn js_basename(p: &str) -> String {
     let trimmed = p.trim_end_matches('/');
@@ -1880,7 +1871,7 @@ fn js_basename(p: &str) -> String {
     }
 }
 
-/// Pure core of `processMatchesExe` (`launcherProcess.js:100-107`):
+/// Pure core of `processMatchesExe`:
 /// expected `normalizeExeName(exe)` empty or `!toPid(pid)` → false; compare
 /// `normalizeExeName(basename(lookupExeName(pid))) === expected`, lookup
 /// failure → false. The lookup (`tasklist`/`ps` execFileSync, `/proc` readlink)
@@ -1896,7 +1887,7 @@ pub fn process_matches_exe_pure(pid: &Value, exe: &Value, looked_up: Result<&str
     }
 }
 
-/// `lookupExeName` core (`launcherProcess.js:79`): the exe name for `pid`.
+/// `lookupExeName` core: the exe name for `pid`.
 /// Windows parses `tasklist` CSV; elsewhere `/proc/PID/exe` (Linux) falls
 /// back to `ps -p PID -o comm=`. `Err(())` when the lookup fails.
 fn lookup_exe_name(pid: i64) -> Result<String, ()> {
@@ -1940,7 +1931,7 @@ fn lookup_exe_name(pid: i64) -> Result<String, ()> {
     }
 }
 
-/// `processMatchesExe` (`launcherProcess.js:102`): look the exe name up via
+/// `processMatchesExe`: look the exe name up via
 /// [`lookup_exe_name`] and reuse [`process_matches_exe_pure`]; lookup failure
 /// → false.
 pub fn process_matches_exe(
@@ -1962,7 +1953,7 @@ pub fn process_matches_exe(
     Ok(Value::Bool(result))
 }
 
-/// Pure core of `stopRecordedInstance` (`launcherProcess.js:126-140`):
+/// Pure core of `stopRecordedInstance`:
 /// `[serverPid, cliPid]` keeping `toPid(pid) && pid !== selfPid`, each still
 /// gated by injected `is_alive`/`matches_exe`; kill errors swallowed per
 /// candidate (`killed` collects only successes). Process signalling is done in `stop_recorded_instance`.
@@ -1999,7 +1990,7 @@ where
     killed
 }
 
-/// `defaultKillPid` core (`launcherProcess.js:112`): unix `kill -9 PID`
+/// `defaultKillPid` core: unix `kill -9 PID`
 /// (SIGKILL), windows `taskkill /F /T /PID PID`. `Err` on non-success.
 fn kill_pid_core(pid: i64) -> Result<(), String> {
     #[cfg(windows)]
@@ -2020,7 +2011,7 @@ fn kill_pid_core(pid: i64) -> Result<(), String> {
     }
 }
 
-/// Port of `stopRecordedInstance` (`src/cli/utils/launcherProcess.js:128`):
+/// Port of `stopRecordedInstance`:
 /// wire the default probes ([`pid_alive_core`], [`process_matches_exe`],
 /// [`kill_pid_core`]) into [`stop_recorded_instance_pure`] using the record's
 /// `exe`; returns the array of killed pids.
@@ -2071,7 +2062,7 @@ fn parse_timeout_ms(v: Option<&Value>, default: u64) -> u64 {
     parsed.unwrap_or(default)
 }
 
-/// Port of `isPortInUse` (`src/cli/utils/launcherProcess.js:147`): TCP-connect
+/// TCP-connect
 /// probe (default host `127.0.0.1`, default timeout 500ms). `Ok(true)` when
 /// the connect succeeds, `Ok(false)` on refusal/timeout.
 pub fn is_port_in_use(
@@ -2094,7 +2085,7 @@ pub fn is_port_in_use(
     ))
 }
 
-/// `pollUntil` core (`launcherProcess.js:160`) over (timeoutMs, intervalMs),
+/// `pollUntil` core over (timeoutMs, intervalMs),
 /// defaults 3000/50: check immediately, then sleep interval until the deadline.
 fn poll_until<F: FnMut() -> bool>(mut check: F, timeout_ms: u64, interval_ms: u64) -> bool {
     let deadline = std::time::Instant::now() + std::time::Duration::from_millis(timeout_ms);
@@ -2118,7 +2109,7 @@ fn poll_opts(opts: Option<&Value>) -> (u64, u64) {
     )
 }
 
-/// Port of `waitForPortFree` (`src/cli/utils/launcherProcess.js:169`):
+/// Port of `waitForPortFree`:
 /// `true` once the port is no longer in use, `false` at the deadline.
 pub fn wait_for_port_free(
     port: serde_json::Value,
@@ -2139,7 +2130,7 @@ pub fn wait_for_port_free(
     Ok(Value::Bool(free))
 }
 
-/// Port of `waitForPidsExit` (`src/cli/utils/launcherProcess.js:173`):
+/// Port of `waitForPidsExit`:
 /// `true` once every pid (non-number entries ignored, as `toPid`) is dead.
 pub fn wait_for_pids_exit(
     pids: serde_json::Value,
@@ -2230,7 +2221,7 @@ pub const PROVIDER_ALIAS_NAMES: &[(&str, &str)] = &[
     ("gemini", "Gemini"),
 ];
 
-/// Pure core of `getAvailableModelsGrouped` (`modelSelector.js:66-112`):
+/// Pure core of `getAvailableModelsGrouped`:
 /// `!modelsResult.success` (truthiness) → `{combos: [], groups: {}}`;
 /// connections `success ? data?.connections || [] : []`; skip
 /// `isActive === false` (strict) / falsy `provider`; alias via
@@ -2320,7 +2311,7 @@ pub fn group_available_models(models_result: &Value, providers_result: &Value) -
     serde_json::json!({"combos": combos, "groups": groups})
 }
 
-/// `Object.keys(groups).sort` by alias order (`modelSelector.js:164-167`):
+/// `Object.keys(groups).sort` by alias order:
 /// unknown alias rank 999; ties keep insertion order (V8 sort is stable).
 pub fn sort_provider_keys(keys: &mut [String]) {
     let rank = |a: &String| {
@@ -2352,7 +2343,7 @@ pub fn js_parse_int_10(s: &str) -> f64 {
     sign * num.parse::<f64>().unwrap_or(f64::NAN)
 }
 
-/// `select` answer check (`input.js:59-67`): return 0-based index when
+/// `select` answer check: return 0-based index when
 /// `parseInt` lands in `1..=len`, else None (re-prompt). Loop is done in `select`/`confirm`.
 pub fn parse_select_answer(answer: &str, len: usize) -> Option<usize> {
     let num = js_parse_int_10(answer);
@@ -2363,7 +2354,7 @@ pub fn parse_select_answer(answer: &str, len: usize) -> Option<usize> {
     }
 }
 
-/// `confirm` answer check (`input.js:70-78`): `answer.toLowerCase()` —
+/// `confirm` answer check: `answer.toLowerCase`
 /// note the answer already went through `prompt`'s trim; returns None to
 /// re-ask. Loop is done in `select`/`confirm`.
 pub fn parse_confirm_answer(answer: &str) -> Option<bool> {
@@ -2374,7 +2365,7 @@ pub fn parse_confirm_answer(answer: &str) -> Option<bool> {
     }
 }
 
-/// `(answer || "").trim()` inside `prompt` (`input.js:49-57`): readline
+/// `(answer || "").trim` inside `prompt`: readline
 /// answer strings are already strings, but the `||` guards null/undefined.
 pub fn prompt_answer(answer: Option<&Value>) -> String {
     match answer.filter(|v| js_truthy(v)) {
@@ -2383,7 +2374,7 @@ pub fn prompt_answer(answer: Option<&Value>) -> String {
     }
 }
 
-/// `selectModelFromList` option destructure (`modelSelector.js:114-116`):
+/// `selectModelFromList` option destructure:
 /// `{ excludeCombos = false } = options` — destructuring default applies
 /// only when the property is `undefined`, so `excludeCombos: 0` stays 0
 /// (falsy) while `null` stays null. The loop + `prompt` calls stay JS;

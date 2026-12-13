@@ -18,7 +18,7 @@ pub const ALLOWED_FILES: &[&str] = &[
     "7_res_client.json",
 ];
 
-/// POST pre-checks (`route.js:8-20`): `{"success": false, "error": …}`
+/// POST pre-checks: `{"success": false, "error": …}`
 /// or `null` when the write may proceed. `content === undefined`
 /// (absent) fails; `null`/empty string are writable in JS.
 pub fn save_precheck(body: &Value) -> Option<Value> {
@@ -39,7 +39,7 @@ pub fn save_precheck(body: &Value) -> Option<Value> {
     None
 }
 
-/// Default translator logs dir (`route.js:22`):
+/// Default translator logs dir:
 /// `<cwd>/logs/translator` (created when missing).
 pub fn default_logs_dir() -> std::path::PathBuf {
     std::env::current_dir()
@@ -48,7 +48,7 @@ pub fn default_logs_dir() -> std::path::PathBuf {
         .join("translator")
 }
 
-/// POST handler over an explicit directory (`route.js:8-34`):
+/// POST handler over an explicit directory:
 /// pre-check failures return the `{success: false, error}`
 /// envelope as `Ok`; only an unexpected IO failure is an `Err`
 /// (JS 500). Non-string `content` is stringified, as the server
@@ -70,7 +70,7 @@ pub fn post_to(dir: &std::path::Path, body: &Value) -> Result<Value, String> {
     }
 }
 
-/// POST handler (`route.js:8-34`): writes into the default logs dir.
+/// POST handler: writes into the default logs dir.
 pub async fn post(request: Value) -> Result<Value, String> {
     post_to(&default_logs_dir(), &request)
 }

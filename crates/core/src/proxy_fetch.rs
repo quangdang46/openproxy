@@ -139,19 +139,18 @@ fn js_message_string(v: Option<&Value>) -> String {
     }
 }
 
-/// `err?.cause?.code || err?.code` (`proxyFetch.js:151-153`).
+/// `err?.cause?.code || err?.code`.
 fn error_code(err: &SocketError) -> Option<String> {
     let cause_code = err.cause.as_deref().and_then(|c| c.code.as_ref());
     let own_code = err.code.as_ref();
     as_js_string(js_or(cause_code, own_code))
 }
 
-/// `isTlsCertError` (`proxyFetch.js:151-154`).
+/// `isTlsCertError`.
 fn is_tls_cert_error(err: &SocketError) -> bool {
     error_code(err).is_some_and(|c| TLS_CERT_ERRORS.contains(&c.as_str()))
 }
 
-/// Port of `isStaleSocketError` (`open-sse/utils/proxyFetch.js:29`).
 ///
 /// `None` models every JS non-object input (and absent `cause` chains):
 /// falsy values early-return `false`, and truthy primitives expose no

@@ -1,5 +1,5 @@
-//! Round-4 worker D: per-key access enforcement on `/v1/*`
-//! inference endpoints (oracle `sse/services/keyAccess.js`) plus the
+//! Per-key access enforcement on `/v1/*`
+//! inference endpoints plus the
 //! `/v1/models/{kind}`, `/v1/models/{provider}/{model}` and
 //! `/v1/models/info` subroutes. Mocked/local only: in-memory store,
 //! fixture keys, loopback mock upstream, no real credentials.

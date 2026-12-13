@@ -8,11 +8,11 @@
 //! source as `getProviderModels("cu"|"cc")` at
 //! `open-sse/config/providerModels.js:14-16`, built from
 //! `open-sse/providers/registry/cursor.js:33` / `claude.js:61`) plus the
-//! Claude Code alias table (`js/9router/src/shared/constants/cliTools.js:84-107`).
+//! Claude Code alias table.
 //! The live Cursor catalog fetch (`presets/route.js:12-28`, needs an HTTP
 //! client this workspace does not have) is skipped: with no live models the
 //! JS builder already falls back to the static `cu` registry
-//! (`comboPresets.js:72-75`), and any fetch failure there returns `null`
+//! and any fetch failure there returns `null`
 //! the same way.
 //!
 //! Health has **no JS route oracle**: `js/9router/src/app/api/combos/[id]/`
@@ -48,8 +48,8 @@ fn err(status: StatusCode, msg: &str) -> Response {
 
 // ---- presets -------------------------------------------------------------------
 
-/// `PRESET_SOURCES = new Set(["cursor", "claude"])` (`comboPresets.js:12`);
-/// `parseSource` returns `null` for anything else (`presets/route.js:44-47`).
+/// `PRESET_SOURCES = new Set(["cursor", "claude"])`;
+/// `parseSource` returns `null` for anything else.
 fn parse_source(value: Option<&str>) -> Option<&'static str> {
     match value {
         Some("cursor") => Some("cursor"),
@@ -68,7 +68,7 @@ fn catalog_ids(alias: &str) -> Vec<String> {
         .collect()
 }
 
-/// `pushItem` guard (`comboPresets.js:38-44`): valid combo name, not seen,
+/// `pushItem` guard: valid combo name, not seen,
 /// non-empty models. Name validity goes through the existing pure core
 /// (`VALID_NAME_REGEX`, `js/9router/src/app/api/combos/route.js:7`).
 fn push_item(
@@ -87,7 +87,7 @@ fn push_item(
     out.push((name.to_string(), models));
 }
 
-/// `itemsFromProviderModels` (`comboPresets.js:52-61`): one
+/// `itemsFromProviderModels`: one
 /// `{name: id, models: ["<alias>/<id>"]}` per catalog entry.
 fn items_from_catalog(alias: &str, seen: &mut HashSet<String>) -> Vec<(String, Vec<String>)> {
     let mut out = Vec::new();
@@ -114,16 +114,16 @@ const CLAUDE_DEFAULT_MODELS: &[(&str, &str)] = &[
     ("haiku", "cc/claude-haiku-4-5-20251001"),
 ];
 
-/// Extra Claude Code aliases (`comboPresets.js:18-21`).
+/// Extra Claude Code aliases.
 const CLAUDE_EXTRA_ALIAS_TARGETS: &[(&str, &str)] = &[
     ("default", "cc/claude-sonnet-5"),
     ("opusplan", "cc/claude-opus-5"),
 ];
 
-/// `buildPresetItems` (`comboPresets.js:69-123`) minus the live-Cursor
+/// `buildPresetItems` minus the live-Cursor
 /// branch (see module doc): static `cu` registry for `cursor`; `cc`
 /// registry + tool defaults + extra aliases for `claude`. Each item gains
-/// `exists` from `existingNames` (`comboPresets.js:118-122`).
+/// `exists` from `existingNames`.
 fn build_preset_items(source: &str, existing_names: &HashSet<String>) -> Vec<Value> {
     let mut seen: HashSet<String> = HashSet::new();
     let mut raw: Vec<(String, Vec<String>)> = Vec::new();
@@ -133,12 +133,12 @@ fn build_preset_items(source: &str, existing_names: &HashSet<String>) -> Vec<Val
         }
         "claude" => {
             raw = items_from_catalog("cc", &mut seen);
-            // `CLI_TOOLS.claude.defaultModels` (`comboPresets.js:86-93`).
+            // `CLI_TOOLS.claude.defaultModels`.
             for (alias, target) in CLAUDE_DEFAULT_MODELS {
                 push_item(&mut raw, &mut seen, alias, vec![(*target).to_string()]);
             }
             // `CLI_TOOLS.claude.modelAliases` + extra targets
-            // (`comboPresets.js:95-101`): skip seen names, skip aliases
+            // skip seen names, skip aliases
             // without a target.
             for (alias, target) in CLAUDE_EXTRA_ALIAS_TARGETS {
                 if seen.contains(*alias) {
@@ -169,7 +169,7 @@ fn existing_combo_names(state: &AppState) -> Result<HashSet<String>, String> {
         .collect())
 }
 
-/// GET /api/combos/presets?source=cursor|claude (`presets/route.js:50-72`).
+/// GET /api/combos/presets?source=cursor|claude.
 pub async fn combos_presets_get(
     State(state): State<AppState>,
     Query(query): Query<std::collections::HashMap<String, String>>,
@@ -201,7 +201,7 @@ pub async fn combos_presets_get(
     .into_response()
 }
 
-/// POST /api/combos/presets (`presets/route.js:75-110`): create every
+/// POST /api/combos/presets: create every
 /// missing preset combo (`createCombo({name, models})`, no `kind`).
 pub async fn combos_presets_post(
     State(state): State<AppState>,
@@ -311,7 +311,7 @@ fn days_from_civil(y: i64, m: u32, d: u32) -> i64 {
 /// Parse an ISO-8601 UTC timestamp (`...Z`) or naive `YYYY-MM-DDTHH:MM:SS(.fff)`
 /// to epoch milliseconds. Offsets (`+hh:mm`) are not supported (returns
 /// `None`) — lock fields are written by `getUnavailableUntil`
-/// (`accountFallback.js:65-67`) which emits `.toISOString()` `Z` form.
+///  which emits `.toISOString` `Z` form.
 fn iso_to_epoch_ms(s: &str) -> Option<f64> {
     let (date, time) = s.split_once('T')?;
     let mut dparts = date.split('-');
@@ -374,7 +374,7 @@ fn now_epoch_ms() -> f64 {
 }
 
 /// Remaining lock seconds for `model` on one connection, mirroring
-/// `isModelLockActive` (`accountFallback.js:102-104`): the
+/// `isModelLockActive`: the
 /// `modelLock_<model>` field wins, `modelLock___all` is the fallback,
 /// falsy/absent = not locked, expiry must be in the future.
 fn lock_remaining_seconds(conn: &Value, model: &str, now_ms: f64) -> Option<i64> {
@@ -410,7 +410,7 @@ fn compute_quarantined(combo_models: &[Value], connections: &[Value], now_ms: f6
 }
 
 /// Quarantine merging `accountLocks` table rows with legacy
-/// `modelLock_*` fields (round 5). Table locks are keyed by bare
+/// `modelLock_*` fields. Table locks are keyed by bare
 /// model (chat marking) while legacy combo-health locks may carry
 /// the full `alias/model` string, so both keys plus `__all` govern;
 /// remaining seconds are the max over governing locks/connections.
@@ -518,7 +518,7 @@ pub async fn combo_health_get(State(state): State<AppState>, Path(id): Path<Stri
 /// connection serving the combo's providers
 /// (counterpart of `buildClearModelLocksUpdate`,
 /// `accountFallback.js:124-126`, scoped to this combo's models).
-/// Responds `{"success": true}` like combo DELETE (`[id]/route.js:76`).
+/// Responds `{"success": true}` like combo DELETE.
 pub async fn combo_health_delete(
     State(state): State<AppState>,
     Path(id): Path<String>,
@@ -548,7 +548,7 @@ pub async fn combo_health_delete(
         let mut patch = serde_json::Map::new();
         for model in &model_names {
             // Legacy fields may key by full combo string or bare
-            // model; table rows key by bare model (round 5).
+            // model; table rows key by bare model.
             for key_model in [model.as_str(), bare_model(model)] {
                 let key = format!("{MODEL_LOCK_PREFIX}{key_model}");
                 if conn.get(&key).is_some_and(|v| !v.is_null()) {

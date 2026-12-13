@@ -14,7 +14,7 @@
 //! only the opaque session `state`. External behaviour (pageUrl, status
 //! payloads, relay paths) is unchanged; no secret ever reaches the browser
 //! except the one-shot `login/status` identity the modal persists via
-//! `POST /api/oauth/xiaomi-mimo/api-key` (`XiaomiMimoAuthModal.js:163-174`).
+//! `POST /api/oauth/xiaomi-mimo/api-key`.
 //! Secrets are never logged by this module.
 
 use std::collections::HashMap;
@@ -22,20 +22,20 @@ use std::sync::Mutex;
 
 use serde_json::{Value, json};
 
-/// `SESSION_COOKIE` (`mimoLoginSession.js:22`).
+/// `SESSION_COOKIE`.
 pub const SESSION_COOKIE: &str = "9r_mimo_login";
-/// `SESSION_TTL_MS` (`mimoLoginSession.js:23`) — 15 minutes.
+/// `SESSION_TTL_MS` — 15 minutes.
 pub const SESSION_TTL_MS: i64 = 15 * 60 * 1000;
-/// `ACCOUNT_HOST` (`mimoLoginSession.js:21`).
+/// `ACCOUNT_HOST`.
 pub const ACCOUNT_HOST: &str = "account.xiaomi.com";
-/// Default account origin the relay proxies to (`mimoLoginSession.js:462`).
+/// Default account origin the relay proxies to.
 pub const ACCOUNT_BASE: &str = "https://account.xiaomi.com";
 /// `API_UA` (`login/start/route.js:19-20`, `mimoLoginSession.js:24-25`).
 pub const API_UA: &str = "miNative PC/Normal Windows_NT/10.0.19045 SDKV/1.0.0 DEVT/PC DEVS/Windows APP/miaccount_desktop APPV/0.1.0";
 /// `SSO_UA` (`login/start/route.js:21`, `mimoLoginSession.js:26`).
 pub const SSO_UA: &str = "MiClaw/1.0";
 
-/// `MIMO_BASES` (`mimoLoginSession.js:30-36`): region cluster -> mimo-server.
+/// `MIMO_BASES`: region cluster -> mimo-server.
 pub const MIMO_BASES: [(&str, &str); 5] = [
     ("cn", "https://mimo-server-cn.xiaomimimo.com"),
     ("sgp", "https://mimo-server-sgp.xiaomimimo.com"),
@@ -44,12 +44,12 @@ pub const MIMO_BASES: [(&str, &str); 5] = [
     ("in", "https://mimo-server-in.xiaomimimo.com"),
 ];
 
-/// `DEFAULT_REGION` (`mimoLoginSession.js:38`): unknown/absent -> SGP.
+/// `DEFAULT_REGION`: unknown/absent -> SGP.
 pub const DEFAULT_REGION: &str = "sgp";
 
 /// Region validation for `login/start`: body region is lower-cased and only
 /// the five known clusters are accepted, anything else defaults to `cn`
-/// (`login/start/route.js:73-79`). Note this differs from
+/// Note this differs from
 /// [`resolve_region_base`]'s SGP fallback, exactly as in the oracle.
 pub fn start_region(input: Option<&str>) -> &'static str {
     let r = input.unwrap_or("").to_lowercase();
@@ -60,7 +60,7 @@ pub fn start_region(input: Option<&str>) -> &'static str {
         .unwrap_or("cn")
 }
 
-/// `resolveMimoRegionBase` (`mimoLoginSession.js:37-45`): known region ->
+/// `resolveMimoRegionBase`: known region ->
 /// its base, unknown/absent -> SGP base.
 pub fn resolve_region_base(region: Option<&str>) -> &'static str {
     let r = region.unwrap_or("").to_lowercase();
@@ -82,7 +82,7 @@ pub fn is_mimo_server_host(host: &str) -> bool {
         .any(|(_, base)| base.strip_prefix("https://") == Some(h.as_str()))
 }
 
-/// One jar cookie: `{ name, value, domain, path }` (`mimoLoginSession.js:74`).
+/// One jar cookie: `{ name, value, domain, path }`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct JarCookie {
     pub name: String,
@@ -98,7 +98,7 @@ impl JarCookie {
     }
 }
 
-/// `domainMatch` (`mimoLoginSession.js:174-178`).
+/// `domainMatch`.
 pub fn domain_match(cookie_domain: &str, host: &str) -> bool {
     let d = cookie_domain
         .strip_prefix('.')
@@ -166,7 +166,7 @@ pub fn parse_set_cookie(raw: &str, request_url: &str, now_ms: i64) -> Option<(Ja
 
 /// Minimal HTTP-date parser (RFC 1123 / RFC 850 / asctime) -> epoch ms.
 /// Only used for cookie expiry; unparseable dates are ignored, matching
-/// `Date.parse` NaN handling (`mimoLoginSession.js:206-208`).
+/// `Date.parse` NaN handling.
 fn parse_http_date_ms(s: &str) -> Option<i64> {
     const MONTHS: [&str; 12] = [
         "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec",
@@ -196,7 +196,7 @@ fn parse_http_date_ms(s: &str) -> Option<i64> {
     Some(((days * 24 + hh) * 3600 + mm * 60 + ss) * 1000)
 }
 
-/// `absorbSetCookies` (`mimoLoginSession.js:214-222`): expired/empty cookies
+/// `absorbSetCookies`: expired/empty cookies
 /// delete their jar entry, others upsert by `name|domain|path`.
 pub fn absorb_set_cookies(
     jar: &mut Vec<JarCookie>,
@@ -216,7 +216,7 @@ pub fn absorb_set_cookies(
     }
 }
 
-/// `cookieHeaderFor` (`mimoLoginSession.js:224-233`).
+/// `cookieHeaderFor`.
 pub fn cookie_header_for(jar: &[JarCookie], target_url: &str) -> String {
     let Ok(u) = url::Url::parse(target_url) else {
         return String::new();
@@ -262,7 +262,7 @@ pub fn read_session_identity(jar: &[JarCookie], account_host: &str) -> Option<Se
 }
 
 impl SessionIdentity {
-    /// `login/status` done payload (`login/status/route.js:40`):
+    /// `login/status` done payload:
     /// `{ status:"done", region, passToken, userId, cUserId }`.
     pub fn status_payload(&self, region: &str) -> Value {
         json!({
@@ -301,7 +301,7 @@ pub struct MimoLoginSession {
     pub state: String,
     pub region: String,
     /// Egress proxy URL resolved by the start route, if any
-    /// (`login/start/route.js:83-94`); rides the session so every hop uses
+    /// ; rides the session so every hop uses
     /// the same exit. Never logged with credentials.
     pub proxy_url: Option<String>,
     pub jar: Vec<JarCookie>,
@@ -335,7 +335,7 @@ impl MimoLoginSession {
     }
 
     pub fn is_expired(&self, now_ms: i64) -> bool {
-        // `Date.now() - payload.t > SESSION_TTL_MS` (`mimoLoginSession.js:111`)
+        // `Date.now - payload.t > SESSION_TTL_MS`
         now_ms - self.created_at_ms > SESSION_TTL_MS
     }
 
@@ -580,7 +580,7 @@ pub fn rewrite_mimo_bases(
     out
 }
 
-/// `deRewriteUrl` (`mimoLoginSession.js:324-326`).
+/// `deRewriteUrl`.
 pub fn de_rewrite_url(
     raw_url: &str,
     origin: &str,
@@ -598,7 +598,7 @@ pub fn de_rewrite_url(
     )
 }
 
-/// `isAccountProxyPath` (`mimoLoginSession.js:329-333`): inverted — proxy
+/// `isAccountProxyPath`: inverted — proxy
 /// EVERYTHING except the app's own paths, only consulted while a login
 /// session is present. App file/prefix lists per the Rust port in
 /// `crates/auth/src/session.rs` `is_account_proxy_path`.
@@ -639,12 +639,12 @@ pub fn is_account_proxy_path(pathname: &str) -> bool {
     !is_app
 }
 
-/// `isMimoTakeoverPath` (`mimoLoginSession.js:336-338`).
+/// `isMimoTakeoverPath`.
 pub fn is_mimo_takeover_path(pathname: &str) -> bool {
     pathname.starts_with("/__mimo_login/mimo/")
 }
 
-/// `takeoverUpstreamPath` (`mimoLoginSession.js:342-344`).
+/// `takeoverUpstreamPath`.
 pub fn takeover_upstream_path(pathname: &str) -> String {
     let sliced = pathname.strip_prefix("/__mimo_login/mimo").unwrap_or("");
     if sliced.is_empty() {
@@ -676,7 +676,7 @@ pub fn is_stripped_upstream_header(name: &str) -> bool {
     STRIP_UPSTREAM_HEADERS.contains(&name.to_lowercase().as_str())
 }
 
-/// Session verdict (`login/status/route.js:14-23`): expired when no session or
+/// Session verdict: expired when no session or
 /// a supplied `state` mismatches `sess.state`; otherwise the effective status
 /// (`done` once an identity exists).
 /// Returns `(status, body)` mirroring the route responses.

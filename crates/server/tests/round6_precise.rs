@@ -1,4 +1,4 @@
-//! Round-6 worker K: precise transports wired into the server.
+//! Precise transports wired into the server.
 //!
 //! Representative loopback-mock coverage per wired class (the full
 //! 129-provider enumeration lives in `round6_dispatch.rs`):
@@ -6,7 +6,7 @@
 //! and the perplexity session cache), google-tts speech, comfyui /
 //! grok-web / uc-web media (incl. UC rotated-cookie persistence),
 //! grok-web executor video, qoder PAT exchange + live model_config,
-//! muse-web/gemini-web DOM remainders (round 7 wired), uc-web media-only,
+//! muse-web/gemini-web DOM remainders, uc-web media-only,
 //! and translator/send raw target-format SSE.
 //!
 //! Loopback mocks only: in-memory store, fixture credentials, no
@@ -798,7 +798,7 @@ async fn precise_remainders_gemini_muse_uc() {
     );
     let app = make_app(store.clone());
 
-    // Round 7: gemini-web DOM chat is wired; `test-model` is not
+    // Gemini-web DOM chat is wired; `test-model` is not
     // an advertised mode -> validation 400 before any browser.
     let (status, text) = chat(&app, "gemini-web/test-model", false).await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{text}");

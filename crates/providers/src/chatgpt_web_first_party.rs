@@ -112,8 +112,8 @@ pub fn direct_model(selection: &Value) -> Result<Value, String> {
     direct_model_value(selection.clone())
 }
 
-/// Oracle `FIRST_PARTY_BRIDGE_KEY`: the `window` property the bridge
-/// module installs (`executors/chatgpt-web/firstParty.js`).
+/// The `window` property the bridge
+/// module installs.
 pub const FIRST_PARTY_BRIDGE_KEY: &str = "__ninerouterChatGptFirstPartyV1";
 
 /// Oracle `CHATGPT_ASSET_PATH_RE` on a URL pathname
@@ -295,7 +295,7 @@ pub fn build_bridge_module_source_for_origin(
 }
 
 /// [`build_bridge_module_source_for_origin`] pinned to the
-/// production first-party origin (oracle `requireChatGptAssetUrl`).
+/// production first-party origin.
 pub fn build_bridge_module_source(asset_url: &str, contract: &Value) -> Result<String, String> {
     build_bridge_module_source_for_origin(asset_url, contract, "https://chatgpt.com")
 }
@@ -907,8 +907,6 @@ fn exported_name(source: &str, local_name: &str) -> Option<String> {
 
 // ---- ports ---------------------------------------------------------------------
 
-/// Port of `parseChatGptWebFirstPartyModuleContract`
-/// (`open-sse/executors/chatgpt-web/firstParty.js:47`).
 pub fn parse_chat_gpt_web_first_party_module_contract(source: Value) -> Result<Value, String> {
     // `source.match(...)` — only strings have .match; nullish/other types
     // raise their own TypeErrors.
@@ -1048,8 +1046,6 @@ fn js_iterable_items(v: &Value) -> Option<Vec<Value>> {
     }
 }
 
-/// Port of `collectChatGptWebFirstPartyAssetCandidates`
-/// (`open-sse/executors/chatgpt-web/firstParty.js:152`).
 pub fn collect_chat_gpt_web_first_party_asset_candidates(
     resource_urls: Value,
     module_preload_urls: Value,
@@ -1082,8 +1078,6 @@ pub fn collect_chat_gpt_web_first_party_asset_candidates(
     Ok(Value::Array(filtered))
 }
 
-/// Port of `extractChatGptWebFirstPartyAssetReferences`
-/// (`open-sse/executors/chatgpt-web/firstParty.js:164`).
 pub fn extract_chat_gpt_web_first_party_asset_references(
     source: Value,
     parent_asset_url: Value,
@@ -1152,8 +1146,6 @@ pub fn extract_chat_gpt_web_first_party_asset_references(
     ))
 }
 
-/// Port of `describeBridgeLoadFailure`
-/// (`open-sse/executors/chatgpt-web/firstParty.js:441`).
 pub fn describe_bridge_load_failure_value(signals: Value) -> Result<Value, String> {
     let base = "ChatGPT Web first-party bridge module failed to load";
     // `signals.length === 0` — arrays/strings carry their own length; other
@@ -1215,7 +1207,6 @@ pub fn describe_bridge_load_failure_value(signals: Value) -> Result<Value, Strin
     )))
 }
 
-/// Port of `directModel` (`open-sse/executors/chatgpt-web/firstParty.js:520`).
 pub fn direct_model_value(selection: Value) -> Result<Value, String> {
     let kind = prop(&selection, "kind")?;
     let mut out = Map::new();

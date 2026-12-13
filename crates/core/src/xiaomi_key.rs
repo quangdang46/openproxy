@@ -21,7 +21,7 @@ fn first_truthy<'a>(obj: &'a Value, keys: &[&str]) -> Option<&'a Value> {
         .find(|v| js_truthy(Some(v)))
 }
 
-/// POST validation (`route.js:15-30`): trimmed string key,
+/// POST validation: trimmed string key,
 /// session-only when no key but a passToken; `sk-` prefix rule.
 pub fn validate_api_key_input(body: &Value) -> Result<Value, Value> {
     let key = match body.get("apiKey") {
@@ -51,7 +51,7 @@ pub fn validate_api_key_input(body: &Value) -> Result<Value, Value> {
     }))
 }
 
-/// Dedup predicate (`route.js:65-72`) over an explicit connection list.
+/// Dedup predicate over an explicit connection list.
 pub fn find_existing_value(
     connections: &[Value],
     uid: Option<&Value>,
@@ -92,7 +92,7 @@ pub fn find_existing_value(
         .cloned()
 }
 
-/// Create payload (`route.js:105-130`) minus the DB write;
+/// Create payload minus the DB write;
 /// `expiresAtMs` is `now_ms + 365d` (`:114`).
 pub fn build_create_payload(
     body: &Value,
@@ -170,7 +170,7 @@ pub fn build_create_payload(
     })
 }
 
-/// Update payload (`route.js:75-90`) over the existing connection.
+/// Update payload over the existing connection.
 pub fn build_update_payload_value(
     body: &Value,
     existing: &Value,
@@ -333,7 +333,7 @@ async fn validate_key_models(key: &str, base: &str) -> (bool, i64) {
 /// Model validator seam: `(key, base) -> (validated, modelCount)`.
 pub type ModelValidator = dyn Fn(&str, &str) -> (bool, i64) + Sync;
 
-/// POST handler (`route.js`) with injected store + model validator
+/// POST handler with injected store + model validator
 /// seam (`validate`: key,base -> (validated, modelCount); `None`
 /// uses the real models fetch). Returns `{status, body}`.
 pub async fn post_with_store(
@@ -443,7 +443,7 @@ pub async fn post(request: Value, stdout: &mut String) -> Result<Value, String> 
 // IO-bound handlers/DB lookups stay JS (called out per helper).
 // feature; `js-bridge` is a plain dependency.
 
-/// Dedup predicate (`route.js:65`).
+/// Dedup predicate.
 pub fn find_existing(
     connections: &[Value],
     uid: Option<&Value>,
@@ -462,7 +462,7 @@ pub fn find_existing(
     )
 }
 
-/// Update payload (`route.js:75`).
+/// Update payload.
 pub fn build_update_payload(
     body: &Value,
     existing: &Value,

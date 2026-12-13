@@ -1,10 +1,9 @@
-//! Round-2 mocked tests (subagent C): /v1beta Gemini generate/stream,
+//! Mocked tests: /v1beta Gemini generate/stream,
 //! /v1/messages streaming, chat/dedicated search cores, tinyfish
 //! fetch parsing, SSRF resolved guard, PXPIPE native sidecar lifecycle,
 //! tunnel fake-cloudflared spawn, misc shutdown/update gates.
 //! No external network: hand-rolled mock upstream + fake processes.
-//! /v1beta routes are unregistered until the coordinator merges
-//! C2-routes.txt, so handlers are called directly.
+//! Handlers are called directly.
 
 use std::sync::{Arc, Mutex};
 

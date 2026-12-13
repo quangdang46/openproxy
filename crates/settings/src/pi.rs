@@ -5,7 +5,7 @@
 //! `~/.pi/agent/models.json` (installed = `which pi` or either pi
 //! models path), DELETE edits it, POST writes it. Key resolution is
 //! `apiKey || existingProvider.apiKey || resolveCliApiKey(null)`
-//! (`route.js:171`); the DB branch reads the first active dashboard
+//! ; the DB branch reads the first active dashboard
 //! API key via `crate::resolve_api_key` (`SqliteStore`).
 
 use serde_json::{Map, Value, json};
@@ -29,7 +29,7 @@ fn root_models_path() -> PathBuf {
     home().join(".pi").join("models.json")
 }
 
-/// `resolveModelsJsonPath` (`route.js:50`): agent path if it exists,
+/// `resolveModelsJsonPath`: agent path if it exists,
 /// else root path if it exists, else the agent path.
 fn resolve_models_json_path() -> PathBuf {
     if agent_models_path().exists() {
@@ -92,7 +92,7 @@ fn js_truthy(v: &Value) -> bool {
     }
 }
 
-/// `cap(v, fallback, max)` (`route.js:137`): finite, > 0, <= max else fallback.
+/// `cap(v, fallback, max)`: finite, > 0, <= max else fallback.
 fn cap(v: Option<&Value>, fallback: f64, max: f64) -> f64 {
     let n = v.and_then(Value::as_f64).unwrap_or(f64::NAN);
     if n.is_finite() && n > 0.0 && n <= max {
@@ -106,7 +106,7 @@ fn num_json(n: f64) -> Value {
     serde_json::Number::from_f64(n).map_or(Value::Null, Value::Number)
 }
 
-/// withDefaults (`route.js:140`): merge previous model fields, keep a
+/// withDefaults: merge previous model fields, keep a
 /// hand-set display name when the payload name equals the id.
 fn with_defaults(
     m: Map<String, Value>,
@@ -184,7 +184,7 @@ pub async fn get() -> Result<Value, String> {
     }))
 }
 
-/// POST handler (`route.js:102`). Key resolution: caller key, then the
+/// POST handler. Key resolution: caller key, then the
 /// existing 9router entry's `apiKey`, then a DB lookup.
 pub async fn post(request: Value) -> Result<Value, String> {
     post_with_store(request, crate::resolve_api_key::default_store().as_ref()).await
@@ -340,7 +340,7 @@ pub async fn post_with_store(
     }))
 }
 
-/// DELETE handler (`route.js:188`).
+/// DELETE handler.
 pub async fn delete() -> Result<Value, String> {
     let fail = || "Failed to reset pi settings".to_string();
     let config_path = resolve_models_json_path();

@@ -70,7 +70,6 @@ fn state() -> std::sync::MutexGuard<'static, CliVersionState> {
     g
 }
 
-/// Port of `getClaudeCliVersion` (`open-sse/utils/claudeCliVersion.js:37`).
 pub fn get_claude_cli_version() -> Result<serde_json::Value, String> {
     if let Some(p) = PINNED.as_ref() {
         return Ok(Value::String(p.clone()));
@@ -83,7 +82,7 @@ pub fn get_claude_cli_version() -> Result<serde_json::Value, String> {
     Ok(Value::String(out))
 }
 
-/// Port of `setClaudeCliFallback` (`claudeCliVersion.js:33`): raises
+/// Port of `setClaudeCliFallback`: raises
 /// `fallback` only when `version` matches `VERSION_RE` and compares greater
 /// than the current fallback. Returns `null` — the JS function returns
 /// `undefined`, which the JSON wire surfaces as `null`.
@@ -98,7 +97,7 @@ pub fn set_claude_cli_fallback(version: &str) -> Result<serde_json::Value, Strin
 }
 
 /// Port of the `current = version` write inside `lookup`
-/// (`claudeCliVersion.js:50`): records the last successful npm lookup
+/// records the last successful npm lookup
 /// result. Unconditional — the JS validates `VERSION_RE` before assigning,
 /// so this stores whatever it is given, matching the original.
 pub fn set_claude_cli_current(version: &str) -> Result<serde_json::Value, String> {

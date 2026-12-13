@@ -1,8 +1,8 @@
-//! OIDC configuration, authorization URL, claim picking (`lib/auth/oidc.js`) + callback cookie names.
+//! OIDC configuration, authorization URL, claim picking + callback cookie names.
 
 use serde_json::{Value, json};
 
-/// Cookie names deleted by `clearOidcCookies` (`oidc/callback/route.js`).
+/// Cookie names deleted by `clearOidcCookies`.
 pub const OIDC_COOKIE_NAMES: &[&str] = &["oidc_state", "oidc_nonce", "oidc_code_verifier"];
 
 /// Names `clearOidcCookies` deletes, in order.
@@ -247,7 +247,6 @@ fn default_empty_object(v: Value) -> Value {
 // oidc.js
 // ---------------------------------------------------------------------------
 
-/// Port of `isOidcConfigured` (`src/lib/auth/oidc.js:43`).
 pub fn is_oidc_configured(settings: serde_json::Value) -> Result<serde_json::Value, String> {
     let issuer = trim_trailing_slashes(js_get(&settings, "oidcIssuerUrl").as_ref())?;
     let client_id = trim_or_empty(
@@ -279,7 +278,6 @@ fn serialize_query(pairs: &[(String, String)]) -> String {
     ser.finish()
 }
 
-/// Port of `buildOidcAuthorizationUrl` (`src/lib/auth/oidc.js:88`).
 pub fn build_oidc_authorization_url(arg0: serde_json::Value) -> Result<serde_json::Value, String> {
     const DEFAULT_SCOPES: &str = "openid profile email";
     // Destructuring `undefined`/`null` throws before any URL work.
@@ -390,7 +388,6 @@ pub fn build_oidc_authorization_url(arg0: serde_json::Value) -> Result<serde_jso
     Ok(Value::String(url.to_string()))
 }
 
-/// Port of `pickOidcDisplayName` (`src/lib/auth/oidc.js:228`).
 pub fn pick_oidc_display_name(payload: serde_json::Value) -> Result<serde_json::Value, String> {
     let payload = default_empty_object(payload);
     if payload.is_null() {
@@ -406,7 +403,6 @@ pub fn pick_oidc_display_name(payload: serde_json::Value) -> Result<serde_json::
     Ok(Value::String("OIDC user".to_string()))
 }
 
-/// Port of `pickOidcEmail` (`src/lib/auth/oidc.js:232`).
 pub fn pick_oidc_email(payload: serde_json::Value) -> Result<serde_json::Value, String> {
     let payload = default_empty_object(payload);
     if payload.is_null() {

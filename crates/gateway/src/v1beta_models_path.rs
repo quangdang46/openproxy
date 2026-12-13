@@ -10,10 +10,10 @@
 
 use serde_json::{Map, Value, json};
 
-/// `GEMINI_NATIVE_BASE_URL` (`route.js:15`).
+/// `GEMINI_NATIVE_BASE_URL`.
 pub const GEMINI_NATIVE_BASE_URL: &str = "https://generativelanguage.googleapis.com/v1beta/models";
 
-/// `GEMINI_NATIVE_MODEL_PATTERN` (`route.js:17`):
+/// `GEMINI_NATIVE_MODEL_PATTERN`:
 /// `/^[a-zA-Z0-9_.:-]+$/`.
 pub fn is_valid_native_model(model_id: &str) -> bool {
     !model_id.is_empty()
@@ -23,7 +23,7 @@ pub fn is_valid_native_model(model_id: &str) -> bool {
 }
 
 /// Resolves `{ provider, model, action }` from the path segments
-/// (`route.js:64-84`): with ≥2 segments the model is
+/// with ≥2 segments the model is
 /// `` `${provider}/${modelName}` ``; the action is
 /// `":streamGenerateContent"` when the model-action segment contains
 /// it, else `":generateContent"`; both suffixes are stripped from the
@@ -50,14 +50,14 @@ pub fn parse_path(path: &[String]) -> (String, String, bool) {
     (model, action.to_string(), stream)
 }
 
-/// `normalizeGeminiNativeModel` (`route.js:138-142`): strips a leading
+/// `normalizeGeminiNativeModel`: strips a leading
 /// `models/` then a leading `gemini/` prefix.
 pub fn normalize_native_model(model: &str) -> String {
     let step = model.strip_prefix("models/").unwrap_or(model);
     step.strip_prefix("gemini/").unwrap_or(step).to_string()
 }
 
-/// `FINISH_REASON_MAP` (`route.js:413-418`); unknown finish reasons
+/// `FINISH_REASON_MAP`; unknown finish reasons
 /// map to `"STOP"` (call sites at `route.js:487,563`).
 pub fn finish_reason(finish: Option<&str>) -> &'static str {
     match finish {
@@ -73,7 +73,7 @@ fn truthy_str(v: &Value) -> Option<&str> {
 }
 
 /// The `{ text, thought? }` parts list from a message-ish value
-/// (`route.js:557-561`): a truthy `reasoning_content` first (with
+/// a truthy `reasoning_content` first (with
 /// `thought: true`), then the content (missing → `""`).
 pub fn message_parts(message: &Value, content_key: &str) -> Vec<Value> {
     let mut parts = Vec::new();
@@ -107,7 +107,7 @@ fn usage_metadata(usage: &Value) -> Map<String, Value> {
     m
 }
 
-/// `convertOpenAIResponseToGemini` shaping (`route.js:565-586`):
+/// `convertOpenAIResponseToGemini` shaping:
 /// `{ candidates: [{ content: { role: "model", parts }, finishReason,
 /// index: 0 }], modelVersion }` plus `usageMetadata` when the body
 /// carries `usage`.
@@ -161,7 +161,7 @@ pub async fn options() -> Result<Value, String> {
 
 /// Non-streaming Gemini-native POST via the injected upstream.
 ///
-/// The oracle route (`route.js`) has two legs: a Gemini-native body
+/// The oracle route has two legs: a Gemini-native body
 /// (`contents`/`systemInstruction`) is forwarded as-is to
 /// `{GEMINI_NATIVE_BASE_URL}/models/{modelId}{action}` with
 /// `x-goog-api-key` (`forwardGeminiNativeRequest`); an OpenAI-shaped
@@ -204,7 +204,7 @@ pub async fn post_with_upstream<U: crate::v1_messages::UpstreamTransport>(
     let is_gemini_native =
         request.get("contents").is_some() || request.get("systemInstruction").is_some();
     let gemini_body = if is_gemini_native {
-        // Forward the native body as-is (oracle `forwardGeminiNativeRequest`).
+        // Forward the native body as-is.
         request.clone()
     } else {
         // OpenAI-shaped body → Gemini generateContent request.
@@ -324,7 +324,7 @@ pub fn convert_gemini_to_internal(gemini: &Value, model: &str, stream: bool) -> 
     out
 }
 
-/// `hasAudioResponseModality` (`route.js:153-157`).
+/// `hasAudioResponseModality`.
 pub fn has_audio_response_modality(body: &Value) -> bool {
     body.get("generationConfig")
         .and_then(|g| g.get("responseModalities"))
@@ -381,7 +381,7 @@ pub fn classify_native_tts_request(model: &str, body: &Value) -> NativeTtsReason
     NativeTtsReason::NotTts
 }
 
-/// `isGeminiNativeTtsRequest` (`route.js:159-167`).
+/// `isGeminiNativeTtsRequest`.
 pub fn is_gemini_native_tts_request(model: &str, body: &Value) -> bool {
     classify_native_tts_request(model, body) != NativeTtsReason::NotTts
 }
@@ -454,7 +454,7 @@ fn percent_encode(s: &str) -> String {
     out
 }
 
-/// One OpenAI chunk -> Gemini SSE chunk (`route.js:465-518`), or
+/// One OpenAI chunk -> Gemini SSE chunk, or
 /// `None` for role-only/empty deltas with no finish signal.
 pub fn openai_chunk_to_gemini_chunk(chunk: &Value, model: &str) -> Option<Value> {
     let choice = chunk.get("choices").and_then(Value::as_array)?.first()?;

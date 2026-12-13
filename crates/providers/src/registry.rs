@@ -4,7 +4,7 @@ use serde_json::{Map, Value, json};
 
 // ---- shared.js beta flags -----------------------------------------------------
 
-/// `ANTHROPIC_BETA_BASE` (`shared.js:57`) — redact-thinking is filtered
+/// `ANTHROPIC_BETA_BASE` — redact-thinking is filtered
 /// out by `select_anthropic_beta` when the client asked for summarized
 /// thinking.
 const ANTHROPIC_BETA_BASE: [&str; 9] = [
@@ -21,7 +21,7 @@ const ANTHROPIC_BETA_BASE: [&str; 9] = [
 const ANTHROPIC_BETA_HEAVY_AGENT: [&str; 2] = ["advanced-tool-use-2025-11-20", "effort-2025-11-24"];
 const ANTHROPIC_BETA_REDACT_THINKING: &str = "redact-thinking-2026-02-12";
 
-/// Port of `wantsThinkingSummaries` (`shared.js:74`):
+/// Port of `wantsThinkingSummaries`:
 /// `body?.thinking?.display === "summarized"`.
 pub fn wants_thinking_summaries(body: &Value) -> bool {
     body.get("thinking")
@@ -30,7 +30,6 @@ pub fn wants_thinking_summaries(body: &Value) -> bool {
         == Some("summarized")
 }
 
-/// Port of `selectAnthropicBeta` (`shared.js:78`).
 ///
 /// `model`/`body` map the JS `= ""` / `= null` defaults: `None` is
 /// `undefined`. `/^claude-(opus|sonnet)/` is a case-sensitive prefix
@@ -77,8 +76,8 @@ fn fetch_connect_timeout_ms() -> i64 {
     if n > 0 { n } else { DEFAULT }
 }
 
-/// `PROVIDER_DEFAULTS` (`schema.js:52`). `retry` is
-/// `DEFAULT_RETRY_CONFIG` (`runtimeConfig.js:128`); `timeoutMs` is the
+/// `PROVIDER_DEFAULTS`. `retry` is
+/// `DEFAULT_RETRY_CONFIG`; `timeoutMs` is the
 /// env-dependent constant above.
 fn provider_defaults() -> Value {
     json!({
@@ -199,7 +198,7 @@ fn js_falsy(v: &Value) -> bool {
     }
 }
 
-/// Port of `resolveProvider` (`schema.js:73`):
+/// Port of `resolveProvider`:
 /// `const transport = (entry && entry.transport) || {}` then
 /// `{...PROVIDER_DEFAULTS, ...transport, headers, auth, quirks, retry}`
 /// where the four sub-objects are themselves shallow merges over the
@@ -258,7 +257,7 @@ pub fn resolve_provider(entry: &Value) -> Value {
 
 // ---- shared.js -----------------------------------------------------------------
 
-/// `ANTHROPIC_BETA_BASE_ENGINE` (`shared.js:57`) — redact-thinking is filtered out by
+/// `ANTHROPIC_BETA_BASE_ENGINE` — redact-thinking is filtered out by
 /// `selectAnthropicBeta` when the client asked for summarized thinking.
 const ANTHROPIC_BETA_BASE_ENGINE: [&str; 9] = [
     "claude-code-20250219",
@@ -275,7 +274,7 @@ const ANTHROPIC_BETA_HEAVY_AGENT_ENGINE: [&str; 2] =
     ["advanced-tool-use-2025-11-20", "effort-2025-11-24"];
 const ANTHROPIC_BETA_REDACT_THINKING_ENGINE: &str = "redact-thinking-2026-02-12";
 
-/// Port of `wantsThinkingSummaries` (`shared.js:74`):
+/// Port of `wantsThinkingSummaries`:
 /// `body?.thinking?.display === "summarified"`.
 pub fn wants_thinking_summaries_value(body: Value) -> Result<Value, String> {
     let display = body
@@ -285,7 +284,6 @@ pub fn wants_thinking_summaries_value(body: Value) -> Result<Value, String> {
     Ok(Value::Bool(display == Some("summarized")))
 }
 
-/// Port of `selectAnthropicBeta` (`shared.js:78`).
 ///
 /// `model = ""` / `body = null` defaults apply only to `undefined`; both map to
 /// the same observable result as the defaults here (regex on "" fails, and
@@ -340,8 +338,8 @@ fn fetch_connect_timeout_ms_value() -> i64 {
     if n > 0 { n } else { DEFAULT_ENGINE }
 }
 
-/// `PROVIDER_DEFAULTS` (`schema.js:52`). `retry` is `DEFAULT_RETRY_CONFIG`
-/// (`runtimeConfig.js:128`); `timeoutMs` is the env-dependent constant above.
+/// `PROVIDER_DEFAULTS`. `retry` is `DEFAULT_RETRY_CONFIG`
+/// ; `timeoutMs` is the env-dependent constant above.
 fn provider_defaults_value() -> Value {
     serde_json::json!({
         "baseUrl": "",
@@ -457,7 +455,7 @@ fn get_path_value<'a>(v: &'a Value, key: &str) -> Option<&'a Value> {
     v.as_object().and_then(|o| o.get(key))
 }
 
-/// Port of `resolveProvider` (`schema.js:73`):
+/// Port of `resolveProvider`:
 /// `const transport_ENGINE = (entry && entry.transport) || {}` then
 /// `{...PROVIDER_DEFAULTS, ...transport, headers, auth, quirks, retry}` where
 /// the four sub-objects are themselves shallow merges over the defaults.

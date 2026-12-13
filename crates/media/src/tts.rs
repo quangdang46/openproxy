@@ -24,7 +24,6 @@ pub struct ModelVoice {
     pub voice_id: String,
 }
 
-/// Port of `parseModelVoice` (`open-sse/handlers/ttsProviders/_base.js:30`).
 ///
 /// Semantics for a string `model`:
 /// 1. Falsy `model` (`""` in `&str` terms) → `{ modelId: defaultModel,
@@ -112,7 +111,7 @@ pub fn parse_model_voice(
 
 // ---- getTtsAdapter ------------------------------------------------------------
 
-/// The `SPECIAL_ADAPTERS` keys (`open-sse/handlers/ttsProviders/index.js:17-28`).
+/// The `SPECIAL_ADAPTERS` keys.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum TtsAdapter {
     /// `"google-tts"` — `noAuth: true`.
@@ -161,7 +160,7 @@ impl TtsAdapter {
     }
 }
 
-/// Port of `getTtsAdapter` (`open-sse/handlers/ttsProviders/index.js:29`):
+/// Port of `getTtsAdapter`:
 /// `SPECIAL_ADAPTERS[provider] || null` — a case-sensitive own-key
 /// lookup. Returns `None` where JS yields `null` (and for
 /// `Object.prototype` member keys — see divergences). Every adapter
@@ -184,8 +183,8 @@ pub fn get_tts_adapter(provider: &str) -> Option<TtsAdapter> {
 
 // ---- fetchGeminiVoices ---------------------------------------------------------
 
-/// One entry of the `PREBUILT_VOICES` table (`gemini.js:93-124`) as
-/// returned by `fetchGeminiVoices` (`gemini.js:126`).
+/// One entry of the `PREBUILT_VOICES` table as
+/// returned by `fetchGeminiVoices`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct GeminiVoice {
     pub voice_id: &'static str,
@@ -391,7 +390,7 @@ pub mod custom_transport {
 
     /// First custom model with `type === "stt"`, matching
     /// `providerAlias`/`id`, and a non-blank string `transport` →
-    /// trimmed transport; else `null` (`stt.js:28`).
+    /// trimmed transport; else `null`.
     pub fn resolve_custom_model_transport(
         custom_models: &[Value],
         provider: &str,

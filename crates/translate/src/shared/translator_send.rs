@@ -21,7 +21,7 @@ fn truthy(v: &Value) -> bool {
 }
 
 /// `persistRefreshedCredentials` updateData shaping
-/// (`route.js:7-34`): truthy token fields copy over; `expiresIn`
+/// truthy token fields copy over; `expiresIn`
 /// (truthy) derives `expiresAt` from `now_ms` (JS `Date.now()`),
 /// else an explicit `expiresAt` passes through; providerSpecific
 /// updates merge copilot fields and layer over the connection's.
@@ -97,7 +97,7 @@ fn civil_from_days(z: i64) -> (i64, u32, u32) {
     (if m <= 2 { y + 1 } else { y }, m, d)
 }
 
-/// POST pre-check (`route.js:38`).
+/// POST pre-check.
 pub fn send_precheck(body: &Value) -> Option<Value> {
     let ok = ["provider", "model", "body"]
         .iter()
@@ -109,7 +109,7 @@ pub fn send_precheck(body: &Value) -> Option<Value> {
     }
 }
 
-/// `connections.find(c => c.isActive !== false)` (`route.js:44`).
+/// `connections.find(c => c.isActive !== false)`.
 pub fn first_active_connection(connections: &[Value]) -> Option<Value> {
     connections
         .iter()
@@ -117,7 +117,7 @@ pub fn first_active_connection(connections: &[Value]) -> Option<Value> {
         .cloned()
 }
 
-/// POST credentials projection (`route.js:49`): copilot fields are
+/// POST credentials projection: copilot fields are
 /// lifted out of `providerSpecificData`.
 pub fn project_credentials(connection: &Value) -> Value {
     let get = |k: &str| connection.get(k).cloned().unwrap_or(Value::Null);
@@ -181,7 +181,7 @@ fn now_ms() -> i64 {
 }
 
 /// POST handler over an injected store + executor
-/// (`route.js:36-91`): pre-check, first active connection,
+/// pre-check, first active connection,
 /// credentials projection, execute, refresh-and-retry once on
 /// 401/403 (persisting refreshed credentials via
 /// `refreshed_update_data` + the store), then the SSE body on

@@ -1,7 +1,7 @@
 #![forbid(unsafe_code)]
 
 //! Port of `src/app/api/oauth/kiro/social-authorize/route.js`:
-//! provider guard, PKCE generation (`lib/oauth/utils/pkce.js:31-41`),
+//! provider guard, PKCE generation,
 //! and the Kiro Cognito social login URL
 //! (`lib/oauth/services/kiro.js:133-138` `buildSocialLoginUrl`).
 //! The server route (`oauth_extra_routes::kiro_social_authorize`)
@@ -11,7 +11,7 @@ use base64::Engine as _;
 use serde_json::{Value, json};
 use sha2::Digest as _;
 
-/// Provider guard (`route.js:16-21`): `"google"`/`"github"` only.
+/// Provider guard: `"google"`/`"github"` only.
 pub fn validate_provider(provider: Option<&str>) -> Result<String, Value> {
     match provider {
         Some("google") | Some("github") => Ok(provider.unwrap().to_string()),
@@ -35,7 +35,7 @@ fn random_b64url(bytes: usize) -> String {
     base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(&buf)
 }
 
-/// `KiroService.buildSocialLoginUrl` (`kiro.js:133-138`).
+/// `KiroService.buildSocialLoginUrl`.
 pub fn build_social_login_url(provider: &str, code_challenge: &str, state: &str) -> String {
     let idp = if provider == "google" {
         "Google"
@@ -72,7 +72,7 @@ fn provider_from_request(request: &Value) -> Option<String> {
     None
 }
 
-/// GET handler (`route.js:11-38`): PKCE + social login URL.
+/// GET handler: PKCE + social login URL.
 /// Invalid provider returns the oracle 400 shape as a value
 /// (`{error, status: 400}`), mirroring `validate_provider`.
 pub async fn get(request: Value) -> Result<Value, String> {

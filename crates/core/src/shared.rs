@@ -4,12 +4,12 @@
 //! (`SHORT_ID_CHARS`/`SHORT_ID_LENGTH`, `generateShortId`'s index
 //! rule); tunnel state file IO and DNS/internet probes stay JS.
 
-/// `SHORT_ID_LENGTH = 6` (`state.js:8`).
+/// `SHORT_ID_LENGTH = 6`.
 pub const SHORT_ID_LENGTH: usize = 6;
 /// `SHORT_ID_CHARS` (`state.js:9`, 31 chars, no `o`/`0`/`1`/`l`).
 pub const SHORT_ID_CHARS: &str = "abcdefghijklmnpqrstuvwxyz23456789";
 
-/// `generateShortId()` char pick (`state.js:33`):
+/// `generateShortId` char pick:
 /// `chars[floor(random() * len)]` for each of 6 positions.
 /// Randomness is injected (JS `Math.random`); values ≥ 1 clamp to
 /// the last char exactly like the floored index would overflow —

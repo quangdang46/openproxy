@@ -965,13 +965,11 @@ fn sha256_hex(bytes: &[u8]) -> String {
 
 // ---- ported exports ------------------------------------------------------------
 
-/// Port of `generateMachineId` (`open-sse/shared/qoder/cosy.js:98`).
 pub fn generate_machine_id(entropy: Option<Value>) -> Result<Value, String> {
     let mut ent = Entropy::new(entropy.as_ref());
     Ok(Value::String(ent.uuid()))
 }
 
-/// Port of `deriveMachineId` (`open-sse/shared/qoder/cosy.js:113`).
 pub fn derive_machine_id(seed: Value, entropy: Option<Value>) -> Result<Value, String> {
     if !js_truthy(&seed) {
         return generate_machine_id(entropy);
@@ -1009,7 +1007,6 @@ fn compute_sig_path(request_url: &Value) -> Result<String, String> {
     Ok(path.strip_prefix("/algo").unwrap_or(path).to_string())
 }
 
-/// Port of `buildCosyHeaders` (`open-sse/shared/qoder/cosy.js:140`).
 pub fn build_cosy_headers(
     body: Value,
     request_url: Value,

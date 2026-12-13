@@ -61,34 +61,34 @@ pub fn push_log(entry: Value) {
     global_log_buffer().push(entry);
 }
 
-/// GET envelope over an injected buffer (`route.js:9`).
+/// GET envelope over an injected buffer.
 pub fn get_from(buffer: &ConsoleLogBuffer) -> Value {
     get_envelope(&Value::Array(buffer.logs()))
 }
 
-/// DELETE over an injected buffer (`route.js:19`): clears and
+/// DELETE over an injected buffer: clears and
 /// returns the success envelope.
 pub fn delete_from(buffer: &ConsoleLogBuffer) -> Value {
     buffer.clear();
     delete_envelope()
 }
 
-/// GET success envelope (`route.js:9`).
+/// GET success envelope.
 pub fn get_envelope(logs: &Value) -> Value {
     json!({"success": true, "logs": logs})
 }
 
-/// DELETE success envelope (`route.js:19`).
+/// DELETE success envelope.
 pub fn delete_envelope() -> Value {
     json!({"success": true})
 }
 
-/// GET handler (`route.js:7-15`): the global capture buffer.
+/// GET handler: the global capture buffer.
 pub async fn get() -> Result<Value, String> {
     Ok(get_from(global_log_buffer()))
 }
 
-/// DELETE handler (`route.js:17-24`): clears the global buffer.
+/// DELETE handler: clears the global buffer.
 pub async fn delete() -> Result<Value, String> {
     Ok(delete_from(global_log_buffer()))
 }

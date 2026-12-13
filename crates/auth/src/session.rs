@@ -36,7 +36,7 @@ fn truthy(v: Option<&Value>) -> bool {
     }
 }
 
-/// Response shaping (`route.js:13-48`). `oidc_configured` /
+/// Response shaping. `oidc_configured` /
 /// `saml_configured` are the JS-side `isOidcConfigured(settings)` /
 /// `isSamlConfigured(settings)` verdicts.
 pub fn shape_auth_status(
@@ -138,7 +138,7 @@ pub fn shape_auth_status(
     Value::Object(m)
 }
 
-/// Catch fallback (`route.js:50-68`): fixed `"Password user"` shape.
+/// Catch fallback: fixed `"Password user"` shape.
 pub fn shape_auth_status_fallback() -> Value {
     json!({
         "requireLogin": true,
@@ -163,7 +163,7 @@ pub fn shape_auth_status_fallback() -> Value {
 
 // ---- Require-login settings shaping ----
 
-/// GET success shaping (`route.js:7-11`): `requireLogin` and
+/// GET success shaping: `requireLogin` and
 /// `tunnelDashboardAccess` default true (`!== false`); URLs fall
 /// back to `""` via JS `||`.
 pub fn shape_require_login(settings: &Value) -> Value {
@@ -187,7 +187,7 @@ pub fn shape_require_login(settings: &Value) -> Value {
     })
 }
 
-/// GET catch fallback (`route.js:13`): always
+/// GET catch fallback: always
 /// `{ requireLogin: true }` with status 200.
 pub fn shape_require_login_fallback() -> Value {
     json!({"requireLogin": true})
@@ -198,25 +198,25 @@ pub fn shape_require_login_fallback() -> Value {
 /// (`route.js:8-10`).
 pub const EXTRA_COOKIES_TO_DELETE: [&str; 3] = ["oidc_state", "oidc_nonce", "oidc_code_verifier"];
 
-/// Success body (`route.js:11`).
+/// Success body.
 pub fn logout_success() -> Value {
     json!({"success": true})
 }
 
-/// `Cache-Control` header for the logout response (`route.js:11`).
+/// `Cache-Control` header for the logout response.
 pub fn logout_cache_control() -> &'static str {
     "no-store"
 }
 
 // ---- Reset-password payload/response ----
 
-/// Update payload (`route.js:8`): `{ password: null }`.
+/// Update payload: `{ password: null }`.
 pub fn reset_password_update() -> Value {
     json!({"password": null})
 }
 
-/// Success response (`route.js:9`): `{ success: true }`. Never
-/// returns the default literal (`route.js:5`).
+/// Success response: `{ success: true }`. Never
+/// returns the default literal.
 pub fn reset_password_success() -> Value {
     json!({"success": true})
 }
@@ -251,7 +251,7 @@ fn updated_key(c: &Value) -> String {
         .to_string()
 }
 
-/// The `existing` match (`route.js:61`): by email when an email is
+/// The `existing` match: by email when an email is
 /// present, else the single row when there is exactly one.
 pub fn existing_web_login_row(rows: &[Value], email: &str) -> Option<Value> {
     if !email.is_empty() {
@@ -265,7 +265,7 @@ pub fn existing_web_login_row(rows: &[Value], email: &str) -> Option<Value> {
     }
 }
 
-/// Duplicate rows to delete (`route.js:77`): same email as the
+/// Duplicate rows to delete: same email as the
 /// kept row, different id; empty email deletes nothing.
 pub fn duplicate_web_login_rows(rows: &[Value], kept_id: &Value, email: &str) -> Vec<Value> {
     if email.is_empty() {
@@ -580,7 +580,6 @@ fn null_kind(v: &Value) -> &'static str {
 // src/lib/comboPresets.js
 // ---------------------------------------------------------------------------
 
-/// Port of `isValidComboPresetName` (`src/lib/comboPresets.js:26`).
 pub fn is_valid_combo_preset_name(name: String) -> Result<bool, String> {
     // /^[a-zA-Z0-9_.\-]+$/ — ASCII class; non-ASCII units never match.
     Ok(!name.is_empty()
@@ -594,7 +593,6 @@ pub fn is_valid_combo_preset_name(name: String) -> Result<bool, String> {
 // `normalizeProviderSpecificData`; the `AI_PROVIDERS`-dependent exports stay JS)
 // ---------------------------------------------------------------------------
 
-/// Port of `isXaiModel` (`src/lib/providerNormalization.js:8`).
 pub fn is_xai_model(model_id: String) -> Result<bool, String> {
     // `/^grok[-_]/i.test(modelId.trim())`
     let t = js_trim(&model_id);
@@ -646,7 +644,6 @@ fn js_spread(v: &Value) -> Map<String, Value> {
     out
 }
 
-/// Port of `normalizeProviderSpecificData` (`src/lib/providerNormalization.js:27`).
 pub fn normalize_provider_specific_data(
     provider: Value,
     body: Option<Value>,
@@ -1384,7 +1381,6 @@ fn restore_previous_subagent(toml: &str, r#type: &str) -> String {
     )
 }
 
-/// Port of `parseGrokBuildConfig` (`src/lib/grokBuildConfig.js:171`).
 pub fn parse_grok_build_config(toml: Value) -> Result<Value, String> {
     let t = toml_arg(&toml)?;
     let mut subagent_models = Map::new();
@@ -1418,7 +1414,6 @@ pub fn parse_grok_build_config(toml: Value) -> Result<Value, String> {
     Ok(Value::Object(out))
 }
 
-/// Port of `applyGrokBuildConfig` (`src/lib/grokBuildConfig.js:194`).
 pub fn apply_grok_build_config(toml: Value, arg1: Value) -> Result<Value, String> {
     // JS destructures the second parameter before the body runs — a
     // null/undefined arg throws before `toml.match` is ever reached.
@@ -1491,7 +1486,6 @@ pub fn apply_grok_build_config(toml: Value, arg1: Value) -> Result<Value, String
     Ok(Value::String(next))
 }
 
-/// Port of `resetGrokBuildConfig` (`src/lib/grokBuildConfig.js:234`).
 pub fn reset_grok_build_config(toml: Value) -> Result<Value, String> {
     let mut next = toml_arg(&toml)?;
     for r#type in GROK_SUBAGENT_TYPES {
@@ -1503,7 +1497,6 @@ pub fn reset_grok_build_config(toml: Value) -> Result<Value, String> {
     Ok(Value::String(collapse_blank_lines(&next)))
 }
 
-/// Port of `getGrokSubagentSlot` (`src/lib/grokBuildConfig.js:245`).
 pub fn get_grok_subagent_slot(r#type: Value) -> Result<Value, String> {
     // `GROK_SUBAGENT_TYPES.includes(type)` — SameValueZero; strings only here.
     if let Some(s) = js_str(&r#type)
@@ -1541,7 +1534,6 @@ fn mimo_base_for(region_key: &str) -> &'static str {
         .unwrap_or("https://mimo-server-sgp.xiaomimimo.com")
 }
 
-/// Port of `resolveMimoRegionBase` (`src/lib/mimoLoginSession.js:57`).
 pub fn resolve_mimo_region_base(region: Value) -> Result<Value, String> {
     // `String(region || "").toLowerCase()`
     let raw = js_or(&region, Value::String(String::new()));
@@ -1549,7 +1541,6 @@ pub fn resolve_mimo_region_base(region: Value) -> Result<Value, String> {
     Ok(Value::String(mimo_base_for(&s).to_string()))
 }
 
-/// Port of `originOf` (`src/lib/mimoLoginSession.js:68`).
 pub fn origin_of(request: Value) -> Result<Value, String> {
     if request.is_null() {
         return Err(type_error_read("null", "nextUrl"));
@@ -1588,7 +1579,6 @@ pub fn origin_of(request: Value) -> Result<Value, String> {
         .unwrap_or_else(|| Value::String("http://localhost:20131".into())))
 }
 
-/// Port of `clearedSessionCookie` (`src/lib/mimoLoginSession.js:188`).
 pub fn cleared_session_cookie() -> Result<Value, String> {
     Ok(Value::String(format!(
         "{SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0"
@@ -1701,7 +1691,6 @@ fn keep_on_overflow(name: &str) -> bool {
     false
 }
 
-/// Port of `encodeSessionCookie` (`src/lib/mimoLoginSession.js:112`).
 pub fn encode_session_cookie(sess: Value) -> Result<Value, String> {
     // `sess.jar.values()` — TypeErrors mirror V8.
     if sess.is_null() {
@@ -1775,7 +1764,6 @@ pub fn encode_session_cookie(sess: Value) -> Result<Value, String> {
     Ok(Value::String(format!("v2.{}", b64url_encode(&payload))))
 }
 
-/// Port of `decodeSessionCookie` (`src/lib/mimoLoginSession.js:123`).
 pub fn decode_session_cookie(value: Value) -> Result<Value, String> {
     if !js_truthy(&value) {
         return Ok(Value::Null);
@@ -1918,7 +1906,6 @@ fn js_prop_key(v: &Value) -> String {
     }
 }
 
-/// Port of `sessionFromRequest` (`src/lib/mimoLoginSession.js:157`).
 ///
 /// `request.cookies?.get` and `request.headers?.get` are functions — they can
 /// never cross the wire — so for every representable request the cookie read
@@ -1933,7 +1920,7 @@ pub fn session_from_request(request: Value) -> Result<Value, String> {
     Ok(Value::Null)
 }
 
-/// `domainMatch(cookieDomain, host)` (`src/lib/mimoLoginSession.js:193`).
+/// `domainMatch(cookieDomain, host)`.
 fn domain_match(cookie_domain: &Value, host: &str) -> bool {
     let d_raw = js_or(cookie_domain, Value::String(String::new()));
     let d = js_to_string(&d_raw)
@@ -1945,7 +1932,6 @@ fn domain_match(cookie_domain: &Value, host: &str) -> bool {
     h == d || h.ends_with(&format!(".{d}"))
 }
 
-/// Port of `readSessionIdentity` (`src/lib/mimoLoginSession.js:260`).
 pub fn read_session_identity(sess: Value) -> Result<Value, String> {
     if sess.is_null() {
         return Err(type_error_read("null", "jar"));
@@ -2069,7 +2055,6 @@ fn strip_protocol(s: &str) -> String {
     s.to_string()
 }
 
-/// Port of `rewriteMimoBases` (`src/lib/mimoLoginSession.js:358`).
 pub fn rewrite_mimo_bases(
     text: Value,
     direction: Value,
@@ -2184,7 +2169,6 @@ pub fn rewrite_mimo_bases(
     Ok(Value::String(out))
 }
 
-/// Port of `deRewriteUrl` (`src/lib/mimoLoginSession.js:415`).
 pub fn de_rewrite_url(
     raw_url: Value,
     origin: Value,
@@ -2198,7 +2182,6 @@ pub fn de_rewrite_url(
     )
 }
 
-/// Port of `isAccountProxyPath` (`src/lib/mimoLoginSession.js:419`).
 /// The TypeError V8 raises for `recv.method(...)` when `recv` lacks the method:
 /// null/undefined report a missing property read, everything else "not a function".
 fn js_method_type_error(v: &Value, recv: &str, method: &str) -> String {
@@ -2261,13 +2244,11 @@ pub fn is_account_proxy_path(pathname: Value) -> Result<Value, String> {
     Ok(Value::Bool(!matches))
 }
 
-/// Port of `isMimoTakeoverPath` (`src/lib/mimoLoginSession.js:425`).
 pub fn is_mimo_takeover_path(pathname: Value) -> Result<Value, String> {
     let p = js_string_arg(&pathname, "pathname", "startsWith")?;
     Ok(Value::Bool(p.starts_with("/__mimo_login/mimo/")))
 }
 
-/// Port of `takeoverUpstreamPath` (`src/lib/mimoLoginSession.js:430`).
 pub fn takeover_upstream_path(pathname: Value) -> Result<Value, String> {
     // `pathname.slice(...)`: strings slice by UTF-16 units; arrays fall through
     // to `Array.prototype.slice(21)` and the result is always truthy.

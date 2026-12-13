@@ -1,11 +1,11 @@
 // ===== `rust/api-combos` (micro-crate `api-combos`) =====
 //! Pure core of `src/app/api/combos/route.js`: name validation
-//! (`route.js:7,26-33`) and POST body shaping (`route.js:41`).
+//! (`route.js:7,26-33`) and POST body shaping.
 //! GET/POST handlers need DB.
 
 use serde_json::{Map, Value, json};
 
-/// `VALID_NAME_REGEX = /^[a-zA-Z0-9_.\-]+$/` (`route.js:7`).
+/// `VALID_NAME_REGEX = /^[a-zA-Z0-9_.\-]+$/`.
 /// JS `RegExp.test` coerces its argument via `String()` first.
 pub fn valid_combo_name(name: &Value) -> bool {
     let s = match name {
@@ -30,8 +30,8 @@ fn js_truthy(v: Option<&Value>) -> bool {
     }
 }
 
-/// POST validation core (`route.js:26-33`): required-name check,
-/// then format check. Duplicate-name check (`route.js:36-39`) is
+/// POST validation core: required-name check,
+/// then format check. Duplicate-name check is
 /// DB IO and needs DB. Returns the error object or null.
 pub fn validate_combo_name(body: &Value) -> Option<Value> {
     let name = body.get("name");
@@ -44,7 +44,7 @@ pub fn validate_combo_name(body: &Value) -> Option<Value> {
     None
 }
 
-/// Duplicate-name verdict (`route.js:36-39`): a truthy existing
+/// Duplicate-name verdict: a truthy existing
 /// combo means `"Combo name already exists"`.
 pub fn combo_duplicate_error_create(existing: Option<&Value>) -> Option<Value> {
     if js_truthy(existing) {
@@ -54,7 +54,7 @@ pub fn combo_duplicate_error_create(existing: Option<&Value>) -> Option<Value> {
     }
 }
 
-/// POST body shaping (`route.js:41`): `{ name, models: models || [], kind: kind || null }`.
+/// POST body shaping: `{ name, models: models || [], kind: kind || null }`.
 pub fn shape_create_combo(body: &Value) -> Value {
     let models = match body.get("models") {
         Some(v) if js_truthy(Some(v)) => v.clone(),
@@ -94,10 +94,10 @@ pub async fn post(request: Value) -> Result<Value, String> {
 // ===== `rust/combos-id` (micro-crate `combos-id`) =====
 // Pure core of `src/app/api/combos/[id]/route.js`: PUT name
 // validation (`route.js:6,32-35`), duplicate verdict excluding
-// self (`route.js:39-41`), and rotation-reset name selection
+// self, and rotation-reset name selection
 // (`route.js:53-54,74`). Handlers need DB.
 
-/// PUT format check (`route.js:32-35`): only when `body.name` is
+/// PUT format check: only when `body.name` is
 /// truthy. Duplicate check is DB IO (needs DB); see
 /// `combo_duplicate_error_update`. Returns the error object or null.
 pub fn validate_update_name(body: &Value) -> Option<Value> {
@@ -108,7 +108,7 @@ pub fn validate_update_name(body: &Value) -> Option<Value> {
     None
 }
 
-/// Duplicate verdict (`route.js:39-41`): existing combo with a
+/// Duplicate verdict: existing combo with a
 /// different id (`existing.id !== id`, strict) blocks the rename;
 /// same-id or no existing combo is fine.
 pub fn combo_duplicate_error_update(existing: Option<&Value>, id: &Value) -> Option<Value> {
@@ -119,7 +119,7 @@ pub fn combo_duplicate_error_update(existing: Option<&Value>, id: &Value) -> Opt
     None
 }
 
-/// Rotation-reset names after PUT (`route.js:53-54`): the previous
+/// Rotation-reset names after PUT: the previous
 /// name (when truthy) and the new name when it differs from the
 /// previous one. The server combo handlers perform the resets via
 /// `search_combo::reset_combo_rotation_names` after a successful PUT.
@@ -136,7 +136,7 @@ pub fn rotation_reset_names(prev: Option<&Value>, combo: &Value) -> Vec<Value> {
     names
 }
 
-/// Rotation-reset name after DELETE (`route.js:74`): `prev?.name`
+/// Rotation-reset name after DELETE: `prev?.name`
 /// when truthy.
 pub fn delete_reset_name(prev: Option<&Value>) -> Option<Value> {
     let name = prev.and_then(|p| p.get("name"));

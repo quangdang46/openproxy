@@ -174,7 +174,7 @@ fn frame(json_text: &str) -> String {
     out
 }
 
-/// Port of `sseChunk` (`sse.js:1`): `` `data: ${JSON.stringify(data)}\n\n` ``.
+/// `` `data: ${JSON.stringify(data)}\n\n` ``.
 ///
 /// `None` models a missing/`undefined` argument — JS `JSON.stringify(
 /// undefined)` yields `undefined`, which the template prints as the
@@ -190,7 +190,6 @@ pub fn sse_chunk(data: Option<&Value>) -> String {
     }
 }
 
-/// Port of `chatChunkSse` (`sse.js:6`).
 ///
 /// Builds `{id, object:"chat.completion.chunk", created, model,
 /// choices:[{index:0, delta, finish_reason}]}` with the JS literal key

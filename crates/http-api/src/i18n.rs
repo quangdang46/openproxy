@@ -82,7 +82,6 @@ fn js_str_eq(value: &Value, literal: &str) -> bool {
     js_string_units(value).is_some_and(|u| u == literal.encode_utf16().collect::<Vec<u16>>())
 }
 
-/// Port of `normalizeLocale` (`src/i18n/config.js:79`).
 ///
 /// The source is a chain of `===` checks: `"zh"` and `"zh-CN"` both map to
 /// `"zh-CN"`, every other supported tag maps to itself, and anything that is
@@ -105,7 +104,6 @@ pub fn normalize_locale_value(locale: Value) -> Result<Value, String> {
     Ok(json!(DEFAULT_LOCALE))
 }
 
-/// Port of `isSupportedLocale` (`src/i18n/config.js:188`).
 ///
 /// `LOCALES.includes(locale)` — `Array.prototype.includes` uses
 /// SameValueZero, and every element is a string, so this is true exactly
@@ -124,10 +122,10 @@ pub fn is_supported_locale_value(locale: Value) -> Result<Value, String> {
 // ===== typed API from `rust/i18n/src/lib.rs` =====
 pub const DEFAULT_LOCALE: &str = "en";
 
-/// `LOCALE_COOKIE` (`config.js`).
+/// `LOCALE_COOKIE`.
 pub const LOCALE_COOKIE: &str = "locale";
 
-/// `LOCALES` (`config.js:1-37`) — supported locale tags, in declaration
+/// `LOCALES` — supported locale tags, in declaration
 /// order (the order is part of the data even though
 /// [`is_supported_locale`] only needs membership).
 pub const LOCALES: &[&str] = &[
@@ -136,7 +134,7 @@ pub const LOCALES: &[&str] = &[
     "hu", "fi", "da", "no", "fa",
 ];
 
-/// `LOCALE_NAMES` (`config.js:41-77`) — display names per locale tag.
+/// `LOCALE_NAMES` — display names per locale tag.
 pub const LOCALE_NAMES: &[(&str, &str)] = &[
     ("en", "English"),
     ("vi", "Tiếng Việt"),
@@ -175,7 +173,6 @@ pub const LOCALE_NAMES: &[(&str, &str)] = &[
     ("fa", "فارسی"),
 ];
 
-/// Port of `normalizeLocale` (`src/i18n/config.js:79`).
 ///
 /// Returns `"zh-CN"` for `"zh"`/`"zh-CN"`, the input itself when it is a
 /// [`LOCALES`] member, and [`DEFAULT_LOCALE`] otherwise. The return value
@@ -190,7 +187,6 @@ pub fn normalize_locale(locale: &str) -> &str {
     DEFAULT_LOCALE
 }
 
-/// Port of `isSupportedLocale` (`src/i18n/config.js:188`).
 ///
 /// `LOCALES.includes(locale)` — true exactly for a [`LOCALES`] member.
 /// `"zh"` is not a member (see [`normalize_locale`]).

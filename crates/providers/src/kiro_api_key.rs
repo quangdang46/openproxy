@@ -2,7 +2,7 @@
 
 use serde_json::{Value, json};
 
-/// POST validation (`route.js:15-20`): string, non-blank after trim.
+/// POST validation: string, non-blank after trim.
 pub fn validate_api_key_input(body: &Value) -> Result<String, Value> {
     match body.get("apiKey") {
         Some(Value::String(s)) if !s.trim().is_empty() => Ok(s.clone()),
@@ -10,7 +10,7 @@ pub fn validate_api_key_input(body: &Value) -> Result<String, Value> {
     }
 }
 
-/// `region || "us-east-1"` (`route.js:27`).
+/// `region || "us-east-1"`.
 pub fn resolve_region(body: &Value) -> String {
     match body.get("region") {
         Some(Value::String(s)) if !s.is_empty() => s.clone(),
@@ -18,7 +18,7 @@ pub fn resolve_region(body: &Value) -> String {
     }
 }
 
-/// DB payload shaping (`route.js:35-49`) over the validated
+/// DB payload shaping over the validated
 /// credential + extracted email (caller-supplied): profileArn rides
 /// in psd only when truthy (`:43`); `expiresAtMs` is the
 /// `now_ms + 365d` horizon (`:40`).
@@ -48,7 +48,7 @@ pub fn build_connection_payload(credential: &Value, email: Option<&Value>, now_m
     })
 }
 
-/// POST success body (`route.js:51-58`).
+/// POST success body.
 pub fn success_body(connection: &Value) -> Value {
     json!({"success": true, "connection": {
         "id": connection.get("id").cloned().unwrap_or(Value::Null),
@@ -74,7 +74,7 @@ pub fn validation_request(api_key: &str, region: &str) -> Value {
     )
 }
 
-/// POST core with injected store + transport (`api-key/route.js`):
+/// POST core with injected store + transport:
 /// validate key against Amazon Q catalog, persist connection.
 /// Upstream failure returns the route's opaque 500 body.
 pub fn post_with(

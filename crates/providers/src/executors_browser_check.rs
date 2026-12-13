@@ -50,7 +50,6 @@ fn lowercased(message: &Value) -> Result<String, String> {
     Err("TypeError: message.toLowerCase is not a function".to_string())
 }
 
-/// Port of `isMissingBrowserExecutable` (`open-sse/executors/browserExecutableCheck.js:9`).
 pub fn is_missing_browser_executable(
     message: serde_json::Value,
 ) -> Result<serde_json::Value, String> {
@@ -66,7 +65,6 @@ pub fn is_missing_browser_executable(
     ))
 }
 
-/// Port of `isMissingDisplay` (`open-sse/executors/browserExecutableCheck.js:61`).
 pub fn is_missing_display(message: serde_json::Value) -> Result<serde_json::Value, String> {
     if !js_truthy(&message) {
         return Ok(Value::Bool(false));

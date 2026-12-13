@@ -2,8 +2,8 @@
 
 //! Grok TLS client — port of oracle
 //! `js/9router/open-sse/services/grokTlsClient.js` with real
-//! BoringSSL Chrome impersonation (round 5; round 4 was a
-//! Chrome-ordered rustls profile whose JA3/JA4 did not match Chrome).
+//! BoringSSL Chrome impersonation (a Chrome-ordered rustls
+//! profile's JA3/JA4 did not match Chrome).
 //!
 //! Oracle behavior (evidence): grok.com sits behind Cloudflare
 //! Enterprise, which rejects Node's native TLS fingerprint even with
@@ -62,8 +62,8 @@
 //! error surfaces as [`GrokTlsUnavailableError`] (oracle 503
 //! semantics). The dependency is unconditional (not feature-gated):
 //! shipping a build without impersonation would silently lose grok
-//! parity, and an erroring stub would be worse than the round-4
-//! client. Build machines need cmake, perl, and a C/C++ compiler
+//! parity, and an erroring stub would be worse than a
+//! non-impersonating client. Build machines need cmake, perl, and a C/C++ compiler
 //! (btls-sys compiles BoringSSL; measured ~13 min cold on this
 //! 1.5-CPU VM under parallel load, seconds incremental).
 //!
@@ -75,18 +75,16 @@
 
 use std::time::Duration;
 
-/// Oracle `GROK_TLS_BROWSER` (`grokTlsClient.js:13`).
 pub const GROK_TLS_BROWSER: &str = "chrome_146";
-/// Oracle `GROK_TLS_OS` (`grokTlsClient.js:14`).
 pub const GROK_TLS_OS: &str = "macos";
-/// Oracle `GROK_TLS_USER_AGENT` (`grokTlsClient.js:17-18`). Must match
+/// Oracle `GROK_TLS_USER_AGENT`. Must match
 /// the UA of the browser the pasted `cf_clearance` was issued to.
 pub const GROK_TLS_USER_AGENT: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36";
 /// Chrome 146 ALPN offer, actually offered by this client.
 pub const GROK_CHROME_ALPN: &[&str] = &["h2", "http/1.1"];
-/// ALPN actually offered (same as Chrome's since round 5).
+/// ALPN actually offered (same as Chrome's).
 pub const GROK_OFFERED_ALPN: &[&[u8]] = &[b"h2", b"http/1.1"];
-/// Oracle default `timeoutMs` (`grokTlsClient.js:55`).
+/// Oracle default `timeoutMs`.
 pub const GROK_TLS_DEFAULT_TIMEOUT: Duration = Duration::from_millis(120_000);
 /// Measured JA4 of the chrome_146/macOS profile (local ClientHello
 /// capture, 2026-12-12; re-measured by unit test).
@@ -96,7 +94,7 @@ pub const GROK_JA4: &str = "t13d1516h2_8daaf6152771_d8a2da3f94cd";
 pub const GROK_AKAMAI_H2: &str = "1:65536;2:0;4:6291456;6:262144|15663105|0|m,a,s,p";
 
 /// Static Chrome header set sent by the oracle grok-web executor
-/// (`grok-web.js:402-425`), in oracle insertion order. Dynamic
+/// in oracle insertion order. Dynamic
 /// per-request headers (Cookie, Content-Type, Baggage, x-statsig-id,
 /// Browser-Id, x-xai-request-id, traceparent) stay caller-supplied.
 /// `Accept-Encoding` is `gzip, deflate, br` (oracle
@@ -148,7 +146,6 @@ pub fn grok_merged_headers(headers: &[(String, String)]) -> Vec<(String, String)
     merged
 }
 
-/// Port of `isCloudflareChallenge` (`grokTlsClient.js:46`).
 ///
 /// `typeof text === "string" && /just a moment|attention required|cf-mitigated/i.test(text)`.
 /// The `/i` flag uses Unicode simple case folding; the patterns are ASCII so a
@@ -174,7 +171,7 @@ pub fn is_cloudflare_challenge_str(text: &str) -> bool {
         || lower.contains("cf-mitigated")
 }
 
-/// Oracle `GrokTlsUnavailableError` (`grokTlsClient.js:38-43`): the
+/// Oracle `GrokTlsUnavailableError`: the
 /// TLS-impersonating transport is unavailable; executor maps it to
 /// HTTP 503 `TLS_CLIENT_UNAVAILABLE`. Produced when client
 /// construction or the fetch itself fails — never a silent downgrade
@@ -279,7 +276,7 @@ pub struct GrokTlsResponse {
 }
 
 /// `grokTlsFetch(url, {method, headers, body, timeoutMs})`
-/// (`grokTlsClient.js:55-90`) over the impersonating client above.
+///  over the impersonating client above.
 pub async fn grok_tls_fetch(
     url: &str,
     method: &str,

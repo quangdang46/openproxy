@@ -595,7 +595,6 @@ fn generate_crc(machine_id: &str, key_id: &str) -> String {
     digest[..4].iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// Port of `parseApiKey` (`src/shared/utils/apiKey.js:49`).
 pub fn parse_api_key(api_key: String) -> Result<Option<serde_json::Value>, String> {
     if api_key.is_empty() || !api_key.starts_with("sk-") {
         return Ok(None);
@@ -622,14 +621,12 @@ pub fn parse_api_key(api_key: String) -> Result<Option<serde_json::Value>, Strin
     Ok(None)
 }
 
-/// Port of `verifyApiKeyCrc` (`src/shared/utils/apiKey.js:78`).
 pub fn verify_api_key_crc(api_key: String) -> Result<bool, String> {
     // parseApiKey already validates the CRC for the new format; old format
     // has no CRC and is valid once parsed.
     Ok(parse_api_key(api_key)?.is_some())
 }
 
-/// Port of `isNewFormatKey` (`src/shared/utils/apiKey.js:94`).
 pub fn is_new_format_key(api_key: String) -> Result<bool, String> {
     Ok(parse_api_key(api_key)?
         .and_then(|v| safe_prop(&v, "isNewFormat").cloned())
@@ -688,7 +685,6 @@ fn has_llm_pipe_prefix(line: &str) -> bool {
     lower(a, 'l') && lower(b, 'l') && lower(c, 'm') && d == '|' as u16
 }
 
-/// Port of `planBulkAdd` (`src/shared/utils/bulkAdd.js:65`).
 pub fn plan_bulk_add(
     lines: Vec<String>,
     existing_names: Option<serde_json::Value>,
@@ -763,7 +759,6 @@ pub fn plan_bulk_add(
 
 // ---- cn.js --------------------------------------------------------------------
 
-/// Port of `cn` (`src/shared/utils/cn.js:4`).
 pub fn cn(classes: Option<Vec<serde_json::Value>>) -> Result<serde_json::Value, String> {
     // classes.filter(Boolean).join(" ").replace(/\s+/g," ").trim()
     let mut joined: Vec<u16> = Vec::new();
@@ -784,7 +779,6 @@ pub fn cn(classes: Option<Vec<serde_json::Value>>) -> Result<serde_json::Value, 
 
 // ---- connectionStatus.js --------------------------------------------------------
 
-/// Port of `getStatusVariant` (`src/shared/utils/connectionStatus.js:1`).
 pub fn get_status_variant(
     is_active: serde_json::Value,
     effective_status: serde_json::Value,
@@ -804,7 +798,6 @@ pub fn get_status_variant(
     Ok(Value::String("default".into()))
 }
 
-/// Port of `getDeactivatedProviderIds` (`src/shared/utils/connectionStatus.js:14`).
 pub fn get_deactivated_provider_ids(
     connections: serde_json::Value,
 ) -> Result<serde_json::Value, String> {
@@ -899,7 +892,6 @@ pub fn get_deactivated_provider_ids(
 
 // ---- index.js ------------------------------------------------------------------
 
-/// Port of `getErrorCode` (`src/shared/utils/index.js:20`).
 pub fn get_error_code(last_error: String) -> Result<Option<String>, String> {
     if last_error.is_empty() {
         return Ok(None);
@@ -960,12 +952,10 @@ fn normalize_allow_entries(list: &Value) -> Vec<Value> {
     out
 }
 
-/// Port of `normalizeAllowList` (`src/shared/utils/keyAccess.js:13`).
 pub fn normalize_allow_list(list: serde_json::Value) -> Result<serde_json::Value, String> {
     Ok(Value::Array(normalize_allow_entries(&list)))
 }
 
-/// Port of `keyAccessFromColumns` (`src/shared/utils/keyAccess.js:36`).
 pub fn key_access_from_columns(
     restricted_col: serde_json::Value,
     allow_col: serde_json::Value,
@@ -997,7 +987,6 @@ pub fn key_access_from_columns(
     Ok(Value::Object(o))
 }
 
-/// Port of `keyAccessToColumns` (`src/shared/utils/keyAccess.js:47`).
 pub fn key_access_to_columns(access: serde_json::Value) -> Result<serde_json::Value, String> {
     // `access || KEY_ACCESS_UNRESTRICTED`
     let value = if js_truthy(&access) {
@@ -1027,7 +1016,6 @@ pub fn key_access_to_columns(access: serde_json::Value) -> Result<serde_json::Va
 const KEY_ACCESS_MAX_ENTRIES: usize = 200;
 const KEY_ACCESS_MAX_ENTRY_LENGTH: usize = 256;
 
-/// Port of `validateKeyAccessInput` (`src/shared/utils/keyAccess.js:60`).
 pub fn validate_key_access_input(input: serde_json::Value) -> Result<serde_json::Value, String> {
     let err = |msg: String| {
         let mut o = Map::new();
@@ -1202,7 +1190,6 @@ impl JsMap {
     }
 }
 
-/// Port of `applyQoderModelNames` (`src/shared/utils/providerCustomModels.js:5`).
 pub fn apply_qoder_model_names(
     models: serde_json::Value,
     custom_models: serde_json::Value,
@@ -1268,7 +1255,6 @@ pub fn apply_qoder_model_names(
     Ok(Value::Array(out))
 }
 
-/// Port of `getProviderCustomModelRows` (`src/shared/utils/providerCustomModels.js:13`).
 pub fn get_provider_custom_model_rows(
     arg0: serde_json::Value,
 ) -> Result<serde_json::Value, String> {
@@ -1533,7 +1519,6 @@ fn set_items(iterable: &Value) -> Result<Vec<Value>, String> {
     }
 }
 
-/// Port of `filterProxyPools` (`src/shared/utils/proxyPoolSelection.js:1`).
 pub fn filter_proxy_pools(
     pools: serde_json::Value,
     status: serde_json::Value,
@@ -1567,7 +1552,6 @@ fn visible_ids<'a>(pool_items: &'a [Value], selected: &[Value]) -> Result<Vec<&'
     Ok(out)
 }
 
-/// Port of `getVisibleProxyPoolSelection` (`src/shared/utils/proxyPoolSelection.js:8`).
 pub fn get_visible_proxy_pool_selection(
     pools: serde_json::Value,
     selected_ids: serde_json::Value,
@@ -1586,7 +1570,6 @@ pub fn get_visible_proxy_pool_selection(
     Ok(Value::Array(ids.into_iter().cloned().collect()))
 }
 
-/// Port of `updateProxyPoolSelection` (`src/shared/utils/proxyPoolSelection.js:13`).
 pub fn update_proxy_pool_selection(
     pools: serde_json::Value,
     selected_ids: serde_json::Value,
@@ -1683,7 +1666,6 @@ pub fn update_proxy_pool_selection(
 
 // ---- selectableModels.js ---------------------------------------------------------
 
-/// Port of `collectModelValues` (`src/shared/utils/selectableModels.js:369`).
 pub fn collect_model_values(groups: serde_json::Value) -> Result<serde_json::Value, String> {
     // `Object.values(groups || {})`
     let src = if js_truthy(&groups) {

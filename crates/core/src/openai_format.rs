@@ -494,7 +494,6 @@ fn default_parameters() -> Value {
     Value::Object(p)
 }
 
-/// Port of `filterToOpenAIFormat` (`openai.js:10`).
 /// `opts` arrives as a plain `Value` (not `Option`) so explicit `null`
 /// stays distinguishable from `undefined`: JS `opts = {}` defaults only on
 /// undefined; `null.preserveCacheControl` throws.
@@ -802,7 +801,6 @@ pub fn filter_to_open_ai_format_value(body: Value, opts: Value) -> Result<Value,
 // cannot carry `#![forbid(unsafe_code)]` until that feature is
 // deleted.
 
-/// Port of `filterToOpenAIFormat` (`openai.js:58`).
 ///
 /// Mutates `body` in place — `messages`, `tools` and `tool_choice`
 /// exactly as the JS original (and its N-API adapter's copy-back)

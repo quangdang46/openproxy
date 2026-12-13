@@ -3,7 +3,7 @@
 use serde_json::{Value, json};
 
 /// `body?.cliProxyAuth ?? body?.auth ?? body?.json ?? body`
-/// (`route.js:12`): first non-null/undefined, else the body itself.
+/// first non-null/undefined, else the body itself.
 pub fn select_raw_auth(body: &Value) -> Value {
     for key in ["cliProxyAuth", "auth", "json"] {
         match body.get(key) {
@@ -14,7 +14,7 @@ pub fn select_raw_auth(body: &Value) -> Value {
     body.clone()
 }
 
-/// DB payload shaping (`route.js:15-24`) over the normalized
+/// DB payload shaping over the normalized
 /// auth (caller computed `normalizeKiroExternalIdpAuth`).
 pub fn build_connection_payload(token_data: &Value) -> Value {
     json!({
@@ -32,7 +32,7 @@ pub fn build_connection_payload(token_data: &Value) -> Value {
     })
 }
 
-/// POST success body (`route.js:26-33`).
+/// POST success body.
 pub fn success_body(connection: &Value) -> Value {
     json!({"success": true, "connection": {
         "id": connection.get("id").cloned().unwrap_or(Value::Null),
@@ -41,7 +41,7 @@ pub fn success_body(connection: &Value) -> Value {
     }})
 }
 
-/// POST core over an injected store (`route.js:12-33`): select raw
+/// POST core over an injected store: select raw
 /// auth, normalize external-IdP auth, persist connection.
 pub fn post_with_store(
     store: &crate::handler_seam::SqliteStore,

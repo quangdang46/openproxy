@@ -18,7 +18,7 @@ fn first_truthy<'a>(obj: Option<&'a Value>, keys: &[&str]) -> Option<&'a Value> 
         .find(|v| js_truthy(Some(v)))
 }
 
-/// `parseOpenAIStyleModels(data)` (`route.js:25-28`).
+/// `parseOpenAIStyleModels(data)`.
 pub fn parse_openai_style_models(data: &Value) -> Value {
     if data.is_array() {
         return data.clone();
@@ -37,7 +37,7 @@ pub fn pick_list_field(data: &Value, field: &str) -> Value {
     }
 }
 
-/// `parseGeminiCliModels(data)` (`route.js:30-51`).
+/// `parseGeminiCliModels(data)`.
 pub fn parse_gemini_cli_models(data: &Value) -> Vec<Value> {
     if let Some(models) = data.get("models").filter(|m| m.is_array()) {
         return models
@@ -66,7 +66,7 @@ pub fn parse_gemini_cli_models(data: &Value) -> Vec<Value> {
     Vec::new()
 }
 
-/// `appendCodexReviewModels(models)` (`route.js:53-70`).
+/// `appendCodexReviewModels(models)`.
 pub fn append_codex_review_models(models: &Value) -> Vec<Value> {
     let Some(items) = models.as_array() else {
         return Vec::new();
@@ -107,12 +107,12 @@ pub fn append_codex_review_models(models: &Value) -> Vec<Value> {
     out
 }
 
-/// `parseCodexModels(data)` (`route.js:72`).
+/// `parseCodexModels(data)`.
 pub fn parse_codex_models(data: &Value) -> Vec<Value> {
     append_codex_review_models(&parse_openai_style_models(data))
 }
 
-/// claude `parseResponse` (`route.js:203`):
+/// claude `parseResponse`:
 /// `(data.data || []).map(m => ({id: m.id, name: m.display_name || m.id}))`.
 pub fn parse_claude_models(data: &Value) -> Vec<Value> {
     let list = pick_list_field(data, "data");
@@ -134,7 +134,7 @@ pub fn parse_claude_models(data: &Value) -> Vec<Value> {
         .collect()
 }
 
-/// github `parseResponse` (`route.js:249-262`).
+/// github `parseResponse`.
 pub fn parse_github_models(data: &Value) -> Vec<Value> {
     if !js_truthy(data.get("data")) {
         return Vec::new();
@@ -173,7 +173,7 @@ pub fn parse_github_models(data: &Value) -> Vec<Value> {
         .collect()
 }
 
-/// `createOpenAIModelsConfig(url)` (`route.js:74-81`), minus the
+/// `createOpenAIModelsConfig(url)`, minus the
 /// function-valued `parseResponse` (see `parse_openai_style_models`).
 pub fn create_openai_models_config(url: &str) -> Value {
     json!({
@@ -183,7 +183,7 @@ pub fn create_openai_models_config(url: &str) -> Value {
     })
 }
 
-/// `getStaticProviderModels` mapping (`route.js:92-97`) over an
+/// `getStaticProviderModels` mapping over an
 /// explicit static catalog (the JS reads `getModelsByProviderId`).
 pub fn normalize_static_models(models: &[Value]) -> Vec<Value> {
     models
@@ -203,7 +203,7 @@ pub fn normalize_static_models(models: &[Value]) -> Vec<Value> {
         .collect()
 }
 
-/// `normalizeRoutedNousModels` shaping (`route.js:83-90`) over an
+/// `normalizeRoutedNousModels` shaping over an
 /// already-normalized list (the JS calls `normalizeNousModels`).
 pub fn route_nous_models(models: &[Value]) -> Vec<Value> {
     models
@@ -223,7 +223,7 @@ pub fn route_nous_models(models: &[Value]) -> Vec<Value> {
 }
 
 /// GET core with injected store + transport
-/// (`providers/[id]/models/route.js`): resolve the connection,
+/// resolve the connection,
 /// serve the static catalog when the provider has one, else fetch
 /// the OpenAI-style models endpoint derived from the registry
 /// transport and parse it. Nous ids are routed (`nous/<id>`).

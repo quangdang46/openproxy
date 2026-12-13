@@ -25,7 +25,6 @@ impl DetectedFormat {
     }
 }
 
-/// Port of `detectFormatByEndpoint` (`open-sse/translator/formats.js:22`).
 ///
 /// `pathname` is the request URL's pathname; `body` is the parsed request
 /// JSON (only `body.input`'s array-ness is consulted). Returns `None`

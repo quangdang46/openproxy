@@ -7,7 +7,7 @@ use serde_json::{Map, Value};
 use std::sync::OnceLock;
 
 /// `DEFAULT_HEADROOM_URL = process.env.HEADROOM_URL || "http://localhost:8787"`
-/// (`settingsRepo.js:5`) — read once at module load in JS; `OnceLock`
+///  — read once at module load in JS; `OnceLock`
 /// reproduces that load-time snapshot.
 fn headroom_url() -> &'static str {
     static URL: OnceLock<String> = OnceLock::new();
@@ -20,7 +20,7 @@ fn headroom_url() -> &'static str {
     .as_str()
 }
 
-/// `DEFAULT_SETTINGS` (`settingsRepo.js:7-77`), key order = literal order.
+/// `DEFAULT_SETTINGS`, key order = literal order.
 /// Built as a `Map` (not `json!`) to stay under the macro recursion limit.
 fn default_settings() -> Value {
     fn obj(pairs: Vec<(&str, Value)>) -> Value {
@@ -227,7 +227,6 @@ fn entry_models(entry: &Value) -> Option<&Value> {
     }
 }
 
-/// Port of `mergeWithDefaults` (`src/lib/db/repos/settingsRepo.js:79`).
 ///
 /// `const merged = { ...DEFAULT_SETTINGS, ...(raw || {}) }`, then every
 /// default key still `undefined` is filled (with the
@@ -321,10 +320,10 @@ pub fn merge_with_defaults(raw: serde_json::Value) -> Result<serde_json::Value, 
 pub mod cli_token {
     use serde_json::Value;
 
-    /// `CLI_TOKEN_HEADER = "x-9r-cli-token"` (`route.js:7`).
+    /// `CLI_TOKEN_HEADER = "x-9r-cli-token"`.
     pub const CLI_TOKEN_HEADER: &str = "x-9r-cli-token";
 
-    /// `isCliRequest(request)` (`route.js:10`): `Boolean(headers.get(...))`
+    /// `isCliRequest(request)`: `Boolean(headers.get(...))`
     /// — any non-empty header value counts. `headers` is a
     /// `[(name, value)]` array; lookup is case-insensitive.
     pub fn is_cli_request(headers: &Value) -> bool {

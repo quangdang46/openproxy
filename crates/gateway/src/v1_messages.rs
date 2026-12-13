@@ -1,7 +1,7 @@
 //! Pure core ported from `src/app/api/v1/messages/route.js:19` (OPTIONS CORS headers).
 //!
 //! POST is the Claude Messages endpoint: the oracle
-//! (`src/app/api/v1/messages/route.js`) runs the same `handleChat`
+//!  runs the same `handleChat`
 //! pipeline as `/v1/chat/completions` — the client body arrives in
 //! Claude format and the pipeline translates it. This core implements
 //! that leg against an injected upstream transport: Claude request →
@@ -12,7 +12,7 @@
 //! SSE events ([`ClaudeStreamTranslator`]: `message_start`,
 //! `content_block_start/delta/stop`, `message_delta`, `message_stop`),
 //! matching the oracle pipeline where `handleChat` detects the Claude
-//! client format (`src/app/api/v1/messages/route.js:19-23`) and the
+//! client format and the
 //! translator emits Claude events. Text, reasoning (`thinking` block)
 //! and tool-call (`tool_use` block, `input_json_delta`) deltas are
 //! translated; unknown delta fields are dropped, as in the oracle

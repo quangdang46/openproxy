@@ -9,7 +9,7 @@ fn as_str(v: &Value, what: &str) -> Result<String, String> {
     }
 }
 
-/// `isThinkingModel` (`stream-format.js:6`): lowercase includes
+/// `isThinkingModel`: lowercase includes
 /// `think`/`r1`/`reason`.
 pub fn is_thinking_model(model: Value) -> Result<Value, String> {
     let m = as_str(&model, "model")?.to_lowercase();
@@ -18,7 +18,7 @@ pub fn is_thinking_model(model: Value) -> Result<Value, String> {
     ))
 }
 
-/// `isSearchModel` (`stream-format.js:10`): lowercase includes
+/// `isSearchModel`: lowercase includes
 /// `search`/`fold`.
 pub fn is_search_model(model: Value) -> Result<Value, String> {
     let m = as_str(&model, "model")?.to_lowercase();
@@ -51,7 +51,7 @@ pub fn append_search_citations(search_results: Value, model: Value) -> Result<Va
     ))
 }
 
-/// PoW challenge request descriptor (`deepseek-web/pow.js:6-17`).
+/// PoW challenge request descriptor.
 pub fn pow_challenge_request(arg: &Value) -> Value {
     let mut headers = arg
         .get("headers")
@@ -77,7 +77,7 @@ fn is_safe_int(v: Option<&Value>, min: i64) -> bool {
         .is_some_and(|n| n >= min && n.unsigned_abs() <= 9_007_199_254_740_991)
 }
 
-/// Validate/extract a PoW challenge response (`pow.js:19-35`).
+/// Validate/extract a PoW challenge response.
 pub fn parse_pow_challenge(resp: &Value, target_path: &Value) -> Result<Value, String> {
     let status = crate::handler_seam::status_of(resp);
     if status >= 400 {

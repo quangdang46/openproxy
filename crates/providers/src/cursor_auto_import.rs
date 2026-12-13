@@ -15,7 +15,7 @@ pub fn normalize(value: &Value) -> Value {
     }
 }
 
-/// CLI variant (`route.js:121`): trims first, then the same unwrap.
+/// CLI variant: trims first, then the same unwrap.
 pub fn normalize_trimmed(raw: &str) -> String {
     let trimmed = raw.trim();
     match serde_json::from_str::<Value>(trimmed) {
@@ -31,7 +31,7 @@ const MACHINE_ID_KEYS: [&str; 3] = [
     "telemetry.machineId",
 ];
 
-/// Candidate `state.vscdb` paths by platform (`route.js:16-52`).
+/// Candidate `state.vscdb` paths by platform.
 pub fn candidate_paths() -> Vec<std::path::PathBuf> {
     // Windows usually has no HOME; the profile dir is USERPROFILE
     // (the APPDATA/LOCALAPPDATA fallbacks below join onto it).

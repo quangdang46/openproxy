@@ -6,12 +6,12 @@
 
 use serde_json::{Value, json};
 
-/// Failed-check accumulator (`service.js:26`).
+/// Failed-check accumulator.
 pub fn fail_body(checks: &[Value], error: &str) -> Value {
     json!({"healthy": false, "checks": checks, "error": error})
 }
 
-/// Successful health result (`service.js:48`).
+/// Successful health result.
 pub fn healthy_body(checks: &[Value]) -> Value {
     json!({"healthy": true, "checks": checks, "error": null})
 }
@@ -21,7 +21,7 @@ pub fn check(id: &str, label: &str, ok: bool, detail: Option<&str>) -> Value {
     json!({"id": id, "label": label, "ok": ok, "detail": detail.map(|d| json!(d)).unwrap_or(Value::Null)})
 }
 
-/// Route catch body (`route.js:11`).
+/// Route catch body.
 pub fn error_body(error: &str) -> (u16, Value) {
     (500, json!({"healthy": false, "checks": [], "error": error}))
 }

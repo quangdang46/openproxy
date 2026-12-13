@@ -28,7 +28,7 @@ fn js_number_to_string(n: f64) -> String {
     }
 }
 
-/// Port of `countValueChars` (`route.js:15`): sum of UTF-16 lengths over a
+/// Sum of UTF-16 lengths over a
 /// JSON value. `null`/missing -> 0; numbers/booleans contribute
 /// `String(v).length`; arrays sum items; objects sum
 /// `key.length + countValueChars(value)`.
@@ -47,7 +47,6 @@ fn count_value_chars(value: Option<&Value>) -> f64 {
     }
 }
 
-/// Port of `countContentBlockChars` (`route.js:34`).
 fn count_content_block_chars(block: Option<&Value>) -> f64 {
     let Some(block) = block else { return 0.0 };
     if block.is_null() {
@@ -74,7 +73,6 @@ fn count_content_block_chars(block: Option<&Value>) -> f64 {
     }
 }
 
-/// Port of `countMessageChars` (`route.js:52`).
 fn count_message_chars(message: Option<&Value>) -> f64 {
     // `!message || typeof message !== "object"` -> 0. Arrays have no
     // `.content` key and contribute 0.
@@ -93,7 +91,6 @@ fn count_message_chars(message: Option<&Value>) -> f64 {
     }
 }
 
-/// Port of `estimateAnthropicInputTokens` (`route.js:61`).
 ///
 /// Returns `Err` with the JS `TypeError` message where the source
 /// throws: an explicit `null` body. A missing argument in JS is the

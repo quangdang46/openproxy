@@ -1,8 +1,7 @@
 //! Cursor AgentService (`agent.v1.AgentService/Run`) bidirectional
 //! HTTP/2 client — oracle `open-sse/executors/cursor.js`
-//! `executeAgent` / `openAgentHttp2Stream` (round-7 port; round 6
-//! shipped only the run-frame builder + legacy Connect path in
-//! [`crate::precise_ide`]).
+//! `executeAgent` / `openAgentHttp2Stream` (the run-frame builder +
+//! legacy Connect path live in [`crate::precise_ide`]).
 //!
 //! Protocol (all frames are Connect frames: 1 flag byte + BE u32
 //! length + protobuf payload; flag 0x01 = gzip, 0x02 = trailer):
@@ -74,7 +73,6 @@ fn concat(parts: &[Vec<u8>]) -> Vec<u8> {
     parts.iter().flat_map(|p| p.iter().copied()).collect()
 }
 
-/// Oracle `wrapConnectRPCFrame(payload, compress=false)`.
 pub fn connect_frame(payload: &[u8]) -> Vec<u8> {
     crate::precise_ide::connect_frame(payload)
 }
@@ -104,7 +102,7 @@ fn has_field(fields: &MessageFields, field: i32) -> bool {
     !fields.get(field).is_empty()
 }
 
-/// Oracle `wrapExecClientMessage`: `AgentClientMessage.exec_client_message`
+/// `AgentClientMessage.exec_client_message`
 /// (field 2) wrapping id (1, omitted when 0), exec_id (15) and the
 /// result variant field.
 pub fn wrap_exec_client_message(
@@ -129,7 +127,7 @@ fn exec_ids(exec_request: &MessageFields) -> (i64, String) {
     )
 }
 
-/// Oracle `createRequestContextResponse`: empty request-context
+/// Empty request-context
 /// success (result field 10). Tools are NOT echoed — they already
 /// went out on the run request and echoing stalls AgentService.
 pub fn create_request_context_response(exec_request: &MessageFields) -> Vec<u8> {
@@ -143,7 +141,7 @@ pub fn create_request_context_response(exec_request: &MessageFields) -> Vec<u8> 
 /// (oracle `EXEC_RESULT_FIELD`, same numbers).
 const EXEC_RESULT_FIELDS: [i32; 10] = [2, 3, 4, 5, 7, 8, 9, 16, 20, 23];
 
-/// Oracle `rejectExecRequest`: `None` for an unknown variant
+/// `None` for an unknown variant
 /// (caller surfaces a protocol error); diagnostics (9) has no
 /// rejected variant so an empty success unblocks the stream.
 pub fn reject_exec_request(exec_request: &MessageFields) -> Option<Vec<u8>> {
@@ -173,7 +171,7 @@ pub fn reject_exec_request(exec_request: &MessageFields) -> Option<Vec<u8>> {
     ))
 }
 
-/// Oracle `encodeKvClientMessage`: `AgentClientMessage.kv_client_message`
+/// `AgentClientMessage.kv_client_message`
 /// (field 3) with id (1, omitted when 0), result variant field and
 /// echoed metadata (4, omitted when empty).
 pub fn encode_kv_client_message(
@@ -217,7 +215,6 @@ fn is_composer_model(model: &str) -> bool {
     model_id == "composer" || model_id.starts_with("composer-")
 }
 
-/// Oracle `visibleComposerContentFromThinking`.
 pub fn visible_composer_content(thinking: &str) -> &str {
     match thinking.rfind("</think>") {
         Some(idx) => thinking[idx + "</think>".len()..].trim_start(),
@@ -558,7 +555,6 @@ impl EmptyTurnPolicy {
         policy
     }
 
-    /// Oracle `shouldRetryEmptyTurn`.
     pub fn should_retry(&self, message_count: usize) -> bool {
         message_count >= self.threshold
     }

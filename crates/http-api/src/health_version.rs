@@ -11,7 +11,7 @@
 
 use serde_json::{Map, Value, json};
 
-/// `CORS_HEADERS` (`route.js:3-7`).
+/// `CORS_HEADERS`.
 pub fn cors_headers() -> Map<String, Value> {
     let mut h = Map::new();
     h.insert("Access-Control-Allow-Origin".into(), json!("*"));
@@ -25,7 +25,7 @@ pub fn health_body() -> Value {
     json!({ "ok": true })
 }
 
-/// OPTIONS status (`route.js:14`).
+/// OPTIONS status.
 pub fn options_status() -> u16 {
     204
 }
@@ -41,7 +41,7 @@ pub async fn get() -> Result<Value, String> {
     }))
 }
 
-/// OPTIONS handler (`route.js:13-15`).
+/// OPTIONS handler.
 pub async fn options() -> Result<Value, String> {
     Ok(json!({
         "status": options_status(),
@@ -54,12 +54,12 @@ pub async fn options() -> Result<Value, String> {
 // response body and status); the response shaping is in Rust.
 // The route has no body validation — `GET` ignores the request.
 
-/// Response body (`route.js:3`).
+/// Response body.
 pub fn initialized_body() -> &'static str {
     "Initialized"
 }
 
-/// Response status (`route.js:3`).
+/// Response status.
 pub fn initialized_status() -> u16 {
     200
 }
@@ -81,14 +81,14 @@ pub async fn get_init() -> Result<Value, String> {
 // a `Response`. The pure `compareVersions` helper below is ported for future
 // use by the JS wrapper.
 
-/// npm registry package for the latest-version lookup (`route.js:6`).
+/// npm registry package for the latest-version lookup.
 pub const NPM_PACKAGE_NAME: &str = "9router";
 
-/// Latest-version cache TTL (`route.js:7`): one hour.
+/// Latest-version cache TTL: one hour.
 pub const VERSION_CACHE_TTL_MS: u64 = 3_600_000;
 
 /// Fetch the `version` field of `<registry>/<package>/latest`
-/// (`route.js:14-38`): 4s timeout, any error / unparsable body / missing
+/// 4s timeout, any error / unparsable body / missing
 /// `version` → `None` (JS resolves `null` on error/timeout/parse
 /// failure). `fetch_latest_npm_version` is the registry-URL entry
 /// point; `fetch_latest_version_from_url` is the injectable one tests
@@ -106,7 +106,7 @@ pub async fn fetch_latest_version_from_url(client: &reqwest::Client, url: &str) 
         .map(str::to_string)
 }
 
-/// `fetchLatestVersion` against the npm registry (`route.js:14`).
+/// `fetchLatestVersion` against the npm registry.
 pub async fn fetch_latest_npm_version(client: &reqwest::Client, package: &str) -> Option<String> {
     fetch_latest_version_from_url(
         client,
@@ -122,7 +122,7 @@ fn now_ms() -> u64 {
         .unwrap_or(0)
 }
 
-/// The process-wide latest-version cache (`route.js:10`): one entry
+/// The process-wide latest-version cache: one entry
 /// per process, `(url, value, fetchedAtMs)`, surviving reloads.
 static VERSION_CACHE: std::sync::OnceLock<std::sync::Mutex<(String, Option<String>, u64)>> =
     std::sync::OnceLock::new();
@@ -131,7 +131,7 @@ fn version_cache() -> &'static std::sync::Mutex<(String, Option<String>, u64)> {
     VERSION_CACHE.get_or_init(|| std::sync::Mutex::new((String::new(), None, 0)))
 }
 
-/// `getLatestVersionCached` (`route.js:51-60`): serve the cached
+/// `getLatestVersionCached`: serve the cached
 /// value while it is fresh (same URL, within TTL); otherwise fetch,
 /// caching only successful lookups.
 pub async fn get_latest_version_cached_from_url(
@@ -155,7 +155,7 @@ pub async fn get_latest_version_cached_from_url(
     latest
 }
 
-/// GET handler (`route.js:62-69`): `{ currentVersion, latestVersion,
+/// GET handler: `{ currentVersion, latestVersion,
 /// hasUpdate }` — `hasUpdate` is `compareVersions(latest, current)
 /// > 0`, false when the lookup fails.
 pub async fn get_version_with(
@@ -187,7 +187,6 @@ pub async fn get_version(current_version: &str) -> Value {
     get_version_with(&client, NPM_PACKAGE_NAME, current_version).await
 }
 
-/// Port of `compareVersions` (`src/app/api/version/route.js:33`).
 ///
 /// Compares two dot-separated version strings numerically, component by
 /// component, over the first three components. Returns 1, -1, or 0.
@@ -404,12 +403,12 @@ impl ProcessRunner for FakeProcessRunner {
 // (success body); the POST handler kills sibling processes and
 // schedules the exit behind the `ProcessRunner` seam.
 
-/// Success body (`route.js:10`).
+/// Success body.
 pub fn version_shutdown_success_body() -> Value {
     json!({"success": true, "message": "Shutting down for manual update..."})
 }
 
-/// POST handler (`route.js:9-14`) with an injected runner: kill
+/// POST handler with an injected runner: kill
 /// sibling processes (best effort), schedule exit in 500ms, return
 /// the success body.
 pub async fn post_version_shutdown_with(runner: &dyn ProcessRunner) -> Result<Value, String> {
@@ -435,7 +434,7 @@ pub async fn post_version_shutdown() -> Result<Value, String> {
 // server crate) replaces; the live `/api/version/update` route
 // never calls into this module.
 
-/// Gate (`route.js:5`): only `"production"` may update.
+/// Gate: only `"production"` may update.
 pub fn update_gate(node_env: &str) -> Result<(), (u16, Value)> {
     if node_env != "production" {
         return Err((
@@ -446,7 +445,7 @@ pub fn update_gate(node_env: &str) -> Result<(), (u16, Value)> {
     Ok(())
 }
 
-/// Success body (`route.js:17`).
+/// Success body.
 pub fn update_success_body() -> Value {
     json!({"success": true, "message": "Updater started. This app will exit shortly."})
 }
@@ -457,7 +456,7 @@ pub fn update_success_body() -> Value {
 // the exit behind the `ProcessRunner` seam.
 
 /// Gate verdict: `Ok(())` may shut down; `Err((status, body))` is
-/// the rejection (`route.js:5-14`). Env/headers are parameters.
+/// the rejection. Env/headers are parameters.
 pub fn shutdown_gate(
     node_env: &str,
     secret: Option<&str>,
@@ -482,12 +481,12 @@ pub fn shutdown_gate(
     }
 }
 
-/// Success body (`route.js:15`).
+/// Success body.
 pub fn shutdown_success_body() -> Value {
     json!({"success": true, "message": "Shutting down..."})
 }
 
-/// POST handler (`route.js:5-19`) with an injected runner: the
+/// POST handler with an injected runner: the
 /// production ban + Bearer-secret gate, then schedule exit in 500ms
 /// and return the success body. Gate failures return the rejection
 /// envelope as the `Ok` value.

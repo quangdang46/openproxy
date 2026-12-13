@@ -120,7 +120,7 @@ pub fn build_9_router_config(base_url: &str, api_key: &str, model: &str) -> Stri
     )
 }
 
-/// GET (`route.js`): installed flag, parsed config, has9Router.
+/// GET: installed flag, parsed config, has9Router.
 pub async fn get() -> Result<Value, String> {
     if !check_installed() {
         return Ok(json!({
@@ -139,7 +139,7 @@ pub async fn get() -> Result<Value, String> {
     }))
 }
 
-/// POST (`route.js`): write the 9Router TOML config. The JS route
+/// POST: write the 9Router TOML config. The JS route
 /// resolves an empty/`sk_9router` key against the DB (`resolveCliApiKey`);
 /// here the caller's key is used with the placeholder dropped to empty
 /// — DB key lookup stays with the caller.
@@ -170,7 +170,7 @@ pub async fn post(request: Value) -> Result<Value, String> {
     }))
 }
 
-/// DELETE (`route.js`): reset the config to provider defaults.
+/// DELETE: reset the config to provider defaults.
 pub async fn delete() -> Result<Value, String> {
     let path = config_path();
     if !path.exists() {

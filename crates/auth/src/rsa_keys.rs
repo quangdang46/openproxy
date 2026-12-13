@@ -10,8 +10,8 @@
 //!   with a UTF-8 sanity check).
 //! - SAML SP certificate: the JS oracle has no SP keypair at all
 //!   (`saml.js:88-102` passes the *IdP* cert as both `idpCert` and
-//!   `cert`, and metadata falls back to a literal dummy cert). Round 2
-//!   generates a real self-signed SP cert instead; see
+//!   `cert`, and metadata falls back to a literal dummy cert). Here a
+//!   real self-signed SP cert is generated instead; see
 //!   [`generate_self_signed_cert_pem`].
 //!
 //! Private keys returned here are secrets: callers must never log them.
@@ -45,7 +45,7 @@ pub fn public_key_pkcs1_der(key: &rsa::PrivateKey) -> Result<Vec<u8>, String> {
         .map_err(|e| e.to_string())
 }
 
-/// Oracle `b64urlPadded`: standard base64 with `+`/`/` mapped to `-`/`_`,
+/// Standard base64 with `+`/`/` mapped to `-`/`_`,
 /// padding kept.
 pub fn b64url_padded(data: &[u8]) -> String {
     B64.encode(data).replace('+', "-").replace('/', "_")
@@ -83,7 +83,6 @@ pub fn encode_zed_private_key_verifier(private_key_pem: &str) -> String {
     )
 }
 
-/// Oracle `decodeZedPrivateKeyVerifier`.
 pub fn decode_zed_private_key_verifier(verifier: &str) -> Result<String, String> {
     let Some(rest) = verifier.strip_prefix(ZED_PRIVATE_KEY_PREFIX) else {
         return Err("Missing Zed private key verifier; restart the login flow".to_string());
@@ -103,7 +102,7 @@ pub fn parse_private_key_pem(pem: &str) -> Result<rsa::PrivateKey, String> {
         .map_err(|e| format!("Invalid RSA private key: {e}"))
 }
 
-/// Oracle `decryptZedAccessToken`: RSAES-OAEP with SHA-256 first, then
+/// RSAES-OAEP with SHA-256 first, then
 /// PKCS#1 v1.5; a v1.5 result that is not valid UTF-8 is rejected
 /// (wrong-key unpadding can otherwise "succeed" with garbage).
 pub fn decrypt_zed_access_token(encrypted_b64url: &str, verifier: &str) -> Result<String, String> {

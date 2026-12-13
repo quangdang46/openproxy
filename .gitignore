@@ -5,6 +5,9 @@ node_modules/
 target/
 **/*.rs.bk
 Cargo.lock.bak
+# Workspace root Cargo.lock is authoritative; per-crate locks are strays
+# left by running cargo inside a member crate.
+crates/*/Cargo.lock
 
 # Native addons
 *.node

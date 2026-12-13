@@ -769,7 +769,6 @@ fn obj_get<'a>(v: &'a Value, key: &str) -> Option<&'a Value> {
 // emitting (claude-to-openai.js appends tool-call argument JSON). Object
 // identity cannot cross the N-API bridge, so it stays in JS (not-wired).
 
-/// Port of `toOpenAIFinish` (`open-sse/translator/concerns/finishReason.js:6`).
 pub fn to_open_ai_finish(
     reason: serde_json::Value,
     format: serde_json::Value,
@@ -823,7 +822,6 @@ pub fn to_open_ai_finish(
     Ok(json!(out))
 }
 
-/// Port of `fromOpenAIFinish` (`open-sse/translator/concerns/finishReason.js:55`).
 pub fn from_open_ai_finish(
     reason: serde_json::Value,
     format: serde_json::Value,
@@ -841,7 +839,6 @@ pub fn from_open_ai_finish(
     Ok(reason)
 }
 
-/// Port of `encodeDataUri` (`open-sse/translator/concerns/image.js:2`).
 pub fn encode_data_uri(
     mime_type: serde_json::Value,
     base64: serde_json::Value,
@@ -853,7 +850,6 @@ pub fn encode_data_uri(
     )))
 }
 
-/// Port of `parseDataUri` (`open-sse/translator/concerns/image.js:9`).
 pub fn parse_data_uri(url: serde_json::Value) -> Result<serde_json::Value, String> {
     let Some(s) = js_str(&url) else {
         return Ok(Value::Null);
@@ -864,7 +860,6 @@ pub fn parse_data_uri(url: serde_json::Value) -> Result<serde_json::Value, Strin
     }
 }
 
-/// Port of `safeParseJSON` (`open-sse/translator/concerns/json.js:2`).
 pub fn safe_parse_json(
     str: serde_json::Value,
     fallback: serde_json::Value,
@@ -932,7 +927,6 @@ fn is_json_number_literal(s: &str) -> bool {
     i == b.len()
 }
 
-/// Port of `reasoningDelta` (`open-sse/translator/concerns/reasoning.js:4`).
 pub fn reasoning_delta(
     text: serde_json::Value,
     with_role: Option<bool>,
@@ -944,7 +938,6 @@ pub fn reasoning_delta(
     }
 }
 
-/// Port of `liftReasoningAliases` (`open-sse/translator/concerns/reasoning.js:17`).
 pub fn lift_reasoning_aliases(delta: serde_json::Value) -> Result<serde_json::Value, String> {
     if !js_truthy(&delta) || !matches!(delta, Value::Object(_)) {
         return Ok(delta);
@@ -1009,7 +1002,6 @@ fn extract_reasoning_text_inner(delta: &Value) -> String {
     String::new()
 }
 
-/// Port of `extractReasoningText` (`open-sse/translator/concerns/reasoning.js:29`).
 pub fn extract_reasoning_text(delta: serde_json::Value) -> Result<serde_json::Value, String> {
     if !js_truthy(&delta) || !matches!(delta, Value::Object(_)) {
         return Ok(json!(""));
@@ -1034,7 +1026,6 @@ fn level_to_budget(level: &str) -> Option<f64> {
     })
 }
 
-/// Port of `effortToBudget` (`open-sse/translator/concerns/thinking.js:21`).
 pub fn effort_to_budget(effort: serde_json::Value) -> Result<serde_json::Value, String> {
     if !js_truthy(&effort) {
         return Ok(js_values::js::undefined());
@@ -1046,7 +1037,6 @@ pub fn effort_to_budget(effort: serde_json::Value) -> Result<serde_json::Value, 
     })
 }
 
-/// Port of `effortToThinkingLevel` (`open-sse/translator/concerns/thinking.js:28`).
 pub fn effort_to_thinking_level(effort: serde_json::Value) -> Result<serde_json::Value, String> {
     let e = js_trim(&js_to_string(&effort).to_lowercase()).to_string();
     let out = if e == "none" || e == "off" {
@@ -1059,7 +1049,6 @@ pub fn effort_to_thinking_level(effort: serde_json::Value) -> Result<serde_json:
     Ok(json!(out))
 }
 
-/// Port of `budgetToLevel` (`open-sse/translator/concerns/thinking.js:39`).
 pub fn budget_to_level(budget: serde_json::Value) -> Result<serde_json::Value, String> {
     let b = js_to_number(&budget);
     if !js_truthy_num(b) || b <= 0.0 {
@@ -1105,7 +1094,6 @@ fn is_object_proto_member(name: &str) -> bool {
     )
 }
 
-/// Port of `budgetToEffort` (`open-sse/translator/concerns/thinking.js:51`).
 pub fn budget_to_effort(budget: serde_json::Value) -> Result<serde_json::Value, String> {
     // `!budget || budget <= 0` uses raw truthiness then numeric coercion.
     if !js_truthy(&budget) || js_to_number(&budget) <= 0.0 {
@@ -1122,7 +1110,6 @@ pub fn budget_to_effort(budget: serde_json::Value) -> Result<serde_json::Value, 
     Ok(json!(out))
 }
 
-/// Port of `stripThinkingSuffix` (`open-sse/translator/concerns/thinkingUnified.js:26`).
 pub fn strip_thinking_suffix(model: serde_json::Value) -> Result<serde_json::Value, String> {
     let Some(s) = js_str(&model) else {
         return Ok(model);
@@ -1133,7 +1120,6 @@ pub fn strip_thinking_suffix(model: serde_json::Value) -> Result<serde_json::Val
     }
 }
 
-/// Port of `parseSuffix` (`open-sse/translator/concerns/thinkingUnified.js:34`).
 pub fn parse_suffix(model: serde_json::Value) -> Result<serde_json::Value, String> {
     let Some(s) = js_str(&model) else {
         return Ok(json!({ "cleanModel": model, "override": Value::Null }));
@@ -1181,7 +1167,6 @@ fn openai_thinking_display(body: &Value) -> Option<&'static str> {
     None
 }
 
-/// Port of `extractThinking` (`open-sse/translator/concerns/thinkingUnified.js:50`).
 pub fn extract_thinking(body: serde_json::Value) -> Result<serde_json::Value, String> {
     if !js_truthy(&body) || !matches!(body, Value::Object(_)) {
         return Ok(Value::Null);
@@ -1305,7 +1290,6 @@ fn extract_thinking_inner(body: &Value) -> Option<Value> {
     None
 }
 
-/// Port of `captureThinking` (`open-sse/translator/concerns/thinkingUnified.js:109`).
 pub fn capture_thinking(body: serde_json::Value) -> Result<serde_json::Value, String> {
     let cfg = extract_thinking_inner(&body);
     let Some(cfg) = cfg else {
@@ -1333,7 +1317,6 @@ pub fn capture_thinking(body: serde_json::Value) -> Result<serde_json::Value, St
 // toolCall.js (pure reads/generators only)
 // ---------------------------------------------------------------------------
 
-/// Port of `generateToolCallId` (`open-sse/translator/concerns/toolCall.js:14`).
 pub fn generate_tool_call_id(
     msg_index: Option<f64>,
     tc_index: Option<f64>,
@@ -1351,7 +1334,6 @@ pub fn generate_tool_call_id(
     )))
 }
 
-/// Port of `getToolCallIds` (`open-sse/translator/concerns/toolCall.js:77`).
 pub fn get_tool_call_ids(msg: serde_json::Value) -> Result<serde_json::Value, String> {
     // `msg.role` — null/undefined throw before the comparison.
     if msg.is_null() || is_undef(&msg) {
@@ -1395,7 +1377,6 @@ pub fn get_tool_call_ids(msg: serde_json::Value) -> Result<serde_json::Value, St
     Ok(Value::Array(ids))
 }
 
-/// Port of `hasToolResults` (`open-sse/translator/concerns/toolCall.js:102`).
 pub fn has_tool_results(
     msg: serde_json::Value,
     tool_call_ids: serde_json::Value,
@@ -1516,7 +1497,6 @@ fn js_spread(v: &Value) -> Result<Value, String> {
     }
 }
 
-/// Port of `defaultClaudeToolType` (`open-sse/translator/concerns/toolCall.js:165`).
 pub fn default_claude_tool_type(tools: serde_json::Value) -> Result<serde_json::Value, String> {
     let Value::Array(items) = &tools else {
         return Ok(tools);
@@ -1557,7 +1537,6 @@ fn to_property_key(v: &Value) -> String {
     }
 }
 
-/// Port of `shouldDefaultClaudeToolType` (`open-sse/translator/concerns/toolCall.js:175`).
 pub fn should_default_claude_tool_type(
     provider: serde_json::Value,
     final_format: serde_json::Value,
@@ -1582,7 +1561,6 @@ pub fn should_default_claude_tool_type(
 // usage.js
 // ---------------------------------------------------------------------------
 
-/// Port of `buildUsage` (`open-sse/translator/concerns/usage.js:3`).
 pub fn build_usage(arg0: serde_json::Value) -> Result<serde_json::Value, String> {
     let src = destructure(&arg0, "promptTokens", "object null")?;
     let get_num = |name: &str, default: f64| -> f64 {
@@ -1736,7 +1714,6 @@ fn usage_extract(kind: &str, raw: &Value) -> Option<Value> {
     }
 }
 
-/// Port of `toOpenAIUsage` (`open-sse/translator/concerns/usage.js:71`).
 pub fn to_open_ai_usage(
     raw: serde_json::Value,
     kind: serde_json::Value,
@@ -1815,7 +1792,6 @@ fn js_index(v: &Value, i: usize) -> Value {
     }
 }
 
-/// Port of `collapseTextParts` (`open-sse/translator/concerns/message.js:5`).
 pub fn collapse_text_parts(
     parts: serde_json::Value,
     opts: serde_json::Value,
@@ -1870,7 +1846,6 @@ pub fn collapse_text_parts(
         .unwrap_or_else(js_values::js::undefined))
 }
 
-/// Port of `kiroEmptyUserContent` (`open-sse/translator/concerns/kiroConversation.js:19`).
 pub fn kiro_empty_user_content(
     has_tool_results: serde_json::Value,
 ) -> Result<serde_json::Value, String> {
@@ -1975,7 +1950,6 @@ fn unique_name(raw_name: &str, index: usize, used: &mut Vec<String>) -> String {
     candidate
 }
 
-/// Port of `normalizeKiroToolSpecs` (`open-sse/translator/concerns/kiroConversation.js:92`).
 pub fn normalize_kiro_tool_specs(tools: serde_json::Value) -> Result<serde_json::Value, String> {
     let items: &[Value] = match &tools {
         Value::Array(a) => a,
@@ -2653,7 +2627,6 @@ fn spec_names_of(specs: &[Value]) -> Vec<Value> {
         .collect()
 }
 
-/// Port of `validateKiroConversation` (`open-sse/translator/concerns/kiroConversation.js:341`).
 pub fn validate_kiro_conversation(
     history: serde_json::Value,
     current_message: serde_json::Value,
@@ -2756,7 +2729,6 @@ pub fn validate_kiro_conversation(
     }))
 }
 
-/// Port of `canonicalizeKiroConversation` (`open-sse/translator/concerns/kiroConversation.js:397`).
 pub fn canonicalize_kiro_conversation(
     arg0: serde_json::Value,
 ) -> Result<serde_json::Value, String> {
@@ -2966,7 +2938,7 @@ fn index_zero(v: Option<&Value>) -> Option<Value> {
     }
 }
 
-/// `parseToolArguments` (`claudeMessage.js:5`).
+/// `parseToolArguments`.
 fn parse_tool_arguments(value: &Value) -> Value {
     if !js_truthy(value) {
         return json!({});
@@ -3014,7 +2986,6 @@ fn for_of_items(v: &Value) -> Result<Vec<Value>, String> {
     }
 }
 
-/// Port of `openAICompletionToClaudeMessage` (`claudeMessage.js:15`).
 /// `Date.now()` fallbacks (`msg_`/`toolu_` ids) are nondeterministic.
 pub fn open_ai_completion_to_claude_message(response_body: Value) -> Result<Value, String> {
     // `!responseBody?.choices?.[0]` → return responseBody unchanged.
@@ -3502,7 +3473,7 @@ fn ensure_tc_edits(i: usize, j: usize, tc: &Value, edits: &mut Vec<Edit>) -> Res
     Ok(())
 }
 
-/// Port of `ensureToolCallIds` (`toolCall.js`): returns `body` with the same
+/// Returns `body` with the same
 /// mutations applied (diff path).
 pub fn ensure_tool_call_ids(body: Value) -> Result<Value, String> {
     let mut edits = Vec::new();
@@ -3524,7 +3495,7 @@ pub fn ensure_tool_call_ids_edits(body: Value) -> Result<Value, String> {
     }
 }
 
-/// Port of `fallbackToolCallId` (`toolCall.js`): `call_<ts>` or
+/// `call_<ts>` or
 /// `call_<index>_<ts>`; `Date.now()` makes it nondeterministic.
 pub fn fallback_tool_call_id(index: Value) -> Result<Value, String> {
     let now = now_millis();
@@ -3574,7 +3545,7 @@ fn collect_fix_items(msgs: &[Value]) -> Result<Vec<FixItem>, String> {
     Ok(items)
 }
 
-/// Port of `fixMissingToolResponses` (`toolCall.js`): returns `body` with
+/// Returns `body` with
 /// `messages` replaced (diff path).
 pub fn fix_missing_tool_responses(body: Value) -> Result<Value, String> {
     if is_nullish(&body) {

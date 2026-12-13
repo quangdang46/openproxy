@@ -11,14 +11,14 @@ use std::process::{Command, Stdio};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-/// `HEALTH_CHECK` (`config.js:2-8`).
+/// `HEALTH_CHECK`.
 pub const HEALTH_INTERVAL_MS: i64 = 2000;
 pub const HEALTH_TIMEOUT_MS: i64 = 180_000;
 pub const HEALTH_ENABLE_TIMEOUT_MS: i64 = 20_000;
 pub const HEALTH_FETCH_TIMEOUT_MS: i64 = 8000;
 pub const HEALTH_DNS_TIMEOUT_MS: i64 = 3000;
 
-/// `funnel status --json` -> running (`tailscale.js:165-172`):
+/// `funnel status --json` -> running:
 /// any `AllowFunnel` key; parse failure → false.
 pub fn funnel_running(stdout: &str) -> bool {
     match serde_json::from_str::<Value>(stdout) {
@@ -30,7 +30,7 @@ pub fn funnel_running(stdout: &str) -> bool {
     }
 }
 
-/// Install-route SSE framing (`tailscale-install/route.js:44`):
+/// Install-route SSE framing:
 /// `event: {event}\ndata: {json}\n\n`.
 pub fn sse_frame(event: &str, data: &Value) -> String {
     format!(
@@ -39,7 +39,7 @@ pub fn sse_frame(event: &str, data: &Value) -> String {
     )
 }
 
-/// Install error mapping (`tailscale-install/route.js:56-60`):
+/// Install error mapping:
 /// incorrect-password messages collapse to `"Wrong sudo password"`.
 pub fn install_error_message(message: &str) -> String {
     if message.contains("incorrect password") || message.contains("Sorry") {
@@ -49,12 +49,12 @@ pub fn install_error_message(message: &str) -> String {
     }
 }
 
-/// Missing-sudo rejection (`tailscale-install/route.js:22-27`).
+/// Missing-sudo rejection.
 pub fn sudo_required_body() -> (u16, Value) {
     (400, json!({"error": "Sudo password is required"}))
 }
 
-/// Install-done event data (`tailscale-install/route.js:52`).
+/// Install-done event data.
 pub fn install_done_data(auth_url: Option<&str>) -> Value {
     json!({"success": true, "authUrl": auth_url.map(|u| json!(u)).unwrap_or(Value::Null)})
 }
@@ -68,7 +68,7 @@ struct SvcState {
     active_local_port: Option<i64>,
 }
 
-/// Manager singleton (`manager.js:10-15`).
+/// Manager singleton.
 static SVC: Mutex<SvcState> = Mutex::new(SvcState {
     cancelled: false,
     spawn_in_progress: false,
@@ -89,7 +89,7 @@ pub(crate) fn set_active_local_port(p: i64) {
     SVC.lock().unwrap().active_local_port = Some(p);
 }
 
-/// `DATA_DIR` (`dataDir.js`): env override, else `~/.9router`
+/// `DATA_DIR`: env override, else `~/.9router`
 /// (Windows: `%APPDATA%\9router`). Probe path only — the JS getter
 /// also mkdirs the configured dir; skipped here.
 pub(crate) fn data_dir() -> PathBuf {
@@ -131,7 +131,7 @@ pub(crate) fn platform_js() -> &'static str {
     }
 }
 
-/// `EXTENDED_PATH` (`tailscale.js:288`).
+/// `EXTENDED_PATH`.
 fn extended_path() -> String {
     let base = std::env::var("PATH").unwrap_or_default();
     if cfg!(windows) {
@@ -189,7 +189,7 @@ pub(crate) fn custom_socket() -> PathBuf {
     data_dir().join("tailscale").join("tailscaled.sock")
 }
 
-/// `SOCKET_FLAG` (`tailscale.js:21`): separate argv entries, never joined
+/// `SOCKET_FLAG`: separate argv entries, never joined
 /// into a shell string.
 pub(crate) fn custom_socket_args() -> Vec<String> {
     if cfg!(windows) {
@@ -398,7 +398,7 @@ pub(crate) fn is_installed() -> bool {
     tailscale_bin().is_some()
 }
 
-/// `isSystemDaemonRunning` core (`tailscale.js:206-218`): system-socket
+/// `isSystemDaemonRunning` core: system-socket
 /// `status --json` with `BackendState === "Running"`.
 pub(crate) fn system_daemon_running() -> bool {
     if cfg!(windows) || !Path::new(SYSTEM_TAILSCALE_SOCKET).exists() {
@@ -411,7 +411,7 @@ pub(crate) fn system_daemon_running() -> bool {
     }) == Some("Running".to_string())
 }
 
-/// Custom-daemon probe (`tailscale-check/route.js:20-34`): custom-socket
+/// Custom-daemon probe: custom-socket
 /// status succeeds, else any `tailscaled` process.
 pub(crate) fn custom_daemon_running() -> bool {
     if tailscale_bin().is_none() {
@@ -553,7 +553,7 @@ fn parse_host_port(raw: &str) -> Option<(String, u16)> {
 
 // ---- IO surface (exec / fs / network) ----------------------------------------
 
-/// `probeUrlAlive` (`healthCheck.js:4-19`): TCP-connect probe to the URL's
+/// `probeUrlAlive`: TCP-connect probe to the URL's
 /// host:port (explicit port, else 443/https, 80/http). The JS original
 /// resolves DNS then fetches `/api/health`; a connect here is the std-only
 /// equivalent — any response listener counts as alive.
@@ -576,7 +576,7 @@ pub async fn probe_url_alive(url: Value) -> Result<Value, String> {
     Ok(json!(alive))
 }
 
-/// `waitForHealth(url, cancelToken?, { timeoutMs }?)` (`healthCheck.js:21-29`).
+/// `waitForHealth(url, cancelToken?, { timeoutMs }?)`.
 /// Arg shapes: bare URL string, `[url, token, opts]`, or
 /// `{url, timeoutMs, cancelled | cancelToken.cancelled}`. ponytail: the
 /// cancel flag is a snapshot — a token flipped mid-wait is not re-read.
@@ -621,7 +621,7 @@ pub async fn wait_for_health(arg: Value) -> Result<Value, String> {
     }
 }
 
-/// `getTailscaleService` (`manager.js:17`): snapshot of the service state.
+/// `getTailscaleService`: snapshot of the service state.
 pub fn get_tailscale_service() -> Result<Value, String> {
     let svc = SVC.lock().unwrap();
     Ok(json!({
@@ -632,12 +632,12 @@ pub fn get_tailscale_service() -> Result<Value, String> {
     }))
 }
 
-/// `isTailscaleReconnecting` (`manager.js:18`).
+/// `isTailscaleReconnecting`.
 pub fn is_tailscale_reconnecting() -> Result<Value, String> {
     Ok(json!(SVC.lock().unwrap().spawn_in_progress))
 }
 
-/// `disableTailscale` core (`manager.js:108-114`): cancel + funnel reset.
+/// `disableTailscale` core: cancel + funnel reset.
 /// ponytail: the settings write (`tailscaleEnabled=false`) needs the DB
 /// handle this crate does not hold — the route handler owns that step.
 pub async fn disable_tailscale(stdout: &mut String) -> Result<Value, String> {
@@ -655,7 +655,7 @@ pub async fn disable_tailscale(stdout: &mut String) -> Result<Value, String> {
     Ok(json!({"success": true}))
 }
 
-/// `getTailscaleStatus` (`manager.js:116-130`) without the DB-backed
+/// `getTailscaleStatus` without the DB-backed
 /// settings fields: `settingsEnabled`/`tunnelUrl` default to
 /// false/"" (the gateway crate holds no DB handle), so `enabled` is
 /// false here; `loggedIn`/`running` come from live `status --json` /
@@ -672,12 +672,12 @@ pub async fn get_tailscale_status() -> Result<Value, String> {
     }))
 }
 
-/// `isTailscaleInstalled` (`tailscale.js:86-88`): fs probe + `which`.
+/// `isTailscaleInstalled`: fs probe + `which`.
 pub fn is_tailscale_installed() -> Result<Value, String> {
     Ok(json!(is_installed()))
 }
 
-/// `isSystemDaemonRunning` (`tailscale.js:206-218`).
+/// `isSystemDaemonRunning`.
 pub fn is_system_daemon_running() -> Result<Value, String> {
     Ok(json!(system_daemon_running()))
 }
@@ -718,7 +718,7 @@ pub fn get_tailscale_funnel_url(port: Value) -> Result<Value, String> {
     Ok(Value::Null)
 }
 
-/// `installTailscale` (`tailscale.js:273-286`): brew install on macOS when
+/// `installTailscale`: brew install on macOS when
 /// available, then daemon start + `tailscale up` login capture.
 /// ponytail: the .pkg/install.sh downloaders are omitted — without brew
 /// the daemon/up steps still run and surface "Tailscale not installed"
@@ -776,12 +776,12 @@ pub async fn install_tailscale(arg: Value) -> Result<Value, String> {
     login_up(Some(&hostname))
 }
 
-/// `isDaemonAlive` (`tailscale.js:523-525`).
+/// `isDaemonAlive`.
 pub fn is_daemon_alive() -> Result<Value, String> {
     Ok(json!(daemon_tun_mode().is_some()))
 }
 
-/// `startDaemonWithPassword` (`tailscale.js:533-616`): TUN via
+/// `startDaemonWithPassword`: TUN via
 /// `sudo -S tailscaled` (password on stdin, argv only) or userspace
 /// mode without sudo. ponytail: the `ensureUserOwnedDir` chown walk is
 /// omitted (state dir is only created); add it if root-owned state
@@ -872,7 +872,7 @@ pub async fn start_daemon_with_password(arg: Value) -> Result<Value, String> {
     Ok(js_values::js::undefined())
 }
 
-/// `startFunnel` (`tailscale.js:741-816`): reset, `funnel --bg <port>`,
+/// `startFunnel`: reset, `funnel --bg <port>`,
 /// funnel URL from status; `Funnel is not enabled` in output yields the
 /// enable-URL verdict. ponytail: output is collected on exit instead of
 /// streaming chunks with the 30s race.

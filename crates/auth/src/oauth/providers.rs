@@ -303,7 +303,6 @@ fn prop_get(cur: &Value, key: &[u16]) -> Value {
     }
 }
 
-/// Port of `extractJsonPath` (`src/lib/oauth/providers/_shared.js:3`).
 pub fn extract_json_path(root: &Value, paths: &Value) -> Result<Value, String> {
     let path_items = iter_items(paths, "paths")?;
     for path in &path_items {
@@ -354,7 +353,6 @@ fn url_encode(s: &str, out: &mut String) {
     }
 }
 
-/// Port of `buildAuthorizeUrl` (`src/lib/oauth/providers/xiaomi-mimo.js:100`).
 /// `XIAOMI_MIMO_CONFIG.platformUrl` is `process.env.MIMO_PLATFORM_URL ||
 /// "https://platform.xiaomimimo.com"` (constants/oauth.js:148) — the env read
 /// happens at module load; `std::env` reads the same block `process.env`
@@ -392,7 +390,6 @@ pub fn build_authorize_url(public_key: &str, redirect_uri: &str, key_name: Optio
 
 // ── decryptCallback ───────────────────────────────────────────────────────
 
-/// Port of `decryptCallback` (`src/lib/oauth/providers/xiaomi-mimo.js:43`).
 pub fn decrypt_callback(
     private_key_der: &serde_json::Value,
     encrypted_b64: &str,
@@ -583,7 +580,7 @@ pub fn get_provider_names() -> Value {
     )
 }
 
-/// Port of `getKeyName` (`xiaomi-mimo.js:64`):
+/// Port of `getKeyName`:
 /// `sha256("${process.platform}-${COMPUTERNAME || HOSTNAME || "unknown"}")`
 /// hex, first 8 chars, prefixed `9router-xmd-`. `||` is JS truthiness
 /// (empty string falls through); `std::env::consts::OS` is

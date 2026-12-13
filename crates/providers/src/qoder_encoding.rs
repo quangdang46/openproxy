@@ -28,7 +28,6 @@ fn s2c(c: u8) -> Option<u8> {
 
 /// Encode plaintext bytes with Qoder's WAF-bypass scheme.
 ///
-/// Port of `qoderEncodeBody` (`open-sse/shared/qoder/encoding.js:32`).
 /// Infallible: every byte string produces a deterministic encoded
 /// string (empty input → `""`).
 pub fn qoder_encode_body(plaintext: &[u8]) -> String {
@@ -130,7 +129,6 @@ fn js_to_number(v: &Value) -> f64 {
     }
 }
 
-/// Port of `qoderEncodeBody` (`open-sse/shared/qoder/encoding.js:32`).
 pub fn qoder_encode_body_value(plaintext: Value) -> Result<String, String> {
     // `Buffer.isBuffer(x) ? x : typeof x === "string" ? utf8 : Buffer.from(x)`
     // A JSON value can never be a real Buffer, so the first branch is dead

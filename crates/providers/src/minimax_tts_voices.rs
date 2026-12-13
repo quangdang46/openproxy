@@ -2,7 +2,7 @@
 
 use serde_json::{Map, Value, json};
 
-/// `VOICE_GROUPS` (`route.js:9-14`).
+/// `VOICE_GROUPS`.
 pub const VOICE_GROUPS: [(&str, &str); 4] = [
     ("system_voice", "System"),
     ("voice_cloning", "Cloned"),
@@ -10,7 +10,7 @@ pub const VOICE_GROUPS: [(&str, &str); 4] = [
     ("music_generation", "Music"),
 ];
 
-/// `MINIMAX_VOICE_ENDPOINTS` (`route.js:4-7`).
+/// `MINIMAX_VOICE_ENDPOINTS`.
 pub fn endpoint_for(provider: &str) -> Option<&'static str> {
     Some(match provider {
         "minimax" => "https://api.minimax.io/v1/get_voice",
@@ -19,7 +19,7 @@ pub fn endpoint_for(provider: &str) -> Option<&'static str> {
     })
 }
 
-/// Query defaults (`route.js:68-69`): `provider` is `"minimax-cn"` only
+/// Query defaults: `provider` is `"minimax-cn"` only
 /// when the param is exactly that, else `"minimax"`; `voice_type` falls
 /// back to `"all"` when missing/empty.
 pub fn parse_query(request: &Value) -> (String, String) {
@@ -38,7 +38,7 @@ pub fn parse_query(request: &Value) -> (String, String) {
     (provider, voice_type)
 }
 
-/// `inferLanguage(voiceId)` (`route.js:16-20`): non-string/blank or
+/// `inferLanguage(voiceId)`: non-string/blank or
 /// no-underscore ids are `"Custom"`; otherwise the first `_` segment
 /// (or `"Custom"` when empty).
 pub fn infer_language(voice_id: Option<&str>) -> String {
@@ -54,7 +54,7 @@ pub fn infer_language(voice_id: Option<&str>) -> String {
     }
 }
 
-/// `addVoice` (`route.js:22-26`): creates the language bucket with
+/// `addVoice`: creates the language bucket with
 /// `name == code` when missing, and skips a voice whose id is present.
 pub fn add_voice(by_lang: &mut Map<String, Value>, code: &str, voice: Value) {
     let entry = by_lang
@@ -75,7 +75,7 @@ fn str_field<'a>(v: &'a Value, key: &str) -> Option<&'a str> {
     v.get(key).and_then(Value::as_str).filter(|s| !s.is_empty())
 }
 
-/// `normalizeMiniMaxVoices(data)` (`route.js:28-59`): walks
+/// `normalizeMiniMaxVoices(data)`: walks
 /// `VOICE_GROUPS`, skips items without a voice id, labels non-system
 /// voices `` `${name} · ${label}` ``, sorts languages with `"Custom"`
 /// last and each voice list by name.
@@ -151,7 +151,7 @@ pub fn normalize_voices(data: &Value) -> Value {
     json!({ "languages": languages, "byLang": by_lang_sorted })
 }
 
-/// Response body (`route.js:105-109`): with a lang filter, `{ voices }`
+/// Response body: with a lang filter, `{ voices }`
 /// for that language (empty when unknown); else the normalized payload.
 pub fn shape_response(normalized: &Value, lang_filter: Option<&str>) -> Value {
     match lang_filter {
@@ -168,7 +168,7 @@ pub fn shape_response(normalized: &Value, lang_filter: Option<&str>) -> Value {
     }
 }
 
-/// GET core with injected store + transport (`voices/route.js:64-112`).
+/// GET core with injected store + transport.
 pub fn get_with(
     store: &crate::handler_seam::SqliteStore,
     transport: crate::handler_seam::Transport,

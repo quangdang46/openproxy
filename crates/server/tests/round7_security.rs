@@ -1,4 +1,4 @@
-//! Round-7 worker E: security/robustness sweep.
+//! Security/robustness sweep.
 //!
 //! Malformed-input (fuzz-ish) tests for the SAML XML parser, OIDC
 //! JWT verification, and translator request parsers, plus guard /
@@ -8,7 +8,7 @@
 //! fixture keys, no network, no real credentials.
 //!
 //! Remote requests are simulated with `x-9r-via-proxy: 1`, which
-//! the guard (oracle `isLocalRequest`) treats as non-local even
+//! the guard treats as non-local even
 //! from a loopback socket; oneshot tests have no TCP peer and are
 //! otherwise treated as loopback.
 

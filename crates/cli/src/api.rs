@@ -1,27 +1,27 @@
 //! Pure cores ported from `cli/src/cli/api/client.js`
 //! (`DEFAULT_CONFIG`, `configure` merge, `makeRequest` option /
-//! response shaping, token-input joining) + round-3 real HTTP
+//! response shaping, token-input joining) + real HTTP
 //! transport, machine-id/secret file IO and SHA-256 token
 //! derivation (std only, no Node).
 
 #![forbid(unsafe_code)]
 
 use serde_json::{Value, json};
-/// `CLI_TOKEN_HEADER` (`client.js:16`).
+/// `CLI_TOKEN_HEADER`.
 pub const CLI_TOKEN_HEADER: &str = "x-9r-cli-token";
-/// `CLI_TOKEN_SALT` (`client.js:17`).
+/// `CLI_TOKEN_SALT`.
 pub const CLI_TOKEN_SALT: &str = "9r-cli-auth";
 /// `APP_NAME` (`client.js:18`).
 pub const APP_NAME: &str = "9router";
-/// Request timeout ms (`client.js:165`).
+/// Request timeout ms.
 pub const REQUEST_TIMEOUT_MS: i64 = 30_000;
 
-/// `DEFAULT_CONFIG` (`client.js:10-14`).
+/// `DEFAULT_CONFIG`.
 pub fn default_config() -> Value {
     json!({"host": "localhost", "port": 20128, "protocol": "http:"})
 }
 
-/// `configure` (`client.js:75-77`): spread merge — option keys
+/// `configure`: spread merge — option keys
 /// overwrite, unknown keys are kept.
 pub fn configure(base: &Value, options: &Value) -> Value {
     let mut out = match base.as_object() {
@@ -36,13 +36,13 @@ pub fn configure(base: &Value, options: &Value) -> Value {
     Value::Object(out)
 }
 
-/// Token-derivation input (`client.js:64`):
+/// Token-derivation input:
 /// `raw + CLI_TOKEN_SALT + secret` (SHA-256 hex prefix stays JS).
 pub fn token_input(raw_machine_id: &str, secret: &str) -> String {
     format!("{raw_machine_id}{CLI_TOKEN_SALT}{secret}")
 }
 
-/// Transport module pick (`client.js:92`): `"https:"` -> https.
+/// Transport module pick: `"https:"` -> https.
 pub fn is_https(protocol: &str) -> bool {
     protocol == "https:"
 }
@@ -57,7 +57,7 @@ pub fn has_body(method: &str, body: Option<&Value>) -> bool {
     js_truthy(body) && matches!(method, "POST" | "PUT" | "PATCH")
 }
 
-/// Request options shaping (`client.js:94-100`).
+/// Request options shaping.
 pub fn request_options(config: &Value, method: &str, path: &str, token: &str) -> Value {
     json!({
         "hostname": config.get("host").cloned().unwrap_or(Value::Null),
@@ -71,7 +71,7 @@ pub fn request_options(config: &Value, method: &str, path: &str, token: &str) ->
     })
 }
 
-/// Response shaping (`client.js:118-133`): status >= 400 or a
+/// Response shaping: status >= 400 or a
 /// truthy `error` field -> failure `parsed.error || HTTP <n>`;
 /// else success with the parsed body.
 pub fn shape_response(status_code: i64, parsed: &Value) -> Value {
@@ -87,17 +87,17 @@ pub fn shape_response(status_code: i64, parsed: &Value) -> Value {
     }
 }
 
-/// Parse-failure verdict (`client.js:135-140`).
+/// Parse-failure verdict.
 pub fn parse_error_body(message: &str) -> Value {
     json!({"success": false, "error": format!("Failed to parse response: {message}")})
 }
 
-/// Network-error verdict (`client.js:144-148`).
+/// Network-error verdict.
 pub fn network_error_body(message: &str) -> Value {
     json!({"success": false, "error": format!("Network error: {message}")})
 }
 
-/// Timeout verdict (`client.js:151-155`).
+/// Timeout verdict.
 pub fn timeout_body() -> Value {
     json!({"success": false, "error": "Request timeout"})
 }
@@ -357,7 +357,7 @@ pub fn get_web_login_status() -> Value {
     spec("GET", "/api/providers/web-login".into(), None)
 }
 
-// ── Round 5: descriptors for the feature-matrix U5 CLI gaps ─────────
+// Descriptors for the feature-matrix U5 CLI gaps ─────────
 // Backend routes verified in `crates/server/src/lib.rs` (auto-import /
 // bulk-import / headroom / pricing / tags / cowork-mcp / proxy-pool
 // deploy / pxpipe / web-login). `commands.rs` is the argv layer over
@@ -462,7 +462,7 @@ pub fn pxpipe_action(action: &Value) -> Value {
 }
 
 // ---------------------------------------------------------------------------
-// Round 3: real HTTP transport (oracle `makeRequest`) over std
+// Real HTTP transport over std
 // TcpStream — the CLI crate has no HTTP-client dependency and the
 // dashboard API is plain HTTP on localhost. HTTPS config is a
 // precise error (no TLS client in this crate), never a silent
@@ -542,7 +542,7 @@ pub fn sha256_hex(data: &[u8]) -> String {
     h.iter().map(|v| format!("{v:08x}")).collect()
 }
 
-/// `getDataDir()` (`client.js:21`).
+/// `getDataDir`.
 pub fn data_dir() -> std::path::PathBuf {
     if let Ok(d) = std::env::var("DATA_DIR")
         && !d.is_empty()
@@ -638,7 +638,7 @@ pub fn cli_token_in(dir: &std::path::Path) -> String {
     sha256_hex(token_input(&raw, &secret).as_bytes())[..16].to_string()
 }
 
-/// Synchronous dashboard API client (oracle `makeRequest`).
+/// Synchronous dashboard API client.
 #[derive(Debug, Clone)]
 pub struct HttpApiClient {
     pub host: String,
@@ -698,7 +698,7 @@ impl HttpApiClient {
         };
         let _ = stream.set_read_timeout(Some(self.timeout));
         let _ = stream.set_write_timeout(Some(self.timeout));
-        // Transport (round 3) also sends DELETE bodies (headroom
+        // Transport also sends DELETE bodies (headroom
         // extras remove); `has_body` above stays oracle-exact for the
         // descriptor shaping.
         let body_string = if has_body(method, body) || (method == "DELETE" && body.is_some()) {

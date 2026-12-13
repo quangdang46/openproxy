@@ -1,4 +1,4 @@
-//! Argv command layer for the feature-matrix U5 CLI gaps (round 5).
+//! Argv command layer for the feature-matrix U5 CLI gaps.
 //!
 //! The oracle CLI (`js/9router/cli/src/cli/commands/`) ships only
 //! connect/show/xaiVideo; the dashboard capabilities below had backend

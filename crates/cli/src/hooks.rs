@@ -59,7 +59,6 @@ fn after_first<'a>(text: &'a str, needle: &str) -> Option<&'a str> {
     text.find(needle).map(|i| &text[i + needle.len()..])
 }
 
-/// Port of `summarizeNpmError` (`cli/hooks/sqliteRuntime.js:85`).
 ///
 /// `stderr = ""` default: `None` (JS `undefined`) maps to the empty string.
 /// `String(stderr)` on a string is the identity. `.slice(0, 200)` is in UTF-16
@@ -145,7 +144,6 @@ pub fn summarize_npm_error_value(stderr: Option<String>) -> Result<serde_json::V
 
 /// `summarizeNpmError(stderr = "")` -> the one-line npm-error summary.
 ///
-/// Port of `summarizeNpmError` (`cli/hooks/sqliteRuntime.js:85`).
 /// `None` maps to JS `undefined` -> the `""` default.
 pub fn summarize_npm_error(stderr: Option<&str>) -> Result<String, String> {
     let out = summarize_npm_error_value(stderr.map(str::to_string))?;

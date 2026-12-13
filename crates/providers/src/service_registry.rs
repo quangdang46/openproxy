@@ -3,8 +3,8 @@
 //! Service (non-chat-transport) provider registry: the media / search /
 //! fetch / systemone configs the 9Router oracle keeps beside the chat
 //! transport. In JS, `PROVIDERS` only carries entries with a `transport`
-//! (`js/9router/open-sse/providers/index.js:33-38`); the same loop builds
-//! `PROVIDER_MEDIA` from the `MEDIA_KEYS` fields (`index.js:20-52`).
+//! ; the same loop builds
+//! `PROVIDER_MEDIA` from the `MEDIA_KEYS` fields.
 //! `crates/providers/providers.json` mirrors `PROVIDERS`, so these 42
 //! providers live in `service-providers.json` instead — extracted
 //! verbatim from `js/9router/open-sse/providers/registry/{id}.js`

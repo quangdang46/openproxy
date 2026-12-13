@@ -5,10 +5,10 @@
 
 use serde_json::{Value, json};
 
-/// `PROBE_TIMEOUT_MS` (`route.js:10`).
+/// `PROBE_TIMEOUT_MS`.
 pub const PROBE_TIMEOUT_MS: i64 = 1500;
 
-/// GET response body (`route.js:50`): `daemonRunning` is the OR
+/// GET response body: `daemonRunning` is the OR
 /// of the two daemon probes; `loggedIn` only when running.
 pub fn status_body(
     installed: bool,
@@ -37,7 +37,7 @@ pub fn error_body(message: &str) -> (u16, Value) {
     (500, json!({"error": message}))
 }
 
-/// GET handler (`route.js:29-53`). ponytail: probes run sequentially
+/// GET handler. ponytail: probes run sequentially
 /// (the JS runs them in parallel) and `hasCachedPassword` has no
 /// credential cache in this crate — always false; wire the mitm
 /// password cache when it lands here.

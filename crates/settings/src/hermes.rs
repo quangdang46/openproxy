@@ -641,7 +641,7 @@ fn path_resolve1(p: &str) -> Result<String, String> {
 // hermesProfiles.js exports (pure subset)
 // ---------------------------------------------------------------------------
 
-/// Port of `getHermesRoot` (`hermesProfiles.js:19`): `root ||
+/// `root ||
 /// path.join(os.homedir(), ".hermes")` — a truthy `root` is returned
 /// verbatim (any JSON value), falsy yields the home path string.
 pub fn get_hermes_root_value(root: Value) -> Result<Value, String> {
@@ -651,7 +651,7 @@ pub fn get_hermes_root_value(root: Value) -> Result<Value, String> {
     Ok(js_str(path_join(&[js_home_dir(), ".hermes".to_string()])))
 }
 
-/// Port of `getProfilesRoot` (`hermesProfiles.js:20`):
+/// Port of `getProfilesRoot`:
 /// `path.join(getHermesRoot(root), "profiles")`.
 pub fn get_profiles_root_value(root: Value) -> Result<Value, String> {
     let base = get_hermes_root_value(root)?;
@@ -661,7 +661,7 @@ pub fn get_profiles_root_value(root: Value) -> Result<Value, String> {
     Ok(js_str(path_join(&[s, "profiles".to_string()])))
 }
 
-/// Port of `isValidProfileName` (`hermesProfiles.js:22`):
+/// Port of `isValidProfileName`:
 /// `typeof name === "string" && PROFILE_NAME_RE.test(name) &&
 /// name.toLowerCase() !== "default"`.
 pub fn is_valid_profile_name_value(name: Value) -> Result<Value, String> {
@@ -676,7 +676,7 @@ pub fn is_valid_profile_name_value(name: Value) -> Result<Value, String> {
     Ok(js_bool(!s.eq_ignore_ascii_case("default")))
 }
 
-/// Port of `resolveHermesHome` (`hermesProfiles.js:31`): resolves a profile
+/// Resolves a profile
 /// name to `{name, dir, configPath, envPath, isDefault}` with strict name
 /// validation and a containment check. Throws plain `Error`s the route
 /// maps to 400.
@@ -732,7 +732,7 @@ pub fn resolve_hermes_home_value(profile: Value, root: Value) -> Result<Value, S
     ]))
 }
 
-/// Profile identity files (`hermesProfiles.js:45`).
+/// Profile identity files.
 const IDENTITY_FILES: &[&str] = &[
     "config.yaml",
     ".env",
@@ -742,7 +742,7 @@ const IDENTITY_FILES: &[&str] = &[
     "state.db",
 ];
 
-/// `readText` (`hermesProfiles.js:82`): `""` when the file is missing,
+/// `readText`: `""` when the file is missing,
 /// propagate any other read error.
 fn read_text(path: &std::path::Path) -> Result<String, String> {
     match std::fs::read_to_string(path) {
@@ -752,7 +752,7 @@ fn read_text(path: &std::path::Path) -> Result<String, String> {
     }
 }
 
-/// `parseDisplayName` (`hermesProfiles.js:92`):
+/// `parseDisplayName`:
 /// `/^display_name:[ \t]*["']?([^"'\r\n]+)["']?/m`, then `.trim()`.
 fn parse_display_name(yaml: &str) -> Option<String> {
     static RE: OnceLock<Regex> = OnceLock::new();
@@ -762,7 +762,7 @@ fn parse_display_name(yaml: &str) -> Option<String> {
         .map(|c| js_trim(c.get(1).unwrap().as_str()).to_string())
 }
 
-/// `buildEntry` (`hermesProfiles.js:97`). `dir` is a real filesystem
+/// `buildEntry`. `dir` is a real filesystem
 /// path; object keys inserted in the original order.
 fn build_entry(name: &str, dir: &std::path::Path, is_default: bool) -> Result<Value, String> {
     let yaml = read_text(&dir.join("config.yaml"))?;
@@ -814,7 +814,7 @@ fn build_entry(name: &str, dir: &std::path::Path, is_default: bool) -> Result<Va
     ]))
 }
 
-/// Port of `dirExists` (`hermesProfiles.js:60`): `fs.stat` +
+/// `fs.stat` +
 /// `isDirectory()`; any error (or non-string input) is `false`.
 pub async fn dir_exists(dir: Value) -> Result<Value, String> {
     let Some(path) = js_string(&dir) else {
@@ -825,7 +825,7 @@ pub async fn dir_exists(dir: Value) -> Result<Value, String> {
     ))
 }
 
-/// Port of `isProfileHome` (`hermesProfiles.js:70`): true when any
+/// True when any
 /// identity file stats OK under `dir`.
 pub async fn is_profile_home(dir: Value) -> Result<Value, String> {
     let Some(path) = js_string(&dir) else {
@@ -839,7 +839,7 @@ pub async fn is_profile_home(dir: Value) -> Result<Value, String> {
     ))
 }
 
-/// Port of `listProfiles` (`hermesProfiles.js:124`): default entry
+/// Default entry
 /// first, then valid-name identity dirs under `profiles/`, sorted
 /// ascending. `ENOENT` on `profiles/` returns just `[default]`;
 /// other read errors propagate.
@@ -892,7 +892,7 @@ pub async fn list_profiles(root: Value) -> Result<Value, String> {
 // hermesYaml.js exports — pure text helpers
 // ---------------------------------------------------------------------------
 
-/// Port of `auxRoleRe` (`hermesYaml.js:22`): returns the RegExp as the
+/// Returns the RegExp as the
 /// `{$regexp: "/source/flags"}` wire marker, or the `SyntaxError` V8
 /// raises for an invalid interpolated pattern.
 pub fn aux_role_re_value(role: Value) -> Result<Value, String> {
@@ -912,7 +912,6 @@ pub fn aux_role_re_value(role: Value) -> Result<Value, String> {
     Ok(serde_json::json!({ "$regexp": format!("/{source}/m") }))
 }
 
-/// Port of `buildModelBlock` (`hermesYaml.js:24`).
 pub fn build_model_block_value(model: Value, base_url: Value) -> Result<Value, String> {
     Ok(js_str(format!(
         "model:\n  default: \"{}\"\n  provider: \"custom\"\n  base_url: \"{}\"\n  api_key: ${{OPENAI_API_KEY}}\n",
@@ -921,7 +920,6 @@ pub fn build_model_block_value(model: Value, base_url: Value) -> Result<Value, S
     )))
 }
 
-/// Port of `buildDelegationBlock` (`hermesYaml.js:27`).
 pub fn build_delegation_block_value(model: Value, base_url: Value) -> Result<Value, String> {
     Ok(js_str(format!(
         "delegation:\n  model: \"{}\"\n  provider: \"custom\"\n  base_url: \"{}\"\n  api_key: ${{OPENAI_API_KEY}}\n",
@@ -930,7 +928,6 @@ pub fn build_delegation_block_value(model: Value, base_url: Value) -> Result<Val
     )))
 }
 
-/// Port of `buildAuxRoleBlock` (`hermesYaml.js:30`).
 pub fn build_aux_role_block_value(
     role: Value,
     model: Value,
@@ -949,7 +946,6 @@ fn parse_kv_get(body: &str, key: &str) -> Option<String> {
     kv_get(body, key)
 }
 
-/// Port of `parseModelBlock` (`hermesYaml.js:43`).
 pub fn parse_model_block_value(yaml: Value) -> Result<Value, String> {
     let y = req_str_method(&yaml, "yaml", "match")?;
     let Some(c) = js_match(&y, re_model_block()) else {
@@ -976,7 +972,6 @@ pub fn parse_model_block_value(yaml: Value) -> Result<Value, String> {
     ]))
 }
 
-/// Port of `upsertModelBlock` (`hermesYaml.js:55`).
 pub fn upsert_model_block_value(yaml: Value, new_block: Value) -> Result<Value, String> {
     let ystr = js_to_string(&yaml)?;
     if re_model_block().is_match(&ystr) {
@@ -1000,7 +995,6 @@ pub fn upsert_model_block_value(yaml: Value, new_block: Value) -> Result<Value, 
     }
 }
 
-/// Port of `upsertDelegationBlock` (`hermesYaml.js:63`).
 pub fn upsert_delegation_block_value(yaml: Value, new_block: Value) -> Result<Value, String> {
     let ystr = js_to_string(&yaml)?;
     if re_delegation_block().is_match(&ystr) {
@@ -1017,13 +1011,11 @@ pub fn upsert_delegation_block_value(yaml: Value, new_block: Value) -> Result<Va
     }
 }
 
-/// Port of `removeDelegationBlock` (`hermesYaml.js:68`).
 pub fn remove_delegation_block_value(yaml: Value) -> Result<Value, String> {
     let y = req_str_method(&yaml, "yaml", "replace")?;
     Ok(js_str(js_replace_first(&y, re_delegation_block(), "")))
 }
 
-/// Port of `upsertAuxRole` (`hermesYaml.js:70`).
 pub fn upsert_aux_role_value(yaml: Value, role: Value, role_block: Value) -> Result<Value, String> {
     // `auxRoleRe(role)` is evaluated before `yaml.match` — its SyntaxError
     // wins over a non-string yaml.
@@ -1048,7 +1040,6 @@ pub fn upsert_aux_role_value(yaml: Value, role: Value, role_block: Value) -> Res
     Ok(js_str(js_replace_first(&y, re_aux_block(), &repl)))
 }
 
-/// Port of `removeAuxRole` (`hermesYaml.js:81`).
 pub fn remove_aux_role_value(yaml: Value, role: Value) -> Result<Value, String> {
     let y = req_str_method(&yaml, "yaml", "match")?;
     let Some(c) = js_match(&y, re_aux_block()) else {
@@ -1069,7 +1060,6 @@ pub fn remove_aux_role_value(yaml: Value, role: Value) -> Result<Value, String> 
     }
 }
 
-/// Port of `parseAuxRoles` (`hermesYaml.js:90`).
 pub fn parse_aux_roles_value(yaml: Value) -> Result<Value, String> {
     let y = req_str_method(&yaml, "yaml", "match")?;
     let Some(c) = js_match(&y, re_aux_block()) else {
@@ -1100,7 +1090,6 @@ pub fn parse_aux_roles_value(yaml: Value) -> Result<Value, String> {
     Ok(Value::Object(roles))
 }
 
-/// Port of `parseDelegationBlock` (`hermesYaml.js:103`).
 pub fn parse_delegation_block_value(yaml: Value) -> Result<Value, String> {
     let y = req_str_method(&yaml, "yaml", "match")?;
     let Some(c) = js_match(&y, re_delegation_block()) else {
@@ -1123,7 +1112,6 @@ pub fn parse_delegation_block_value(yaml: Value) -> Result<Value, String> {
     ]))
 }
 
-/// Port of `removeModelBlock` (`hermesYaml.js:110`).
 pub fn remove_model_block_value(yaml: Value) -> Result<Value, String> {
     let ystr = js_to_string(&yaml)?;
     let matched = re_model_block().is_match(&ystr) || re_model_scalar().is_match(&ystr);
@@ -1139,7 +1127,6 @@ pub fn remove_model_block_value(yaml: Value) -> Result<Value, String> {
     Ok(js_str(js_replace_first(&r1, re_leading_nl(), "")))
 }
 
-/// Port of `upsertEnvVar` (`hermesYaml.js:117`).
 pub fn upsert_env_var_value(env_text: Value, key: Value, value: Value) -> Result<Value, String> {
     let key_s = js_to_string(&key)?;
     let line = format!("{key_s}={}", js_to_string(&value)?);
@@ -1163,7 +1150,6 @@ pub fn upsert_env_var_value(env_text: Value, key: Value, value: Value) -> Result
     }
 }
 
-/// Port of `removeEnvVar` (`hermesYaml.js:124`).
 pub fn remove_env_var_value(env_text: Value, key: Value) -> Result<Value, String> {
     let key_s = js_to_string(&key)?;
     let re = env_key_regex(&key_s, true)?;
@@ -1171,7 +1157,6 @@ pub fn remove_env_var_value(env_text: Value, key: Value) -> Result<Value, String
     Ok(js_str(js_replace_first(&et, &re, "")))
 }
 
-/// Port of `has9RouterConfig` (`hermesYaml.js:130`).
 pub fn has9_router_config_value(model_cfg: Value) -> Result<Value, String> {
     let base = obj_get(&model_cfg, "base_url");
     let Some(base) = base.filter(|b| js_truthy(b)) else {
@@ -1188,7 +1173,6 @@ pub fn has9_router_config_value(model_cfg: Value) -> Result<Value, String> {
     ))
 }
 
-/// Port of `isCustomBlock` (`hermesYaml.js:137`).
 pub fn is_custom_block_value(cfg: Value) -> Result<Value, String> {
     Ok(js_bool(
         obj_get(&cfg, "provider")
@@ -1296,7 +1280,6 @@ fn stt_openai(body: &str, key: &str, value: &str) -> Result<String, String> {
 // stt exports
 // ---------------------------------------------------------------------------
 
-/// Port of `parseSttBlock` (`hermesYaml.js:165`).
 pub fn parse_stt_block_value(yaml: Value) -> Result<Value, String> {
     let y = req_str_method(&yaml, "yaml", "match")?;
     let Some(c) = js_match(&y, re_stt_block()) else {
@@ -1343,7 +1326,6 @@ pub fn parse_stt_block_value(yaml: Value) -> Result<Value, String> {
     ]))
 }
 
-/// Port of `is9RouterStt` (`hermesYaml.js:196`).
 pub fn is9_router_stt_value(cfg: Value) -> Result<Value, String> {
     let provider = obj_get(&cfg, "provider").and_then(js_string);
     let base_url = obj_get(&cfg, "base_url");
@@ -1355,7 +1337,6 @@ pub fn is9_router_stt_value(cfg: Value) -> Result<Value, String> {
     ))
 }
 
-/// Port of `buildSttBlock` (`hermesYaml.js:199`).
 pub fn build_stt_block_value(model: Value, base_url: Value) -> Result<Value, String> {
     Ok(js_str(format!(
         "stt:\n  enabled: true\n  provider: \"openai\"\n  openai:\n    model: \"{}\"\n    base_url: \"{}\"\n    api_key: {STT_API_KEY_REF}\n",
@@ -1364,7 +1345,6 @@ pub fn build_stt_block_value(model: Value, base_url: Value) -> Result<Value, Str
     )))
 }
 
-/// Port of `upsertStt9Router` (`hermesYaml.js:230`).
 pub fn upsert_stt9_router_value(
     yaml: Value,
     model: Value,
@@ -1398,7 +1378,6 @@ pub fn upsert_stt9_router_value(
     )))
 }
 
-/// Port of `removeStt9Router` (`hermesYaml.js:249`).
 pub fn remove_stt9_router_value(yaml: Value) -> Result<Value, String> {
     let y = req_str_method(&yaml, "yaml", "match")?;
     let Some(c) = js_match(&y, re_stt_block()) else {

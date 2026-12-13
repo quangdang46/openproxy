@@ -3,7 +3,7 @@
 //! Helpers + fs route handlers ported from
 //! `src/app/api/cli-tools/copilot-settings/route.js`: GET/DELETE read
 //! VS Code `chatLanguageModels.json`; POST writes it. Key resolution
-//! is `resolveCliApiKey(apiKey)` (`route.js:85`): caller key wins,
+//! is `resolveCliApiKey(apiKey)`: caller key wins,
 //! else the first active dashboard API key from the `SqliteStore`.
 
 use serde_json::{Value, json};
@@ -66,7 +66,7 @@ fn strip_trailing_commas(s: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-/// `readConfig` (`route.js:21`): tolerant parse; missing/unparseable → None.
+/// `readConfig`: tolerant parse; missing/unparseable → None.
 fn read_config() -> Option<Value> {
     let content = std::fs::read_to_string(config_path()).ok()?;
     serde_json::from_str(&strip_trailing_commas(&content)).ok()
@@ -123,8 +123,8 @@ pub async fn get() -> Result<Value, String> {
     }))
 }
 
-/// POST handler (`route.js:65`). Key resolution is
-/// `resolveCliApiKey(apiKey)` (`resolveApiKey.js`): caller key wins,
+/// POST handler. Key resolution is
+/// `resolveCliApiKey(apiKey)`: caller key wins,
 /// else the first active dashboard API key, else `""`.
 pub async fn post(request: Value) -> Result<Value, String> {
     post_with_store(request, crate::resolve_api_key::default_store().as_ref()).await
@@ -197,7 +197,7 @@ pub async fn post_with_store(
     }))
 }
 
-/// DELETE handler (`route.js:124`).
+/// DELETE handler.
 pub async fn delete() -> Result<Value, String> {
     let fail = || "Failed to reset copilot settings".to_string();
     // JS: ENOENT → "No config file to reset"; other read errors throw → 500.

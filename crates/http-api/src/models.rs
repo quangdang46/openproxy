@@ -7,19 +7,19 @@
 
 use serde_json::{Map, Value, json};
 
-/// `fullModel = ${provider}/${model}` for built-in rows (`route.js:21`).
+/// `fullModel = ${provider}/${model}` for built-in rows.
 pub fn full_model(provider: &str, model: &str) -> String {
     format!("{provider}/{model}")
 }
 
-/// `routedModel = ${providerAlias}/${model}` (`route.js:23`), where
+/// `routedModel = ${providerAlias}/${model}`, where
 /// `providerAlias = getProviderAlias(provider) || provider`
 /// (`route.js:22`).
 pub fn routed_model(provider_alias: &str, model: &str) -> String {
     format!("{provider_alias}/{model}")
 }
 
-/// The custom-models filter (`route.js:51-55`): keeps a row only when
+/// The custom-models filter: keeps a row only when
 /// it has a truthy `id`, its kind — `(m.kind || m.type || "llm")` —
 /// is `"llm"`, and `` `${providerAlias}/${id}` `` is shadowed by
 /// neither `seenRouted` nor `seenFull`.
@@ -58,12 +58,12 @@ pub fn filter_custom(custom: &[Value], seen_full: &[String], seen_routed: &[Stri
         .collect()
 }
 
-/// Shapes one surviving custom row (`route.js:56-76`) minus the
+/// Shapes one surviving custom row minus the
 /// capability lookup: `providerId = ALIAS_TO_ID[providerAlias] ||
-/// providerAlias` (`route.js:58`) resolves the id used for that
+/// providerAlias` resolves the id used for that
 /// lookup; `caps` starts from the lookup result passed in and is
-/// overridden by the stored `m.caps` (`route.js:67-74`). `name` falls
-/// back to the id (`route.js:63`); `alias` (from `modelAliases`,
+/// overridden by the stored `m.caps`. `name` falls
+/// back to the id; `alias` (from `modelAliases`,
 /// `route.js:66`) resolves through the `aliases` map param.
 pub fn shape_custom(
     m: &Value,
@@ -112,7 +112,7 @@ pub fn shape_custom(
     (provider_id, shaped)
 }
 
-/// `seenFull`/`seenRouted` builders (`route.js:49-50`).
+/// `seenFull`/`seenRouted` builders.
 pub fn seen_sets(models: &[Value]) -> (Vec<String>, Vec<String>) {
     let full: Vec<String> = models
         .iter()
@@ -133,7 +133,7 @@ pub fn seen_sets(models: &[Value]) -> (Vec<String>, Vec<String>) {
     (full, routed)
 }
 
-/// PUT body validation core (`route.js:91-93`): both `model` and
+/// PUT body validation core: both `model` and
 /// `alias` must be truthy. Returns `Some(body)` for the 400 response
 /// `{ error: "Model and alias required" }`, else `None`.
 pub fn put_validation_error(body: &Value) -> Option<Value> {
@@ -150,7 +150,7 @@ pub fn put_validation_error(body: &Value) -> Option<Value> {
     }
 }
 
-/// PUT duplicate-alias check (`route.js:98-104`): returns `Some(true)`
+/// PUT duplicate-alias check: returns `Some(true)`
 /// for the 400 `{ error: "Alias already in use" }` when another key
 /// already maps to `alias`.
 pub fn alias_conflict(model_aliases: &Map<String, Value>, model: &str, alias: &str) -> bool {
@@ -180,7 +180,7 @@ pub async fn put(request: Value, stdout: &mut String) -> Result<Value, String> {
 // ===== `rust/api-models-alias` (micro-crate `api-models-alias`) =====
 // Pure core of `src/app/api/models/alias/route.js`: PUT/DELETE
 // required-field validation (`route.js:23,42`) and PUT response
-// shaping (`route.js:29`). Handlers need DB.
+// shaping. Handlers need DB.
 
 /// JS truthiness (`!model || !alias`): falsy = null/absent,
 /// `false`, `0`, `""`.
@@ -194,7 +194,7 @@ fn js_truthy(v: Option<&Value>) -> bool {
     }
 }
 
-/// PUT validation (`route.js:23-25`): both `model` and `alias`
+/// PUT validation: both `model` and `alias`
 /// must be truthy.
 pub fn validate_set_alias(body: &Value) -> Option<Value> {
     if !js_truthy(body.get("model")) || !js_truthy(body.get("alias")) {
@@ -203,7 +203,7 @@ pub fn validate_set_alias(body: &Value) -> Option<Value> {
     None
 }
 
-/// PUT success response (`route.js:29`): `{ success: true, model, alias }`.
+/// PUT success response: `{ success: true, model, alias }`.
 pub fn shape_set_alias_response(body: &Value) -> Value {
     json!({
         "success": true,
@@ -212,7 +212,7 @@ pub fn shape_set_alias_response(body: &Value) -> Value {
     })
 }
 
-/// DELETE validation (`route.js:40-44`): the `alias` query param
+/// DELETE validation: the `alias` query param
 /// (`searchParams.get` returns string|null) must be truthy.
 pub fn validate_delete_alias(alias: Option<&Value>) -> Option<Value> {
     if !js_truthy(alias) {
@@ -249,11 +249,11 @@ pub async fn delete(request: Value) -> Result<Value, String> {
 
 // ===== `rust/api-models-disabled` (micro-crate `api-models-disabled`) =====
 // Pure core of `src/app/api/models/disabled/route.js`: GET
-// `providerAlias` filtering over the passed-in map (`route.js:12`),
-// POST validation (`route.js:24`), DELETE validation + id-list
-// shaping (`route.js:41-44`). Persistence needs DB.
+// `providerAlias` filtering over the passed-in map,
+// POST validation, DELETE validation + id-list
+// shaping. Persistence needs DB.
 
-/// GET response shaping (`route.js:12-13`): with a truthy
+/// GET response shaping: with a truthy
 /// `providerAlias` param, `{ ids: all[providerAlias] || [] }`;
 /// otherwise `{ disabled: all }`.
 pub fn shape_get_disabled(all: &Value, provider_alias: Option<&str>) -> Value {
@@ -268,7 +268,7 @@ pub fn shape_get_disabled(all: &Value, provider_alias: Option<&str>) -> Value {
     json!({"disabled": all})
 }
 
-/// POST validation (`route.js:24-26`): `providerAlias` truthy and
+/// POST validation: `providerAlias` truthy and
 /// `ids` an array (`Array.isArray`).
 pub fn validate_disable(body: &Value) -> Option<Value> {
     let ids_is_array = matches!(body.get("ids"), Some(Value::Array(_)));
@@ -278,7 +278,7 @@ pub fn validate_disable(body: &Value) -> Option<Value> {
     None
 }
 
-/// DELETE validation (`route.js:41-43`): `providerAlias` required.
+/// DELETE validation: `providerAlias` required.
 pub fn validate_enable(provider_alias: Option<&Value>) -> Option<Value> {
     if !js_truthy(provider_alias) {
         return Some(json!({"error": "providerAlias required"}));
@@ -286,7 +286,7 @@ pub fn validate_enable(provider_alias: Option<&Value>) -> Option<Value> {
     None
 }
 
-/// DELETE argument shaping (`route.js:44`): `enableModels(pa, id ? [id] : [])`
+/// DELETE argument shaping: `enableModels(pa, id ? [id]: [])`
 /// — a truthy `id` param becomes a one-element list, else empty.
 pub fn shape_enable_ids(id: Option<&str>) -> Value {
     match id {

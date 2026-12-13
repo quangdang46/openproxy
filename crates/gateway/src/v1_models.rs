@@ -6,10 +6,10 @@
 
 use serde_json::Value;
 
-/// `LLM_KIND = "llm"` (`route.js:181`).
+/// `LLM_KIND = "llm"`.
 pub const LLM_KIND: &str = "llm";
 
-/// `MODEL_TYPE_TO_KIND` (`route.js:186`).
+/// `MODEL_TYPE_TO_KIND`.
 pub fn model_type_to_kind(type_name: &str) -> Option<&'static str> {
     Some(match type_name {
         "image" => "image",
@@ -22,7 +22,7 @@ pub fn model_type_to_kind(type_name: &str) -> Option<&'static str> {
     })
 }
 
-/// `parseOpenAIStyleModels(data)` (`route.js:172`): array passes
+/// `parseOpenAIStyleModels(data)`: array passes
 /// through; else `data.data || data.models || data.results || []`.
 pub fn parse_openai_style_models(data: &Value) -> Value {
     if data.is_array() {
@@ -48,7 +48,7 @@ fn truthy(v: &Value) -> bool {
     }
 }
 
-/// `modelKind(model)` (`route.js:195`): `kind || type` mapped
+/// `modelKind(model)`: `kind || type` mapped
 /// through `MODEL_TYPE_TO_KIND`, default `"llm"`.
 pub fn model_kind(model: &Value) -> &'static str {
     let k = model
@@ -62,7 +62,7 @@ pub fn model_kind(model: &Value) -> &'static str {
     }
 }
 
-/// `inferKindFromUnknownModelId(modelId)` (`route.js:203`):
+/// `inferKindFromUnknownModelId(modelId)`:
 /// substring heuristics (embed → embedding; tts|speech|audio|voice
 /// → tts; image|imagen|dall-?e|flux|sdxl|sd-|stable-diffusion →
 /// image), else `"llm"`.
@@ -92,7 +92,7 @@ fn dall_e(lower: &str) -> bool {
     lower.contains("dalle") || lower.contains("dall-e")
 }
 
-/// `providerMatchesKinds(provider, kindFilter)` (`route.js:270`):
+/// `providerMatchesKinds(provider, kindFilter)`:
 /// the provider's `serviceKinds` (non-empty array) or `["llm"]`
 /// must intersect the filter.
 pub fn provider_matches_kinds(provider: Option<&Value>, kind_filter: &[&str]) -> bool {
@@ -106,7 +106,7 @@ pub fn provider_matches_kinds(provider: Option<&Value>, kind_filter: &[&str]) ->
     kind_filter.iter().any(|k| kinds.iter().any(|pk| pk == k))
 }
 
-/// `comboMatchesKinds(combo, kindFilter)` (`route.js:280`):
+/// `comboMatchesKinds(combo, kindFilter)`:
 /// `combo.kind || "llm"` must be in the filter.
 pub fn combo_matches_kinds(combo: &Value, kind_filter: &[&str]) -> bool {
     let kind = combo

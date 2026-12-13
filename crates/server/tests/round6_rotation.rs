@@ -1,4 +1,4 @@
-//! Round-6 worker A: in-request account rotation parity.
+//! In-request account rotation parity.
 //!
 //! `/v1/responses` (native, chat-format translation, deployment,
 //! combo, streaming pre/post first byte) plus the rotation audit

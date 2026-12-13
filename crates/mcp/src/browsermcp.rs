@@ -10,7 +10,7 @@
 //! `browser_type`, `browser_screenshot`, `browser_get_console_logs`,
 //! `browser_wait`, `browser_press_key`, `browser_go_back`,
 //! `browser_go_forward`. The oracle bridge
-//! (`js/9router/src/lib/mcp/stdioSseBridge.js`) is a dumb stdio<->SSE
+//!  is a dumb stdio<->SSE
 //! pipe plus a snapshot text filter (`smartFilterText`, ported below);
 //! the routes are `src/app/api/mcp/[plugin]/{sse,message}/route.js`.
 //! No tool *schemas* exist anywhere in the oracle repo — only the
@@ -532,7 +532,7 @@ pub fn tool_definitions() -> Vec<Value> {
 
 // ---------------------------------------------------------------------------
 // Snapshot text filter — port of the oracle bridge's smartFilterText /
-// collapseRepeated (`stdioSseBridge.js`): drop noise nodes, collapse
+// collapseRepeated: drop noise nodes, collapse
 // repeated siblings, hard-truncate. Preserve [ref=eXX].
 // ---------------------------------------------------------------------------
 

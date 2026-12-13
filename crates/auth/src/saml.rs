@@ -1,4 +1,4 @@
-//! SAML configuration, claim picking, X.509 formatting (`lib/auth/saml.js`) + start-route URL/cookie helpers (`saml/start/route.js`).
+//! SAML configuration, claim picking, X.509 formatting + start-route URL/cookie helpers.
 
 use serde_json::{Value, json};
 
@@ -239,7 +239,6 @@ fn default_empty_object(v: Value) -> Value {
 // saml.js
 // ---------------------------------------------------------------------------
 
-/// Port of `formatX509Certificate` (`src/lib/auth/saml.js:9`).
 pub fn format_x509_certificate(cert_str: String) -> Result<String, String> {
     if cert_str.is_empty() {
         return Ok(String::new());
@@ -270,14 +269,12 @@ pub fn format_x509_certificate(cert_str: String) -> Result<String, String> {
     Ok(out)
 }
 
-/// Port of `isSamlConfigured` (`src/lib/auth/saml.js:27`).
 pub fn is_saml_configured(settings: serde_json::Value) -> Result<bool, String> {
     let entry = js_get(&settings, "samlEntryPoint");
     let cert = js_get(&settings, "samlCert");
     Ok(entry.as_ref().is_some_and(js_truthy) && cert.as_ref().is_some_and(js_truthy))
 }
 
-/// Port of `getSamlRuntimeConfig` (`src/lib/auth/saml.js:39-45`).
 /// Thin wrapper over `openproxy_core::lib_auth` (the single
 /// implementation; this module keeps the `openproxy-auth` surface
 /// the N-API bridge binds). Reads settings from the default store.
@@ -300,7 +297,6 @@ pub fn get_saml_runtime_config_from_settings(
     openproxy_core::lib_auth::get_saml_runtime_config_from_settings(settings)
 }
 
-/// Port of `createSamlInstance` (`src/lib/auth/saml.js:81-96`).
 /// Thin wrapper over `openproxy_core::lib_auth`: returns the SAML
 /// client configuration `new SAML({...})` receives (see the core
 /// docs — there is no live `@node-saml` client in Rust).
@@ -311,7 +307,6 @@ pub fn create_saml_instance(
     openproxy_core::lib_auth::create_saml_instance_value(settings, origin)
 }
 
-/// Port of `generateSamlMetadata` (`src/lib/auth/saml.js:171-176`).
 /// Thin wrapper over `openproxy_core::lib_auth`: standard SAML 2.0
 /// SP metadata built from the SP issuer, ACS URL and certificate.
 pub fn generate_saml_metadata(
@@ -383,7 +378,6 @@ fn saml_pick_email(profile: &Value, settings: &Value) -> Result<Value, String> {
     Ok(Value::String(String::new()))
 }
 
-/// Port of `pickSamlEmail` (`src/lib/auth/saml.js:182`).
 pub fn pick_saml_email(
     profile: serde_json::Value,
     settings: serde_json::Value,
@@ -396,7 +390,6 @@ pub fn pick_saml_email(
     saml_pick_email(&profile, &settings)
 }
 
-/// Port of `pickSamlDisplayName` (`src/lib/auth/saml.js:231`).
 pub fn pick_saml_display_name(
     profile: serde_json::Value,
     settings: serde_json::Value,
@@ -461,12 +454,12 @@ pub fn pick_saml_display_name(
 
 // ---- saml/start route ----
 
-/// `trimTrailingSlashes` (`saml.js:57`).
+/// `trimTrailingSlashes`.
 pub fn trim_trailing_slashes_str(s: &str) -> String {
     s.trim_end_matches('/').to_string()
 }
 
-/// `getSamlBaseUrl(request, settings)` (`saml.js:61`) over explicit
+/// `getSamlBaseUrl(request, settings)` over explicit
 /// inputs: `settings_base_url` (already trimmed by caller logic
 /// here via JS `(settings?.baseUrl || "").trim()`), `env_base_url`,
 /// `env_next_public_base_url`, forwarded proto/host, host, and the
@@ -511,7 +504,7 @@ pub fn get_saml_base_url(
     "http://localhost:20128".to_string()
 }
 
-/// Not-configured redirect target (`route.js:11`).
+/// Not-configured redirect target.
 pub fn not_configured_redirect(origin: &str) -> String {
     format!(
         "{}/login?error=saml_not_configured",
@@ -519,7 +512,7 @@ pub fn not_configured_redirect(origin: &str) -> String {
     )
 }
 
-/// Error redirect target (`route.js:25`): error message or
+/// Error redirect target: error message or
 /// `"saml_start_failed"`, URI-encoded.
 pub fn error_redirect(origin: &str, message: Option<&str>) -> String {
     let msg = message
@@ -545,7 +538,7 @@ fn uri_encode(s: &str) -> String {
     out
 }
 
-/// `saml_state` cookie options (`route.js:16-22`); `secure` is the
+/// `saml_state` cookie options; `secure` is the
 /// already-computed `shouldUseSecureCookie(request)` verdict.
 pub fn state_cookie_options(secure: bool) -> Value {
     json!({"httpOnly": true, "secure": secure, "sameSite": "lax", "path": "/", "maxAge": 600})

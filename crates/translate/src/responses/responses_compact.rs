@@ -17,7 +17,7 @@ pub trait ChatPipeline {
     fn handle_chat(&self, body: &Value) -> Result<Value, String>;
 }
 
-/// POST handler over an injected chat pipeline (`route.js:29-40`):
+/// POST handler over an injected chat pipeline:
 /// flag the body `_compact`, then run it through the pipeline.
 pub async fn post_with_pipeline(
     request: Value,
@@ -35,7 +35,7 @@ pub async fn post(request: Value) -> Result<Value, String> {
     Err("responses compact requires a chat pipeline: use post_with_pipeline".to_string())
 }
 
-/// CORS headers (`route.js:14-20`).
+/// CORS headers.
 pub fn cors_headers() -> Value {
     json!({
         "Access-Control-Allow-Origin": "*",
@@ -44,7 +44,7 @@ pub fn cors_headers() -> Value {
     })
 }
 
-/// Sets `body._compact = true` (`route.js:27`): only on objects;
+/// Sets `body._compact = true`: only on objects;
 /// non-objects pass through unchanged (JS property set is a no-op
 /// there in sloppy terms but the route re-serialises the body, so
 /// the flag only lands on objects).

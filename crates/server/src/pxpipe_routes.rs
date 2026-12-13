@@ -1,7 +1,7 @@
 //! `/api/pxpipe/*` route handlers.
 //!
 //! Mirrors `js/9router/src/app/api/pxpipe/{status,health,stats,logs,
-//! start,stop,restart,install}/route.js`. Round 3 (C3): pxpipe is an
+//! start,stop,restart,install}/route.js`. Pxpipe is an
 //! external *native* binary managed via
 //! `openproxy_gateway::pxpipe_status::sidecar` (discover
 //! `PXPIPE_BIN`/`{data}/pxpipe/bin/pxpipe`/PATH, download via

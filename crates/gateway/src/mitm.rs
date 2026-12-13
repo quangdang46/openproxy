@@ -8,7 +8,7 @@
 //! load; `MODEL_PATTERNS`/`MODEL_NO_MAP` are RegExp objects;
 //! `logger.js`, `dbReader.js`, `manager.js` and the rest of
 //! `winElevated.js` are fs/process-bound; `server.js` routing is
-//! ported at the bottom of this file (round 3, no Node).
+//! ported at the bottom of this file.
 //!
 //! API boundary: arguments are `serde_json::Value` — the parsed JS
 //! arguments — because JS coerces them (`ToPropertyKey`, `ToString`,
@@ -482,8 +482,6 @@ fn units_starts_with(units: &[u16], prefix: &str) -> bool {
     units.len() >= p.len() && units[..p.len()] == p[..]
 }
 
-/// Port of `rewriteAntigravityUserAgent`
-/// (`src/mitm/antigravityIdeVersion.js:17`).
 pub fn rewrite_antigravity_user_agent(
     user_agent: serde_json::Value,
     version: serde_json::Value,
@@ -527,7 +525,7 @@ pub fn rewrite_antigravity_user_agent(
     Ok(user_agent)
 }
 
-/// `shouldRewriteMetadata` (`antigravityIdeVersion.js:9`) — not exported,
+/// `shouldRewriteMetadata` — not exported,
 /// inlined here.
 fn should_rewrite_metadata(metadata: &Value) -> bool {
     // if (!metadata || typeof metadata !== "object" || Array.isArray(metadata))
@@ -781,8 +779,6 @@ fn set_prop(obj: &mut Value, key: &str, val: Value) {
     }
 }
 
-/// Port of `applyAntigravityIdeVersionOverride`
-/// (`src/mitm/antigravityIdeVersion.js:22`).
 pub fn apply_antigravity_ide_version_override(
     body_buffer: serde_json::Value,
     headers: serde_json::Value,
@@ -967,7 +963,6 @@ fn prop_key_units(v: &Value) -> Vec<u16> {
     js_to_string_units(v)
 }
 
-/// Port of `getToolForHost` (`src/mitm/config.js:140`).
 pub fn get_tool_for_host(host: serde_json::Value) -> Result<serde_json::Value, String> {
     // const h = (host || "").split(":")[0];
     let host_or_empty = if js_truthy(&host) {
@@ -1005,7 +1000,6 @@ pub fn get_tool_for_host(host: serde_json::Value) -> Result<serde_json::Value, S
     Ok(Value::String(result.to_string()))
 }
 
-/// Port of `isChatRequest` (`src/mitm/config.js:41`).
 pub fn is_chat_request(
     tool: serde_json::Value,
     req: serde_json::Value,
@@ -1066,7 +1060,7 @@ pub fn is_chat_request(
     Ok(Value::Bool(false))
 }
 
-/// `isBinaryData(buffer)` (`config.js:148`) — internal, inlined.
+/// `isBinaryData(buffer)` — internal, inlined.
 fn is_binary_data(body: &Value) -> Result<bool, String> {
     // if (!buffer || buffer.length === 0) return false;
     if !js_truthy(body) {
@@ -1228,7 +1222,6 @@ fn match_models_url(url_units: &[u16]) -> Option<Vec<u16>> {
     None
 }
 
-/// Port of `extractModel` (`src/mitm/config.js:164`).
 pub fn extract_model(
     url: serde_json::Value,
     body: serde_json::Value,
@@ -1365,7 +1358,6 @@ pub fn extract_model(
 
 // ── winElevated.js ───────────────────────────────────────────────────
 
-/// Port of `quotePs` (`src/mitm/winElevated.js:24`).
 pub fn quote_ps(value: serde_json::Value) -> Result<serde_json::Value, String> {
     // `'${String(value).replace(/'/g, "''")}'`
     let units = js_to_string_units(&value);
@@ -1384,7 +1376,7 @@ pub fn quote_ps(value: serde_json::Value) -> Result<serde_json::Value, String> {
 }
 
 // ---------------------------------------------------------------------------
-// Round 3: Rust MITM proxy core (oracle `src/mitm/server.js` request
+// Rust MITM proxy core (oracle `src/mitm/server.js` request
 // routing + `config.js` model mapping). Transport (TLS termination)
 // lives in the server (`missing_api_routes`, feature `mitm-tls`);
 // this module is the transport-agnostic decision + DNS + HTTP/1.1
@@ -1460,7 +1452,7 @@ fn antigravity_synonym(model: &str) -> Option<&'static str> {
     })
 }
 
-/// `getMappedModel` (`server.js:111`): synonym-normalize, exact
+/// `getMappedModel`: synonym-normalize, exact
 /// alias, prefix alias, then antigravity pattern fallback.
 pub fn mapped_model(
     tool: &str,

@@ -234,7 +234,7 @@ fn descending_time_hex(time: u64) -> String {
     format!("{v:012x}")
 }
 
-/// `unstableRandom()` (`opencode-zen.js:35`): 14 base62 chars from
+/// `unstableRandom`: 14 base62 chars from
 /// `crypto.randomBytes(14)`, each `byte % 62`.
 fn unstable_random() -> String {
     crate::entropy::random_bytes(14)
@@ -254,7 +254,6 @@ fn timestamp_ms(timestamp: &Option<serde_json::Value>) -> u64 {
     }
 }
 
-/// Port of `generateSessionId` (`open-sse/executors/opencode-zen.js:54`).
 pub fn generate_session_id(
     timestamp: Option<serde_json::Value>,
 ) -> Result<serde_json::Value, String> {
@@ -265,7 +264,7 @@ pub fn generate_session_id(
     )))
 }
 
-/// Port of `generateRequestId` (`open-sse/executors/opencode-zen.js:58`):
+/// Port of `generateRequestId`:
 /// `msg_` + 12 hex of `(timestamp*0x1000+1)` big-endian low 48 bits +
 /// `unstableRandom()`.
 pub fn generate_request_id(
@@ -280,7 +279,6 @@ pub fn generate_request_id(
     Ok(Value::String(format!("msg_{time}{}", unstable_random())))
 }
 
-/// Port of `translateSessionId` (`open-sse/executors/opencode-zen.js:69`).
 pub fn translate_session_id(
     session_id: serde_json::Value,
     client_tool: Option<String>,

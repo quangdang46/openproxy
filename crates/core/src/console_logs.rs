@@ -7,7 +7,7 @@
 use serde_json::{Value, json};
 
 /// Init envelope, only when buffered logs are non-empty
-/// (`route.js:27-29`): `None` → nothing enqueued.
+/// `None` → nothing enqueued.
 pub fn init_frame(buffered: &[Value]) -> Option<String> {
     if buffered.is_empty() {
         return None;
@@ -18,7 +18,7 @@ pub fn init_frame(buffered: &[Value]) -> Option<String> {
     ))
 }
 
-/// Single-line frame (`route.js:34`).
+/// Single-line frame.
 pub fn line_frame(line: &str) -> String {
     format!(
         "data: {}\n\n",
@@ -26,7 +26,7 @@ pub fn line_frame(line: &str) -> String {
     )
 }
 
-/// Batch frame, skipped for empty/non-array input (`route.js:41`).
+/// Batch frame, skipped for empty/non-array input.
 pub fn lines_frame(lines: &Value) -> Option<String> {
     match lines.as_array() {
         Some(a) if !a.is_empty() => Some(format!(
@@ -117,7 +117,7 @@ pub fn sse_headers() -> Value {
     })
 }
 
-/// GET handler (`route.js`): renders the stream's initial body —
+/// GET handler: renders the stream's initial body
 /// init frame from buffered logs (request `buffered`/`logs` array if
 /// supplied, else the global buffer), then any `events` the caller
 /// queued (`{type:"line",line}` / `{type:"lines",lines}` /

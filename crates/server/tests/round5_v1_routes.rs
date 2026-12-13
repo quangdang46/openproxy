@@ -1,4 +1,4 @@
-//! Round-5 worker C: missing `/v1` routes (`/v1/api/chat`,
+//! Missing `/v1` routes (`/v1/api/chat`,
 //! `/v1/messages/count_tokens`, `/v1/audio/voices`), deployment
 //! providers on `/v1/responses` + audio, and `/v1/models`
 //! kind/info fields. Mocked/local only: in-memory store, fixture

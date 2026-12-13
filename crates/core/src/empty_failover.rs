@@ -661,7 +661,6 @@ fn to_openai_finish_claude_value(reason: &Value) -> Value {
 
 // ---- deltaHasClientContent ----------------------------------------------------
 
-/// Port of `deltaHasClientContent` (`emptyFailover.js:36`).
 pub fn delta_has_client_content_value(delta: Value) -> Result<Value, String> {
     // `!delta || typeof delta !== "object"` → false.
     if !js_truthy(&delta) || !matches!(delta, Value::Object(_) | Value::Array(_)) {
@@ -700,7 +699,6 @@ fn info(content: bool, finish_reason: Value) -> Value {
     json!({ "content": content, "finishReason": finish_reason })
 }
 
-/// Port of `inspectClaudeEvent` (`emptyFailover.js:56`).
 fn inspect_claude_event_value(obj: &Value) -> Value {
     let mut content = false;
     let mut finish_reason = Value::Null;
@@ -754,7 +752,6 @@ fn inspect_claude_event_value(obj: &Value) -> Value {
     info(content, finish_reason)
 }
 
-/// Port of `inspectResponsesEvent` (`emptyFailover.js:81`).
 fn inspect_responses_event_value(obj: &Value) -> Value {
     let mut content = false;
     let mut finish_reason = Value::Null;
@@ -823,7 +820,6 @@ fn parse_sse_line_peek_value(line: &str) -> Option<Value> {
     serde_json::from_str::<Value>(data).ok()
 }
 
-/// Port of `inspectSSELine` (`emptyFailover.js:111`).
 pub fn inspect_sse_line_value(line: Value) -> Result<Value, String> {
     // `line.trimStart()` — throws on null/undefined/non-string.
     if line.is_null() {
@@ -939,7 +935,7 @@ pub fn inspect_sse_line_value(line: Value) -> Result<Value, String> {
 
 // ---- scanSSEBuffer ---------------------------------------------------------------
 
-/// Port of `scanSSEBuffer` (`emptyFailover.js:128`) → `{edits, state}`.
+/// Port of `scanSSEBuffer` → `{edits, state}`.
 /// `state` defaults to `{sawContent:false, finishReason:null}` when omitted
 /// or `undefined`; `null`/primitives throw the strict-mode assignment error.
 pub fn scan_sse_buffer_edits_value(text: Value, state: Value) -> Result<Value, String> {
@@ -1032,7 +1028,6 @@ pub fn scan_sse_buffer_edits_value(text: Value, state: Value) -> Result<Value, S
 
 // ---- isNoRetryFinish -------------------------------------------------------------
 
-/// Port of `isNoRetryFinish` (`emptyFailover.js:142`).
 pub fn is_no_retry_finish_value(finish_reason: Value) -> Result<Value, String> {
     if !js_truthy(&finish_reason) {
         return Ok(json!(false));

@@ -564,8 +564,6 @@ fn validate_origin(value: &Value) -> Result<(), String> {
 
 // ---- normalizeChatGptWebStorageState -------------------------------------------
 
-/// Port of `normalizeChatGptWebStorageState`
-/// (`open-sse/executors/chatgpt-web/adapter.js:79`).
 pub fn normalize_chat_gpt_web_storage_state(value: Value) -> Result<Value, String> {
     let is_record_v = is_record(&value);
     let cookies_ok = is_record_v && matches!(prop(&value, "cookies")?, Some(Value::Array(_)));
@@ -704,8 +702,6 @@ fn cookie_object(name: Vec<u16>, value: Vec<u16>, secure_prefix: bool) -> Value 
     Value::Object(o)
 }
 
-/// Port of `chatGptWebStorageStateFromCookieHeader`
-/// (`open-sse/executors/chatgpt-web/adapter.js:97`).
 pub fn chat_gpt_web_storage_state_from_cookie_header(raw: Value) -> Result<Value, String> {
     // `raw.trim()` — null/undefined raise the property-access TypeError;
     // other non-strings raise "raw.trim is not a function".
@@ -1243,8 +1239,6 @@ fn build_prompt(body: &Value) -> Result<BuiltPrompt, String> {
 
 // ---- public ports ---------------------------------------------------------------
 
-/// Port of `prepareChatGptWebBrowserRequest`
-/// (`open-sse/executors/chatgpt-web/adapter.js:325`).
 pub fn prepare_chat_gpt_web_browser_request(model: Value, body: Value) -> Result<Value, String> {
     if !is_record(&body) {
         return Err("ChatGPT Web clean-room adapter requires an object body".to_string());
@@ -1262,8 +1256,6 @@ pub fn prepare_chat_gpt_web_browser_request(model: Value, body: Value) -> Result
     Ok(Value::Object(o))
 }
 
-/// Port of `resolveChatGptWebPluginHints`
-/// (`open-sse/executors/chatgpt-web/adapter.js:338`).
 pub fn resolve_chat_gpt_web_plugin_hints(value: Value) -> Result<Value, String> {
     if value.is_null() || js_values::js::is_undefined(&value) {
         return Ok(Value::Array(vec![]));
@@ -1319,7 +1311,6 @@ pub fn resolve_chat_gpt_web_plugin_hints(value: Value) -> Result<Value, String> 
     Ok(Value::Array(hints))
 }
 
-/// Port of `readStorageState` (`open-sse/executors/chatgpt-web/adapter.js:356`).
 pub fn read_storage_state(credentials: Value) -> Result<Value, String> {
     let provider_data = prop(&credentials, "providerSpecificData")?.cloned();
     let storage_state_v = provider_data

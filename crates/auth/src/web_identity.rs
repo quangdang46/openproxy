@@ -17,7 +17,7 @@
 //!
 //! Deviation: grok-web's oracle probe first tries a TLS-impersonating
 //! fetch (`grokTlsFetch`, wreq-js) and falls back to plain fetch
-//! (`webIdentity.js:140-148`). Rust has no wreq equivalent here, so
+//! Rust has no wreq equivalent here, so
 //! only the plain-fetch leg runs (same URL/headers); a Cloudflare
 //! rejection of the plain leg surfaces as invalid/unknown exactly as
 //! the oracle fallback leg would report it.
@@ -25,9 +25,7 @@
 use serde_json::Value;
 
 const UA: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/149.0.0.0 Safari/537.36";
-/// Oracle `GROK_TLS_USER_AGENT` (`grokTlsClient.js:17-18`).
 const GROK_UA: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36";
-/// Oracle `TIMEOUT_MS` (`webIdentity.js:16`).
 pub const PROBE_TIMEOUT_MS: u64 = 15_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -106,7 +104,6 @@ impl ProbeResponse {
     }
 }
 
-/// Oracle `hasWebIdentityProbe` (`webIdentity.js:219-221`).
 pub fn has_web_identity_probe(provider_id: &str) -> bool {
     matches!(
         provider_id,
@@ -114,7 +111,6 @@ pub fn has_web_identity_probe(provider_id: &str) -> bool {
     )
 }
 
-/// Oracle `cookieJar` (`webIdentity.js:24-32`).
 pub fn cookie_jar(raw: &str) -> std::collections::HashMap<String, String> {
     let mut jar = std::collections::HashMap::new();
     for part in raw.split(';') {
@@ -130,7 +126,7 @@ pub fn cookie_jar(raw: &str) -> std::collections::HashMap<String, String> {
     jar
 }
 
-/// Oracle `decodeJwtPayload` (`webIdentity.js:35-43`): payload JSON
+/// Payload JSON
 /// of a JWT (optionally `base64-` prefixed), no signature check —
 /// identity extraction only, never an auth decision.
 fn decode_jwt_payload(token: &str) -> Option<Value> {
@@ -651,7 +647,7 @@ fn url_encode_component(s: &str) -> String {
 }
 
 /// Synchronous driver over an injected transport (tests / blocking
-/// callers). Oracle `fetchWebIdentity` (`webIdentity.js:227-236`):
+/// callers). Oracle `fetchWebIdentity`:
 /// unknown provider → unknown verdict, probe errors → unknown.
 pub fn fetch_web_identity_with<F>(
     provider: &str,

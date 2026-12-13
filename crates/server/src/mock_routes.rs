@@ -43,7 +43,7 @@
 //!    Returns `None` whenever the effective mode is `real`, so the
 //!    disabled path is byte-for-byte the current behavior.
 //!
-//! 4. Messages/responses seams (round 5 worker J): the same gate in
+//! 4. Messages/responses seams: the same gate in
 //!    native shapes — `simulated_messages_response` in
 //!    `v1_extra_routes::messages_post` (after key-access, before the
 //!    chat pipeline) and `simulated_responses_response` in

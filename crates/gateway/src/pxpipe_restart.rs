@@ -4,7 +4,7 @@
 
 use serde_json::{Value, json};
 
-/// Catch body (`route.js:14`): `error.code || null`.
+/// Catch body: `error.code || null`.
 pub fn error_body(message: &str, code: Option<&str>) -> (u16, Value) {
     (
         500,

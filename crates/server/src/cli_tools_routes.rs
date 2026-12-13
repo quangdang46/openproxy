@@ -899,7 +899,7 @@ fn status_cowork(probe: &dyn Probe, home: &Path) -> Result<Value, String> {
         .filter(|v| js_truthy(Some(v)))
         .cloned()
         .unwrap_or(Value::Null);
-    // LOCAL_MCP_PREFIX uses APP_PORT = 20128 (`config.js:32`).
+    // LOCAL_MCP_PREFIX uses APP_PORT = 20128.
     let is_bridge = |entry: &Value| {
         obj_get(entry, "url")
             .and_then(Value::as_str)
@@ -1174,7 +1174,7 @@ fn status_grok_build(probe: &dyn Probe, home: &Path) -> Result<Value, String> {
         }));
     }
     let toml = read_text_or_empty(probe, &config_path)?;
-    // `parseGrokBuildConfig` is Rust-backed in JS (`src/lib/grokBuildConfig.js:174-176`);
+    // `parseGrokBuildConfig` is Rust-backed in JS;
     // its only status-relevant read is `settings.model.base_url`
     // (`has9RouterConfig`, route.js:74), so the [model] section is
     // surfaced in that shape.
@@ -1444,7 +1444,7 @@ fn with_has_open_proxy(mut payload: Value) -> Value {
 
 type StatusFn = fn(&dyn Probe, &Path) -> Result<Value, String>;
 
-/// `STATUS_GETTERS` (`all-statuses/route.js:24-44`), in JS order.
+/// `STATUS_GETTERS`, in JS order.
 const STATUS_TOOLS: &[(&str, StatusFn)] = &[
     ("claude", status_claude),
     ("codex", status_codex),
@@ -1491,12 +1491,12 @@ fn build_all_statuses(probe: &dyn Probe) -> Value {
     openproxy_http_api::providers::from_entries(&entries)
 }
 
-/// GET /api/cli-tools/all-statuses (`all-statuses/route.js:47-60`).
+/// GET /api/cli-tools/all-statuses.
 pub async fn cli_tools_all_statuses() -> Response {
     Json(build_all_statuses(&RealProbe)).into_response()
 }
 
-/// GET /api/cli-tools/devin-settings (`devin-settings/route.js:67-88`):
+/// GET /api/cli-tools/devin-settings:
 /// install detection only — the oracle route has no POST/DELETE (the
 /// binary handles its own auth). Errors surface as the oracle's 500
 /// `{error: "Failed to check devin settings"}`.

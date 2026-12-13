@@ -2,7 +2,7 @@
 
 use serde_json::{Value, json};
 
-/// Quota-marker check (`minimax-code.js:12`), case-insensitive:
+/// Quota-marker check, case-insensitive:
 /// ASCII words + CJK markers.
 pub fn quota_re_matches(text: &str) -> bool {
     let lower = text.to_lowercase();

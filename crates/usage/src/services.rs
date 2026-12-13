@@ -965,7 +965,6 @@ fn provider_usage_table() -> &'static Value {
     TABLE.get_or_init(|| serde_json::from_str(PROVIDER_USAGE_JSON).unwrap_or(Value::Null))
 }
 
-/// Port of `parseWeeklyQuotaSummary` (`open-sse/services/usage/antigravity-weekly.js:56`).
 pub fn parse_weekly_quota_summary(
     data: Option<serde_json::Value>,
 ) -> Result<serde_json::Value, String> {
@@ -1131,7 +1130,6 @@ fn contains_units(haystack: &[u16], needle_ascii: &str) -> bool {
     haystack.windows(n.len()).any(|w| w == n.as_slice())
 }
 
-/// Port of `parseClaudeResetGrants` (`open-sse/services/usage/claude.js:158`).
 pub fn parse_claude_reset_grants(block: serde_json::Value) -> Result<serde_json::Value, String> {
     let eligible = opt_prop(&block, "eligible");
     if !truthy(&eligible) {
@@ -1267,7 +1265,6 @@ pub fn parse_claude_reset_grants(block: serde_json::Value) -> Result<serde_json:
     Ok(Value::Object(out))
 }
 
-/// Port of `parseGlmQuotaResponse` (`open-sse/services/usage/glm.js:19`).
 pub fn parse_glm_quota_response(json_in: serde_json::Value) -> Result<serde_json::Value, String> {
     let data_v = opt_prop(&json_in, "data");
     let data = if truthy(&data_v) && js_typeof(&data_v) == "object" {
@@ -1387,7 +1384,6 @@ fn to_finite_f64(v: &Value, fallback: f64) -> f64 {
     fallback
 }
 
-/// Port of `parseGrokCliBilling` (`open-sse/services/usage/grok-cli.js:141`).
 pub fn parse_grok_cli_billing(
     billing: serde_json::Value,
     user: Option<serde_json::Value>,
@@ -2023,7 +2019,6 @@ fn extract_reset_at(field: Option<&Field>) -> Value {
     }
 }
 
-/// Port of `probeFrameHeader` (`open-sse/services/usage/grokCliQuotaFrame.js:31`).
 pub fn probe_frame_header(
     buffer: serde_json::Value,
     offset: Option<f64>,
@@ -2058,7 +2053,6 @@ pub fn probe_frame_header(
     Ok(Some(Value::Object(m)))
 }
 
-/// Port of `decodeGrokCreditsFrame` (`open-sse/services/usage/grokCliQuotaFrame.js:167`).
 pub fn decode_grok_credits_frame(
     buffer: serde_json::Value,
 ) -> Result<Option<serde_json::Value>, String> {
@@ -2108,7 +2102,6 @@ pub fn decode_grok_credits_frame(
     Ok(Some(Value::Object(m)))
 }
 
-/// Port of `formatKimiUsageError` (`open-sse/services/usage/kimi.js:33`).
 pub fn format_kimi_usage_error(
     status: serde_json::Value,
     response_text: serde_json::Value,
@@ -2272,7 +2265,6 @@ pub fn format_kimi_usage_error(
     }
 }
 
-/// Port of `U` (`open-sse/services/usage/shared.js:9`).
 pub fn u(id: serde_json::Value) -> Result<serde_json::Value, String> {
     // PROVIDERS[id]?.usage || {} — property-key coercion then table lookup.
     let key_units = to_string_units(&id);
@@ -2285,7 +2277,6 @@ pub fn u(id: serde_json::Value) -> Result<serde_json::Value, String> {
     })
 }
 
-/// Port of `toFiniteNumber` (`open-sse/services/usage/shared.js:45`).
 pub fn to_finite_number(
     value: serde_json::Value,
     fallback: Option<f64>,
@@ -2308,7 +2299,6 @@ pub fn to_finite_number(
     Ok(num_out(out))
 }
 
-/// Port of `normalizeCloudCodeProjectId` (`open-sse/services/usage/shared.js:54`).
 pub fn normalize_cloud_code_project_id(
     project: serde_json::Value,
 ) -> Result<serde_json::Value, String> {
@@ -2334,7 +2324,6 @@ pub fn normalize_cloud_code_project_id(
     Ok(Value::Null)
 }
 
-/// Port of `formatZedPlanLabel` (`open-sse/services/usage/zed.js:13`).
 pub fn format_zed_plan_label(raw_plan: serde_json::Value) -> Result<serde_json::Value, String> {
     let raw_v = if truthy(&raw_plan) {
         to_string_value(&raw_plan)
@@ -2429,7 +2418,6 @@ pub fn format_zed_plan_label(raw_plan: serde_json::Value) -> Result<serde_json::
     Ok(utf16_string(&result))
 }
 
-/// Port of `parseZedUsageLimit` (`open-sse/services/usage/zed.js:39`).
 pub fn parse_zed_usage_limit(limit: serde_json::Value) -> Result<serde_json::Value, String> {
     fn unlimited_out() -> Value {
         let mut m = Map::new();
@@ -2484,7 +2472,6 @@ pub fn parse_zed_usage_limit(limit: serde_json::Value) -> Result<serde_json::Val
     Ok(limited_out(0.0))
 }
 
-/// Port of `isZedTokenBillingModelRequestsLimit` (`open-sse/services/usage/zed.js:66`).
 pub fn is_zed_token_billing_model_requests_limit(
     limit_raw: serde_json::Value,
 ) -> Result<serde_json::Value, String> {
@@ -2496,7 +2483,6 @@ pub fn is_zed_token_billing_model_requests_limit(
     ))
 }
 
-/// Port of `parseZedAuthenticatedUserUsage` (`open-sse/services/usage/zed.js:116`).
 pub fn parse_zed_authenticated_user_usage(
     user_info: serde_json::Value,
 ) -> Result<serde_json::Value, String> {

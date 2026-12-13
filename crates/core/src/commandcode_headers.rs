@@ -101,7 +101,6 @@ static RE_DASH_TRIM: LazyLock<regex::Regex> =
 
 /// Slugify a path/string with `@sindresorhus/slugify` defaults.
 ///
-/// Port of `slugifyPath` (`open-sse/shared/commandCodeHeaders.js:40`).
 /// `"/home/u/My Project"` → `"home-u-my-project"`. Empty or
 /// all-punctuation input yields `""`.
 pub fn slugify_path(input: &str) -> String {
@@ -131,7 +130,7 @@ pub fn slugify_path(input: &str) -> String {
     slug.into_owned()
 }
 
-/// `toCommandCodeSessionUuid(sessionId)` (`commandCodeHeaders.js:26`):
+/// `toCommandCodeSessionUuid(sessionId)`:
 /// deterministic UUID-shaped sha256 derivation; empty -> random UUID.
 pub fn to_command_code_session_uuid(session_id: Option<&str>) -> String {
     use sha2::{Digest, Sha256};
@@ -193,7 +192,7 @@ pub const COMMAND_CODE_STATIC_HEADERS: &[(&str, &str)] = &[
 ];
 
 /// `buildCommandCodeHeaders({apiKey, sessionId, accept})`
-/// (`commandCodeHeaders.js:40-50`) with explicit working dir seam.
+///  with explicit working dir seam.
 pub fn build_command_code_headers_in(
     api_key: Option<&str>,
     session_id: Option<&str>,

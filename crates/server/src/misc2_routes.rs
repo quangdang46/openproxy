@@ -1176,7 +1176,7 @@ fn translator_translate_error(status: StatusCode, msg: &str) -> Response {
 /// POST /api/translator/send — oracle executes the already
 /// target-format body via the JS executor and streams the raw
 /// target-format SSE back (`stream = body.stream !== false`,
-/// 401/403 refresh + retry once). Rust wiring (round-6 worker K):
+/// 401/403 refresh + retry once). Rust wiring:
 /// plain-HTTP target formats (openai/anthropic/openai-responses/
 /// ollama/gemini/vertex) execute raw through
 /// `precise_dispatch::translator_target_send`, returning the

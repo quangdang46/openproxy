@@ -1,4 +1,4 @@
-//! Credential expiry/merge/refresh-decision logic (`oauthCredentialManager.js`).
+//! Credential expiry/merge/refresh-decision logic.
 // ponytail: `withCredentialRefreshLock`/`refreshProviderCredentials` (async callback + network) stay JS.
 
 use crate::date_parse::{
@@ -470,21 +470,18 @@ fn resolve_now(now_ms: &Option<Value>) -> Value {
 
 // ---- exports ---------------------------------------------------------------------
 
-/// Port of `getCredentialExpiryMs` (`oauthCredentialManager.js:28`).
 pub fn get_credential_expiry_ms(
     credentials: serde_json::Value,
 ) -> Result<serde_json::Value, String> {
     credential_expiry(&credentials)
 }
 
-/// Port of `getCredentialLastRefreshMs` (`oauthCredentialManager.js:32`).
 pub fn get_credential_last_refresh_ms(
     credentials: serde_json::Value,
 ) -> Result<serde_json::Value, String> {
     credential_last_refresh(&credentials)
 }
 
-/// Port of `isCodexRefreshStale` (`oauthCredentialManager.js:40`).
 pub fn is_codex_refresh_stale(
     credentials: serde_json::Value,
     now_ms: Option<serde_json::Value>,
@@ -504,7 +501,6 @@ pub fn is_codex_refresh_stale(
     Ok(Value::Bool(diff >= js_to_number(&max_age)))
 }
 
-/// Port of `shouldRefreshCredentials` (`oauthCredentialManager.js:45`).
 pub fn should_refresh_credentials(
     provider: serde_json::Value,
     credentials: serde_json::Value,
@@ -607,7 +603,6 @@ fn spread_merge(a: &Value, b: &Value) -> Value {
     Value::Object(out)
 }
 
-/// Port of `mergeProviderSpecificData` (`oauthCredentialManager.js:62`).
 pub fn merge_provider_specific_data(
     existing: serde_json::Value,
     next: serde_json::Value,
@@ -634,7 +629,6 @@ fn to_expires_at(expires_in: &Value, now_ms: &Value) -> Result<Value, String> {
     Ok(Value::String(epoch_to_iso(ms)?))
 }
 
-/// Port of `mergeRefreshedCredentials` (`oauthCredentialManager.js:70`).
 pub fn merge_refreshed_credentials(
     provider: serde_json::Value,
     current_credentials: serde_json::Value,

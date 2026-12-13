@@ -625,7 +625,6 @@ fn b64url_decode_lenient(bytes: &[u8]) -> Vec<u8> {
 
 // ---- ported exports ------------------------------------------------------------
 
-/// Port of `encodeZedPrivateKeyVerifier` (`open-sse/shared/zedAuth.js:60`).
 pub fn encode_zed_private_key_verifier(private_key_pem: Value) -> Result<Value, String> {
     let bytes = buffer_from(&private_key_pem)?;
     Ok(Value::String(format!(
@@ -634,7 +633,6 @@ pub fn encode_zed_private_key_verifier(private_key_pem: Value) -> Result<Value, 
     )))
 }
 
-/// Port of `decodeZedPrivateKeyVerifier` (`open-sse/shared/zedAuth.js:64`).
 pub fn decode_zed_private_key_verifier(verifier: Value) -> Result<Value, String> {
     // `const value = String(verifier || "")`
     let raw = if js_truthy(&verifier) {
@@ -954,7 +952,6 @@ fn data_prop<'a>(data: &'a Value, key: &str) -> Option<&'a Value> {
     safe_prop(data, key)
 }
 
-/// Port of `parseZedCallbackPayload` (`open-sse/shared/zedAuth.js:102`).
 pub fn parse_zed_callback_payload(input: Value) -> Result<Value, String> {
     // `const raw = String(input || "").trim()`
     let raw_units = if js_truthy(&input) {
@@ -1027,7 +1024,6 @@ pub fn parse_zed_callback_payload(input: Value) -> Result<Value, String> {
     Ok(Value::Object(out))
 }
 
-/// Port of `buildZedUserAuthHeader` (`open-sse/shared/zedAuth.js:176`).
 pub fn build_zed_user_auth_header(credentials: Value) -> Result<Value, String> {
     let empty = json!({});
     let psd_raw = safe_prop(&credentials, "providerSpecificData");
@@ -1091,7 +1087,6 @@ fn normalize_id_like(v: &Value) -> Result<Value, String> {
     }
 }
 
-/// Port of `resolveZedOrganizationId` (`open-sse/shared/zedAuth.js:244`).
 pub fn resolve_zed_organization_id(
     credentials: Value,
     user_info: Option<Value>,
@@ -1153,7 +1148,6 @@ pub fn resolve_zed_organization_id(
     normalize_id_like(org_id)
 }
 
-/// Port of `mapZedModel` (`open-sse/shared/zedAuth.js:349`).
 pub fn map_zed_model(model: Value) -> Result<Value, String> {
     let id_raw = safe_prop(&model, "id").unwrap_or(&Value::Null);
     let id = normalize_id_like(id_raw)?;

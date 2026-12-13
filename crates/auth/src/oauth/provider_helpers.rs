@@ -1,4 +1,4 @@
-//! JWT decoding, xAI endpoint validation, Codex account info (`providerHelpers.js`).
+//! JWT decoding, xAI endpoint validation, Codex account info.
 
 // The real API above is `unsafe`-free and uses no JS-semantics helpers.
 // scaffold's `unsafe` buffer access, so the crate cannot carry
@@ -95,8 +95,7 @@ fn email_or_sub(payload: &Value) -> Option<Value> {
 
 /// Decode a JWT and return its payload claims object.
 ///
-/// Port of `decodeJwtPayload`
-/// (`src/lib/oauth/providerHelpers.js`). `jwt` is the raw token string;
+/// `jwt` is the raw token string;
 /// `None` models the JS `null` return (non-string/empty input, wrong
 /// segment count, undecodable payload).
 pub fn decode_jwt_payload(jwt: &str) -> Option<Value> {
@@ -109,8 +108,7 @@ pub fn decode_jwt_payload(jwt: &str) -> Option<Value> {
 /// Extract the email-ish claim (`email || preferred_username || sub`)
 /// from an xAI ID token.
 ///
-/// Port of `decodeXaiIdTokenEmail`
-/// (`src/lib/oauth/providerHelpers.js`). `None` models JS `undefined`.
+/// `None` models JS `undefined`.
 pub fn decode_xai_id_token_email(id_token: &str) -> Option<Value> {
     if id_token.is_empty() {
         return None;
@@ -121,8 +119,7 @@ pub fn decode_xai_id_token_email(id_token: &str) -> Option<Value> {
 
 /// Extract the email-ish claim from an OAuth access token.
 ///
-/// Port of `extractEmailFromAccessToken`
-/// (`src/lib/oauth/providerHelpers.js`). `None` models JS `undefined`;
+/// `None` models JS `undefined`;
 /// a decoded-but-falsy payload (`0`, `""`, `false`, `null`) also yields
 /// `None`, matching `if (!payload) return undefined`.
 pub fn extract_email_from_access_token(access_token: &str) -> Option<Value> {
@@ -166,8 +163,7 @@ impl CodexAccountInfo {
 
 /// Extract Codex account info from an ID token.
 ///
-/// Port of `extractCodexAccountInfo`
-/// (`src/lib/oauth/providerHelpers.js`). Returns the default (all
+/// Returns the default (all
 /// `None`) info where JS returns `{}`.
 pub fn extract_codex_account_info(id_token: &str) -> CodexAccountInfo {
     let Some(payload) = decode_jwt_payload(id_token) else {
@@ -212,8 +208,7 @@ pub fn extract_codex_account_info(id_token: &str) -> CodexAccountInfo {
 
 /// Validate an xAI OAuth discovery endpoint URL.
 ///
-/// Port of `validateXaiOAuthEndpoint`
-/// (`src/lib/oauth/providerHelpers.js`). `raw_url` is the already
+/// `raw_url` is the already
 /// stringified input (JS `String(rawUrl || "")`); `field` is the
 /// already stringified field name interpolated into error messages.
 /// Returns the trimmed URL on success; errors carry the same message

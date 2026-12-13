@@ -2,7 +2,7 @@
 
 use serde_json::Value;
 
-/// Own keys of the `executors` map literal (`open-sse/executors/index.js:38-92`).
+/// Own keys of the `executors` map literal.
 pub const SPECIALIZED_EXECUTORS: &[&str] = &[
     "antigravity",
     "azure",
@@ -167,7 +167,7 @@ fn executor_class(key: &str) -> Option<&'static str> {
     })
 }
 
-/// Port of `getExecutor` (`executors/index.js:96-100`) as a dispatch
+/// Port of `getExecutor` as a dispatch
 /// descriptor: JS returns a live executor instance, which cannot cross
 /// as a `Value`; this returns `{provider, executor, specialized}` where
 /// `executor` is the class the JS map/default-cache would instantiate
@@ -190,7 +190,6 @@ pub fn get_executor(provider: serde_json::Value) -> Result<serde_json::Value, St
     }))
 }
 
-/// Port of `hasSpecializedExecutor` (`open-sse/executors/index.js:100`).
 pub fn has_specialized_executor(provider: serde_json::Value) -> Result<serde_json::Value, String> {
     let key = if is_undef(&provider) {
         // ToPropertyKey(undefined) → "undefined"

@@ -2,7 +2,7 @@
 
 use serde_json::Value;
 
-/// `API_BASE_BY_REGION` (`mimoAccount.js:35-41`).
+/// `API_BASE_BY_REGION`.
 const API_BASE_CN: &str = "https://mimo-server-cn.xiaomimimo.com";
 const API_BASE_SGP: &str = "https://mimo-server-sgp.xiaomimimo.com";
 const API_BASE_AMS: &str = "https://mimo-server-ams.xiaomimimo.com";
@@ -46,7 +46,6 @@ fn js_to_string(v: &Value) -> String {
     }
 }
 
-/// Port of `resolveMimoServerBase` (`open-sse/shared/mimoAccount.js:147`).
 ///
 /// `provider_specific_data` is the account's `providerSpecificData` JSON
 /// blob; `None` (or any non-object / missing / falsy `region`) resolves
@@ -105,7 +104,6 @@ fn js_falsy_value(v: &Value) -> bool {
     }
 }
 
-/// Port of `resolveMimoServerBase` (`open-sse/shared/mimoAccount.js:141`).
 ///
 /// `String(providerSpecificData?.region || "").toLowerCase()` looked up in
 /// `API_BASE_BY_REGION`, falling back to the SGP (international) cluster.

@@ -292,7 +292,7 @@ pub fn delete_nested_section(obj: &mut Value, dotted_key: &str) {
     }
 }
 
-/// GET (`route.js`): installed flag, raw config text, has9Router.
+/// GET: installed flag, raw config text, has9Router.
 pub async fn get() -> Result<Value, String> {
     if !check_codex_installed() {
         return Ok(json!({
@@ -318,7 +318,7 @@ pub async fn get() -> Result<Value, String> {
     }))
 }
 
-/// POST (`route.js`): merge 9Router fields into ~/.codex/config.toml.
+/// POST: merge 9Router fields into ~/.codex/config.toml.
 pub async fn post(request: Value) -> Result<Value, String> {
     let base_url = request.get("baseUrl").and_then(Value::as_str);
     let api_key = request.get("apiKey").and_then(Value::as_str);
@@ -383,7 +383,7 @@ pub async fn post(request: Value) -> Result<Value, String> {
     }))
 }
 
-/// DELETE (`route.js`): strip 9Router fields; clear auth.json keys.
+/// DELETE: strip 9Router fields; clear auth.json keys.
 pub async fn delete() -> Result<Value, String> {
     let path = config_path();
     if !path.exists() {

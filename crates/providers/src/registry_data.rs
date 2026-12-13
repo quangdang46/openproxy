@@ -2,10 +2,10 @@
 
 use serde_json::{Map, Value};
 
-/// `PROVIDER_DEFAULTS.format` (`schema.js:54`).
+/// `PROVIDER_DEFAULTS.format`.
 pub const DEFAULT_FORMAT: &str = "openai";
 
-/// `OAUTH_INJECT_FIELDS` (`index.js:9`).
+/// `OAUTH_INJECT_FIELDS`.
 pub const OAUTH_INJECT_FIELDS: &[&str] = &["clientId", "clientSecret", "tokenUrl"];
 
 fn truthy(v: &Value) -> bool {
@@ -18,7 +18,7 @@ fn truthy(v: &Value) -> bool {
     }
 }
 
-/// `buildTransport(transport, oauth)` (`index.js:12`): shallow
+/// `buildTransport(transport, oauth)`: shallow
 /// copy, fill `format` when falsy, inject oauth fields only where
 /// the transport field is `undefined` (absent).
 pub fn build_transport(transport: &Value, oauth: Option<&Value>) -> Value {

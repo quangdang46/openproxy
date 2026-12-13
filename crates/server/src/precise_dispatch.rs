@@ -1,5 +1,5 @@
-//! Round-6 worker K: server wiring for the precise-501 transports
-//! (`crates/providers/PRECISE501.md`, worker J).
+//! Server wiring for the precise-501 transports
+//! (`crates/providers/PRECISE501.md`).
 //!
 //! Chat: chatgpt-web, deepseek-web, grok-web, perplexity-web, cursor,
 //! windsurf, devin-cli (spawn_blocking), qoder/qoder-cn (PAT
@@ -8,13 +8,13 @@
 //! recording, key access, /v1/messages and /v1/responses (via chat)
 //! inherit. uc-web chat is media-only in the oracle (400); gemini-web
 //! / muse-web chat run DOM automation on a pooled browser lease
-//! (`dom_web`, round 7) — validation (400/401) runs before acquiring
+//! (`dom_web`) — validation (400/401) runs before acquiring
 //! a browser, muse session renewal runs inside the transport and
 //! the rotated cookie is persisted. ChatGPT-web runs plain HTTP
 //! first; a sentinel Turnstile demand (precise 501 from the HTTP
 //! transport) retries via the oracle browser clean-room path on a
 //! pooled lease when a cookie session + browser exist, and stays
-//! the precise 501 otherwise (round 8). Cursor chat dispatches to the
+//! the precise 501 otherwise. Cursor chat dispatches to the
 //! AgentService bidi transport for agent-capable requests (legacy
 //! Connect otherwise); devin-cli passes the full body so client
 //! tools reach the MCP bridge.
@@ -288,7 +288,7 @@ fn dom_media_artifacts(media: Vec<dw::DomMedia>) -> Vec<pm::MediaArtifact> {
 }
 
 /// Strict-proxy intent for the cursor AgentService transport
-/// (oracle `proxyIntentFailed`): a strict proxy is configured for
+/// a strict proxy is configured for
 /// this connection — via its proxy pool (`proxyPoolId` -> pool
 /// `strictProxy`) or `psd.strictProxy` — together with an actual
 /// proxy target (pool / connection proxy enabled+url), and the
@@ -995,7 +995,7 @@ pub(crate) async fn precise_chat_attempt(
             "uc-web is media-only (image/video generation); chat is not supported by the UC executor — use /v1/images/generations or /v1/videos/generations",
         ),
         "gemini-web" => {
-            // DOM chat on a pooled browser lease (round 7).
+            // DOM chat on a pooled browser lease.
             // Validate before acquiring a browser so bad requests
             // never launch Chromium and a browser-less host does
             // not mask the oracle 400/401 behind a 503.
@@ -1024,7 +1024,7 @@ pub(crate) async fn precise_chat_attempt(
             outcome_result_attempt(state, &target, result, is_stream)
         }
         "muse-web" => {
-            // DOM chat on a pooled browser lease (round 7);
+            // DOM chat on a pooled browser lease;
             // `muse_web_chat` renews `/api/session` internally and
             // returns the rotated cookie to persist.
             let cookie = muse_cookie(&connection, &psd);
@@ -1925,7 +1925,7 @@ async fn precise_media_generate(
             // exactly as the chat arm (storageState/cookie +
             // access-token fetch). A sentinel Turnstile demand
             // (precise 501) retries via the browser fallback
-            // (oracle `#generateOneImage`); no cookie/browser
+            // ; no cookie/browser
             // keeps the precise 501.
             let raw = psd_field(&psd, &["storageState"])
                 .or_else(|| psd.get("storageState").map(|value| value.to_string()))

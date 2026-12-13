@@ -376,7 +376,7 @@ fn caps_truthy(caps: &Value, key: &str) -> bool {
     }
 }
 
-/// `aggregateComboCapabilities` (`capabilities.js:45-80`): union of
+/// `aggregateComboCapabilities`: union of
 /// the modality/search flags, `tools` only when every seat has it,
 /// reasoning/thinking fields from the first seat, smallest
 /// `contextWindow`, largest `maxOutput`. Nested combos recurse
@@ -573,7 +573,7 @@ pub(crate) fn restricted_key_allow(
 }
 
 /// Resolved `providerId/model` identity for a model string, mirroring
-/// `getModelInfo` (`sse/services/model.js:38-79`): slash form
+/// `getModelInfo`: slash form
 /// resolves the provider alias (provider-node prefixes win unless
 /// the prefix is a reserved built-in id/alias); a bare name that is
 /// a combo resolves to `None` (routes as a combo, not a model);

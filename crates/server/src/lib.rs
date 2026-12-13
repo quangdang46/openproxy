@@ -146,7 +146,7 @@ impl AppState {
 }
 
 // ---------------------------------------------------------------------------
-// Browser pool (round 5 worker I): process-global pooled CDP sessions
+// Browser pool: process-global pooled CDP sessions
 // (`openproxy_providers::browser_pool::CdpBrowserPool`) for the web
 // executors. `AppState` has many constructors, so the pool lives in a
 // `OnceLock` instead of a new required field; every router/state in
@@ -273,11 +273,11 @@ pub fn shutdown_browser_pool() {
 }
 
 // ---------------------------------------------------------------------------
-// Account-lock selection (round 5 worker I): wiring for
+// Account-lock selection: wiring for
 // `openproxy_gateway::account_selection` over the `accountLocks`
 // table merged with legacy `modelLock_*` connection fields.
 // Oracle: `getProviderCredentials` / `markAccountUnavailable` /
-// `clearAccountError` (`js/9router/src/sse/services/auth.js`) +
+// `clearAccountError` +
 // `checkFallbackError` (`open-sse/services/accountFallback.js`,
 // ported in `openproxy_usage::account`).
 // ---------------------------------------------------------------------------
@@ -334,7 +334,7 @@ impl AllAccountsLocked {
         }
     }
 
-    /// Oracle `unavailableResponse(status, …)`: chat passes 503
+    /// Chat passes 503
     /// (chat.js:286); embeddings/images/audio/search/fetch pass
     /// `lastStatus || lastErrorCode || 503` (embeddings.js:109).
     pub(crate) fn into_response_with_status(self, status: StatusCode, cors: Value) -> Response {
@@ -1054,7 +1054,7 @@ async fn key_delete(
 // (create returns the combo object, 201; PUT/DELETE 404 "Combo not found";
 // DELETE success `{"success":true}`). Rotation reset on PUT/DELETE
 // is wired below via `openproxy_http_api::search_combo::
-// reset_combo_rotation_names` (oracle `resetComboRotation`).
+// reset_combo_rotation_names`.
 async fn combos_get(axum::extract::State(state): axum::extract::State<AppState>) -> Response {
     match state.store.get_combos() {
         Ok(list) => Json(json!({"combos": list})).into_response(),
@@ -1323,7 +1323,7 @@ fn record_v1_usage(
     let _ = usage_routes::record_request_detail(store, &detail);
 }
 
-/// Oracle `errorResponse()` envelope (`open-sse/utils/error.js`):
+/// Oracle `errorResponse` envelope:
 /// `{error:{message,type,code}}` via `buildErrorBody`, plus the
 /// route family's CORS headers (incl. `Access-Control-Allow-Origin:
 /// *`). Used by every `errorResponse()` handler family — chat /
@@ -1575,7 +1575,7 @@ fn resolve_video_connection(
 }
 
 // ---------------------------------------------------------------------------
-// Round-6 generic provider dispatch (audit §4/§9 item 1-3).
+// Generic provider dispatch (audit §4/§9 item 1-3).
 //
 // The provider catalog already carries everything the oracle
 // `DefaultExecutor` needs (`js/9router/open-sse/executors/default.js`:
@@ -2148,7 +2148,7 @@ enum MediaGate {
 /// Which providers serve one media kind. Sources: oracle adapter
 /// registries (`handlers/{embeddingProviders,ttsProviders,
 /// imageProviders}/index.js`, `handlers/sttCore.js` format switch)
-/// plus registry `*Config` declarations (`providers/registry/*.js`)
+/// plus registry `*Config` declarations
 /// for tokenrouter/venice embeddings+images. Service-only providers
 /// resolve through `service_registry` configs.
 fn media_gate(provider: &str, kind: V1TargetKind) -> MediaGate {
@@ -2184,7 +2184,7 @@ fn media_gate(provider: &str, kind: V1TargetKind) -> MediaGate {
             "openai" | "openrouter" | "elevenlabs" | "gemini" | "minimax" | "minimax-cn"
             | "xiaomi-mimo" | "nvidia" | "ollama-local" | "selfhosted-tts" | "cartesia"
             | "fish-audio" | "coqui" | "tortoise" | "inworld" | "playht" | "aws-polly"
-            // Round-6 worker K precise transports (precise_media).
+            // Precise transports (precise_media).
             | "edge-tts" | "google-tts" | "local-device" => Wired,
             _ => None,
         },
@@ -2200,7 +2200,7 @@ fn media_gate(provider: &str, kind: V1TargetKind) -> MediaGate {
             | "black-forest-labs" | "runwayml" | "huggingface" | "cloudflare-ai" | "nanobanana" => {
                 Wired
             }
-            // Round-6 worker K precise transports (precise_chat /
+            // Precise transports (precise_chat /
             // precise_media): comfyui workflow protocol, grok/uc
             // cookie-session media, veoaifree WP AJAX. Round 7
             // (dom_web): chatgpt-web picture_v2 HTTP, gemini-web /
@@ -2499,7 +2499,7 @@ fn build_target_plan(
         );
     }
 
-    // ---- precise chat transports (round-6 worker K) ----
+    // ---- precise chat transports ----
     // Bespoke cookie-session / IDE / COSY / ACP protocols wired in
     // `precise_dispatch`; the plan only flags the format and carries
     // the baseUrl override seam (transport root/endpoint, passed
@@ -3130,7 +3130,7 @@ fn build_media_plan(
     };
 
     let (url, native, auth) = match (kind, provider) {
-        // ---- precise media transports (round-6 worker K) ----
+        // ---- precise media transports ----
         // URL is the baseUrl override seam (or the transport
         // default); `precise_dispatch` owns the protocol.
         (V1TargetKind::Speech, "google-tts") => (
@@ -3184,7 +3184,7 @@ fn build_media_plan(
             "image-veoaifree-web",
             V1Auth::None,
         ),
-        // Round-7 dom_web image transports. URL is the baseUrl
+        // Dom_web image transports. URL is the baseUrl
         // override seam (chatgpt image API base / muse session-API
         // base) or the transport default; the DOM page URL is the
         // separate `psd.pageUrl` knob, never this base.
@@ -5137,7 +5137,7 @@ fn record_v1_usage_synth(
 }
 
 // ---------------------------------------------------------------------------
-// Round-6 translated-format chat attempts. One generic executor
+// Translated-format chat attempts. One generic executor
 // (`execute_translated_chat`) sends the translated upstream body and
 // converts the reply (JSON, SSE, NDJSON or AWS EventStream) back to
 // OpenAI chat shape, preserving the rotation contract: streamed
@@ -7562,7 +7562,7 @@ async fn fetch_compatible_model_ids(connection: &Value) -> Vec<String> {
     ids
 }
 
-/// Process-global live model catalog resolver (worker G seam):
+/// Process-global live model catalog resolver :
 /// one resolver so its per-credential TTL cache is shared across
 /// `/v1/models` calls, same `OnceLock` pattern as the browser pool.
 fn live_model_resolver() -> &'static openproxy_providers::live_models::LiveModelResolver {
@@ -10241,7 +10241,7 @@ async fn vertex_video_auth(connection: &Value) -> Result<(String, String, String
     Ok((token, project, location))
 }
 
-/// Oracle `fromVertexOperation`: operation name base64url-encoded as
+/// Operation name base64url-encoded as
 /// the flat job id; pending/completed/failed job shape.
 fn vertex_operation_to_job(value: &Value) -> Value {
     use base64::Engine as _;
@@ -10333,7 +10333,7 @@ async fn v1_video_proxy_create(
         }
     };
     if cfg.executor_driven {
-        // Round-6 worker K + round-7 dom_web: grok-web/uc-web/
+        // Precise + dom_web transports: grok-web/uc-web/
         // veoaifree-web/muse-web executor video wired
         // synchronously (oracle videoCore shape).
         return precise_dispatch::executor_video_create(
@@ -12058,7 +12058,7 @@ pub fn build_router_with_state_and_dir(
             axum::routing::options(v1_extra_routes::responses_compact_options)
                 .post(v1_extra_routes::responses_compact_post),
         )
-        // Round-6 worker G routes (missing oracle routes + rewrite
+        // Routes (missing oracle routes + rewrite
         // aliases). Registered before the /api/{*path} catch-all;
         // static segments win over {provider}/{id} params above.
         .route(
@@ -12287,7 +12287,7 @@ mod v1x_tests {
         let u2 = video_upstream_url("xai", "generations", false).expect("url2");
         assert_eq!(u2, "https://api.x.ai/v1/videos/generations");
     }
-    // ---- round 5 worker I: account locks + browser pool + live models ----
+    // ---- account locks + browser pool + live models ----
 
     fn lock_test_store(tag: &str) -> (std::path::PathBuf, openproxy_db::sqlite_store::SqliteStore) {
         let dir = std::env::temp_dir().join(format!(
@@ -12567,7 +12567,7 @@ mod v1x_tests {
         assert_eq!(target.api_key, "key-two");
     }
 
-    // ---- round 5 worker J: in-request account rotation ----
+    // ---- in-request account rotation ----
 
     /// Loopback mock upstream answering per Bearer key:
     /// `key -> (status, content_type, body)`. Records keys seen.
@@ -12974,7 +12974,7 @@ mod v1x_tests {
         }));
     }
 
-    /// Repeatable local benchmark (round 12): `cargo test --release
+    /// Repeatable local benchmark: `cargo test --release
     /// -p openproxy-server bench_v1_models -- --ignored --nocapture`.
     #[tokio::test]
     #[ignore = "benchmark; run explicitly in release mode"]

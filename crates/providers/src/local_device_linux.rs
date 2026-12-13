@@ -1,8 +1,8 @@
 //! local-device TTS on Linux via espeak-ng / espeak.
 //!
-//! The oracle (`ttsProviders/localDevice.js`) only implements
+//! The oracle only implements
 //! macOS `say` + Windows SAPI; on Linux it spawns `say` and
-//! fails. Round 6 kept that as a precise 501. This module is the
+//! fails. This module is the
 //! product-completeness extension (documented divergence, not
 //! oracle parity): when `espeak-ng` (preferred) or `espeak` is
 //! installed on the host, voices are enumerated from

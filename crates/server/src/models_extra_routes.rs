@@ -118,12 +118,12 @@ fn truthy_scalar_string(v: Option<&Value>) -> Option<String> {
 
 const CUSTOM_SCOPE: &str = "customModels";
 
-/// `customKey(providerAlias, id, type)` (`aliasRepo.js:23-25`).
+/// `customKey(providerAlias, id, type)`.
 fn custom_key(provider_alias: &str, id: &str, ty: &str) -> String {
     format!("{provider_alias}|{id}|{ty}")
 }
 
-/// POST body shaping (`custom/route.js:41-47`): require
+/// POST body shaping: require
 /// `providerAlias`/`id`, default `type` to `"llm"`, sanitize
 /// `caps`/`transport`. Returns the `addCustomModel` input object
 /// (without the sanitized-out fields, as in JS spread conditionals).
@@ -152,7 +152,7 @@ fn custom_post_shape(body: &Value) -> Result<Value, String> {
     Ok(Value::Object(out))
 }
 
-/// `addCustomModel` merge (`aliasRepo.js:34-51`): existing row keeps
+/// `addCustomModel` merge: existing row keeps
 /// fields the caller omitted (falsy `name`, absent `caps`/`transport`)
 /// and `added` is false; a fresh row defaults `name` to `id`.
 /// Returns `(stored value, added)`.
@@ -195,7 +195,7 @@ fn merge_custom(prev: Option<&Value>, incoming: &Value) -> (Value, bool) {
     }
 }
 
-/// GET /api/models/custom (`custom/route.js:28-36`).
+/// GET /api/models/custom.
 pub async fn custom_get(State(state): State<AppState>) -> Response {
     match state.store.get_custom_models() {
         Ok(models) => Json(json!({"models": models})).into_response(),
@@ -206,7 +206,7 @@ pub async fn custom_get(State(state): State<AppState>) -> Response {
     }
 }
 
-/// POST /api/models/custom (`custom/route.js:39-53`): returns
+/// POST /api/models/custom: returns
 /// `{success: true, added}` with `added: false` when the
 /// `{providerAlias}|{id}|{type}` key already existed.
 pub async fn custom_post(State(state): State<AppState>, Json(body): Json<Value>) -> Response {
@@ -219,7 +219,7 @@ pub async fn custom_post(State(state): State<AppState>, Json(body): Json<Value>)
         incoming["id"].as_str().unwrap_or_default(),
         incoming["type"].as_str().unwrap_or_default(),
     );
-    // JS wraps read+write in one transaction (`aliasRepo.js:38`); the
+    // JS wraps read+write in one transaction; the
     // store exposes per-call kv ops, so existence check + set are two
     // calls (same pattern as the other route modules).
     let rows = match state.store.kv_get_all(CUSTOM_SCOPE) {
@@ -301,7 +301,7 @@ fn days_from_civil(y: i64, m: u32, d: u32) -> i64 {
 
 /// Parse an ISO-8601 UTC timestamp (`...Z`) to epoch milliseconds.
 /// Offsets (`+hh:mm`) are not supported (returns `None`) — lock fields
-/// are written by `getUnavailableUntil` (`accountFallback.js:65-67`)
+/// are written by `getUnavailableUntil`
 /// which emits `.toISOString()` `Z` form.
 fn iso_to_epoch_ms(s: &str) -> Option<f64> {
     let (date, time) = s.split_once('T')?;
@@ -347,7 +347,7 @@ fn iso_to_epoch_ms(s: &str) -> Option<f64> {
 }
 
 /// Lock timestamp to epoch ms, mirroring `new Date(value).getTime()`
-/// (`availability/route.js:17`): numeric values are epoch ms, strings
+/// numeric values are epoch ms, strings
 /// are ISO timestamps (numeric strings also accepted, as in the
 /// dispatcher's coercion). Unparseable values yield `None` (JS `NaN`
 /// compares false against `now`, i.e. inactive — same outcome).
@@ -386,7 +386,7 @@ fn connection_last_error(conn: &Value) -> Value {
         .unwrap_or(Value::Null)
 }
 
-/// `getActiveModelLocks` (`availability/route.js:9-20`): truthy
+/// `getActiveModelLocks`: truthy
 /// `modelLock_*` fields whose timestamp is in the future. An empty
 /// suffix (`modelLock_` itself) reports model `"__all"`.
 fn active_model_locks(conn: &Value, now_ms: f64) -> Vec<(String, Value)> {
@@ -413,7 +413,7 @@ fn active_model_locks(conn: &Value, now_ms: f64) -> Vec<(String, Value)> {
     out
 }
 
-/// GET body model list (`availability/route.js:27-51`): one
+/// GET body model list: one
 /// `cooldown` entry per active lock, plus a single `unavailable`
 /// `__all` entry per connection with no active locks and
 /// `testStatus === "unavailable"`. Legacy-only view; see
@@ -424,7 +424,7 @@ fn availability_models(connections: &[Value], now_ms: f64) -> Vec<Value> {
 }
 
 /// Availability merging `accountLocks` table rows with legacy
-/// `modelLock_*` fields (round 5): one entry per
+/// `modelLock_*` fields: one entry per
 /// (connection, model), latest expiry wins (`until` keeps the
 /// legacy stored form when that is later, else ISO from the table
 /// row), table-only locks report their `reason` as `lastError`
@@ -503,7 +503,7 @@ fn availability_models_with_table(
     models
 }
 
-/// GET /api/models/availability (`availability/route.js:22-64`).
+/// GET /api/models/availability.
 pub async fn availability_get(State(state): State<AppState>) -> Response {
     let connections = match state.store.get_provider_connections(None, None) {
         Ok(c) => c,
@@ -527,7 +527,7 @@ pub async fn availability_get(State(state): State<AppState>) -> Response {
     Json(json!({"models": models, "unavailableCount": models.len()})).into_response()
 }
 
-/// POST validation (`availability/route.js:68-72`): only
+/// POST validation: only
 /// `{action: "clearCooldown", provider, model}` with truthy
 /// provider/model is accepted.
 fn parse_clear_cooldown(body: &Value) -> Option<(String, String)> {
@@ -539,13 +539,13 @@ fn parse_clear_cooldown(body: &Value) -> Option<(String, String)> {
     Some((provider, model))
 }
 
-/// POST /api/models/availability (`availability/route.js:66-103`):
+/// POST /api/models/availability:
 /// clear `modelLock_<model>` on every connection of `provider`
 /// carrying that lock; connections marked `unavailable` also reset
 /// `testStatus`/`lastError`/`lastErrorAt`/`backoffLevel` (the store's
 /// `update_provider_connection` additionally applies its
 /// health-reset-on-activation rule, as the JS repo update does).
-/// Round 5: the `accountLocks` table row is cleared too (both the
+/// The `accountLocks` table row is cleared too (both the
 /// exact model key and its bare form — table locks are keyed by
 /// bare model, legacy/UI entries may carry `alias/model`), and a
 /// table-only lock still resets the connection when no active
@@ -645,7 +645,7 @@ use openproxy_providers::catalog_sync::{
     default_catalog_file as catalog_file, sync_state_for, CATALOG_SYNC_URL,
 };
 
-/// GET /api/models/catalog-sync (`catalog-sync/route.js:7-22`).
+/// GET /api/models/catalog-sync.
 pub async fn catalog_sync_get() -> Response {
     Json(openproxy_providers::catalog_sync::get_from(&catalog_file())).into_response()
 }
@@ -834,7 +834,7 @@ pub async fn catalog_sync_post() -> Response {
 
 // ---- /api/models/test ---------------------------------------------------------
 
-/// `if (!model)` (`test/route.js:8`).
+/// `if (!model)`.
 fn has_model(body: &Value) -> bool {
     body.get("model").is_some_and(js_truthy)
 }
@@ -1742,7 +1742,7 @@ mod tests {
 
     #[test]
     fn catalog_sync_busy_body_fallback() {
-        // Oracle: `lastError || "sync in progress"` (`route.js:28`).
+        // Oracle: `lastError || "sync in progress"`.
         assert_eq!(post_busy_body(""), json!({"error": "sync in progress"}));
         assert_eq!(
             post_busy_body("sync in progress"),

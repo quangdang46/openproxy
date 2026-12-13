@@ -8,10 +8,10 @@
 
 use serde_json::{Map, Value, json};
 
-/// `DEFAULT_BYPASS_TEXT` (`bypassHandler.js:102`).
+/// `DEFAULT_BYPASS_TEXT`.
 pub const DEFAULT_BYPASS_TEXT: &str = "CLI Command Execution: Clear Terminal";
 
-/// `getText(content)` (`bypassHandler.js:16`): string as-is;
+/// `getText(content)`: string as-is;
 /// array → text blocks joined with `" "`; else `""`.
 pub fn get_text(content: Option<&Value>) -> String {
     match content {
@@ -26,7 +26,7 @@ pub fn get_text(content: Option<&Value>) -> String {
     }
 }
 
-/// Bypass decision (`bypassHandler.js:11-90`): returns
+/// Bypass decision: returns
 /// `Some(true)` for a naming bypass, `Some(false)` for a plain
 /// bypass, `None` when the request must go to the provider.
 /// `skip_patterns` is the JS `SKIP_PATTERNS` config, injected.
@@ -106,7 +106,7 @@ pub fn should_bypass(
     None
 }
 
-/// Naming-bypass title (`bypassHandler.js:94`): first three
+/// Naming-bypass title: first three
 /// whitespace-separated words of the first user message.
 pub fn naming_title(body: &Value) -> String {
     let user_text = body
@@ -125,7 +125,7 @@ pub fn naming_title(body: &Value) -> String {
         .join(" ")
 }
 
-/// `createOpenAIResponse(model, text)` (`bypassHandler.js:105`)
+/// `createOpenAIResponse(model, text)`
 /// with `id`/`created` injected (JS uses `Date.now()`).
 pub fn openai_response(model: &str, text: &str, id: &str, created: i64) -> Value {
     json!({
@@ -143,7 +143,7 @@ pub fn openai_response(model: &str, text: &str, id: &str, created: i64) -> Value
 }
 
 /// `createOpenAIStreamingChunks(completeResponse)`
-/// (`bypassHandler.js:277`): content chunk + finish chunk.
+/// content chunk + finish chunk.
 pub fn openai_streaming_chunks(complete: &Value) -> Value {
     let id = complete.get("id").cloned().unwrap_or(Value::Null);
     let created = complete.get("created").cloned().unwrap_or(Value::Null);
@@ -179,7 +179,7 @@ pub fn openai_streaming_chunks(complete: &Value) -> Value {
 }
 
 /// `mergeChunksToResponse(chunks, sourceFormat)`
-/// (`bypassHandler.js:219`): empty → default OpenAI response;
+/// empty → default OpenAI response;
 /// Claude format reconstructs `message_start.message` with usage
 /// merged from `message_delta` (cache/input fields preserved from
 /// start); otherwise the last chunk.

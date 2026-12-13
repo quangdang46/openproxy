@@ -10,7 +10,7 @@
 //! - `js/9router/src/app/api/auth/saml/acs/route.js`
 //! - `js/9router/src/app/api/auth/saml/metadata/route.js`
 //!
-//! Round-2 wiring (honest-501 burn-down):
+//! Wiring:
 //! - OIDC callback: real code exchange + remote-JWKS ID-token
 //!   verification (`openproxy_auth::oidc_jwt`, oracle `oidc.js:196-209`
 //!   `jwtVerify` with issuer/audience/nonce; RS256/384/512,
@@ -27,7 +27,7 @@
 //!   `saml.js:88-102,131-161`), including `EncryptedAssertion`
 //!   decryption with the SP key (AES-CBC/GCM + RSA-OAEP/1.5 key
 //!   transport; the oracle configures no decryption key, so this is
-//!   parity-plus enabled by the round-2 SP identity), then session
+//!   parity-plus enabled by the SP identity), then session
 //!   minting (`acs/route.js:49-62`).
 //! - SAML SP identity: the oracle has no SP keypair (IdP cert passed
 //!   as `cert`, dummy cert in metadata, unsigned AuthnRequest). Here a
@@ -898,7 +898,7 @@ pub struct OidcCallbackQuery {
 /// GET /api/auth/oidc/callback — oracle `oidc/callback/route.js`:
 /// validate error/code/state + state/nonce/verifier cookies (:33-41),
 /// exchange the code (:50-64), verify the ID token against the remote
-/// JWKS with issuer/audience/nonce (`oidc.js:196-209`), mint the
+/// JWKS with issuer/audience/nonce, mint the
 /// dashboard session with OIDC claims and redirect `/dashboard`
 /// (:74-82). Any failure clears the OIDC cookies and redirects
 /// `/login?error=<message>` (:83-86). The issuer/JWKS URLs come from
@@ -1224,7 +1224,7 @@ fn saml_base_url(state: &AppState, headers: &HeaderMap) -> (Value, String) {
 }
 
 /// GET /api/auth/saml/start — oracle `saml/start/route.js` +
-/// `buildSamlAuthorizeUrl` (`saml.js:110-121`): AuthnRequest DEFLATE +
+/// `buildSamlAuthorizeUrl`: AuthnRequest DEFLATE +
 /// base64 in the redirect binding, `saml_state` cookie (requestId,
 /// 600s). The oracle sends it unsigned (no SP key exists there); here
 /// the redirect query is signed rsa-sha256 with the SP key
@@ -1330,10 +1330,10 @@ fn format_epoch_utc(epoch: u64) -> String {
 
 /// POST /api/auth/saml/acs — oracle `saml/acs/route.js`: login limiter,
 /// InResponseTo check against the `saml_state` cookie
-/// (`saml.js:147-155`), XML-DSig validation against the configured IdP
+/// XML-DSig validation against the configured IdP
 /// cert (`validateSamlResponse`, `saml.js:131-161`), then dashboard
 /// session minting with SAML claims and redirect `/dashboard`
-/// (`acs/route.js:49-62`). Failures record a limiter fail and redirect
+/// Failures record a limiter fail and redirect
 /// `/login?error=<message>`; a session is never minted unverified.
 pub async fn saml_acs_post(
     State(state): State<AppState>,
@@ -1518,7 +1518,7 @@ fn url_decode_form(s: &str) -> String {
 }
 
 /// GET /api/auth/saml/metadata — oracle `saml/metadata/route.js` +
-/// `generateSamlMetadata` (`saml.js:169-172`). Unlike the oracle
+/// `generateSamlMetadata`. Unlike the oracle
 /// (dummy fallback cert), the KeyDescriptor carries the real SP cert
 /// from `saml_sp_identity`; AuthnRequestsSigned="true" because start
 /// signs the redirect. Identity failure is a 500 XML error (oracle

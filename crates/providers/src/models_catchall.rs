@@ -2,7 +2,7 @@
 
 use serde_json::{Value, json};
 
-/// `KIND_SLUG_MAP` (`route.js:5-12`).
+/// `KIND_SLUG_MAP`.
 pub const KIND_SLUG_MAP: &[(&str, &[&str])] = &[
     ("image", &["image"]),
     ("tts", &["tts"]),
@@ -17,7 +17,7 @@ fn js_truthy_str(s: &str) -> bool {
 }
 
 /// `Array.isArray(model) ? model : [model]`, `filter(Boolean)`,
-/// `join("/")` (`route.js:44-45`). A non-array string segment is the
+/// `join("/")`. A non-array string segment is the
 /// single path element.
 pub fn join_identifier(segments: &Value) -> String {
     let parts: Vec<String> = match segments {
@@ -35,7 +35,7 @@ pub fn join_identifier(segments: &Value) -> String {
 }
 
 /// `path.length === 1 ? KIND_SLUG_MAP[identifier] : null`
-/// (`route.js:46`). `segments` is the raw catch-all param (string or
+/// `segments` is the raw catch-all param (string or
 /// array); the JS length test is on the unfiltered array.
 pub fn kind_filter(segments: &Value, identifier: &str) -> Option<Vec<String>> {
     let len1 = match segments {
@@ -51,7 +51,7 @@ pub fn kind_filter(segments: &Value, identifier: &str) -> Option<Vec<String>> {
         .map(|(_, kinds)| kinds.iter().map(|k| k.to_string()).collect())
 }
 
-/// GET single-model 404 body (`route.js:60-69`).
+/// GET single-model 404 body.
 pub fn model_not_found_body(identifier: &str) -> Value {
     json!({"error": {
         "message": format!("The model '{identifier}' does not exist or you do not have access to it."),
@@ -60,7 +60,7 @@ pub fn model_not_found_body(identifier: &str) -> Value {
     }})
 }
 
-/// GET kind-list body `{object: "list", data}` (`route.js:51`).
+/// GET kind-list body `{object: "list", data}`.
 pub fn models_list_body(data: &[Value]) -> Value {
     json!({"object": "list", "data": data})
 }
@@ -74,7 +74,7 @@ pub fn cors_headers() -> Value {
     })
 }
 
-/// GET handler over the embedded static catalog (`route.js:44-69`):
+/// GET handler over the embedded static catalog:
 /// kind slug -> kind list; `alias/model` -> single model info;
 /// otherwise the model_not_found body.
 pub async fn get(request: Value, arg1: Value, stdout: &mut String) -> Result<Value, String> {

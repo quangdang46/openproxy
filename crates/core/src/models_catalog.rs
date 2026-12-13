@@ -436,7 +436,6 @@ fn ordered_insert<K: PartialEq, V>(map: &mut Vec<(K, V)>, key: K, value: V) {
     }
 }
 
-/// Port of `build` (`src/lib/modelCatalog/sync.js`).
 ///
 /// `catalog` is the upstream provider→models JSON document (`&Value` —
 /// genuinely arbitrary remote JSON); `entries` are the registered
@@ -763,7 +762,6 @@ fn exceeds_tolerance_value(delta_value: Option<&Value>, current: Option<&Value>)
     (a - b).abs() / b > LIMIT_TOLERANCE
 }
 
-/// Port of `build_value` (`src/lib/modelCatalog/sync.js:80`).
 pub fn build_value(catalog: Value, entries: Value) -> Result<Value, String> {
     let entries_items = js_iterate_value(&entries)?;
 

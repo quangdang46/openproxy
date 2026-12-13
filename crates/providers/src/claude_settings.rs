@@ -152,12 +152,12 @@ const RESET_ENV_KEYS: &[&str] = &[
 pub const EXA_TRANSPORT: &str = "http";
 pub const EXA_URL: &str = "https://mcp.exa.ai/mcp";
 
-/// `buildExaMcpEntry()` (`route.js:15`).
+/// `buildExaMcpEntry`.
 pub fn build_exa_mcp_entry() -> Value {
     json!({"type": EXA_TRANSPORT, "url": EXA_URL})
 }
 
-/// `has9Router = !!(settings?.env?.ANTHROPIC_BASE_URL)` (`route.js:104`).
+/// `has9Router = !!(settings?.env?.ANTHROPIC_BASE_URL)`.
 pub fn has_9_router(settings: &Value) -> bool {
     settings
         .get("env")
@@ -171,7 +171,7 @@ pub fn has_9_router(settings: &Value) -> bool {
         })
 }
 
-/// GET (`route.js`): installed flag, settings, has9Router, exa flag.
+/// GET: installed flag, settings, has9Router, exa flag.
 pub async fn get() -> Result<Value, String> {
     if !check_claude_installed() {
         return Ok(json!({
@@ -197,7 +197,7 @@ pub async fn get() -> Result<Value, String> {
     }))
 }
 
-/// POST (`route.js`): merge env into ~/.claude/settings.json + Exa toggle.
+/// POST: merge env into ~/.claude/settings.json + Exa toggle.
 pub async fn post(request: Value) -> Result<Value, String> {
     let env = request.get("env");
     if !env.is_some_and(Value::is_object) {
@@ -286,7 +286,7 @@ pub async fn post(request: Value) -> Result<Value, String> {
     Ok(json!({"success": true, "message": "Settings updated successfully"}))
 }
 
-/// DELETE (`route.js`): reset env fields + remove Exa MCP entry.
+/// DELETE: reset env fields + remove Exa MCP entry.
 pub async fn delete() -> Result<Value, String> {
     let mut current = match read_settings_strict()? {
         Some(v) => v,

@@ -215,7 +215,6 @@ fn units_of(v: &Value) -> Vec<u16> {
 
 // ─── Exports ─────────────────────────────────────────────────────────────────
 
-/// Port of `buildGeminiPrompt` (`open-sse/executors/gemini-web.js:103`).
 pub fn build_gemini_prompt(messages: serde_json::Value) -> Result<serde_json::Value, String> {
     let items = require_array(&messages, "messages")?;
 
@@ -335,7 +334,6 @@ pub fn build_gemini_prompt(messages: serde_json::Value) -> Result<serde_json::Va
     Ok(js::utf16_string(&out))
 }
 
-/// Port of `buildGeminiToolPrompt` (`open-sse/executors/gemini-web.js:160`).
 pub fn build_gemini_tool_prompt(
     effective_messages: serde_json::Value,
 ) -> Result<serde_json::Value, String> {
@@ -498,8 +496,8 @@ pub fn build_gemini_tool_prompt(
     Ok(js::utf16_string(&out))
 }
 
-/// Port of `buildGeminiToolResponse` (`open-sse/executors/gemini-web.js:140-152`)
-/// and `buildToolModeResponse` (`chatgptWebTools.js:106-119`) as a
+/// Port of `buildGeminiToolResponse`
+/// and `buildToolModeResponse` as a
 /// response descriptor `{status, headers, body}`: buffered JSON, or
 /// SSE text when `stream` is truthy. Tool parsing via
 /// `webtools_engine::build_tool_aware_result` (idSeed `"gwe"`).

@@ -6,7 +6,7 @@
 
 use serde_json::{Value, json};
 
-/// Probe input (`route.js:8-12`): the three fields pass through
+/// Probe input: the three fields pass through
 /// under exactly these keys (absent → null).
 pub fn probe_input(body: &Value) -> Value {
     json!({
@@ -16,7 +16,7 @@ pub fn probe_input(body: &Value) -> Value {
     })
 }
 
-/// Failure shaping (`route.js:17-20`): status is the numeric
+/// Failure shaping: status is the numeric
 /// result status else 500; error falls back to `"Proxy test failed"`.
 pub fn failure_body(result: &Value) -> (u16, Value) {
     let status = result
@@ -32,7 +32,7 @@ pub fn failure_body(result: &Value) -> (u16, Value) {
     (status, json!({"ok": false, "error": error}))
 }
 
-/// Catch shaping (`route.js:22-24`): `AbortError` → timeout text.
+/// Catch shaping: `AbortError` → timeout text.
 pub fn catch_body(name: Option<&str>, message: Option<&str>) -> Value {
     let error = if name == Some("AbortError") {
         "Proxy test timed out".to_string()
@@ -45,7 +45,7 @@ pub fn catch_body(name: Option<&str>, message: Option<&str>) -> Value {
     json!({"ok": false, "error": error})
 }
 
-/// `testProxyUrl` (`src/lib/network/proxyTest.js`): HEAD `testUrl`
+/// `testProxyUrl`: HEAD `testUrl`
 /// (default https://google.com/) through `proxyUrl`, timeout clamped
 /// to 30s (default 8s). Returns the oracle result object
 /// (`{ok,status,statusText,url,elapsedMs}` or `{ok:false,status,error}`).
@@ -117,7 +117,7 @@ pub async fn test_proxy_url(body: &Value) -> Value {
     }
 }
 
-/// POST handler (`route.js`): probe, then oracle response shaping —
+/// POST handler: probe, then oracle response shaping
 /// ok results pass through; failures map via [`failure_body`].
 /// Returns `{status, body}` for the HTTP layer.
 pub async fn post(request: Value) -> Result<Value, String> {

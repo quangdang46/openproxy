@@ -71,16 +71,3 @@ export function initConsoleLogCapture(): void {
 
   state.patched = true;
 }
-
-export function getConsoleLogs(): string[] {
-  return state.logs;
-}
-
-export function clearConsoleLogs(): void {
-  state.logs = [];
-  state.emitter.emit("clear");
-}
-
-export function getConsoleEmitter(): EventEmitter {
-  return state.emitter;
-}

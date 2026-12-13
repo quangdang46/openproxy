@@ -1,4 +1,4 @@
-//! Round-6 precise-501 IDE transports: cursor (Connect/protobuf
+//! Precise-501 IDE transports: cursor (Connect/protobuf
 //! legacy StreamUnifiedChatWithTools + AgentService run-frame
 //! builder), qoder/qoder-cn (COSY-signed agent SSE), devin-cli
 //! (ACP JSON-RPC over stdio subprocess).
@@ -51,7 +51,6 @@ pub const CURSOR_BASE: &str = "https://api2.cursor.sh";
 pub const CURSOR_CHAT_PATH: &str = "/aiserver.v1.ChatService/StreamUnifiedChatWithTools";
 pub const CURSOR_AGENT_PATH: &str = "/agent.v1.AgentService/Run";
 
-/// Oracle `wrapConnectRPCFrame(payload, compress=false)`.
 pub fn connect_frame(payload: &[u8]) -> Vec<u8> {
     let mut frame = Vec::with_capacity(5 + payload.len());
     frame.push(0x00);
@@ -688,7 +687,7 @@ pub async fn cursor_chat(
     cursor_parse_response(&bytes, model)
 }
 
-/// Oracle `buildAgentRunFrame` — AgentService RunRequest frame.
+/// AgentService RunRequest frame.
 /// Carried by the bidi h2 transport in [`crate::cursor_agent`].
 pub fn cursor_build_agent_run_frame(
     messages: &[Value],
@@ -862,7 +861,6 @@ pub struct QoderCredentials {
     pub region: Option<String>,
 }
 
-/// Oracle `buildUrl`.
 pub fn qoder_chat_url(creds: &QoderCredentials, base_override: Option<&str>) -> String {
     let base = match base_override {
         Some(base) => base.trim_end_matches('/').to_string(),
@@ -1237,7 +1235,7 @@ pub async fn qoder_chat(
 // devin-cli (executors/devin-cli.js — ACP stdio)
 // ---------------------------------------------------------------------------
 
-/// Oracle `resolveDevinBin`: `CLI_DEVIN_BIN` → installer paths → PATH.
+/// `CLI_DEVIN_BIN` → installer paths → PATH.
 pub fn devin_resolve_bin() -> String {
     if let Ok(env_bin) = std::env::var("CLI_DEVIN_BIN") {
         let env_bin = env_bin.trim();
@@ -1322,7 +1320,7 @@ pub fn devin_acp_chat(
     devin_acp_chat_with_body(model, &json!({ "messages": messages }), options)
 }
 
-/// Full-body ACP turn (oracle `DevinCliExecutor.execute`):
+/// Full-body ACP turn:
 /// `body.tools` are exposed as the `clientTools` MCP server,
 /// prior tool results seed it, workspace cwd resolves from the
 /// body, and a client-tool call ends the turn with

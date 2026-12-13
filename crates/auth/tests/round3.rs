@@ -1,4 +1,4 @@
-//! Round-3 auth integration tests: OIDC alg matrix beyond RS256,
+//! Auth integration tests: OIDC alg matrix beyond RS256,
 //! SAML EncryptedAssertion variants, browser-capture fixture, and
 //! identity probes over a real loopback HTTP transport.
 //!

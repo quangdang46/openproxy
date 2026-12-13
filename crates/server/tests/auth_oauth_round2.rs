@@ -1,4 +1,4 @@
-//! Round-2 integration tests: OIDC JWKS callback, SAML DSig ACS +
+//! Integration tests: OIDC JWKS callback, SAML DSig ACS +
 //! metadata/start signing, loopback OAuth proxies (codex/xai/zed),
 //! Zed RSA authorize/exchange, web-login supplied-material capture.
 //!

@@ -6,10 +6,10 @@
 pub mod period {
     use serde_json::{Value, json};
 
-    /// `VALID_PERIODS` allow-list (`route.js:4`).
+    /// `VALID_PERIODS` allow-list.
     pub const VALID_PERIODS: [&str; 6] = ["today", "24h", "7d", "30d", "60d", "all"];
 
-    /// Period parsing (`route.js:9-13`): `searchParams.get("period") || "7d"`,
+    /// Period parsing: `searchParams.get("period") || "7d"`,
     /// then allow-list check. `period_param` is the raw query value
     /// (`None`/"" = absent). Returns the period or the error object.
     pub fn parse_period(period_param: Option<&str>) -> Result<String, Value> {
@@ -39,7 +39,7 @@ pub mod providers {
         }
     }
 
-    /// Name resolution for one provider (`route.js:23-29`): node name
+    /// Name resolution for one provider: node name
     /// wins when truthy; else the provider-config name when truthy;
     /// else the raw provider id.
     pub fn resolve_provider_name(
@@ -56,7 +56,7 @@ pub mod providers {
         provider_id.clone()
     }
 
-    /// `{ providers: [...] }` shaping (`route.js:22-33`). `node_map`
+    /// `{ providers: [...] }` shaping. `node_map`
     /// maps provider id -> node name; `config_names` maps provider id
     /// -> `getProviderByAlias(id)?.name ?? AI_PROVIDERS[id]?.name`
     /// (resolved JS-side from static constants).
@@ -88,16 +88,16 @@ pub mod providers {
 pub mod logs {
     use serde_json::{Value, json};
 
-    /// Fixed limit passed to `getRecentLogs` (`route.js:6`).
+    /// Fixed limit passed to `getRecentLogs`.
     pub const RECENT_LOGS_LIMIT: u32 = 200;
 
-    /// Response shaping (`route.js:7`): the fetched logs array is
+    /// Response shaping: the fetched logs array is
     /// returned as-is.
     pub fn shape_logs(logs: Value) -> Value {
         logs
     }
 
-    /// Error body on fetch failure (`route.js:11`).
+    /// Error body on fetch failure.
     pub fn logs_error() -> Value {
         json!({"error": "Failed to fetch logs"})
     }
@@ -160,7 +160,7 @@ pub mod stream {
         )
     }
 
-    /// Keepalive ping (`route.js:44`).
+    /// Keepalive ping.
     pub fn ping_frame() -> &'static str {
         ": ping\n\n"
     }

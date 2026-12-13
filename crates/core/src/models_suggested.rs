@@ -9,7 +9,7 @@
 
 use serde_json::{Map, Value, json};
 
-/// `FILTERS` keys (`filters.js:9-59`).
+/// `FILTERS` keys.
 pub const FILTER_TYPES: &[&str] = &[
     "openrouter-free",
     "opencode-free",
@@ -37,7 +37,7 @@ fn js_name_truthy(v: &Value) -> bool {
     }
 }
 
-/// Query guard (`route.js:11-18`): missing url/type, unknown filter.
+/// Query guard: missing url/type, unknown filter.
 pub fn validate_suggested_query(url: Option<&str>, filter_type: Option<&str>) -> Result<(), Value> {
     if url.is_none_or(|s| s.is_empty()) || filter_type.is_none_or(|s| s.is_empty()) {
         return Err(json!({"error": "Missing url or type", "status": 400}));
@@ -48,7 +48,7 @@ pub fn validate_suggested_query(url: Option<&str>, filter_type: Option<&str>) ->
     Ok(())
 }
 
-/// Payload normalization (`route.js:26-29`):
+/// Payload normalization:
 /// `json.data ?? json.models ?? json`, object → `[raw]`, else `[]`.
 pub fn normalize_catalog_payload(json: &Value) -> Vec<Value> {
     let raw = match json.get("data") {
@@ -69,7 +69,7 @@ fn num(v: Option<&Value>) -> f64 {
     v.and_then(Value::as_f64).unwrap_or(f64::NAN)
 }
 
-/// `openrouter-free` (`filters.js:10-19`).
+/// `openrouter-free`.
 pub fn filter_openrouter_free(models: &[Value]) -> Vec<Value> {
     let mut out: Vec<Value> = models
         .iter()
@@ -101,7 +101,7 @@ pub fn filter_openrouter_free(models: &[Value]) -> Vec<Value> {
     out
 }
 
-/// `opencode-free` (`filters.js:21-24`).
+/// `opencode-free`.
 pub fn filter_opencode_free(models: &[Value]) -> Vec<Value> {
     models
         .iter()
@@ -113,7 +113,7 @@ pub fn filter_opencode_free(models: &[Value]) -> Vec<Value> {
         .collect()
 }
 
-/// `opencode-go` (`filters.js:28-31`).
+/// `opencode-go`.
 pub fn filter_opencode_go(models: &[Value]) -> Vec<Value> {
     models
         .iter()
@@ -138,7 +138,7 @@ pub fn filter_mimo_free(models: &[Value]) -> Vec<Value> {
         .collect()
 }
 
-/// `minimax-code` (`filters.js:42-51`).
+/// `minimax-code`.
 pub fn filter_minimax_code(raw: &[Value]) -> Vec<Value> {
     let Some(env) = raw.first() else {
         return Vec::new();
@@ -204,7 +204,7 @@ pub fn filter_minimax_code(raw: &[Value]) -> Vec<Value> {
     out
 }
 
-/// `airforce-free` (`filters.js:53-57`); sort by `String(id)` code-unit order.
+/// `airforce-free`; sort by `String(id)` code-unit order.
 pub fn filter_airforce_free(models: &[Value]) -> Vec<Value> {
     let mut out: Vec<Value> = models
         .iter()
@@ -264,7 +264,7 @@ pub fn apply_filter(filter_type: &str, models: &[Value]) -> Result<Vec<Value>, S
     }
 }
 
-/// GET handler (`route.js`): `request` is `{url, type}` (or a raw
+/// GET handler: `request` is `{url, type}` (or a raw
 /// query string in `request.query`). Validation errors return
 /// `{status:400, body:{error}}`; upstream non-OK / fetch / parse
 /// failures return `{data: []}` exactly like the oracle catch.

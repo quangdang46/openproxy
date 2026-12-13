@@ -1,4 +1,4 @@
-//! Provider domain pure cores for OpenProxy (ported from 9Router), merged from
+//! Provider domain pure cores for OpenProxy, merged from
 //! `js-values` crate (`js_bridge` -> `js_values`).
 //!
 //! Each source's authoritative engine is one domain module: `registry*` /

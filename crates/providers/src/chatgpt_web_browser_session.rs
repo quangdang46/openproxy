@@ -375,8 +375,6 @@ fn encode_sse_event(event: &SseEvent) -> String {
 
 // ---- port -----------------------------------------------------------------------
 
-/// Port of `parseChatGptWebDirectConversation`
-/// (`open-sse/executors/chatgpt-web/browserSession.js:91`).
 pub fn parse_chat_gpt_web_direct_conversation(sse_text: Value) -> Result<Value, String> {
     // `typeof sseText !== "string" || !sseText.trim()`
     let sse_units = units_of(&sse_text);

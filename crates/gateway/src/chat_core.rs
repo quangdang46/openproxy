@@ -1401,7 +1401,6 @@ fn spread_entries(overrides: Option<&Value>) -> Result<Vec<(String, Value)>, Str
 // requestDetail.js
 // ---------------------------------------------------------------------------
 
-/// Port of `extractRequestConfig` (`requestDetail.js:16`).
 pub fn extract_request_config_value(body: Value, stream: Value) -> Result<Value, String> {
     // const config = { messages: body.messages || [], model: body.model, stream };
     let messages = truthy_or(js_prop_read(&body, "messages")?, json!([]));
@@ -1423,7 +1422,6 @@ pub fn extract_request_config_value(body: Value, stream: Value) -> Result<Value,
     Ok(Value::Object(m))
 }
 
-/// Port of `extractUsageFromResponse` (`requestDetail.js:24`).
 pub fn extract_usage_from_response_value(response_body: Value) -> Result<Value, String> {
     if !js_truthy(&response_body) || js_typeof(&response_body) != "object" {
         return Ok(Value::Null);
@@ -1551,7 +1549,6 @@ pub fn extract_usage_from_response_value(response_body: Value) -> Result<Value, 
     Ok(Value::Null)
 }
 
-/// Port of `buildRequestDetail` (`requestDetail.js:82`).
 pub fn build_request_detail_value(base: Value, overrides: Option<Value>) -> Result<Value, String> {
     let mut m = Map::new();
     // provider: base.provider || "unknown" — `base.provider` throws on nullish base.
@@ -1626,7 +1623,6 @@ pub fn build_request_detail_value(base: Value, overrides: Option<Value>) -> Resu
     Ok(Value::Object(m))
 }
 
-/// Port of `formatDoneLine` (`requestDetail.js:101`).
 pub fn format_done_line_value(arg0: Value) -> Result<Value, String> {
     // const { usage, latency } = arg0 — destructuring null/undefined throws.
     if arg0 == Value::Null || is_undef(&arg0) {
@@ -1697,7 +1693,7 @@ pub fn format_done_line_value(arg0: Value) -> Result<Value, String> {
     )))
 }
 
-/// `saveUsageStats` (`requestDetail.js:24-58`) with injected store:
+/// `saveUsageStats` with injected store:
 /// skips non-object/zero tokens, canonicalizes via the usage crate,
 /// persists a usage-detail row (kv + compat mirrors, same shape as
 /// server `record_request_detail`), and appends the console line to
@@ -1829,7 +1825,6 @@ pub fn save_usage_stats(arg0: Value, stdout: Value) -> Result<(), String> {
 // sseToJsonHandler.js
 // ---------------------------------------------------------------------------
 
-/// Port of `parseSSEToOpenAIResponse` (`sseToJsonHandler.js:115`).
 pub fn parse_sse_to_open_ai_response_value(
     raw_sse: Value,
     fallback_model: Value,
@@ -2643,8 +2638,7 @@ fn strip_json_fence(raw: &Value) -> Result<Value, String> {
     Ok(val_of_str(&s3))
 }
 
-/// Port of `translateNonStreamingResponse`
-/// (`nonStreamingHandler.js:97`). `custom_tool_names` is `Option` — JS default
+/// `custom_tool_names` is `Option` — JS default
 /// is `null`; `None` maps to null (falsy → never "custom").
 pub fn translate_non_streaming_response_value(
     response_body: Value,

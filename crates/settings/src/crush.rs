@@ -4,7 +4,7 @@
 //! `src/app/api/cli-tools/crush-settings/route.js`: GET reads
 //! `$XDG_CONFIG_HOME/crush/crush.json` (installed = `which crush` or
 //! that file), DELETE edits it, POST writes it. Key resolution is
-//! `resolveCliApiKey(apiKey)` (`route.js:112`): caller key wins, else
+//! `resolveCliApiKey(apiKey)`: caller key wins, else
 //! the first active dashboard API key from the `SqliteStore`.
 
 use serde_json::{Map, Value, json};
@@ -107,8 +107,8 @@ pub async fn get() -> Result<Value, String> {
     }))
 }
 
-/// POST handler (`route.js:79`). Key resolution is
-/// `resolveCliApiKey(apiKey)` (`resolveApiKey.js`): caller key wins,
+/// POST handler. Key resolution is
+/// `resolveCliApiKey(apiKey)`: caller key wins,
 /// else the first active dashboard API key, else `""`.
 pub async fn post(request: Value) -> Result<Value, String> {
     post_with_store(request, crate::resolve_api_key::default_store().as_ref()).await
@@ -176,7 +176,7 @@ pub async fn post_with_store(
     }))
 }
 
-/// DELETE handler (`route.js:134`).
+/// DELETE handler.
 pub async fn delete() -> Result<Value, String> {
     let fail = || "Failed to reset crush settings".to_string();
     let Some(existing) = read_config() else {

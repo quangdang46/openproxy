@@ -394,7 +394,6 @@ fn q(v: &Value) -> Result<String, String> {
 
 const FILE_INPUT_Q: &str = "\"input[type=\\\"file\\\"]\"";
 
-/// Port of `fillInputScript` (`open-sse/executors/muse-web/dom.js:112`).
 pub fn fill_input_script(text: &Value) -> Result<String, String> {
     let script = format!(
         "(() => {{\n  const ta = document.querySelector(\"textarea\");\n  if (!ta) return {{ ok: false, err: 'no-input' }};\n  ta.focus();\n  const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;\n  setter.call(ta, {});\n  ta.dispatchEvent(new Event('input', {{ bubbles: true }}));\n  return {{ ok: true, len: ta.value.length }};\n}})()",
@@ -403,7 +402,6 @@ pub fn fill_input_script(text: &Value) -> Result<String, String> {
     Ok(script)
 }
 
-/// Port of `attachFileScript` (`open-sse/executors/muse-web/dom.js:137`).
 pub fn attach_file_script(b64: &Value, mime: &Value, filename: &Value) -> Result<String, String> {
     let script = format!(
         "(() => {{\n  try {{\n    const input = document.querySelector({});\n    if (!input) return {{ ok: false, err: 'no-file-input' }};\n    const bin = atob({});\n    const bytes = new Uint8Array(bin.length);\n    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);\n    const dt = new DataTransfer();\n    dt.items.add(new File([bytes], {}, {{ type: {} }}));\n    input.files = dt.files;\n    input.dispatchEvent(new Event('change', {{ bubbles: true }}));\n    return {{ ok: true }};\n  }} catch (e) {{ return {{ ok: false, err: String(e) }}; }}\n}})()",
@@ -415,7 +413,6 @@ pub fn attach_file_script(b64: &Value, mime: &Value, filename: &Value) -> Result
     Ok(script)
 }
 
-/// Port of `fetchAsBase64Script` (`open-sse/executors/muse-web/dom.js:154`).
 pub fn fetch_as_base64_script(url: &Value) -> Result<String, String> {
     let script = format!(
         "(async () => {{\n  try {{\n    const r = await fetch({});\n    const b = await r.blob();\n    const buf = new Uint8Array(await b.arrayBuffer());\n    let s = '';\n    for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));\n    return {{ ok: true, mime: b.type || '', b64: btoa(s) }};\n  }} catch (e) {{ return {{ ok: false, err: String(e) }}; }}\n}})()",
@@ -457,7 +454,6 @@ fn index_of_unit(u: &[u16], needle: u16) -> Option<usize> {
     u.iter().position(|&c| c == needle)
 }
 
-/// Port of `parseCookiePairs` (`open-sse/executors/muse-web/session.js:59`).
 pub fn parse_cookie_pairs(raw: &Value) -> Result<Value, String> {
     // String(raw || "") — falsy → "", truthy → String(raw).
     let s = if js_truthy(raw) {
@@ -514,7 +510,6 @@ fn template_string(v: Option<&Value>) -> Vec<u16> {
     }
 }
 
-/// Port of `cookieHeaderOf` (`open-sse/executors/muse-web/session.js:76`).
 pub fn cookie_header_of(pairs: &Value) -> Result<String, String> {
     let items = array_method(pairs, "filter")?;
     let mut parts: Vec<Vec<u16>> = Vec::new();
@@ -544,7 +539,6 @@ pub fn cookie_header_of(pairs: &Value) -> Result<String, String> {
     Ok(String::from_utf16_lossy(&out))
 }
 
-/// Port of `missingSessionCookies` (`open-sse/executors/muse-web/session.js:84`).
 pub fn missing_session_cookies(pairs: &Value) -> Result<Vec<String>, String> {
     let items = array_method(pairs, "map")?;
     // Set of p.name values; only strings can equal a SESSION_COOKIES entry
@@ -569,7 +563,6 @@ pub fn missing_session_cookies(pairs: &Value) -> Result<Vec<String>, String> {
     Ok(out)
 }
 
-/// Port of `toMuseCookies` (`open-sse/executors/muse-web/session.js:90`).
 pub fn to_muse_cookies(header: &Value) -> Result<Value, String> {
     let pairs = parse_cookie_pairs(header)?;
     let Value::Array(items) = pairs else {
@@ -1090,7 +1083,6 @@ fn q_value(v: &Value) -> Result<String, String> {
 
 const FILE_INPUT_Q_ENGINE: &str = "\"input[type=\\\"file\\\"]\"";
 
-/// Port of `fillInputScript` (`open-sse/executors/muse-web/dom.js:112`).
 pub fn fill_input_script_value(text: Value) -> Result<Value, String> {
     let script = format!(
         "(() => {{\n  const ta_ENGINE = document.querySelector(\"textarea\");\n  if (!ta) return {{ ok: false, err: 'no-input' }};\n  ta.focus();\n  const setter_ENGINE = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;\n  setter.call(ta, {});\n  ta.dispatchEvent(new Event('input', {{ bubbles: true }}));\n  return {{ ok: true, len: ta.value.length }};\n}})()",
@@ -1099,7 +1091,6 @@ pub fn fill_input_script_value(text: Value) -> Result<Value, String> {
     Ok(Value::String(script))
 }
 
-/// Port of `attachFileScript` (`open-sse/executors/muse-web/dom.js:137`).
 pub fn attach_file_script_value(b64: Value, mime: Value, filename: Value) -> Result<Value, String> {
     let script = format!(
         "(() => {{\n  try {{\n    const input_ENGINE = document.querySelector({});\n    if (!input) return {{ ok: false, err: 'no-file-input' }};\n    const bin_ENGINE = atob({});\n    const bytes_ENGINE = new Uint8Array(bin.length);\n    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);\n    const dt_ENGINE = new DataTransfer();\n    dt.items.add(new File([bytes], {}, {{ type: {} }}));\n    input.files = dt.files;\n    input.dispatchEvent(new Event('change', {{ bubbles: true }}));\n    return {{ ok: true }};\n  }} catch (e) {{ return {{ ok: false, err: String(e) }}; }}\n}})()",
@@ -1111,7 +1102,6 @@ pub fn attach_file_script_value(b64: Value, mime: Value, filename: Value) -> Res
     Ok(Value::String(script))
 }
 
-/// Port of `fetchAsBase64Script` (`open-sse/executors/muse-web/dom.js:154`).
 pub fn fetch_as_base64_script_value(url: Value) -> Result<Value, String> {
     let script = format!(
         "(async () => {{\n  try {{\n    const r_ENGINE = await fetch({});\n    const b_ENGINE = await r.blob();\n    const buf_ENGINE = new Uint8Array(await b.arrayBuffer());\n    let s = '';\n    for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));\n    return {{ ok: true, mime: b.type || '', b64: btoa(s) }};\n  }} catch (e) {{ return {{ ok: false, err: String(e) }}; }}\n}})()",
@@ -1153,7 +1143,6 @@ fn index_of_unit_value(u: &[u16], needle: u16) -> Option<usize> {
     u.iter().position(|&c| c == needle)
 }
 
-/// Port of `parseCookiePairs` (`open-sse/executors/muse-web/session.js:59`).
 pub fn parse_cookie_pairs_value(raw: Value) -> Result<Value, String> {
     // String(raw || "") — falsy → "", truthy → String(raw).
     let s = if js_truthy_value(&raw) {
@@ -1210,7 +1199,6 @@ fn template_string_value(v: Option<&Value>) -> Vec<u16> {
     }
 }
 
-/// Port of `cookieHeaderOf` (`open-sse/executors/muse-web/session.js:76`).
 pub fn cookie_header_of_value(pairs: Value) -> Result<Value, String> {
     let items = array_method_value(&pairs, "filter")?;
     let mut parts: Vec<Vec<u16>> = Vec::new();
@@ -1239,7 +1227,6 @@ pub fn cookie_header_of_value(pairs: Value) -> Result<Value, String> {
     Ok(units_value(&out))
 }
 
-/// Port of `missingSessionCookies` (`open-sse/executors/muse-web/session.js:84`).
 pub fn missing_session_cookies_value(pairs: Value) -> Result<Value, String> {
     let items = array_method_value(&pairs, "map")?;
     // Set of p.name values; only strings can equal a SESSION_COOKIES_ENGINE entry
@@ -1264,7 +1251,6 @@ pub fn missing_session_cookies_value(pairs: Value) -> Result<Value, String> {
     Ok(Value::Array(out))
 }
 
-/// Port of `toMuseCookies` (`open-sse/executors/muse-web/session.js:90`).
 pub fn to_muse_cookies_value(header: Value) -> Result<Value, String> {
     let pairs = parse_cookie_pairs_value(header)?;
     let Value::Array(items) = pairs else {

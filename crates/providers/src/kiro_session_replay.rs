@@ -437,7 +437,6 @@ fn result_obj(history: Value, current: Value, replayed: bool) -> Value {
     Value::Object(o)
 }
 
-/// Port of `applyKiroSessionReplay` (`kiroSessionReplay.js:65`).
 pub fn apply_kiro_session_replay_value(arg0: Value) -> Result<Value, String> {
     let props = destructure(&arg0)?;
     let empty_str = Value::String(String::new());
@@ -555,7 +554,6 @@ pub fn apply_kiro_session_replay_value(arg0: Value) -> Result<Value, String> {
     Ok(result_obj(base_history, next_current, false))
 }
 
-/// Port of `clearKiroSessionReplayStore` (`kiroSessionReplay.js:134`).
 pub fn clear_kiro_session_replay_store_value() -> Result<Value, String> {
     if let Some(s) = STORE.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
         s.map.clear();

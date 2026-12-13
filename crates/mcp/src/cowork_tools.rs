@@ -8,12 +8,12 @@
 
 use serde_json::{Value, json};
 
-/// `TIMEOUT_MS` (`route.js:7`).
+/// `TIMEOUT_MS`.
 pub const TIMEOUT_MS: i64 = 8000;
-/// `MCP-Protocol-Version` (`route.js:15`).
+/// `MCP-Protocol-Version`.
 pub const PROTOCOL_VERSION: &str = "2025-06-18";
 
-/// Base JSON-RPC headers (`route.js:12-16`).
+/// Base JSON-RPC headers.
 pub fn base_headers() -> Value {
     json!({
         "Content-Type": "application/json",
@@ -22,19 +22,19 @@ pub fn base_headers() -> Value {
     })
 }
 
-/// `initialize` payload (`route.js:24-27`).
+/// `initialize` payload.
 pub fn initialize_payload() -> Value {
     json!({"jsonrpc": "2.0", "id": 1, "method": "initialize",
             "params": {"protocolVersion": PROTOCOL_VERSION, "capabilities": {},
                        "clientInfo": {"name": "9router", "version": "1"}}})
 }
 
-/// `notifications/initialized` payload (`route.js:46`).
+/// `notifications/initialized` payload.
 pub fn initialized_payload() -> Value {
     json!({"jsonrpc": "2.0", "method": "notifications/initialized", "params": {}})
 }
 
-/// `tools/list` payload (`route.js:54`).
+/// `tools/list` payload.
 pub fn tools_list_payload() -> Value {
     json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
 }
@@ -44,17 +44,17 @@ pub fn is_auth_status(status: i64) -> bool {
     status == 401 || status == 403
 }
 
-/// Auth-required body (`route.js:31`).
+/// Auth-required body.
 pub fn auth_body() -> Value {
     json!({"requiresAuth": true, "tools": []})
 }
 
-/// Init-failure body (`route.js:33-35`).
+/// Init-failure body.
 pub fn init_error_body(status: i64) -> Value {
     json!({"error": format!("init {status}"), "tools": []})
 }
 
-/// SSE `data:` line extraction (`route.js:62-74`): parsed objects
+/// SSE `data:` line extraction: parsed objects
 /// with strict `id === 2` and a truthy `result`; first wins.
 /// JS `/^data:\s*/` strips all leading whitespace after `data:`.
 pub fn extract_sse_result(text: &str) -> Option<Value> {
@@ -79,7 +79,7 @@ pub fn extract_sse_result(text: &str) -> Option<Value> {
     None
 }
 
-/// Tools mapping (`route.js:75-78`): `name` passthrough,
+/// Tools mapping: `name` passthrough,
 /// `description` defaults to `""`.
 pub fn map_tools(parsed: &Value) -> Value {
     let tools = parsed
@@ -98,7 +98,7 @@ pub fn map_tools(parsed: &Value) -> Value {
     json!({"tools": mapped})
 }
 
-/// Route catch body (`route.js:80`): AbortError → `"timeout"`.
+/// Route catch body: AbortError → `"timeout"`.
 pub fn error_body(name: Option<&str>, message: Option<&str>) -> Value {
     let error = if name == Some("AbortError") {
         "timeout".to_string()
@@ -108,7 +108,7 @@ pub fn error_body(name: Option<&str>, message: Option<&str>) -> Value {
     json!({"error": error, "tools": []})
 }
 
-/// `probeMcp(url)` (`route.js:10-83`): initialize -> initialized ->
+/// `probeMcp(url)`: initialize -> initialized ->
 /// tools/list with session-id forwarding, 8s overall timeout.
 pub async fn probe_mcp(url: &str) -> Value {
     let client = match reqwest::Client::builder()
@@ -213,7 +213,7 @@ fn url_allowed(url: &str, is_local: bool) -> bool {
     }
 }
 
-/// POST handler (`route.js:85-105`): `{url}` required (400),
+/// POST handler: `{url}` required (400),
 /// SSRF guard for non-local, else probe result. Returns
 /// `{status, body}`.
 pub async fn post(request: Value) -> Result<Value, String> {

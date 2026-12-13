@@ -8,7 +8,7 @@
 use serde_json::{Value, json};
 
 /// Inserts a Gemini-format model entry if `name` is unseen
-/// (`route.js:25`): token limits are fixed at 128000/8192 and
+/// token limits are fixed at 128000/8192 and
 /// `methods` defaults to `["generateContent"]`.
 pub fn add_model(
     models: &mut Value,

@@ -920,7 +920,6 @@ fn resolve_expires_at_value(input: &Value) -> Result<String, String> {
         .unwrap_or_else(|| Err("RangeError: Invalid time value".to_string()))
 }
 
-/// Port of `validateMicrosoftTokenEndpoint` (`src/lib/oauth/kiroExternalIdp.js:14`).
 pub fn validate_microsoft_token_endpoint_value(raw_endpoint: Value) -> Result<Value, String> {
     let token_endpoint = normalize_string_value(Some(&raw_endpoint));
     if token_endpoint.is_empty() {
@@ -945,7 +944,6 @@ pub fn validate_microsoft_token_endpoint_value(raw_endpoint: Value) -> Result<Va
     Ok(Value::String(parsed.to_string()))
 }
 
-/// Port of `normalizeScope` (`src/lib/oauth/kiroExternalIdp.js:37`).
 pub fn normalize_scope_value(scopes: Value) -> Result<Value, String> {
     match &scopes {
         Value::Array(a) => {
@@ -961,7 +959,6 @@ pub fn normalize_scope_value(scopes: Value) -> Result<Value, String> {
     }
 }
 
-/// Port of `decodeJwtPayload` (`src/lib/oauth/kiroExternalIdp.js:44`).
 pub fn decode_jwt_payload_value(jwt: Value) -> Result<Value, String> {
     // `if (!jwt || typeof jwt !== "string") return null`
     let is_nonempty_str = matches!(&jwt, Value::String(s) if !s.is_empty());
@@ -974,7 +971,6 @@ pub fn decode_jwt_payload_value(jwt: Value) -> Result<Value, String> {
     }
 }
 
-/// Port of `normalizeKiroExternalIdpAuth` (`src/lib/oauth/kiroExternalIdp.js:77`).
 pub fn normalize_kiro_external_idp_auth_value(raw_auth: Value) -> Result<Value, String> {
     // `let input = rawAuth; if (typeof input === "string") JSON.parse`
     let mut input = raw_auth.clone();

@@ -2843,7 +2843,6 @@ fn ckk_date_ctor_ms(v: &Value) -> Result<f64, String> {
 
 // ── public contract ────────────────────────────────────────────────────────
 
-/// Port of `claudeToKiroRequest` (`claude-to-kiro.js:231`).
 pub fn claude_to_kiro_request_value(
     model: serde_json::Value,
     body: serde_json::Value,

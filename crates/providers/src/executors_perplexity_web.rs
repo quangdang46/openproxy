@@ -431,7 +431,6 @@ fn js_stringify(v: &Value) -> Result<Option<Vec<u16>>, String> {
 
 // ─── Exports ─────────────────────────────────────────────────────────────────
 
-/// Port of `sessionKey` (`open-sse/executors/perplexity-web.js:40`).
 pub fn session_key(history: serde_json::Value) -> Result<serde_json::Value, String> {
     let history = unwrap_object(&history);
     let items = match kind(history) {
@@ -470,7 +469,6 @@ pub fn session_key(history: serde_json::Value) -> Result<serde_json::Value, Stri
     Ok(Value::String(format!("{:08x}", hash as u32)))
 }
 
-/// Port of `parseOpenAIMessages` (`open-sse/executors/perplexity-web.js:138`).
 pub fn parse_open_ai_messages(messages: serde_json::Value) -> Result<serde_json::Value, String> {
     // `for (const msg of messages)` — arrays iterate elements; strings yield
     // code points (all skipped: no role/content); Map yields [k,v] pairs
@@ -577,7 +575,6 @@ pub fn parse_open_ai_messages(messages: serde_json::Value) -> Result<serde_json:
     Ok(Value::Object(out))
 }
 
-/// Port of `formatToolsHint` (`open-sse/executors/perplexity-web.js:184`).
 pub fn format_tools_hint(tools: serde_json::Value) -> Result<serde_json::Value, String> {
     let tools = unwrap_object(&tools);
     let items = match kind(tools) {
@@ -638,7 +635,6 @@ pub fn format_tools_hint(tools: serde_json::Value) -> Result<serde_json::Value, 
     Ok(js::utf16_string(&out))
 }
 
-/// Port of `buildQuery` (`open-sse/executors/perplexity-web.js:195`).
 pub fn build_query(
     parsed: serde_json::Value,
     follow_up_uuid: serde_json::Value,
@@ -712,10 +708,9 @@ pub fn build_query(
     Ok(js::utf16_string(&out_units))
 }
 
-/// `PPLX_API_VERSION` (`perplexity-web.js:8`).
+/// `PPLX_API_VERSION`.
 pub const PPLX_API_VERSION: &str = "2.18";
 
-/// Port of `buildPplxRequestBody` (`open-sse/executors/perplexity-web.js:140`).
 /// Timezone: JS reads `Intl.DateTimeFormat().resolvedOptions().timeZone`;
 /// Rust has no tz database dep here, so `TZ` env wins, else `"UTC"`
 /// (the JS fallback when `Intl` is unavailable).

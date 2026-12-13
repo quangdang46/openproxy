@@ -248,7 +248,7 @@ fn default_empty_object(v: Value) -> Value {
 
 const SESSION_MAX_AGE_SEC: u64 = 24 * 60 * 60;
 
-/// `loadJwtSecret` (`dashboardSession.js:12`): `JWT_SECRET` env wins;
+/// `loadJwtSecret`: `JWT_SECRET` env wins;
 /// else read `DATA_DIR/jwt-secret` (trimmed); else generate 32 random
 /// bytes hex, persist (0600 on Unix), return it. Errors inside the
 /// try only skip the read; the write is best-effort here because this
@@ -509,7 +509,7 @@ pub async fn get_dashboard_auth_session(
     Ok(verify_jwt(t).unwrap_or(Value::Null))
 }
 
-/// `shouldUseSecureCookie(request)` (`dashboardSession.js:26`):
+/// `shouldUseSecureCookie(request)`:
 /// `AUTH_COOKIE_SECURE=true` or `x-forwarded-proto: https`.
 pub fn should_use_secure_cookie(forwarded_proto: Option<&str>) -> bool {
     std::env::var("AUTH_COOKIE_SECURE").as_deref() == Ok("true") || forwarded_proto == Some("https")
@@ -557,7 +557,7 @@ pub async fn set_dashboard_auth_cookie(
     Ok(())
 }
 
-/// Port of `clearDashboardAuthCookie` (`dashboardSession.js:72`):
+/// Port of `clearDashboardAuthCookie`:
 /// `cookieStore.delete("auth_token")` over the wire-shaped store —
 /// object key removed, or array entry with that name dropped.
 pub fn clear_dashboard_auth_cookie(cookie_store: &mut serde_json::Value) -> Result<(), String> {
@@ -648,7 +648,7 @@ fn now_ms() -> i64 {
         .unwrap_or(0)
 }
 
-/// `getEntry` (`loginLimiter.js:12`): expired-window entries are deleted
+/// `getEntry`: expired-window entries are deleted
 /// and read as absent (only when not currently locked).
 fn login_get_entry(
     map: &mut std::collections::HashMap<String, LoginAttempt>,
@@ -675,7 +675,6 @@ impl DivCeilMs for i64 {
     }
 }
 
-/// Port of `checkLock` (`loginLimiter.js:23`).
 pub fn check_lock(ip: serde_json::Value) -> Result<serde_json::Value, String> {
     let key = js_to_string(&ip);
     let now = now_ms();
@@ -694,7 +693,7 @@ pub fn check_lock(ip: serde_json::Value) -> Result<serde_json::Value, String> {
     }
 }
 
-/// `recordSuccess` (`loginLimiter.js`): clears the ip bucket entirely.
+/// `recordSuccess`: clears the ip bucket entirely.
 pub fn record_success(ip: serde_json::Value) -> Result<serde_json::Value, String> {
     let key = js_to_string(&ip);
     let mut map = login_attempts().lock().unwrap_or_else(|p| p.into_inner());
@@ -702,7 +701,7 @@ pub fn record_success(ip: serde_json::Value) -> Result<serde_json::Value, String
     Ok(Value::Null)
 }
 
-/// `getClientIp` (`loginLimiter.js`): trusted peer header (stamped by
+/// `getClientIp`: trusted peer header (stamped by
 /// custom-server.js from the TCP socket, proven by
 /// `NINEROUTER_PEER_TOKEN`) -> `TRUST_PROXY=true` XFF first hop ->
 /// single `"unknown"` bucket. NEVER trusts bare client XFF.
@@ -765,7 +764,7 @@ pub fn constant_time_eq(a: &str, b: &str) -> bool {
     diff == 0
 }
 
-/// `isLoopbackHostname` (`dashboardGuard.js`): loopback hostnames with
+/// `isLoopbackHostname`: loopback hostnames with
 /// bracket/colon stripping and `::ffff:` unwrapping.
 pub fn is_loopback_hostname(h: &str) -> bool {
     let mut name = h.trim().to_lowercase();
@@ -783,7 +782,7 @@ pub fn is_loopback_hostname(h: &str) -> bool {
     matches!(name, "localhost" | "127.0.0.1" | "::1")
 }
 
-/// `isLocalRequest` (`dashboardGuard.js`) over explicit header inputs.
+/// `isLocalRequest` over explicit header inputs.
 /// The Rust server derives the peer from the TCP socket and stamps
 /// `x-9r-real-ip` itself, so the trusted-peer path is the norm; the
 /// development Host fallback mirrors the JS dev-only branch.
@@ -840,7 +839,6 @@ pub fn oidc_configured_bool(settings: &Value) -> bool {
         .unwrap_or(false)
 }
 
-/// Port of `recordFail` (`loginLimiter.js:31`).
 pub fn record_fail(ip: serde_json::Value) -> Result<serde_json::Value, String> {
     let key = js_to_string(&ip);
     let now = now_ms();
@@ -866,7 +864,6 @@ pub fn record_fail(ip: serde_json::Value) -> Result<serde_json::Value, String> {
 // oidc.js
 // ---------------------------------------------------------------------------
 
-/// Port of `isOidcConfigured` (`src/lib/auth/oidc.js:43`).
 pub fn is_oidc_configured_value(settings: serde_json::Value) -> Result<serde_json::Value, String> {
     let issuer = trim_trailing_slashes(js_get(&settings, "oidcIssuerUrl").as_ref())?;
     let client_id = trim_or_empty(
@@ -921,7 +918,6 @@ fn default_db_path() -> std::path::PathBuf {
     preferred
 }
 
-/// Port of `getOidcRuntimeConfig` (`src/lib/auth/oidc.js:55-65`).
 /// Reads settings from the default store and returns the runtime
 /// config, or JSON `null` when `authMode` is not `"oidc"`/`"both"`
 /// or OIDC is not configured. `get_oidc_runtime_config_with_store`
@@ -938,7 +934,7 @@ pub async fn get_oidc_runtime_config_with_store(
     get_oidc_runtime_config_from_settings(store.get_settings()?)
 }
 
-/// `getOidcRuntimeConfig` over already-read settings (`oidc.js:55`).
+/// `getOidcRuntimeConfig` over already-read settings.
 pub fn get_oidc_runtime_config_from_settings(
     settings: serde_json::Value,
 ) -> Result<serde_json::Value, String> {
@@ -1025,7 +1021,6 @@ fn serialize_query(pairs: &[(String, String)]) -> String {
     ser.finish()
 }
 
-/// Port of `buildOidcAuthorizationUrl` (`src/lib/auth/oidc.js:88`).
 pub fn build_oidc_authorization_url_value(
     arg0: serde_json::Value,
 ) -> Result<serde_json::Value, String> {
@@ -1138,7 +1133,7 @@ pub fn build_oidc_authorization_url_value(
     Ok(Value::String(url.to_string()))
 }
 
-/// Port of `exchangeOidcCode` (`src/lib/auth/oidc.js:109-141`):
+/// Port of `exchangeOidcCode`:
 /// POST the authorization-code grant to the token endpoint and
 /// return the parsed token JSON. A non-2xx response throws with
 /// `error_description` || `error` ||
@@ -1212,7 +1207,7 @@ pub async fn probe_oidc_client_secret(
     Err("server-wired: crates/server implements probeOidcClientSecret".into())
 }
 
-/// Port of `verifyOidcIdToken` (`src/lib/auth/oidc.js:196-209`):
+/// Port of `verifyOidcIdToken`:
 /// fetch the JWKS from `jwksUri`, verify the RS256 signature with
 /// the matching JWK, and validate `iss` / `aud` / `nonce` (plus
 /// `exp` when present), returning the payload. Only RS256 is
@@ -1371,7 +1366,6 @@ pub fn verify_oidc_id_token_with_jwks(
     Ok(payload)
 }
 
-/// Port of `pickOidcDisplayName` (`src/lib/auth/oidc.js:228`).
 pub fn pick_oidc_display_name_value(
     payload: serde_json::Value,
 ) -> Result<serde_json::Value, String> {
@@ -1389,7 +1383,6 @@ pub fn pick_oidc_display_name_value(
     Ok(Value::String("OIDC user".to_string()))
 }
 
-/// Port of `pickOidcEmail` (`src/lib/auth/oidc.js:232`).
 pub fn pick_oidc_email_value(payload: serde_json::Value) -> Result<serde_json::Value, String> {
     let payload = default_empty_object(payload);
     if payload.is_null() {
@@ -1405,7 +1398,6 @@ pub fn pick_oidc_email_value(payload: serde_json::Value) -> Result<serde_json::V
 // saml.js
 // ---------------------------------------------------------------------------
 
-/// Port of `formatX509Certificate` (`src/lib/auth/saml.js:9`).
 pub fn format_x509_certificate(cert_str: String) -> Result<String, String> {
     if cert_str.is_empty() {
         return Ok(String::new());
@@ -1436,14 +1428,12 @@ pub fn format_x509_certificate(cert_str: String) -> Result<String, String> {
     Ok(out)
 }
 
-/// Port of `isSamlConfigured` (`src/lib/auth/saml.js:27`).
 pub fn is_saml_configured_value(settings: serde_json::Value) -> Result<bool, String> {
     let entry = js_get(&settings, "samlEntryPoint");
     let cert = js_get(&settings, "samlCert");
     Ok(entry.as_ref().is_some_and(js_truthy) && cert.as_ref().is_some_and(js_truthy))
 }
 
-/// Port of `getSamlRuntimeConfig` (`src/lib/auth/saml.js:39-45`).
 /// Reads settings from the default store and returns
 /// `{ configured, settings }`. `get_saml_runtime_config_with_store`
 /// is the injection entry point (tests / server-owned store).
@@ -1459,7 +1449,7 @@ pub async fn get_saml_runtime_config_with_store(
     get_saml_runtime_config_from_settings(store.get_settings()?)
 }
 
-/// `getSamlRuntimeConfig` over already-read settings (`saml.js:39`).
+/// `getSamlRuntimeConfig` over already-read settings.
 pub fn get_saml_runtime_config_from_settings(
     settings: serde_json::Value,
 ) -> Result<serde_json::Value, String> {
@@ -1467,8 +1457,8 @@ pub fn get_saml_runtime_config_from_settings(
     Ok(json!({ "configured": configured, "settings": settings }))
 }
 
-/// The oracle's dummy fallback cert (`saml.js:47-48`). Kept only as a
-/// named reference to the oracle literal: round 2 never emits it —
+/// The oracle's dummy fallback cert. Kept only as a
+/// named reference to the oracle literal: never emitted —
 /// the server generates/persists a real SP cert
 /// (`auth_extra_routes::saml_sp_identity`) and metadata generation
 /// here errors instead of substituting the dummy.
@@ -1476,13 +1466,12 @@ pub fn get_saml_runtime_config_from_settings(
 pub const SAML_DUMMY_FALLBACK_CERT: &str =
     "-----BEGIN CERTIFICATE-----\nMIIC...DUMMY...\n-----END CERTIFICATE-----";
 
-/// Port of `createSamlInstance` (`src/lib/auth/saml.js:81-96`).
 /// There is no `@node-saml/node-saml` in Rust (no SAML crate in the
 /// workspace `Cargo.lock`), so the "instance" is the exact
 /// configuration object `new SAML({...})` receives — entry point,
 /// issuer, certs, callback URL and the security defaults. That is
 /// AuthnRequest generation/signing and IdP response validation live
-/// in the server/auth crates (round 2), not in this config object.
+/// in the server/auth crates, not in this config object.
 pub fn create_saml_instance_value(
     settings: serde_json::Value,
     origin: serde_json::Value,
@@ -1542,7 +1531,7 @@ fn xml_escape_attr(s: &str) -> String {
     out
 }
 
-/// Port of `generateSamlMetadata` (`src/lib/auth/saml.js:171-176`):
+/// Port of `generateSamlMetadata`:
 /// standard SAML 2.0 SP metadata built from the same inputs
 /// `@node-saml`'s `generateServiceProviderMetadata()` uses —
 /// `entityID` = the SP issuer, the POST assertion-consumer service
@@ -1656,7 +1645,6 @@ fn saml_pick_email(profile: &Value, settings: &Value) -> Result<Value, String> {
     Ok(Value::String(String::new()))
 }
 
-/// Port of `pickSamlEmail` (`src/lib/auth/saml.js:182`).
 pub fn pick_saml_email_value(
     profile: serde_json::Value,
     settings: serde_json::Value,
@@ -1669,7 +1657,6 @@ pub fn pick_saml_email_value(
     saml_pick_email(&profile, &settings)
 }
 
-/// Port of `pickSamlDisplayName` (`src/lib/auth/saml.js:231`).
 pub fn pick_saml_display_name_value(
     profile: serde_json::Value,
     settings: serde_json::Value,
@@ -1868,7 +1855,7 @@ pub fn is_public_api(pathname: &str) -> bool {
         .any(|p| pathname == *p || pathname.starts_with(&format!("{p}/")))
 }
 
-/// `extractApiKey(request)` (`dashboardGuard.js:145-153`): the
+/// `extractApiKey(request)`: the
 /// Authorization spelling first, then `x-api-key`, `x-goog-api-key`,
 /// else the `key` query param. A `Bearer ` prefix returns the
 /// remainder immediately — even when empty (`Bearer ` yields

@@ -6,21 +6,21 @@
 //! GET status shaping, POST/PATCH error bodies) plus real MITM
 //! lifecycle helpers (pure-Rust Root CA/leaf generation, DNS/hosts
 //! state) used by `missing_api_routes::mitm_start_post/stop`
-//! (oracle `src/mitm/manager.js`). NOTE duplication: the cli-tools
+//! NOTE duplication: the cli-tools
 //! antigravity-mitm routes (different owner) still shape status
 //! statically and 501 on start/stop/PATCH; they can adopt these
 //! helpers + the missing_api implementation.
 
 use serde_json::{Value, json};
 
-/// `DEFAULT_MITM_ROUTER_BASE` (`route.js:19`).
+/// `DEFAULT_MITM_ROUTER_BASE`.
 pub const DEFAULT_MITM_ROUTER_BASE: &str = "http://localhost:20128";
 
 fn truthy_str(s: Option<&str>) -> bool {
     matches!(s, Some(v) if !v.is_empty())
 }
 
-/// `normalizeMitmRouterBaseUrlInput` (`route.js:21-36`):
+/// `normalizeMitmRouterBaseUrlInput`:
 /// null/blank → default; trims + strips trailing slashes; must
 /// parse as URL with http:/https: protocol. Returns the trimmed
 /// input verbatim (JS returns `t`, not a re-serialised URL).
@@ -43,7 +43,7 @@ pub fn normalize_router_base_url(input: Option<&str>) -> Result<String, String> 
     Ok(t.to_string())
 }
 
-/// `getPassword` (`route.js:40-42`): provided || cached || null.
+/// `getPassword`: provided || cached || null.
 pub fn resolve_password<'a>(provided: Option<&'a str>, cached: Option<&'a str>) -> Option<&'a str> {
     if truthy_str(provided) {
         provided
@@ -54,13 +54,13 @@ pub fn resolve_password<'a>(provided: Option<&'a str>, cached: Option<&'a str>) 
     }
 }
 
-/// `requiresSudoPassword` (`route.js:44-46`):
+/// `requiresSudoPassword`:
 /// `!isWin && !pwd && isSudoPasswordRequired()` — probes passed in.
 pub fn requires_sudo_password(is_win: bool, pwd: Option<&str>, sudo_required: bool) -> bool {
     !is_win && !truthy_str(pwd) && sudo_required
 }
 
-/// `checkPrivilege` (`route.js:60-65`) over explicit probe verdicts.
+/// `checkPrivilege` over explicit probe verdicts.
 pub fn check_privilege(
     is_admin: bool,
     is_win: bool,
@@ -79,7 +79,7 @@ pub fn check_privilege(
     truthy_str(pwd)
 }
 
-/// GET status body (`route.js:73-86`).
+/// GET status body.
 /// Ten inputs mirror the oracle route's status shape.
 #[allow(clippy::too_many_arguments)]
 pub fn status_body_value(
@@ -112,12 +112,12 @@ pub fn status_body_value(
     })
 }
 
-/// GET catch body (`route.js:89`).
+/// GET catch body.
 pub fn fetch_error_body() -> (u16, Value) {
     (500, json!({"error": "Failed to get MITM status"}))
 }
 
-/// POST missing-field error (`route.js:99-104`).
+/// POST missing-field error.
 pub fn missing_field_body(has_api_key: bool) -> (u16, Value) {
     let error = if !has_api_key {
         "Missing apiKey"
@@ -137,7 +137,7 @@ pub fn privilege_error_body(is_win: bool, action: &str) -> (u16, Value) {
     (403, json!({"error": error}))
 }
 
-/// PATCH validation (`route.js:168-192`): rejection or accepted action.
+/// PATCH validation: rejection or accepted action.
 pub fn patch_verdict(tool: Option<&str>, action: Option<&str>) -> Result<String, (u16, Value)> {
     let tool = tool.filter(|s| !s.is_empty());
     let action = action.filter(|s| !s.is_empty());
@@ -183,8 +183,8 @@ pub async fn patch(request: Value) -> Result<Value, String> {
     Err(MITM_NOT_AVAILABLE.to_string())
 }
 
-/// `DEFAULT_MITM_ROUTER_BASE` (`route.js:19`).
-/// GET status body (`route.js:73`).
+/// `DEFAULT_MITM_ROUTER_BASE`.
+/// GET status body.
 /// Ten inputs mirror the oracle route's status shape.
 #[allow(clippy::too_many_arguments)]
 pub fn status_body(
@@ -221,7 +221,7 @@ pub fn status_body(
 // own 501/status shaping — duplication noted for the coordinator.
 // ---------------------------------------------------------------------------
 
-/// `TOOL_HOSTS` (`src/shared/constants/mitmToolHosts.js:5-10`).
+/// `TOOL_HOSTS`.
 pub const TOOL_HOSTS: &[(&str, &[&str])] = &[
     (
         "antigravity",
@@ -256,7 +256,7 @@ pub fn mitm_dir(data_dir: &std::path::Path) -> std::path::PathBuf {
 }
 
 // ---------------------------------------------------------------------------
-// Pure-Rust X.509 generation (round 3): replaces the system-`openssl`
+// Pure-Rust X.509 generation: replaces the system-`openssl`
 // shell-out. RSA-2048 keygen + hand-rolled DER (same technique as
 // `openproxy_auth::rsa_keys::generate_self_signed_cert_pem`, extended
 // to a CA cert and per-host leaf certs). No external binary, no Node.
@@ -663,7 +663,7 @@ pub fn generate_root_ca_pem() -> Result<(String, String), String> {
 }
 
 /// Generate a per-host leaf (cert PEM, key PEM) signed by the CA
-/// (oracle `generateLeafCert`): CN=host, SAN dNSName=host,
+/// CN=host, SAN dNSName=host,
 /// serverAuth EKU, 1y validity.
 pub fn generate_leaf_cert_pem(
     host: &str,
@@ -711,7 +711,7 @@ pub fn generate_leaf_cert_pem(
     Ok((pem_wrap("CERTIFICATE", &cert), private_key_pkcs8_pem(&key)?))
 }
 
-/// `isCertExpired` (`rootCA.js:15`): expired or expiring within 30d,
+/// `isCertExpired`: expired or expiring within 30d,
 /// unreadable counts as expired. Pure-Rust DER parse (was openssl).
 pub fn is_cert_expired(cert_path: &std::path::Path) -> bool {
     let Ok(pem) = std::fs::read_to_string(cert_path) else {
@@ -723,7 +723,7 @@ pub fn is_cert_expired(cert_path: &std::path::Path) -> bool {
     }
 }
 
-/// `generateRootCA` (`rootCA.js:34`): reuse an existing unexpired
+/// `generateRootCA`: reuse an existing unexpired
 /// CA in `{mitm_dir}/rootCA.{crt,key}`, else generate in pure Rust
 /// (no openssl/Node). Returns (cert path, key path, generated?).
 pub fn ensure_root_ca(

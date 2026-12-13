@@ -133,7 +133,6 @@ fn js_prop_key(v: &Value) -> String {
 /// Unwrap Cline's non-stream envelope:
 /// `{"success":true,"data":{...choices...}}` → the inner `data` object.
 ///
-/// Port of `unwrapClineEnvelope` (`open-sse/shared/clineEnvelope.js`).
 /// Scoped to providers opting in via `quirks.clineEnvelope`; every other
 /// body passes through untouched. Infallible: the JS original has no
 /// throwing path reachable from plain JSON.

@@ -1,4 +1,4 @@
-//! Round-6 precise-501 media transports: google-tts, edge-tts,
+//! Precise-501 media transports: google-tts, edge-tts,
 //! local-device TTS, comfyui images, veoaifree-web image/video.
 //!
 //! Oracle sources:
@@ -576,7 +576,7 @@ pub fn parse_win_voices(raw: &str) -> Vec<LocalVoice> {
 
 /// Host speech command plan. `None` when no backend is available:
 /// macOS `say` / Windows SAPI (oracle), or Linux espeak-ng/espeak
-/// when installed (round-7 extension, see `local_device_linux`;
+/// when installed (see `local_device_linux`;
 /// the oracle spawns `say` on Linux and fails there).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LocalTtsPlan {
@@ -1026,7 +1026,6 @@ pub fn parse_veo_nonce(html: &str) -> Option<String> {
     if hex.is_empty() { None } else { Some(hex) }
 }
 
-/// Oracle `mapAspectRatio(size, prefix)`.
 pub fn veo_aspect_ratio(size: Option<&str>, prefix: &str) -> String {
     let value = size.unwrap_or_default().to_lowercase();
     if value.contains("9:16") || value.contains("portrait") {
@@ -1038,7 +1037,7 @@ pub fn veo_aspect_ratio(size: Option<&str>, prefix: &str) -> String {
     }
 }
 
-/// Private/loopback literal check (oracle `isPrivateAddress`).
+/// Private/loopback literal check.
 pub fn is_private_address(addr: &str) -> bool {
     let raw = addr
         .trim()

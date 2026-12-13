@@ -10,14 +10,13 @@
 //! Two pure helpers ARE portable and are bound below as extra native
 //! exports (not part of the original module's public API, so `record`
 //! cannot reach them; verified by reading only):
-//! - `has9RouterInYml` (`route.js:47`)
-//! - `buildOmpProviderYaml` (`route.js:53`)
+//! - `has9RouterInYml`
+//! - `buildOmpProviderYaml`
 //!
 //! `record` records 0 cases because `exports` is empty; the original is a
 //! `"use server"` module importing `next/server`, `fs/promises`,
 //! `child_process` and `../resolveApiKey.js` anyway.
 
-/// Port of `has9RouterInYml` (`src/app/api/cli-tools/omp-settings/route.js:47`).
 ///
 /// `if (!content) return false;` then `content.includes("9router:") ||
 /// content.includes("localhost:20128")`. For a `String` argument the falsy
@@ -27,8 +26,6 @@ pub fn has_9_router_in_yml(content: String) -> bool {
     content.contains("9router:") || content.contains("localhost:20128")
 }
 
-/// Port of `buildOmpProviderYaml`
-/// (`src/app/api/cli-tools/omp-settings/route.js:53-64`).
 ///
 /// `normalizedBaseUrl = baseUrl.endsWith("/v1") ? baseUrl : baseUrl + "/v1"`;
 /// `key = apiKey || ""` — for a `String` argument `apiKey || ""` is `apiKey`

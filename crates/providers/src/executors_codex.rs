@@ -451,7 +451,7 @@ pub fn normalize_codex_tools(body: Option<&Value>) -> Result<Option<ToolNormaliz
 }
 
 /// Find the first non-blank nested error message, scanning depth-first with a
-/// depth cap of 6 (`codex.js:158-179`). `None` is JS `null`.
+/// depth cap of 6. `None` is JS `null`.
 pub fn find_nested_message(value: &Value, depth: Option<f64>) -> Result<Option<String>, String> {
     find_nested_inner(value, depth.unwrap_or(0.0))
 }
@@ -515,7 +515,7 @@ fn nested_message_candidates(o: &Map<String, Value>) -> Result<Vec<String>, Stri
     Ok(out)
 }
 
-/// Extract a Codex SSE error message (`codex.js:181-201`).
+/// Extract a Codex SSE error message.
 ///
 /// The typed signature takes `text: &str` and an arbitrary JS `fallback`
 /// (`Value`), returning JS `null` when neither a message nor a truthy
@@ -675,7 +675,7 @@ fn object_values_js_order_value(map: &Map<String, Value>) -> Vec<&Value> {
 
 // ─── isCodexResponsesLiteModel ───────────────────────────────────────────────
 
-/// Port of `isCodexResponsesLiteModel` (`oracle.mjs`): `String(model || "")`
+/// `String(model || "")`
 /// with the trailing `(...)` suffix stripped, then membership in the `cx`
 /// `responsesLite` id set.
 pub fn is_codex_responses_lite_model_value(model: Value) -> Result<Value, String> {
@@ -1058,7 +1058,6 @@ fn js_slice0_str(s: &str, n: usize) -> String {
 
 // ─── findNestedMessage ───────────────────────────────────────────────────────
 
-/// Port of `findNestedMessage` (`oracle.mjs`).
 pub fn find_nested_message_value(value: Value, depth: Option<f64>) -> Result<Value, String> {
     let d = depth.unwrap_or(0.0);
     Ok(match find_nested_inner_value(&value, d)? {
@@ -1146,7 +1145,6 @@ fn find_nested_inner_value(value: &Value, depth: f64) -> Result<Option<String>, 
 
 // ─── extractSseErrorMessage ──────────────────────────────────────────────────
 
-/// Port of `extractSseErrorMessage` (`oracle.mjs`).
 pub fn extract_sse_error_message_wire(text: Value, fallback: Value) -> Result<Value, String> {
     // `text?.match(/Selected model is at capacity…/i)?.[0]`
     if !js::is_undef(&text) && !matches!(text, Value::Null) {
@@ -1201,12 +1199,12 @@ pub fn extract_sse_error_message_wire(text: Value, fallback: Value) -> Result<Va
 
 // ─── _compact / internal-flag request preparation ───────────────────────────
 //
-// Oracle: `CodexExecutor.transformRequest` (`codex.js:415-416`) records
+// Oracle: `CodexExecutor.transformRequest` records
 // `this._isCompact = !!body._compact` and `delete body._compact`;
-// `buildUrl` (`codex.js:243-246`) then returns `` `${base}/compact` ``
+// `buildUrl` then returns `` `${base}/compact` ``
 // when compact, the plain base otherwise. The only other internal
 // (`_`-prefixed) flag `transformRequest` consumes is
-// `_autoCodexWebSearch` (`codex.js:424-428`): strictly `=== true`
+// `_autoCodexWebSearch`: strictly `=== true`
 // registers a hosted `web_search` tool (unless one is already present),
 // and the flag is deleted either way. Both flags are set upstream of
 // the executor (`api/v1/responses/compact/route.js:30` sets
@@ -1214,8 +1212,8 @@ pub fn extract_sse_error_message_wire(text: Value, fallback: Value) -> Result<Va
 //
 // Deliberate divergence from the oracle's mechanics, not its intent:
 // the oracle executor is a process-wide singleton
-// (`executors/index.js:50`) and `BaseExecutor.execute` calls
-// `buildUrl` BEFORE `transformRequest` (`base.js:129-130`), so
+//  and `BaseExecutor.execute` calls
+// `buildUrl` BEFORE `transformRequest`, so
 // `_isCompact` lags one request behind (first compact request goes to
 // the plain endpoint; the next plain request goes to `/compact`).
 // This port resolves compact state atomically per request instead of
@@ -1238,7 +1236,7 @@ pub struct CodexRequestPlan {
     pub is_compact: bool,
 }
 
-/// Port of `CodexExecutor.buildUrl` (`codex.js:243-246`): append
+/// Port of `CodexExecutor.buildUrl`: append
 /// `/compact` to the base URL verbatim when compact.
 pub fn codex_build_url(base_url: &str, is_compact: bool) -> String {
     if is_compact {
@@ -1288,7 +1286,7 @@ fn peek_codex_internal_flags(body: &Value) -> (bool, bool) {
     )
 }
 
-/// Register the hosted `web_search` tool (`codex.js:426-428`).
+/// Register the hosted `web_search` tool.
 fn apply_auto_web_search(body: &mut Value) {
     let Value::Object(obj) = body else {
         return;

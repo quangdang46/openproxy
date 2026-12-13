@@ -1,4 +1,4 @@
-//! Round-4 worker B: `/v1/models` capabilities fields + per-key
+//! `/v1/models` capabilities fields + per-key
 //! filtering (oracle `v1/models/route.js` + `keyAccess.js`).
 //! Mocked/local only: in-memory store, fixture keys, no upstream.
 

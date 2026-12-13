@@ -1,4 +1,4 @@
-//! Round-6 precise-501 web cookie-session transports that are plain
+//! Precise-501 web cookie-session transports that are plain
 //! HTTP given the stored credential: deepseek-web (userToken →
 //! access token → PoW-gated completion SSE), chatgpt-web (session
 //! access token → Sentinel prepare/PoW → /f/conversation → poll),
@@ -87,7 +87,6 @@ pub fn normalize_cookie_header(raw: &str, default_name: Option<&str>) -> String 
 
 pub const DEEPSEEK_WEB_BASE: &str = "https://chat.deepseek.com";
 
-/// Oracle `resolveModelOptions`.
 pub fn deepseek_model_options(model: &str, body: &Value) -> (&'static str, bool, bool) {
     let m = model.to_lowercase();
     let model_type = if m.contains("pro") || m.contains("expert") {
@@ -645,7 +644,6 @@ fn encode_fingerprint(slots: &[Value]) -> String {
         .encode(Value::Array(slots.to_vec()).to_string().as_bytes())
 }
 
-/// Oracle `buildPrepareToken` (`gAAAAAC…`).
 pub fn chatgpt_prepare_token(user_agent: &str) -> String {
     let mut slots = chatgpt_fingerprint(user_agent);
     slots[3] = json!(1);
@@ -749,7 +747,7 @@ pub fn is_chatgpt_turnstile_error(error: &TransportError) -> bool {
     error.status == 501 && error.message.contains("Turnstile")
 }
 
-/// Oracle `fetchSentinelHeaders`: prepare → requirements (+PoW).
+/// Prepare → requirements (+PoW).
 /// Turnstile demand is reported as a precise 501 (browser-only VM
 /// challenge) instead of silently omitting the token; callers with
 /// a pooled browser retry via `dom_web::chatgpt_web_chat_browser`.
@@ -827,7 +825,7 @@ pub async fn chatgpt_sentinel_headers(
     Ok(tokens)
 }
 
-/// Oracle `fetchAccessToken`: cookie jar → `/api/auth/session`.
+/// Cookie jar → `/api/auth/session`.
 pub async fn chatgpt_fetch_access_token(
     cookie: &str,
     base_url_override: Option<&str>,
@@ -932,7 +930,7 @@ pub fn chatgpt_flatten_messages(messages: &[Value]) -> String {
         .join("\n\n")
 }
 
-/// Oracle `finishedAssistantText`: `None` until `is_complete`.
+/// `None` until `is_complete`.
 pub fn chatgpt_finished_text(document: &Value) -> Option<(String, String)> {
     let mapping = document.get("mapping")?.as_object()?;
     let mut text = String::new();
@@ -1206,7 +1204,7 @@ pub struct MuseSession {
     pub meta: Value,
 }
 
-/// Oracle `renewSession`: GET /api/session rotates cookies via
+/// GET /api/session rotates cookies via
 /// Set-Cookie; optionally wakes the VM. Chat itself is DOM
 /// automation (browser pool) — see PRECISE501.md.
 pub async fn muse_renew_session(

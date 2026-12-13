@@ -855,7 +855,6 @@ static HOST_RE_ENGINE: LazyLock<regex::Regex> =
 
 // ─── Ports ──────────────────────────────────────────────────────────────────
 
-/// Port of `concatChunks` (`kiro.js:63`).
 pub fn concat_chunks_wire(
     chunks: serde_json::Value,
     total_bytes: serde_json::Value,
@@ -870,7 +869,6 @@ pub fn concat_chunks_wire(
     Ok(json!({ "$bytes": output }))
 }
 
-/// Port of `appendRepairInstruction` (`kiro.js:128`).
 pub fn append_repair_instruction_wire(
     body: serde_json::Value,
     kind: serde_json::Value,
@@ -955,7 +953,6 @@ pub fn append_repair_instruction_wire(
     }
 }
 
-/// Port of `normalizeStopReason` (`kiro.js:139`).
 pub fn normalize_stop_reason_wire(value: serde_json::Value) -> Result<serde_json::Value, String> {
     let raw = string_or_empty(&value);
     let reason = whitespace_hyphen_to_underscore(&camel_to_snake_lower(js_trim_engine(&raw)));
@@ -975,7 +972,6 @@ pub fn normalize_stop_reason_wire(value: serde_json::Value) -> Result<serde_json
     }
 }
 
-/// Port of `stopDisposition` (`kiro.js:153`).
 pub fn stop_disposition_wire(
     stop_reason: serde_json::Value,
     has_tool_calls: serde_json::Value,
@@ -985,7 +981,6 @@ pub fn stop_disposition_wire(
     ))
 }
 
-/// Port of `mergeStopReason` (`kiro.js:164`).
 pub fn merge_stop_reason(
     current: serde_json::Value,
     incoming: serde_json::Value,
@@ -1013,14 +1008,12 @@ pub fn merge_stop_reason(
     }
 }
 
-/// Port of `isEllipsisOnly` (`kiro.js:179`).
 pub fn is_ellipsis_only_wire(value: serde_json::Value) -> Result<serde_json::Value, String> {
     let raw = string_or_empty(&value);
     let t = js_trim_engine(&raw);
     Ok(Value::Bool(t == "..." || t == "…"))
 }
 
-/// Port of `isShortFutureAction` (`kiro.js:183`).
 pub fn is_short_future_action_wire(value: serde_json::Value) -> Result<serde_json::Value, String> {
     // String(value || "").trim().replaceAll("’", "'")
     let raw = string_or_empty(&value);
@@ -1047,7 +1040,6 @@ pub fn is_short_future_action_wire(value: serde_json::Value) -> Result<serde_jso
     Ok(Value::Bool(ok))
 }
 
-/// Port of `encodeSSEError` (`kiro.js:193`).
 pub fn encode_sse_error_value(
     code: serde_json::Value,
     message: serde_json::Value,

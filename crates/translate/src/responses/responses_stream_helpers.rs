@@ -25,8 +25,7 @@ fn json_truthy(v: &Value) -> bool {
 
 /// Resolve the effective event name for a stream chunk.
 ///
-/// Port of `getOpenAIResponsesEventName`
-/// (`open-sse/utils/responsesStreamHelpers.js`). `Some` carries either the
+/// `Some` carries either the
 /// truthy `event_name` verbatim or `chunk.type` when it is a string;
 /// `None` is the JS `null` result.
 pub fn openai_responses_event_name(event_name: &Value, chunk: &Value) -> Option<Value> {
@@ -45,8 +44,7 @@ pub fn openai_responses_event_name(event_name: &Value, chunk: &Value) -> Option<
 
 /// Whether the chunk/event pair terminates an OpenAI Responses stream.
 ///
-/// Port of `isOpenAIResponsesTerminalEvent`
-/// (`open-sse/utils/responsesStreamHelpers.js`). True when the resolved
+/// True when the resolved
 /// event name is a terminal name, or when `chunk.response.status` is
 /// `"completed"`/`"failed"`.
 pub fn is_openai_responses_terminal_event(event_name: &Value, chunk: &Value) -> bool {

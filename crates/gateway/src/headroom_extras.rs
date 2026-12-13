@@ -6,16 +6,16 @@
 use serde_json::{Value, json};
 use std::process::{Command, Stdio};
 
-/// `HEADROOM_COMPRESSION_EXTRAS = ["code", "ml"]` (`detect.js:9`).
+/// `HEADROOM_COMPRESSION_EXTRAS = ["code", "ml"]`.
 pub const HEADROOM_COMPRESSION_EXTRAS: &[&str] = &["code", "ml"];
 
-/// Marker packages per extra (`detect.js:13-16`).
+/// Marker packages per extra.
 const EXTRA_MARKERS: &[(&str, &[&str])] = &[
     ("code", &["tree-sitter", "tree-sitter-language-pack"]),
     ("ml", &["torch", "huggingface-hub"]),
 ];
 
-/// `?log=1` test (`route.js:10`): exact string `"1"`.
+/// `?log=1` test: exact string `"1"`.
 pub fn is_log_mode(log_param: Option<&str>) -> bool {
     log_param == Some("1")
 }
@@ -29,7 +29,7 @@ pub fn requested_extras(body: &Value) -> Vec<Value> {
     }
 }
 
-/// POST error mapping (`route.js:30`): NOT_INSTALLED/NO_PYTHON → 400.
+/// POST error mapping: NOT_INSTALLED/NO_PYTHON → 400.
 pub fn post_error_status(code: Option<&str>) -> u16 {
     match code {
         Some("NOT_INSTALLED") | Some("NO_PYTHON") => 400,
@@ -37,7 +37,7 @@ pub fn post_error_status(code: Option<&str>) -> u16 {
     }
 }
 
-/// DELETE error mapping (`route.js:42`): NO_PYTHON/INVALID_EXTRAS → 400.
+/// DELETE error mapping: NO_PYTHON/INVALID_EXTRAS → 400.
 pub fn delete_error_status(code: Option<&str>) -> u16 {
     match code {
         Some("NO_PYTHON") | Some("INVALID_EXTRAS") => 400,
@@ -61,7 +61,7 @@ fn extended_path() -> String {
     }
 }
 
-/// `which headroom` (`detect.js:53-63`).
+/// `which headroom`.
 fn find_headroom_binary() -> Option<String> {
     let which = if cfg!(windows) { "where" } else { "which" };
     let out = Command::new(which)
@@ -81,7 +81,7 @@ fn find_headroom_binary() -> Option<String> {
         .filter(|s| !s.is_empty())
 }
 
-/// `findPython310` (`detect.js:98-121`): first python ≥3.10 (prefers one
+/// `findPython310`: first python ≥3.10 (prefers one
 /// that sees `headroom-ai`; falls back to the first eligible candidate).
 /// ponytail: only the headroom-bin sibling + PATH names are probed in
 /// `pythonCandidates` order minus the EXTRA_BINS fan-out; add the full
@@ -152,7 +152,7 @@ fn find_python310() -> Option<String> {
     fallback
 }
 
-/// `getInstalledHeadroomExtras` (`detect.js:162-185`): one
+/// `getInstalledHeadroomExtras`: one
 /// `pip list --format=json` call shapes `{installed, version, extras}`.
 fn installed_extras(python: Option<String>) -> Value {
     let absent =
@@ -212,7 +212,7 @@ fn installed_extras(python: Option<String>) -> Value {
     json!({"installed": true, "version": version, "extras": extras})
 }
 
-/// `getInstallLogTail` (`process.js:254-260`): last 15 non-empty lines of
+/// `getInstallLogTail`: last 15 non-empty lines of
 /// `<DATA_DIR>/headroom/install.log`.
 fn install_log_tail() -> String {
     let path = crate::tailscale::data_dir()
@@ -243,7 +243,7 @@ fn log_param_of(request: &Value) -> Option<String> {
     None
 }
 
-/// GET handler (`route.js:8-22`): `?log=1` returns the log tail;
+/// GET handler: `?log=1` returns the log tail;
 /// otherwise `{available, ...status}` from the local pip probe.
 pub async fn get(request: Value) -> Result<Value, String> {
     if is_log_mode(log_param_of(&request).as_deref()) {

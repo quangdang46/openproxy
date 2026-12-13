@@ -25,7 +25,7 @@ impl MessageRole {
 }
 
 /// A `content` array entry: a string, a `{text}` part, or an entry that
-/// flattens to `""` (`open-sse/executors/trae.js:28-34`).
+/// flattens to `""`.
 #[derive(Debug, Clone, PartialEq)]
 pub enum MessagePart {
     Text(String),
@@ -407,7 +407,6 @@ fn prop_or_type_error_value<'a>(obj: &'a Value, key: &str) -> Result<Option<&'a 
 
 // ─── flattenQuery ────────────────────────────────────────────────────────────
 
-/// Port of `flattenQuery` (`oracle.mjs`).
 pub fn flatten_query_wire(messages: Value) -> Result<Value, String> {
     let items = js::js_iterate(&messages)?;
     let mut parts: Vec<String> = Vec::new();

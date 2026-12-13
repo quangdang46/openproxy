@@ -56,7 +56,6 @@ fn js_to_string(v: &Value) -> String {
     }
 }
 
-/// Port of `buildImagePrompt` (`open-sse/executors/gemini-web/imageGen.js:87`).
 ///
 /// `size` truthy → `" (aspect ratio {size})"` hint is inserted between
 /// `"Generate an image"` and `": {prompt}"`.
@@ -189,7 +188,6 @@ fn js_to_string_units(v: &Value) -> Option<Vec<u16>> {
     }
 }
 
-/// Port of `buildImagePrompt` (`open-sse/executors/gemini-web/imageGen.js:87`).
 ///
 /// ```js
 /// const hints = size ? ` (aspect ratio ${size})` : "";

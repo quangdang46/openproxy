@@ -3,7 +3,7 @@
 //!
 //! Rebuilding the list walks the ~1031-row static catalog and runs
 //! capability + thinking-level resolution per model (~350 ms/call
-//! measured in the round-11 release smoke), yet every input is
+//! measured), yet every input is
 //! either static (embedded catalog/registry) or a small DB record.
 //! This module snapshots those DB inputs once per request, derives
 //! an exact cache key from them, and serves the previous build when

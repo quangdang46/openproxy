@@ -50,7 +50,7 @@ const fn crc32_table() -> [u32; 256] {
 
 const CRC32_TABLE: [u32; 256] = crc32_table();
 
-/// `crc32(buf)` (`kiro.js:25`).
+/// `crc32(buf)`.
 pub fn crc32(buf: &[u8]) -> u32 {
     let mut crc = 0xffff_ffffu32;
     for &b in buf {
@@ -61,7 +61,7 @@ pub fn crc32(buf: &[u8]) -> u32 {
 
 // ─── AWS EventStream frame builder ────────────────────────────────────────────
 
-/// `encodeHeader(name, value)` (`kiro.js:118`): string header, type 7.
+/// `encodeHeader(name, value)`: string header, type 7.
 fn encode_header(name: &str, value: &str) -> Vec<u8> {
     let mut buf = Vec::with_capacity(1 + name.len() + 1 + 2 + value.len());
     buf.push(name.len() as u8);
@@ -72,7 +72,7 @@ fn encode_header(name: &str, value: &str) -> Vec<u8> {
     buf
 }
 
-/// `buildEventStreamFrame(eventType, payload, contentType)` (`kiro.js:138`).
+/// `buildEventStreamFrame(eventType, payload, contentType)`.
 /// Layout: `[totalLen 4B][headersLen 4B][preludeCRC 4B][headers][payload]
 /// [messageCRC 4B]`, all big-endian, with the three Smithy system headers.
 pub fn build_event_stream_frame(event_type: &str, payload: &Value, content_type: &str) -> Vec<u8> {
@@ -98,7 +98,7 @@ pub fn build_event_stream_frame(event_type: &str, payload: &Value, content_type:
     frame
 }
 
-/// `buildInitialResponseFrame(conversationId)` (`kiro.js:166`).
+/// `buildInitialResponseFrame(conversationId)`.
 pub fn build_initial_response_frame(conversation_id: &str) -> Vec<u8> {
     build_event_stream_frame(
         "initial-response",
@@ -119,7 +119,7 @@ fn inline_image_mime(format: &str) -> Option<&'static str> {
     }
 }
 
-/// `safeArgsString(value)` (`kiro.js:193`).
+/// `safeArgsString(value)`.
 fn safe_args_string(value: Option<&Value>) -> String {
     match value {
         Some(Value::String(s)) => s.clone(),
@@ -132,7 +132,7 @@ fn js_truthy_str(v: Option<&Value>) -> Option<&str> {
     v.and_then(Value::as_str).filter(|s| !s.is_empty())
 }
 
-/// `convertUserInputMessage(uim)` (`kiro.js:208`).
+/// `convertUserInputMessage(uim)`.
 pub fn convert_user_input_message(uim: &Value) -> Vec<Value> {
     let mut out = Vec::new();
     let tool_results = uim
@@ -197,7 +197,7 @@ pub fn convert_user_input_message(uim: &Value) -> Vec<Value> {
     out
 }
 
-/// `convertAssistantResponseMessage(arm)` (`kiro.js:262`).
+/// `convertAssistantResponseMessage(arm)`.
 pub fn convert_assistant_response_message(arm: &Value) -> Value {
     let tool_uses = arm
         .get("toolUses")
@@ -239,7 +239,7 @@ pub fn convert_assistant_response_message(arm: &Value) -> Value {
     })
 }
 
-/// `codeWhispererToMessages(body)` (`kiro.js:296`).
+/// `codeWhispererToMessages(body)`.
 pub fn code_whisperer_to_messages(body: &Value) -> Vec<Value> {
     let cs = body
         .get("conversationState")
@@ -261,7 +261,7 @@ pub fn code_whisperer_to_messages(body: &Value) -> Vec<Value> {
     messages
 }
 
-/// `extractTools(body)` (`kiro.js:330`).
+/// `extractTools(body)`.
 pub fn extract_tools(body: &Value) -> Vec<Value> {
     let cs = body
         .get("conversationState")
@@ -310,7 +310,7 @@ pub fn extract_tools(body: &Value) -> Vec<Value> {
 
 // ─── OpenAI SSE → EventStream binary conversion ───────────────────────────────
 
-/// `initKiroState(modelId)` (`kiro.js:40`).
+/// `initKiroState(modelId)`.
 #[derive(Debug, Clone, Default)]
 pub struct KiroState {
     pub model_id: Option<String>,
@@ -331,7 +331,7 @@ impl KiroState {
         }
     }
 
-    /// `withInitialFrame(state, frames)` (`kiro.js:174`).
+    /// `withInitialFrame(state, frames)`.
     fn with_initial_frame(&mut self, frames: Vec<Vec<u8>>) -> Vec<Vec<u8>> {
         if self.initial_sent {
             return frames;
@@ -343,7 +343,7 @@ impl KiroState {
     }
 }
 
-/// `extractThinking(text, state)` (`kiro.js:60`). Returns
+/// `extractThinking(text, state)`. Returns
 /// `(thinking, text)`; replicates the oracle recursion, which keeps
 /// only the first thinking block's content.
 pub fn extract_thinking(text: &str, state: &mut KiroState) -> (Option<String>, Option<String>) {
@@ -406,7 +406,7 @@ pub fn extract_thinking(text: &str, state: &mut KiroState) -> (Option<String>, O
     )
 }
 
-/// `emitFinish(state)` (`kiro.js:448`).
+/// `emitFinish(state)`.
 fn emit_finish(state: &mut KiroState) -> Vec<Vec<u8>> {
     let mut frames = Vec::new();
     if state.has_tool_calls {
@@ -440,7 +440,7 @@ fn emit_finish(state: &mut KiroState) -> Vec<Vec<u8>> {
     frames
 }
 
-/// `convertOpenAIToKiro(chunk, state)` (`kiro.js:366`); `None` chunk is
+/// `convertOpenAIToKiro(chunk, state)`; `None` chunk is
 /// the flush signal from `base.js:pipeTransformedEventStream`.
 pub fn convert_openai_to_kiro(chunk: Option<&Value>, state: &mut KiroState) -> Vec<Vec<u8>> {
     let Some(chunk) = chunk else {
@@ -625,7 +625,7 @@ impl KiroSseDecoder {
 
 // ─── MITM intercept entry point (request rewrite) ─────────────────────────────
 
-/// `isBinaryEventStream(buffer)` (`kiro.js:570`).
+/// `isBinaryEventStream(buffer)`.
 pub fn is_binary_event_stream(buffer: &[u8]) -> bool {
     if buffer.len() < 12 {
         return false;
@@ -636,7 +636,7 @@ pub fn is_binary_event_stream(buffer: &[u8]) -> bool {
 }
 
 /// Request rewrite of `intercept(req, res, bodyBuffer, mappedModel)`
-/// (`kiro.js:500`): CodeWhisperer body → OpenAI body for
+/// CodeWhisperer body → OpenAI body for
 /// `POST /v1/chat/completions`. Errors carry the oracle messages; the
 /// caller answers 500 with [`kiro_mitm_error_body`].
 pub fn kiro_openai_body(body_buffer: &[u8], mapped_model: &str) -> Result<Value, String> {
@@ -663,7 +663,7 @@ pub fn kiro_openai_body(body_buffer: &[u8], mapped_model: &str) -> Result<Value,
     Ok(Value::Object(openai_body))
 }
 
-/// Oracle intercept error envelope (`kiro.js:553`): HTTP 500,
+/// Oracle intercept error envelope: HTTP 500,
 /// `{error:{message,type:"mitm_error",handler:"kiro"}}`.
 pub fn kiro_mitm_error_body(message: &str) -> Value {
     json!({ "error": { "message": message, "type": "mitm_error", "handler": "kiro" } })

@@ -4229,7 +4229,7 @@ fn non_empty_str<'a>(v: &'a Value, key: &str) -> Option<&'a str> {
 }
 
 /// Map one registry item to the UI entry shape, or None when it is not a
-/// direct-connect entry (oracle `cowork-mcp-registry/route.js`): URL from
+/// direct-connect entry: URL from
 /// `server.remotes[0].url`, meta from
 /// `item._meta["com.anthropic.api/mcp-registry"]`, transport from
 /// `remote.type`, tool names from `meta.toolNames`.
@@ -4294,7 +4294,7 @@ fn mcp_registry_entry(item: &Value) -> Option<Value> {
     }))
 }
 
-/// `isDirectConnect` (oracle `cowork-mcp-registry/route.js`): https only,
+/// `isDirectConnect`: https only,
 /// no `mcp.claude.com` host, no `api.anthropic.com/mcp*`, no `{`/`<`
 /// templates.
 fn mcp_is_direct_connect(url: &str) -> bool {

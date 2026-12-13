@@ -1,4 +1,4 @@
-//! Round-6 worker F: generic chat/media dispatch wiring.
+//! Generic chat/media dispatch wiring.
 //!
 //! Audit finding (`docs/migration/round6-audit.md` §9 item 1): only
 //! 10/129 catalog transport providers were wired on
@@ -6,9 +6,9 @@
 //! the whole transport catalog against a loopback mock (per-connection
 //! `providerSpecificData.baseUrl` override seam) and assert the
 //! before/after count: 115 wired, 14 precise-501 with a named
-//! blocker. Round-6 worker K then wired the precise transports:
+//! blocker. The precise transports are wired as follows:
 //! 127/129 providers wired (126 chat + uc-web media-only).
-//! Round 7 wired gemini-web/muse-web DOM chat (pooled browser
+//! Gemini-web/muse-web DOM chat (pooled browser
 //! lease) and cursor AgentService dispatch: 129/129 providers
 //! wired (128 chat + uc-web media-only); gemini/muse chat needs a
 //! live browser binary + logged-in cookie session at runtime
@@ -344,7 +344,7 @@ fn default_handler(req: &Recorded) -> (u16, &'static str, Vec<u8>) {
     let path = req.path.as_str();
     let body = req.body_json();
     let stream = body.get("stream").and_then(Value::as_bool).unwrap_or(false);
-    // ---- precise transports (round-6 worker K) ----
+    // ---- precise transports ----
     if path.contains("/api/session") {
         // muse-web session renewal (DOM chat runs after it).
         return (
@@ -731,14 +731,14 @@ fn add_override(store: &Store, provider: &str, mock: &Mock) {
             "accessKeyId": "AKIDEXAMPLE",
             "origin": "https://fixture.example",
             "bootstrapUrl": format!("{}/api/free-ai/bootstrap", mock.base()),
-            // Precise-transport credential fields (worker K).
+            // Precise-transport credential fields.
             "machineId": "fixture-machine",
             "userId": "fixture-user",
             "organizationId": "fixture-org",
             "systemId": "fixture-system",
             "devinBin": fake_devin_bin(),
             "pollIntervalMs": 1,
-            // Round-7 DOM transports: fixture page on the mock
+            // DOM transports: fixture page on the mock
             // (never the real gemini/muse sites) + short timeouts
             // so a browser-present host fails fast on the
             // non-DOM mock page instead of hanging.
@@ -1359,7 +1359,7 @@ async fn precise_unknown_and_service_only_chat() {
     add_override(&store, "elevenlabs", &mock);
     let app = make_app(store);
 
-    // gemini-web is wired (round 7 DOM chat): an unadvertised
+    // gemini-web is wired: an unadvertised
     // model mode is a validation 400, not a precise-501.
     let (status, text) = chat(&app, "gemini-web/test-model", false).await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{text}");
@@ -1558,7 +1558,7 @@ async fn tts_adapters_and_precise() {
     assert_eq!(seen[2].header("x-api-key"), Some("fixture-key"));
     assert_eq!(seen[2].header("cartesia-version"), Some("2024-06-10"));
 
-    // edge-tts wired (worker K precise transport, Bing tfettts).
+    // edge-tts wired (precise transport, Bing tfettts).
     let (status, bytes, _) = call_raw(
         &app,
         "POST",
@@ -1771,7 +1771,7 @@ async fn image_adapters_and_precise() {
         assert!(text.contains(&b64(b"mock-image")), "{model}: {text}");
     }
 
-    // muse-web images are wired (round 7 DOM media): with no
+    // muse-web images are wired: with no
     // muse-web connection stored this is a credential error,
     // not a precise-501.
     let (status, text, _) = call_json(
@@ -1865,7 +1865,7 @@ async fn video_create_rotation_and_precise() {
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert_eq!(mock.seen().len(), 1, "400 must not rotate accounts");
 
-    // Executor video wired (worker K + round-7 muse DOM):
+    // Executor video wired (precise transport + muse DOM):
     // grok-web / muse-web without a connection are credential
     // errors, not 501.
     let (status, text, _) = call_json(

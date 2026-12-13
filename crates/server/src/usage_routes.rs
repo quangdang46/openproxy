@@ -1078,7 +1078,7 @@ fn iso_from_unix_ms(ms: i64) -> String {
     )
 }
 
-// ---- simple Bearer-GET usage handlers (oracle `open-sse/services/usage/*`) ----
+// ---- simple Bearer-GET usage handlers ----
 // ponytail: no credential refresh and no per-connection proxy — the oracle
 // refreshes OAuth tokens and retries once on auth-expired messages; apikey
 // connections (all wired here) need neither. Add when an OAuth provider's
@@ -2191,7 +2191,7 @@ async fn fetch_codebuddy_usage(provider: &str, token: &str) -> Value {
     parse_codebuddy_usage(provider, &data)
 }
 /// Which credential a simple-bearer usage handler sends, mirroring the
-/// oracle `USAGE_HANDLERS` argument wiring (`open-sse/services/usage.js`):
+/// oracle `USAGE_HANDLERS` argument wiring:
 /// glm `apiKey || accessToken`, kimi/clinepass apiKey else OAuth
 /// accessToken (different headers), codebuddy `accessToken || apiKey`,
 /// qoder `apiKey || accessToken` (PAT exchanged), xiaomi-mimo handled
@@ -2250,7 +2250,7 @@ fn resolve_usage_credential(provider: &str, conn: &Value) -> Option<UsageCredent
     }
 }
 
-/// Oracle `getClineAccessToken` (`open-sse/shared/clineAuth.js`):
+/// Oracle `getClineAccessToken`:
 /// `workos:`-prefixed (any case) kept as-is; WorkOS JWT shape
 /// (`eyJ...<base64url>.<base64url>`) gains the `workos:` prefix.
 fn cline_access_token(token: &str) -> String {
@@ -2280,7 +2280,6 @@ fn cline_access_token(token: &str) -> String {
     }
 }
 
-/// Oracle `buildKimiHeaders(deviceId)` (`open-sse/config/appConstants.js`).
 fn kimi_oauth_headers(psd: &Value) -> Vec<(&'static str, String)> {
     let device_id = psd
         .get("deviceId")
@@ -4985,7 +4984,7 @@ fn sha1_digest(data: &[u8]) -> [u8; 20] {
     out
 }
 
-/// Oracle `signatureClientSign`: encodeURIComponent(base64(sha1(
+/// EncodeURIComponent(base64(sha1(
 /// `nonce=<nonce>` + (`&<ssecurity>` when non-blank)))).
 fn mimo_client_sign(nonce: &str, ssecurity: &str) -> String {
     use base64::Engine;
@@ -5048,7 +5047,7 @@ fn mimo_desktop_cookie_path() -> std::path::PathBuf {
     }
 }
 
-/// Oracle `readDesktopAccountCookies`: copy the (possibly locked)
+/// Copy the (possibly locked)
 /// Chromium cookie DB, read `.account.xiaomi.com` rows; jar only when
 /// a passToken is present. Also used by oauth auto-import/exchange.
 pub(crate) fn read_mimo_desktop_cookies() -> Option<HashMap<String, String>> {
@@ -5113,7 +5112,7 @@ fn absorb_set_cookie(jar: &mut HashMap<String, String>, headers: &reqwest::heade
     }
 }
 
-/// Oracle `acquireViaDesktopPhases`: phase 1 serviceLogin with the
+/// Phase 1 serviceLogin with the
 /// passToken jar, phase 2 clientSign redirect chain with NO Cookie
 /// header, absorbing Set-Cookie into the serviceToken jar.
 async fn mimo_acquire_service_cookie(
@@ -5230,7 +5229,7 @@ async fn mimo_acquire_service_cookie(
     Some(cookie_header(&out))
 }
 
-/// Oracle `getMimoAccountUsage`: cached (30min, per passToken+cluster)
+/// Cached (30min, per passToken+cluster)
 /// service cookie → GET `{mimo-server}/api/user/usage`.
 async fn fetch_mimo_account_usage(psd: &Value) -> Option<Value> {
     let pass_jar: HashMap<String, String> = match psd.get("mimoPassToken").and_then(Value::as_str) {
@@ -5324,7 +5323,7 @@ async fn fetch_mimo_account_usage(psd: &Value) -> Option<Value> {
     }))
 }
 
-/// Oracle `getXiaomiMimoUsage`: account-session primary; sk- fallback
+/// Account-session primary; sk- fallback
 /// (`accessToken || psd.apiKey`, plus the stored apiKey field) only
 /// when no account session is available.
 async fn fetch_xiaomi_mimo_usage(conn: &Value) -> Value {
@@ -7278,7 +7277,7 @@ pub async fn codex_reset_credits_post(
     }
 }
 
-/// Background-refresh dispatch (oracle `checkAndRefreshToken`): route a
+/// Background-refresh dispatch: route a
 /// due OAuth connection to the same per-provider refreshers the usage
 /// paths use. Unknown providers error explicitly (logged by scheduler).
 pub(crate) async fn refresh_oauth_connection_dispatch(

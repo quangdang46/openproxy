@@ -1,9 +1,9 @@
 //! Provider nodes + pricing + providers extras — slice 4.
 //!
 //! Handlers (JS oracle in parentheses):
-//! - `GET/POST /api/provider-nodes` (`provider-nodes/route.js`)
-//! - `POST /api/provider-nodes/validate` (`provider-nodes/validate/route.js`)
-//! - `PUT/DELETE /api/provider-nodes/{id}` (`provider-nodes/[id]/route.js`)
+//! - `GET/POST /api/provider-nodes`
+//! - `POST /api/provider-nodes/validate`
+//! - `PUT/DELETE /api/provider-nodes/{id}`
 //! - `GET/PATCH/DELETE /api/pricing` (`pricing/route.js` +
 //!   `lib/db/repos/pricingRepo.js`; defaults from `crates/usage`
 //!   `pricing-data.json` `PROVIDER_PRICING`, byte-identical merge core)
@@ -12,10 +12,10 @@
 //!   route exists; persisted in settings `providerFilters`)
 //! - `GET /api/providers/suggested-models` (`suggested-models/route.js`
 //!   + `filters.js`, pure cores in `openproxy_core::models_suggested`)
-//! - `POST /api/providers/validate` (`providers/validate/route.js`)
-//! - `POST /api/providers/test-batch` (`providers/test-batch/route.js`)
-//! - `GET /api/providers/{id}/models` (`providers/[id]/models/route.js`)
-//! - `GET/PUT /api/providers/{id}/overrides` (`providers/[id]/overrides/route.js`)
+//! - `POST /api/providers/validate`
+//! - `POST /api/providers/test-batch`
+//! - `GET /api/providers/{id}/models`
+//! - `GET/PUT /api/providers/{id}/overrides`
 //! - `POST /api/providers/{id}/test` (`providers/[id]/test/route.js` +
 //!   `testUtils.js`)
 //!

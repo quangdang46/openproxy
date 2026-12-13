@@ -174,7 +174,7 @@ impl Membership {
 
 /// `parseMembership(e)` → [`Membership`].
 ///
-/// Port of `parseMembership` (`open-sse/services/minimaxCodeUsage.js:99`):
+/// Port of `parseMembership`:
 /// reads `e[k] ?? e.data[k]` for each field — `op_group_id`,
 /// `token_plan_tier` (trimmed non-empty strings), `has_token_plan`
 /// (boolean only), `token_plan_expires_at` (finite number `> 0`), and
@@ -323,7 +323,7 @@ fn epoch_to_iso(ms: f64) -> Result<String, String> {
 
 /// `parsePlanWindows(body)` → the M Plan rate windows.
 ///
-/// Port of `parsePlanWindows` (`.minimaxCodeUsage.orig.js`): throws
+/// Port of `parsePlanWindows`: throws
 /// (as `Err`) the `base_resp.status_msg`/`"MiniMax said N"` message on
 /// a non-zero `status_code`, `"no plan in the reply"` when neither
 /// `base_resp` nor a `model_remains` array is present, and

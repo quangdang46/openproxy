@@ -1,4 +1,4 @@
-//! HTTP route-handler pure cores for OpenProxy (ported from 9Router).
+//! HTTP route-handler pure cores for OpenProxy.
 //!
 //! in `docs/migration/crates-domain-map.json` into one idiomatic crate.
 //! shared `js-values` crate.

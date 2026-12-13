@@ -167,7 +167,6 @@ fn exec(
     ))
 }
 
-/// Port of `findTagBlocks` (`open-sse/utils/tagBlocks.js`).
 ///
 /// Returns the list of `open … close` blocks, or `Err` with the JS
 /// error's message (`SyntaxError: …` for bad patterns/flags) where the

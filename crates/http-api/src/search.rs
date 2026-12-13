@@ -13,7 +13,7 @@
 //! with `organic[]` title/link/snippet/position), `handleChatSearch`
 //! (`chatSearch.js`: gemini, antigravity, openai, xai, kimi, minimax,
 //! perplexity, perplexity-agent, + vercel-ai-gateway as OpenAI-shape)
-//! and `handleSearchCore` dispatch (`index.js:159`) over an injected
+//! and `handleSearchCore` dispatch over an injected
 //! transport. `perplexity` also has a dedicated builder in callers.js
 //! but no registry `searchConfig`, so it routes via chat (oracle).
 
@@ -21,7 +21,6 @@ use crate::search_normalizers as normalizers;
 
 use serde_json::{Value, json};
 
-/// Port of `parseDomainFilter` (`open-sse/handlers/search/callers.js:41`).
 ///
 /// `domainFilter?.length` falsy → `{includes:[],excludes:[]}`; elements are
 /// strings (the binding types them `Vec<String>`). `d.slice(1)` on a "-"
@@ -47,7 +46,6 @@ pub fn parse_domain_filter(domain_filter: Option<Vec<String>>) -> Result<Value, 
     Ok(serde_json::json!({ "includes": includes, "excludes": excludes }))
 }
 
-/// Port of `toPageNumber` (`open-sse/handlers/search/callers.js:102`).
 ///
 /// `typeof offset !== "number"` → the binding's `Option<f64>` covers
 /// number|undefined. NaN passes `offset <= 0` as false (IEEE), so it flows
@@ -65,7 +63,6 @@ pub fn to_page_number(offset: Option<f64>, max_results: f64) -> Result<Option<f6
 /// `handleChatSearch` / `handleSearchCore` live at the bottom of this
 /// file (`handle_chat_search`, `handle_search_core`,
 /// `handle_search_core_with_upstream`).
-/// Port of `normalizeSearchResponse` (`open-sse/handlers/search/normalizers.js:319`).
 pub fn normalize_search_response(
     provider_id: Value,
     data: Value,
@@ -139,7 +136,7 @@ pub fn normalize_search_response_ref(
 // ===== `rust/api-v1-search` (micro-crate `api-v1-search`) CORS =====
 // Pure core ported from `src/app/api/v1/search/route.js` (OPTIONS CORS headers);
 
-/// CORS headers (`route.js:9-11`).
+/// CORS headers.
 pub fn cors_headers() -> Value {
     json!({
         "Access-Control-Allow-Origin": "*",
@@ -154,7 +151,7 @@ pub async fn options() -> Result<Value, String> {
 }
 
 /// POST handler — wired via [`post_with_upstream`]: validates
-/// `provider`/`model` + `query` (oracle `search.js`), resolves the
+/// `provider`/`model` + `query`, resolves the
 /// dedicated search provider, calls its search API through the
 /// injected transport, normalizes with [`normalize_search_response`]
 /// and returns the `handleSearchCore` envelope as `{status, headers,
@@ -378,7 +375,7 @@ pub fn search_provider_config(provider_id: &str) -> Option<SearchProviderConfig>
             timeout_ms: 10_000,
         },
         "searxng" => SearchProviderConfig {
-            // `SEARXNG_URL` default (`open-sse/config/runtimeConfig.js:51`).
+            // `SEARXNG_URL` default.
             base_url: "http://localhost:8888/search",
             auth: SearchAuth::None,
             cost_per_query: 0.0,
@@ -538,7 +535,7 @@ pub struct BuiltSearchRequest {
     pub body: Option<Value>,
 }
 
-/// `sanitizeQuery` (`open-sse/handlers/search/index.js`): rejects
+/// `sanitizeQuery`: rejects
 /// control characters, NFKC-normalizes, collapses whitespace, and
 /// rejects an empty result.
 pub fn sanitize_query(query: Option<&str>) -> Result<String, String> {
@@ -572,7 +569,7 @@ fn trim_base(base_url: &str) -> String {
     base_url.trim().trim_end_matches('/').to_string()
 }
 
-/// `getProviderSetting` (`callers.js:54`): providerOptions first,
+/// `getProviderSetting`: providerOptions first,
 /// then providerSpecificData; non-empty trimmed strings only.
 fn provider_setting(params: &SearchParams, key: &str) -> Option<String> {
     for src in [&params.provider_options, &params.provider_specific_data] {
@@ -615,7 +612,7 @@ fn utc_date_offset(days_ago: i64, months_ago: i64, years_ago: i64) -> String {
     format!("{y:04}-{m:02}-{d:02}")
 }
 
-/// `buildSearchRequest` (`open-sse/handlers/search/callers.js:472`)
+/// `buildSearchRequest`
 /// for the dedicated providers in [`search_provider_config`] (all
 /// `callers.js` BUILDERS). Unknown providers fall back to the generic
 /// builder at the bottom of that function (POST `{query, max_results,
@@ -770,7 +767,7 @@ pub fn build_search_request(
             })
         }
         "exa" => {
-            // `buildExaRequest` (`callers.js:151`): POST {query, numResults, type}.
+            // `buildExaRequest`: POST {query, numResults, type}.
             let body = json!({
                 "query": params.query,
                 "numResults": params.max_results,
@@ -1144,7 +1141,7 @@ pub fn build_search_request(
 }
 
 // ---------------------------------------------------------------------------
-// Chat-based search (`open-sse/handlers/search/chatSearch.js`)
+// Chat-based search
 // ---------------------------------------------------------------------------
 
 /// `searchViaChat` registry config: default model + endpoint template
@@ -1235,7 +1232,7 @@ fn normalize_citation(c: &Value) -> Option<Value> {
     ))
 }
 
-/// `extractAnswer` per provider (`chatSearch.js:83-460`):
+/// `extractAnswer` per provider:
 /// `(text, citations[{url,title,snippet,content?}], tokens)`.
 fn extract_chat_answer(provider_id: &str, data: &Value) -> (String, Vec<Value>, i64) {
     let msg = data
@@ -1673,7 +1670,7 @@ fn now_iso_string() -> String {
     )
 }
 
-/// `handleChatSearch` (`chatSearch.js:464`) over an injected
+/// `handleChatSearch` over an injected
 /// transport. Returns the `{status, headers, body}` envelope with the
 /// unified search shape (`answer`, `usage.llm_tokens`, results).
 pub async fn chat_search_with_upstream<U: crate::v1::UpstreamTransport>(
@@ -1783,7 +1780,7 @@ pub async fn chat_search_with_upstream<U: crate::v1::UpstreamTransport>(
 
 /// `handleSearchCore` with an injected transport: `arg0` is the
 /// `{body, provider, providerConfig, credentials}` object the oracle
-/// `handleSearchCore` receives (`index.js:159`): dedicated
+/// `handleSearchCore` receives: dedicated
 /// `searchConfig` first, else chat-based `searchViaChat`.
 pub async fn handle_search_core_with_upstream<U: crate::v1::UpstreamTransport>(
     arg0: Value,
@@ -1824,7 +1821,7 @@ pub async fn handle_search_core_with_upstream<U: crate::v1::UpstreamTransport>(
     post_with_upstream(body, &resolved, transport).await
 }
 
-/// Port of `handleChatSearch` (`open-sse/handlers/search/chatSearch.js`)
+/// Port of `handleChatSearch`
 /// with an injected transport: `arg0` is
 /// `{provider, query, maxResults, model, credentials}`.
 pub async fn handle_chat_search_with_upstream<U: crate::v1::UpstreamTransport>(
@@ -1870,7 +1867,7 @@ pub async fn handle_chat_search(_arg0: Value) -> Result<Value, String> {
     Err("upstream chat-based search fetch not wired without an injected transport: use handle_chat_search_with_upstream".into())
 }
 
-/// Port of `handleSearchCore` (`open-sse/handlers/search/index.js:159`)
+/// Port of `handleSearchCore`
 /// — use [`handle_search_core_with_upstream`] with an injected
 /// transport; this signature cannot do IO.
 pub async fn handle_search_core(_arg0: Value) -> Result<Value, String> {

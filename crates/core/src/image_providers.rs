@@ -8,16 +8,16 @@
 //! they are not function exports the bridge lists, and they stay JS-side.
 //!
 //! `not-wired`:
-//! - `sleep` (`_base.js:6`) — `setTimeout` promise (timer).
-//! - `urlToBase64` (`_base.js:22`) — `fetch` + `Buffer` (network).
-//! - `nowSec` (`_base.js:29`) — `Date.now()` (clock; auto-marked).
-//! - `getImageAdapter` (`index.js:51`) — returns the live adapter objects.
+//! - `sleep` — `setTimeout` promise (timer).
+//! - `urlToBase64` — `fetch` + `Buffer` (network).
+//! - `nowSec` — `Date.now` (clock; auto-marked).
+//! - `getImageAdapter` — returns the live adapter objects.
 //!
 //! Ported: `sizeToAspectRatio`, `isImageProvider`.
 
 use serde_json::Value;
 
-/// `provider in ADAPTERS` (`index.js:55`): own keys of the adapter map plus
+/// `provider in ADAPTERS`: own keys of the adapter map plus
 /// the `Object.prototype` members `in` also sees. `ADAPTERS` is a plain
 /// object literal, so its prototype is `Object.prototype`.
 pub const IMAGE_PROVIDER_IDS: &[&str] = &[
@@ -120,7 +120,6 @@ fn to_property_key_primitive(v: &Value) -> String {
     to_property_key(v)
 }
 
-/// Port of `isImageProvider` (`open-sse/handlers/imageProviders/index.js:55`).
 ///
 /// `provider in ADAPTERS` — the `in` operator coerces its left operand with
 /// `ToPropertyKey`, so numbers/booleans/null/objects all become strings.
@@ -131,7 +130,6 @@ pub fn is_image_provider_value(provider: serde_json::Value) -> Result<serde_json
     Ok(Value::Bool(hit))
 }
 
-/// Port of `sizeToAspectRatio` (`open-sse/handlers/imageProviders/_base.js:9`).
 ///
 /// `if (!size || typeof size !== "string") return "1:1"` then a fixed lookup.
 pub fn size_to_aspect_ratio_value(size: serde_json::Value) -> Result<serde_json::Value, String> {

@@ -1,7 +1,7 @@
 #![forbid(unsafe_code)]
 
 //! Live per-provider model catalog resolvers — port of the oracle
-//! `LIVE_MODEL_RESOLVERS` table (`src/app/api/v1/models/route.js:78-165`)
+//! `LIVE_MODEL_RESOLVERS` table
 //! and the `resolve*Models` fetch halves it delegates to
 //! (`open-sse/services/{kiro,qoder,kimchi,copilot,clinepass,grokCli,
 //! cursor,commandcode}Models.js`, `open-sse/shared/zedAuth.js:
@@ -322,7 +322,7 @@ impl LiveModelCredentials {
 /// Resolver options.
 #[derive(Debug, Clone, Default)]
 pub struct LiveModelsOptions {
-    /// Bypass a fresh cache entry (oracle `forceRefresh`). A failed
+    /// Bypass a fresh cache entry. A failed
     /// forced refresh still serves the stale entry when one exists.
     pub force_refresh: bool,
     /// Origin override (`scheme://host[:port]`) replacing the oracle
@@ -336,7 +336,7 @@ pub struct LiveModelsOptions {
 }
 
 /// Honest resolver failure — the caller falls back to the static
-/// catalog (oracle `null`). No variant carries fabricated models.
+/// catalog. No variant carries fabricated models.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LiveModelsError {
     /// Provider id has no live resolver.
@@ -354,7 +354,7 @@ pub enum LiveModelsError {
     Transport(String),
     /// Upstream answered 2xx with an unusable body.
     Parse(String),
-    /// Upstream success but zero models (oracle `null`).
+    /// Upstream success but zero models.
     Empty(String),
 }
 
@@ -447,7 +447,7 @@ impl LiveModelResolver {
     }
 
     /// Resolve the live catalog for one connection. Dispatches on
-    /// `creds.provider` (oracle `LIVE_MODEL_RESOLVERS[providerId]`).
+    /// `creds.provider`.
     pub async fn resolve(
         &self,
         creds: &LiveModelCredentials,
@@ -966,7 +966,7 @@ pub fn parse_copilot_models(body: &Value) -> Vec<LiveModel> {
 
 /// Cline/ClinePass `/api/v1/models` body (+ optional recommended-
 /// models `free[]` rows for cline) → rows
-/// (`clinepassModels.js`): clinepass keeps only `cline-pass/*`;
+/// clinepass keeps only `cline-pass/*`;
 /// cline keeps all and merges free-tier rows first-writer-wins.
 pub fn parse_cline_models(
     body: &Value,

@@ -6,7 +6,7 @@
 
 use serde_json::Value;
 
-/// `parsePortFromUrl(url)` (`route.js:8`).
+/// `parsePortFromUrl(url)`.
 pub fn parse_port_from_url(url: &str) -> Option<i64> {
     let authority = url.split("://").nth(1).unwrap_or(url);
     let authority = authority.split(['/', '?', '#']).next().unwrap_or(authority);

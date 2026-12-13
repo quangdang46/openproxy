@@ -666,7 +666,6 @@ fn thinking_placeholder() -> Value {
 
 // ── exported ports ───────────────────────────────────────────────────────────
 
-/// Port of `lastCacheableToolIndex` (`open-sse/translator/formats/claude.js:20`).
 pub fn last_cacheable_tool_index(tools: serde_json::Value) -> Result<serde_json::Value, String> {
     let Value::Array(arr) = &tools else {
         return Ok(json!(-1));
@@ -680,7 +679,6 @@ pub fn last_cacheable_tool_index(tools: serde_json::Value) -> Result<serde_json:
     Ok(json!(-1))
 }
 
-/// Port of `hasValidContent` (`open-sse/translator/formats/claude.js:48`).
 pub fn has_valid_content(msg: serde_json::Value) -> Result<serde_json::Value, String> {
     let c = req_prop(&msg, "content")?.cloned();
     let Some(c) = c else {
@@ -706,7 +704,6 @@ pub fn has_valid_content(msg: serde_json::Value) -> Result<serde_json::Value, St
     Ok(json!(false))
 }
 
-/// Port of `fixToolUseOrdering` (`open-sse/translator/formats/claude.js:116`).
 pub fn fix_tool_use_ordering(messages: serde_json::Value) -> Result<serde_json::Value, String> {
     // `messages.length <= 1` — length read throws on null/undefined; other
     // non-arrays have undefined length → `undefined <= 1` is false → proceed.
@@ -838,7 +835,6 @@ pub fn fix_tool_use_ordering(messages: serde_json::Value) -> Result<serde_json::
     Ok(Value::Array(merged))
 }
 
-/// Port of `normalizeClaudePassthrough` (`open-sse/translator/formats/claude.js:221`).
 ///
 /// The original mutates `body` in place and returns it; the `&mut` binding
 /// must leave `*body` exactly as the JS leaves its argument.
@@ -1100,7 +1096,6 @@ pub fn normalize_claude_passthrough(
     Ok(b)
 }
 
-/// Port of `ensureTrailingUserTurn` (`open-sse/translator/formats/claude.js:355`).
 pub fn ensure_trailing_user_turn(
     messages: serde_json::Value,
     original_last_role: serde_json::Value,
@@ -1246,7 +1241,6 @@ fn path_get_mut<'a>(v: &'a mut Value, path: &[PathSeg]) -> Option<&'a mut Value>
     Some(cur)
 }
 
-/// Port of `anchorClaudeCache` (`open-sse/translator/formats/claude.js:395`).
 pub fn anchor_claude_cache(body: serde_json::Value) -> Result<serde_json::Value, String> {
     let mut b = body;
     if !js_truthy(&b) || js_typeof(&b) != "object" {
@@ -1362,7 +1356,6 @@ pub fn anchor_claude_cache(body: serde_json::Value) -> Result<serde_json::Value,
     Ok(b)
 }
 
-/// Port of `hoistToolResultImages` (`open-sse/translator/formats/claude.js:473`).
 pub fn hoist_tool_result_images(body: serde_json::Value) -> Result<serde_json::Value, String> {
     let mut b = body;
     // `!Array.isArray(body?.messages)` → unchanged (body may be nullish)
@@ -1445,7 +1438,7 @@ pub fn hoist_tool_result_images(body: serde_json::Value) -> Result<serde_json::V
     Ok(b)
 }
 
-/// Provider quirks from the registry (oracle `PROVIDERS[p].quirks`):
+/// Provider quirks from the registry:
 /// minimax/minimax-cn drop output_config; deepseek whitelists
 /// web_search tool types. (Registry data lives in providers crate;
 /// these two quirks are the only ones prepareClaudeRequest reads.)
@@ -1484,7 +1477,7 @@ fn sha256_hex(data: &str) -> String {
     h.finalize().iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// `applyCloaking` (`claudeCloaking.js:113-140`): OAuth tokens only.
+/// `applyCloaking`: OAuth tokens only.
 fn apply_cloaking(body: &Value, api_key: &str, session_id: Option<&str>) -> Value {
     if !api_key.contains("sk-ant-oat") {
         return body.clone();
@@ -1587,7 +1580,7 @@ fn apply_cloaking(body: &Value, api_key: &str, session_id: Option<&str>) -> Valu
 }
 
 /// `prepareClaudeRequest(body, provider, apiKey, connectionId,
-/// rawHeaders, sessionId)` (`translator/formats/claude.js:187-441`):
+/// rawHeaders, sessionId)`:
 /// quirks, context_management gate, capability thinking/tool-choice
 /// fixes, max_tokens clamp + thinking-budget reconcile, system /
 /// message / tool cache anchoring, empty-message filtering,

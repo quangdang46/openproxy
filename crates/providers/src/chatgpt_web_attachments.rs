@@ -356,8 +356,6 @@ fn extract_file_attachment_sources(messages: &[Value]) -> Result<Vec<Value>, Str
 
 // ---- public exports ------------------------------------------------------------
 
-/// Port of `isChatGptWebAttachmentContentPart`
-/// (`open-sse/executors/chatgpt-web/attachments.js:92`).
 pub fn is_chat_gpt_web_attachment_content_part(
     value: serde_json::Value,
 ) -> Result<serde_json::Value, String> {
@@ -378,8 +376,6 @@ pub fn is_chat_gpt_web_attachment_content_part(
     ))
 }
 
-/// Port of `extractChatGptWebAttachmentSources`
-/// (`open-sse/executors/chatgpt-web/attachments.js:140`).
 ///
 /// `(messages || []).entries()` — only a real JS Array has `.entries()`;
 /// every other truthy value raises the recorded TypeError.

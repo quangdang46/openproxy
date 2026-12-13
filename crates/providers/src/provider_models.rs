@@ -574,7 +574,6 @@ fn first_truthy_or_value<'a>(v: &'a Value, keys: &[&str], default: &'a Value) ->
 
 const CODEX_REVIEW_SUFFIX_ENGINE: &str = "-review";
 
-/// Port of `withCodexReviewModels` (`open-sse/providers/models/helpers.js:6`).
 pub fn with_codex_review_models_value(models: Value) -> Result<Value, String> {
     let Value::Array(list) = &models else {
         // `models.flatMap` exists only on arrays (and array-likes); a plain
@@ -636,7 +635,6 @@ pub fn with_codex_review_models_value(models: Value) -> Result<Value, String> {
     Ok(Value::Array(out))
 }
 
-/// Port of `isMuseSparkModel` (`open-sse/providers/models/helpers.js:24`).
 pub fn is_muse_spark_model_value(model_id: Value) -> Result<Value, String> {
     let Some(s) = model_id.as_str() else {
         return Ok(Value::Bool(false));
@@ -649,7 +647,6 @@ pub fn is_muse_spark_model_value(model_id: Value) -> Result<Value, String> {
     ))
 }
 
-/// Port of `isDeepSeekModel` (`open-sse/providers/models/helpers.js:33`).
 pub fn is_deep_seek_model_value(model_id: Value) -> Result<Value, String> {
     let Some(s) = model_id.as_str() else {
         return Ok(Value::Bool(false));
@@ -662,7 +659,6 @@ pub fn is_deep_seek_model_value(model_id: Value) -> Result<Value, String> {
     ))
 }
 
-/// Port of `isOpencodeFreeTierModel` (`open-sse/providers/models/helpers.js:44`).
 pub fn is_opencode_free_tier_model_value(model_id: Value) -> Result<Value, String> {
     let Some(s) = model_id.as_str() else {
         return Ok(Value::Bool(false));
@@ -675,7 +671,6 @@ pub fn is_opencode_free_tier_model_value(model_id: Value) -> Result<Value, Strin
     ))
 }
 
-/// Port of `opencodeFamilyFormats` (`open-sse/providers/models/helpers.js:62`).
 pub fn opencode_family_formats_value(model_id: Value) -> Result<Value, String> {
     let Value::String(s) = &model_id else {
         return Ok(Value::Null);
@@ -745,7 +740,6 @@ fn title_case_value(s: &str) -> String {
         .join(" ")
 }
 
-/// Port of `deriveModelName` (`open-sse/providers/models/namePatterns.js:26`).
 pub fn derive_model_name_value(id: Value) -> Result<Value, String> {
     let Some(s) = id.as_str() else {
         return Ok(id);
@@ -791,7 +785,6 @@ pub fn derive_model_name_value(id: Value) -> Result<Value, String> {
 
 // ---- schema.js ----
 
-/// Port of `normalizeModelId` (`open-sse/providers/models/schema.js:7`).
 pub fn normalize_model_id_value(model_id: Value) -> Result<Value, String> {
     match &model_id {
         Value::String(s) => Ok(Value::String(
@@ -801,7 +794,6 @@ pub fn normalize_model_id_value(model_id: Value) -> Result<Value, String> {
     }
 }
 
-/// Port of `normalizeModel` (`open-sse/providers/models/schema.js:22`).
 pub fn normalize_model_value(raw: Value) -> Result<Value, String> {
     // `typeof raw === "string" ? { id: raw } : raw`
     let model = match &raw {
@@ -842,7 +834,6 @@ pub fn model_kind_value(model: Value) -> Result<Value, String> {
     Ok(first_truthy_or_value(&model, &["kind", "type"], &LL_ENGINE))
 }
 
-/// Port of `modelQuotaFamily` (`open-sse/providers/models/schema.js:32`).
 pub fn model_quota_family_value(model: Value) -> Result<Value, String> {
     static NORM_ENGINE: LazyLock<Value> = LazyLock::new(|| Value::String("normal".into()));
     if model.is_null() {
@@ -855,7 +846,6 @@ pub fn model_quota_family_value(model: Value) -> Result<Value, String> {
     ))
 }
 
-/// Port of `modelStrip` (`open-sse/providers/models/schema.js:35`).
 pub fn model_strip_value(model: Value) -> Result<Value, String> {
     static EMPTY_ENGINE: LazyLock<Value> = LazyLock::new(|| Value::Array(vec![]));
     if model.is_null() {
@@ -867,7 +857,6 @@ pub fn model_strip_value(model: Value) -> Result<Value, String> {
     }
 }
 
-/// Port of `modelTargetFormat` (`open-sse/providers/models/schema.js:38`).
 pub fn model_target_format_value(model: Value) -> Result<Value, String> {
     static NULLV: LazyLock<Value> = LazyLock::new(|| Value::Null);
     if model.is_null() {
@@ -879,7 +868,6 @@ pub fn model_target_format_value(model: Value) -> Result<Value, String> {
     }
 }
 
-/// Port of `modelSupportedFormats` (`open-sse/providers/models/schema.js:46`).
 pub fn model_supported_formats_value(model: Value) -> Result<Value, String> {
     static NULLV: LazyLock<Value> = LazyLock::new(|| Value::Null);
     if model.is_null() {

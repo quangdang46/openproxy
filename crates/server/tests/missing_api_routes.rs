@@ -248,7 +248,7 @@ async fn oauth_start_proxy_validation_then_wired() {
         None,
     )
     .await;
-    // Round-2 OAuth implementation: no longer 501.
+    // OAuth implementation: no longer 501.
     assert_ne!(status, axum::http::StatusCode::NOT_IMPLEMENTED);
     let (status, _) = call(&app, "GET", "/api/oauth/xai/start-proxy", None).await;
     assert_eq!(status, axum::http::StatusCode::BAD_REQUEST);
@@ -259,7 +259,7 @@ async fn oauth_start_proxy_validation_then_wired() {
         None,
     )
     .await;
-    // Round-2 OAuth implementation: no longer 501.
+    // OAuth implementation: no longer 501.
     assert_ne!(status, axum::http::StatusCode::NOT_IMPLEMENTED);
 }
 
@@ -275,7 +275,7 @@ async fn oauth_zed_authorize_validation_then_wired() {
         None,
     )
     .await;
-    // Round-2 OAuth implementation: no longer 501.
+    // OAuth implementation: no longer 501.
     assert_ne!(status, axum::http::StatusCode::NOT_IMPLEMENTED);
 }
 

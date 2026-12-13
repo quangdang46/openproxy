@@ -1,7 +1,7 @@
 //! Devin client-tools → MCP bridge (oracle
 //! `open-sse/executors/devin-cli.js` `CLIENT_TOOLS_MCP_SCRIPT` +
 //! `buildClientToolsMcp` + the ACP `session/update` bridge;
-//! round-7 port — round 6 shipped ACP without client tools).
+//! with client tools).
 //!
 //! How it works in the oracle, and here:
 //!
@@ -144,7 +144,7 @@ pub fn default_bridge_command() -> (String, Vec<String>) {
     (exe, vec![DEVIN_MCP_SUBCOMMAND.to_string()])
 }
 
-/// Oracle `buildClientToolsMcp`: `None` when no usable tools.
+/// `None` when no usable tools.
 /// Tool schemas ride `DEVIN_MCP_TOOLS`, seeded prior results
 /// `DEVIN_MCP_RESULTS` (only when non-empty).
 pub fn build_client_tools_mcp(
@@ -181,7 +181,7 @@ pub fn build_client_tools_mcp(
 // ---------------------------------------------------------------------------
 
 /// RAII throwaway `XDG_CONFIG_HOME` holding `devin/config.json`;
-/// removed on drop (oracle `cleanupMcp`).
+/// removed on drop.
 #[derive(Debug)]
 pub struct McpConfigDir {
     pub dir: std::path::PathBuf,
@@ -356,7 +356,7 @@ fn scan_cwd_tags(text: &str, out: &mut Vec<String>) {
     }
 }
 
-/// Oracle `resolveWorkspaceCwd`: body cwd fields, then `<cwd>` tags
+/// Body cwd fields, then `<cwd>` tags
 /// in messages/input, first absolute existing directory wins,
 /// else the OS temp dir.
 pub fn resolve_workspace_cwd(body: &Value) -> String {

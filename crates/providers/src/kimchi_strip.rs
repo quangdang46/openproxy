@@ -1,6 +1,5 @@
 #![forbid(unsafe_code)]
 
-/// Port of `stripReasoningContent` (`open-sse/executors/kimchi.js:79`).
 ///
 /// `body?.messages` optional-chains: `null`/`undefined`/primitives yield
 /// `undefined`, `Array.isArray` then fails and the function is a no-op.

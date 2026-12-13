@@ -4,7 +4,7 @@
 
 use serde_json::{Value, json};
 
-/// `parsePortFromUrl(url)` (`route.js:8`): `new URL(url).port`
+/// `parsePortFromUrl(url)`: `new URL(url).port`
 /// parsed as int, valid iff `0 < p < 65536`, else `null`.
 pub fn parse_port_from_url(url: &str) -> Option<i64> {
     // JS URL port: after the first ':' of the authority, digits
@@ -38,14 +38,14 @@ pub async fn post() -> Result<Value, String> {
 // `src/lib/pxpipe/install.js` constants; npm install and the
 // post-install health re-check need native IO.
 
-/// `PXPIPE_PACKAGE` (`install.js:7`).
+/// `PXPIPE_PACKAGE`.
 pub const PXPIPE_PACKAGE: &str = "pxpipe-proxy";
-/// Install timeout ms (`install.js:9`): 5 minutes.
+/// Install timeout ms: 5 minutes.
 pub const INSTALL_TIMEOUT_MS: i64 = 300_000;
-/// Route `maxDuration` (`route.js:7`), seconds.
+/// Route `maxDuration`, seconds.
 pub const MAX_DURATION_SECS: i64 = 300;
 
-/// Success body (`route.js:13`): install info fields with the
+/// Success body: install info fields with the
 /// fresh health result merged last.
 pub fn install_body(info: &Value, health: &Value) -> Value {
     let mut out = match info.as_object() {
@@ -56,7 +56,7 @@ pub fn install_body(info: &Value, health: &Value) -> Value {
     Value::Object(out)
 }
 
-/// Catch body (`route.js:15`): `error.code || null`.
+/// Catch body: `error.code || null`.
 pub fn pxpipe_install_error_body(message: &str, code: Option<&str>) -> (u16, Value) {
     (
         500,
@@ -75,7 +75,7 @@ pub async fn post_pxpipe_install() -> Result<Value, String> {
 // IO needs native IO.
 
 /// `Math.min(Number(searchParams.get("limit")) || 100, 500)`
-/// (`route.js:9`): JS `Number()` semantics, `|| 100` fallback,
+/// JS `Number` semantics, `|| 100` fallback,
 /// cap 500. Negative limits pass through `Math.min` untouched in
 /// JS (the events reader handles them); preserved here.
 pub fn parse_limit(raw: Option<&str>) -> f64 {
@@ -95,7 +95,7 @@ fn js_number(s: &str) -> Option<f64> {
     t.parse::<f64>().ok()
 }
 
-/// `{installLog, events: events.reverse()}` (`route.js:11`):
+/// `{installLog, events: events.reverse}`:
 /// reverses a copy of the events array.
 pub fn logs_envelope(install_log: &str, events: &[Value]) -> Value {
     let mut reversed: Vec<Value> = events.to_vec();
@@ -114,7 +114,7 @@ pub async fn get(request: Value) -> Result<Value, String> {
 // (`{stopped, ...status}` success overlay); unload/status IO
 // need native IO.
 
-/// Success body (`route.js:12`): `stopped` flag merged ahead of
+/// Success body: `stopped` flag merged ahead of
 /// the live status object.
 pub fn stop_body(was_loaded: bool, status: &Value) -> Value {
     let mut out = serde_json::Map::new();
@@ -142,12 +142,12 @@ pub async fn post_pxpipe_stop() -> Result<Value, String> {
 // `src/app/api/mcp/[plugin]/message/route.js` (unknown-plugin
 // 404 body + error body); plugin registry and child send need native IO.
 
-/// Unknown-plugin rejection (`route.js:9-11`).
+/// Unknown-plugin rejection.
 pub fn unknown_plugin_body(plugin: &str) -> (u16, Value) {
     (404, json!({"error": format!("Unknown plugin: {plugin}")}))
 }
 
-/// Catch body (`route.js:17`): parse/send failure message.
+/// Catch body: parse/send failure message.
 pub fn mcp_error_body(message: Option<&str>) -> (u16, Value) {
     (500, json!({"error": message.unwrap_or("")}))
 }

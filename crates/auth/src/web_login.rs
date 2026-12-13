@@ -1,4 +1,4 @@
-//! Web-login provider catalog (`webLoginConfig.js`). Row selection lives in `session`.
+//! Web-login provider catalog. Row selection lives in `session`.
 
 use serde_json::{Map, Value, json};
 
@@ -75,7 +75,7 @@ impl TokenSource {
     }
 }
 
-/// One `WEB_LOGIN_CONFIGS` entry (`webLoginConfig.js:10-78`).
+/// One `WEB_LOGIN_CONFIGS` entry.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WebLoginConfig {
     pub login_url: &'static str,
@@ -224,7 +224,7 @@ fn prototype_member(key: &str) -> Option<Value> {
     })
 }
 
-/// Port of `getWebLoginConfig` (`webLoginConfig.js:80`):
+/// Port of `getWebLoginConfig`:
 /// `WEB_LOGIN_CONFIGS[providerId] || null`.
 ///
 /// `None` models JS `undefined` (the `"undefined"` key misses). Own keys hit
@@ -257,15 +257,15 @@ pub fn get_web_login_config_value(provider_id: Option<&Value>) -> Value {
     prototype_member(key).unwrap_or(Value::Null)
 }
 
-/// Port of `listWebLoginProviders` (`webLoginConfig.js:84`): `Object.keys`.
+/// `Object.keys`.
 pub fn list_web_login_providers() -> Vec<&'static str> {
     WEB_LOGIN_CONFIGS.iter().map(|(id, _)| *id).collect()
 }
 
 // ---------------------------------------------------------------------------
-// Harvest from supplied material (round 2).
+// Harvest from supplied material.
 //
-// Oracle `harvest()` (`open-sse/services/webLogin.js:64-101`) reads a
+// Oracle `harvest` reads a
 // live Playwright context. The same ready-check + credential shaping
 // applies to material the user supplies directly (pasted Cookie header,
 // cookie array exported from DevTools, localStorage map), which is the
@@ -300,7 +300,7 @@ fn matches_domain(cookie_domain: &str, cookie: &SuppliedCookie) -> bool {
     want.is_empty() || host.is_empty() || host == want || host.ends_with(&format!(".{want}"))
 }
 
-/// Oracle `findCookieValue`: direct value or joined `.0/.1/…` chunks.
+/// Direct value or joined `.0/.1/…` chunks.
 fn find_cookie_value(
     jar: &std::collections::HashMap<String, String>,
     name: &str,

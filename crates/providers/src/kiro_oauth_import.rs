@@ -2,7 +2,7 @@
 
 use serde_json::{Map, Value, json};
 
-/// POST validation (`route.js:15-20`): string `refreshToken`
+/// POST validation: string `refreshToken`
 /// (blank strings pass — JS checks type only, then trims at `:31`).
 pub fn validate_import_input(body: &Value) -> Result<String, Value> {
     match body.get("refreshToken") {
@@ -45,7 +45,7 @@ pub fn resolve_idc_branch(body: &Value) -> Value {
     }
 }
 
-/// DB payload shaping (`route.js:38-52`) over caller-supplied
+/// DB payload shaping over caller-supplied
 /// tokenData/email. `expiresAtMs` = `now_ms + (expiresIn||3600)*1000`
 /// (`:43`); `resolvedProfileArn` (`:36`) rides in psd even when null.
 pub fn build_connection_payload(
@@ -123,7 +123,7 @@ pub fn build_connection_payload(
     })
 }
 
-/// POST success body (`route.js:54-61`).
+/// POST success body.
 pub fn success_body(connection: &Value) -> Value {
     json!({"success": true, "connection": {
         "id": connection.get("id").cloned().unwrap_or(Value::Null),
@@ -163,7 +163,7 @@ pub fn refresh_request(body: &Value, refresh_token: &str) -> Value {
     }
 }
 
-/// POST core with injected store + transport (`import/route.js`).
+/// POST core with injected store + transport.
 pub fn post_with(
     store: &crate::handler_seam::SqliteStore,
     transport: crate::handler_seam::Transport,

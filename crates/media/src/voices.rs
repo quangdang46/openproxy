@@ -6,7 +6,7 @@
 pub mod deepgram {
     use serde_json::{Map, Value, json};
 
-    /// `data.tts || []` (`route.js:28`).
+    /// `data.tts || []`.
     pub fn tts_models(data: &Value) -> Vec<Value> {
         data.get("tts")
             .and_then(Value::as_array)
@@ -14,7 +14,7 @@ pub mod deepgram {
             .unwrap_or_default()
     }
 
-    /// Languages of one model (`route.js:33-35`): `m.languages` when a
+    /// Languages of one model: `m.languages` when a
     /// non-empty array, else the last `-`-separated segment of
     /// `canonical_name`, else `"en"`.
     pub fn model_languages(m: &Value) -> Vec<String> {
@@ -35,7 +35,7 @@ pub mod deepgram {
         vec![last.unwrap_or("en").to_string()]
     }
 
-    /// Gender tag (`route.js:49`): the first of `"masculine"`/`"feminine"`
+    /// Gender tag: the first of `"masculine"`/`"feminine"`
     /// in `metadata.tags`, else `""`.
     pub fn gender_of(m: &Value) -> String {
         if let Some(tags) = m
@@ -54,9 +54,9 @@ pub mod deepgram {
         String::new()
     }
 
-    /// Groups TTS models by language (`route.js:30-54`), deduping by voice
+    /// Groups TTS models by language, deduping by voice
     /// id within each language, and returns `{ languages, byLang }` with
-    /// `languages` sorted by display name (`route.js:56`). `lang_names`
+    /// `languages` sorted by display name. `lang_names`
     /// maps a language code to its display name (JS `Intl.DisplayNames`,
     /// `route.js:4,40`); codes absent from the map keep the code itself.
     pub fn group_voices(
@@ -115,7 +115,7 @@ pub mod deepgram {
         (languages, by_lang)
     }
 
-    /// Response body (`route.js:58-61`): with a lang filter, `{ voices }`
+    /// Response body: with a lang filter, `{ voices }`
     /// for that language (empty when unknown); else `{ languages, byLang }`.
     pub fn shape_response(
         languages: Vec<Value>,
@@ -139,7 +139,7 @@ pub mod deepgram {
 pub mod elevenlabs {
     use serde_json::{Map, Value, json};
 
-    /// `addToLang(code, voice)` (`route.js:28`): groups voices by
+    /// `addToLang(code, voice)`: groups voices by
     /// language code, deduping by `voice_id` within a group. The
     /// display name comes from `Intl.DisplayNames` in JS; here it is
     /// supplied by `lang_name` (JS falls back to the code itself).
@@ -178,7 +178,7 @@ pub mod elevenlabs {
         }));
     }
 
-    /// The grouping loop (`route.js:48`): primary language
+    /// The grouping loop: primary language
     /// (`labels.language || "en"`), then every distinct verified
     /// language. `lang_name_of` supplies display names.
     pub fn group_voices<F: Fn(&str) -> String>(
@@ -213,7 +213,7 @@ pub mod elevenlabs {
 pub mod audio {
     use serde_json::{Value, json};
 
-    /// `PROVIDER_API` keys (`route.js:5-11`).
+    /// `PROVIDER_API` keys.
     pub fn provider_api_keys() -> [&'static str; 5] {
         [
             "elevenlabs",
@@ -224,12 +224,12 @@ pub mod audio {
         ]
     }
 
-    /// Providers with a dedicated voices endpoint (`route.js:6-8`).
+    /// Providers with a dedicated voices endpoint.
     pub fn is_valid_provider(provider: &str) -> bool {
         provider_api_keys().contains(&provider)
     }
 
-    /// `PROVIDER_API[provider](origin)` (`route.js:5-11`).
+    /// `PROVIDER_API[provider](origin)`.
     pub fn provider_url(provider: &str, origin: &str) -> Option<String> {
         Some(match provider {
             "elevenlabs" => format!("{origin}/api/media-providers/tts/elevenlabs/voices"),
@@ -257,7 +257,7 @@ pub mod audio {
         }
     }
 
-    /// `encodeURIComponent` (`route.js:41`) for the ASCII lang codes this
+    /// `encodeURIComponent` for the ASCII lang codes this
     /// endpoint receives; reserved characters are percent-encoded UTF-8.
     pub fn encode_uri_component(value: &str) -> String {
         let mut out = String::with_capacity(value.len());
@@ -276,7 +276,7 @@ pub mod audio {
         out
     }
 
-    /// Error body for the provider guard (`route.js:29`): lists every
+    /// Error body for the provider guard: lists every
     /// `PROVIDER_API` key joined with ", ".
     pub fn provider_error_body() -> Value {
         json!({
@@ -309,7 +309,7 @@ pub mod audio {
     }
 
     fn str_field(v: &Value, key: &str) -> String {
-        // JS `v.lang || ""` / `v.gender || ""` (`route.js:62-63`): only
+        // JS `v.lang || ""` / `v.gender || ""`: only
         // truthy strings survive; everything else becomes "".
         v.get(key)
             .and_then(Value::as_str)
@@ -318,7 +318,7 @@ pub mod audio {
             .to_string()
     }
 
-    /// Voice-row mapping (`route.js:59-65`): `{ id, name, lang || "",
+    /// Voice-row mapping: `{ id, name, lang || "",
     /// gender || "", model: `${alias}/${v.id}` }`. `id`/`name` pass through
     /// as-is (missing → null).
     pub fn shape_voice(v: &Value, alias: &str) -> Value {
@@ -333,7 +333,7 @@ pub mod audio {
         })
     }
 
-    /// `{ object: "list", data }` payload (`route.js:67`).
+    /// `{ object: "list", data }` payload.
     pub fn list_body(rows: Vec<Value>) -> Value {
         json!({ "object": "list", "data": rows })
     }
@@ -342,7 +342,7 @@ pub mod audio {
 pub mod query {
     use serde_json::{Value, json};
 
-    /// Query parsing (`route.js:10-12`): `provider` falls back to
+    /// Query parsing: `provider` falls back to
     /// `"edge-tts"` when missing/empty; `lang`/`apiKey` pass through
     /// (`null` when absent).
     pub fn parse_query(request: &Value) -> (String, Option<String>, Option<String>) {
@@ -359,7 +359,7 @@ pub mod query {
         )
     }
 
-    /// Status selection (`route.js:13`): `400` when the payload carries a
+    /// Status selection: `400` when the payload carries a
     /// truthy `error`, else `200`.
     pub fn status_for(data: &Value) -> u16 {
         match data.get("error") {
@@ -376,7 +376,7 @@ pub mod query {
         }
     }
 
-    /// Error body (`route.js:15`): `{ error: err.message || "Failed to fetch voices" }`.
+    /// Error body: `{ error: err.message || "Failed to fetch voices" }`.
     pub fn error_body(message: &str) -> Value {
         let msg = if message.is_empty() {
             "Failed to fetch voices"

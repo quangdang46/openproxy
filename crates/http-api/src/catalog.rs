@@ -2,7 +2,7 @@
 //! the providers/models route cores.
 //!
 //! - `ai-models.json`: `{alias: [{id, name}]}` extracted from the
-//!   9Router registry (`open-sse/providers/registry/*.js`) — the
+//!   9Router registry — the
 //!   `AI_MODELS` flat list behind `GET /api/models`.
 //! - `provider-sets.json`: category/auth flag sets extracted from the
 //!   same registry files (`apikey`, `freeTier`, `webCookie`,

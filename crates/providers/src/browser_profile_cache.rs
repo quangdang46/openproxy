@@ -67,7 +67,6 @@ fn js_falsy(v: &serde_json::Value) -> bool {
     }
 }
 
-/// Port of `formatBytes` (`browserProfileCache.js:76`).
 ///
 /// `if (!bytes) return "0 B"`, then `value >= 1024` walks B→KB→MB→GB and the
 /// result is `` `${value.toFixed(value >= 10 || unit === 0 ? 0 : 1)} ${unit}` ``.

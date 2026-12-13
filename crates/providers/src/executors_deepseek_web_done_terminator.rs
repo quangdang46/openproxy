@@ -87,7 +87,7 @@ pub fn has_finished(state: &GuardState) -> bool {
 // ---- ported engine section ----
 use serde_json::{Map, json};
 
-/// Port of `finishOnceStep` (`oracle.mjs`): JS truthiness of `state.finished`
+/// JS truthiness of `state.finished`
 /// decides the transition; first call reports `invoked: true`.
 pub fn finish_once_step_value(state: Value) -> Result<Value, String> {
     let finished = match &state {
@@ -100,7 +100,7 @@ pub fn finish_once_step_value(state: Value) -> Result<Value, String> {
     Ok(Value::Object(out))
 }
 
-/// Port of `hasFinished` (`oracle.mjs`): JS truthiness of `state.finished`.
+/// JS truthiness of `state.finished`.
 pub fn has_finished_value(state: Value) -> Result<Value, String> {
     let finished = match &state {
         Value::Object(o) => o.get("finished").map(truthy).unwrap_or(false),

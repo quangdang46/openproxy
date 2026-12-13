@@ -7,7 +7,7 @@
 //! `js/9router/open-sse/handlers/embeddingProviders/_base.js` and
 //! `index.js` (the JS `getEmbeddingAdapter` wrapper stays — see below).
 //!
-//! - [`bearer_auth`] — `bearerAuth` (`_base.js:2`):
+//! - [`bearer_auth`] — `bearerAuth`:
 //!   `{ "Authorization": `Bearer ${creds.apiKey || creds.accessToken}` }`.
 //! - [`get_embedding_adapter`] — the `ADAPTERS[provider]` dispatch of
 //!   `index.js:11-35`, returned as the typed [`EmbeddingAdapter`] enum
@@ -50,7 +50,7 @@
 
 use serde_json::Value;
 
-/// `OPENAI_COMPAT_PROVIDERS` (`index.js:11-19`) — each maps to
+/// `OPENAI_COMPAT_PROVIDERS` — each maps to
 /// `createOpenAIEmbeddingAdapter(id)`.
 const OPENAI_COMPAT_PROVIDERS: &[&str] = &[
     "openai",
@@ -126,7 +126,6 @@ fn js_to_string(v: &Value) -> String {
     }
 }
 
-/// Port of `bearerAuth` (`_base.js:2`).
 ///
 /// Returns the `Authorization` header **value** — `"Bearer {token}"`.
 /// `api_key` wins when truthy; otherwise `access_token` is used verbatim
@@ -144,7 +143,7 @@ pub fn bearer_auth(creds: &BearerCredentials) -> String {
     format!("Bearer {token}")
 }
 
-/// Port of `getEmbeddingAdapter` (`index.js:29`) — the dispatch, as a
+/// The dispatch, as a
 /// typed enum.
 ///
 /// Order: exact `ADAPTERS` own-key match first (case-sensitive), then

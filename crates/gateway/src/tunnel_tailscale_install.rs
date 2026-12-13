@@ -7,7 +7,7 @@
 //! crate install shaping.
 
 use serde_json::{Value, json};
-/// Password gate (`route.js:18-27`): needed when not Windows and
+/// Password gate: needed when not Windows and
 /// no brew; the resolved sudo password (parameter) must be
 /// non-blank after trim.
 pub fn sudo_gate(is_windows: bool, is_brew: bool, sudo_password: &str) -> Result<(), (u16, Value)> {
@@ -18,7 +18,7 @@ pub fn sudo_gate(is_windows: bool, is_brew: bool, sudo_password: &str) -> Result
     Ok(())
 }
 
-/// Install-route SSE framing (`route.js:38`).
+/// Install-route SSE framing.
 pub fn sse_frame(event: &str, data: &Value) -> String {
     format!(
         "event: {event}\ndata: {}\n\n",
@@ -26,18 +26,18 @@ pub fn sse_frame(event: &str, data: &Value) -> String {
     )
 }
 
-/// Progress event data (`route.js:50`).
+/// Progress event data.
 pub fn progress_data(message: &str) -> Value {
     json!({"message": message})
 }
 
-/// Done event data (`route.js:52`): `result?.authUrl || null`
+/// Done event data: `result?.authUrl || null`
 /// (empty string also collapses to null via JS `||`).
 pub fn done_data(auth_url: Option<&str>) -> Value {
     json!({"success": true, "authUrl": auth_url.filter(|u| !u.is_empty()).map(|u| json!(u)).unwrap_or(Value::Null)})
 }
 
-/// Error event data (`route.js:56-60`): incorrect-password
+/// Error event data: incorrect-password
 /// messages collapse to `"Wrong sudo password"`.
 pub fn error_data(message: &str) -> Value {
     let error = if message.contains("incorrect password") || message.contains("Sorry") {
@@ -49,7 +49,7 @@ pub fn error_data(message: &str) -> Value {
 }
 
 /// POST handler — unwired: the route streams install progress as an
-/// SSE `Response` (`route.js:32-69`), which this crate cannot build.
+/// SSE `Response`, which this crate cannot build.
 /// `crate::tailscale::install_tailscale` covers the non-streaming core
 /// for a future wired handler.
 #[deprecated(

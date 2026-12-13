@@ -123,7 +123,7 @@ fn prop<'a>(obj: &'a Value, key: &str) -> Option<&'a Value> {
     }
 }
 
-/// `extractUserToken` (`open-sse/executors/deepseek-web.js:68`).
+/// `extractUserToken`.
 pub fn extract_user_token(credentials: &Value) -> Option<String> {
     // credentials?.apiKey || credentials?.accessToken
     let api_key = prop(credentials, "apiKey");
@@ -206,7 +206,7 @@ fn same_value_zero(a: &Value, b: &Value) -> bool {
     }
 }
 
-/// `messagesToPrompt` (`open-sse/executors/deepseek-web.js:513`).
+/// `messagesToPrompt`.
 pub fn messages_to_prompt(messages: &Value, history_window: Option<f64>) -> Result<String, String> {
     // `messages.length` is read before iterating: `null`/`undefined`
     // throw a property-access TypeError; other non-iterables throw
@@ -565,7 +565,7 @@ fn prop_value<'a>(obj: &'a Value, key: &str) -> Option<&'a Value> {
     }
 }
 
-/// `extractUserToken` (`open-sse/executors/deepseek-web.js:68`).
+/// `extractUserToken`.
 pub fn extract_user_token_value(
     credentials: serde_json::Value,
 ) -> Result<serde_json::Value, String> {
@@ -663,7 +663,7 @@ fn same_value_zero_value(a: &Value, b: &Value) -> bool {
     }
 }
 
-/// `messagesToPrompt` (`open-sse/executors/deepseek-web.js:513`).
+/// `messagesToPrompt`.
 pub fn messages_to_prompt_value(
     messages: serde_json::Value,
     history_window: Option<f64>,
@@ -852,7 +852,7 @@ fn token_cache() -> &'static std::sync::Mutex<Vec<(String, CachedToken)>> {
 }
 
 /// `acquireAccessToken` core with injected transport
-/// (`deepseek-web.js:498-545`): 1h in-memory cache (max 100,
+/// 1h in-memory cache (max 100,
 /// oldest evicted), `/v0/users/current` exchange.
 pub fn acquire_access_token_with(
     transport: crate::handler_seam::Transport,
@@ -946,7 +946,7 @@ pub fn acquire_access_token_with(
     Ok(Value::String(access))
 }
 
-/// Port of `acquireAccessToken` (`deepseek-web.js:498`) — real
+/// Port of `acquireAccessToken` — real
 /// reqwest exchange with the in-memory token cache.
 pub async fn acquire_access_token(
     user_token: serde_json::Value,

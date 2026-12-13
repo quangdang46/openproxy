@@ -7,7 +7,7 @@
 
 use serde_json::Value;
 
-/// `formatTimestamp(date)` (`requestLogger.js:24`): local-time
+/// `formatTimestamp(date)`: local-time
 /// `YYYYMMDD_HHMMSS_mmm`. The date parts arrive pre-broken-down
 /// (JS `Date` getters) so the helper stays deterministic.
 pub fn format_timestamp(
@@ -22,7 +22,7 @@ pub fn format_timestamp(
     format!("{year}{month:02}{day:02}_{hour:02}{minute:02}{second:02}_{ms:03}")
 }
 
-/// `(model || "unknown").replace(/[/:]/g, "-")` (`requestLogger.js:47`).
+/// `(model || "unknown").replace(/[/:]/g, "-")`.
 pub fn safe_model(model: Option<&str>) -> String {
     model
         .filter(|m| !m.is_empty())
@@ -32,7 +32,7 @@ pub fn safe_model(model: Option<&str>) -> String {
         .collect()
 }
 
-/// `maskSensitiveHeaders(headers)` (`requestLogger.js:73`):
+/// `maskSensitiveHeaders(headers)`:
 /// masking is disabled upstream — falsy gives `{}`, otherwise a
 /// shallow copy of the headers object.
 pub fn mask_sensitive_headers(headers: Option<&Value>) -> Value {

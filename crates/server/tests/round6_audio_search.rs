@@ -1,4 +1,4 @@
-//! Round-6 worker H: nlpcloud deployment audio server wiring,
+//! Nlpcloud deployment audio server wiring,
 //! serpingapi search caller, password session epoch.
 //!
 //! Loopback mocks only: in-memory store, fixture keys, a local

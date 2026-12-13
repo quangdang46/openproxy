@@ -28,12 +28,12 @@ use serde_json::{Map, Value};
 
 // ── tool table ─────────────────────────────────────────────────────────
 
-/// `TOOLS.map((t) => t.id)` in declaration order (`connectTools.js`).
+/// `TOOLS.map((t) => t.id)` in declaration order.
 pub const TOOL_IDS: [&str; 9] = [
     "claude", "codex", "opencode", "droid", "crush", "kilo", "cline", "pi", "omp",
 ];
 
-/// `TOOL_ALIASES` (`connectTools.js`): alternate spellings → real id.
+/// `TOOL_ALIASES`: alternate spellings → real id.
 fn tool_alias(id: &str) -> Option<&'static str> {
     match id {
         "claude-code" | "claudecode" => Some("claude"),
@@ -105,7 +105,7 @@ pub fn tool_infos() -> Vec<ToolInfo> {
         .collect()
 }
 
-/// `CLAUDE_MODELS` (`connectTools.js`): `{flag, envKey}` pairs in
+/// `CLAUDE_MODELS`: `{flag, envKey}` pairs in
 /// literal order — fable, opus, sonnet, haiku.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ClaudeModelEnv {
@@ -188,7 +188,6 @@ fn js_trim(s: &str) -> &str {
 
 /// `resolveTools(list)` — argv → resolved tool list.
 ///
-/// Port of `resolveTools` (`cli/src/cli/commands/connectTools.js`).
 /// `list` is the raw argv value (`&Value` because JS accepts arrays,
 /// strings and — via wire markers the typed API rejects — Sets/Maps).
 pub fn resolve_tools(list: &Value) -> Result<Vec<ToolInfo>, String> {
@@ -243,7 +242,7 @@ pub fn resolve_tools(list: &Value) -> Result<Vec<ToolInfo>, String> {
 
 // ── stripTrailingCommas ────────────────────────────────────────────────
 
-/// `__test__.stripTrailingCommas` (`connectTools.js`): drop trailing
+/// `__test__.stripTrailingCommas`: drop trailing
 /// commas outside string literals —
 /// `text.replace(/("(?:\\.|[^"\\])*")|(,\s*[}\]])/g, (m, str, tail) => str ?? tail)`.
 ///

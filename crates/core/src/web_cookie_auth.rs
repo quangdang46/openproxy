@@ -379,7 +379,6 @@ fn strip_prefix_str(trimmed: &str) -> String {
     js_trim(strip_cookie_colon(strip_bearer(trimmed))).to_string()
 }
 
-/// Port of `stripCookieInputPrefix` (`webCookieAuth.js:3`).
 pub fn strip_cookie_input_prefix(raw_value: &Value) -> Result<String, Error> {
     let trimmed = or_trimmed(raw_value)?;
     Ok(if trimmed.is_empty() {
@@ -446,13 +445,11 @@ fn header_from_pairs(pairs: &[CookiePair]) -> String {
         .join("; ")
 }
 
-/// Port of `parseJsonCookiesToHeader` (`webCookieAuth.js:21`).
 pub fn parse_json_cookies_to_header(raw_value: &Value) -> Result<CookieJsonResult, Error> {
     let stripped = or_trimmed(raw_value)?;
     Ok(parse_json_cookies_str(&stripped)?.unwrap_or(CookieJsonResult::NotJson))
 }
 
-/// Port of `normalizeCookieHeaderInput` (`webCookieAuth.js:53`).
 pub fn normalize_cookie_header_input(raw_value: &Value) -> Result<String, Error> {
     // `String(rawValue ?? "")` stringifies first — never throws on type.
     let stripped = strip_prefix_str(js_trim(&string_coalesce(raw_value)));
@@ -465,7 +462,6 @@ pub fn normalize_cookie_header_input(raw_value: &Value) -> Result<String, Error>
     Ok(stripped)
 }
 
-/// Port of `normalizeSessionCookieHeader` (`webCookieAuth.js:63`).
 pub fn normalize_session_cookie_header(
     raw_value: &Value,
     default_cookie_name: &Value,
@@ -491,7 +487,6 @@ const COOKIE_ATTRIBUTE_NAMES: [&str; 7] = [
     "path", "domain", "expires", "max-age", "secure", "httponly", "samesite",
 ];
 
-/// Port of `toPlaywrightCookies` (`webCookieAuth.js:97`).
 pub fn to_playwright_cookies(raw_value: &Value, default_domain: &Value) -> Vec<PlaywrightCookie> {
     let s = if truthy(raw_value) {
         js_to_string(raw_value)
@@ -619,7 +614,6 @@ fn find_pair_eq(hay: &str, name: &str) -> Option<usize> {
     None
 }
 
-/// Port of `extractCookieValue` (`webCookieAuth.js:132`).
 pub fn extract_cookie_value(raw_value: &Value, cookie_name: &Value) -> Result<String, Error> {
     let trimmed = strip_prefix_str(&or_trimmed(raw_value)?);
     if trimmed.is_empty() {
@@ -636,7 +630,6 @@ pub fn extract_cookie_value(raw_value: &Value, cookie_name: &Value) -> Result<St
         .unwrap_or(trimmed))
 }
 
-/// Port of `buildGrokCookieHeader` (`webCookieAuth.js:158`).
 pub fn build_grok_cookie_header(raw_value: &Value) -> Result<String, Error> {
     let sso = extract_cookie_value(raw_value, &Value::String("sso".into()))?;
     if sso.is_empty() {
@@ -674,7 +667,6 @@ fn utf16_code_point(units: &[Value], i: usize) -> (String, usize) {
     }
 }
 
-/// Port of `normalizeSessionCookieHeaders` (`webCookieAuth.js:177`).
 pub fn normalize_session_cookie_headers(
     raw_values: &SessionIterable<'_>,
     default_cookie_name: &Value,

@@ -3,7 +3,7 @@
 //! `createRemoteJWKSet(jwksUri)` + `jwtVerify(idToken, jwks, { issuer,
 //! audience, nonce })`).
 //!
-//! Round 2 verified RS256 only (in `openproxy-core`). The oracle passes
+//! The oracle passes
 //! no `algorithms` allowlist to `jose`, so any asymmetric alg the IdP's
 //! JWKS advertises is accepted there. This module implements, in Rust:
 //!
@@ -576,7 +576,7 @@ fn verify_hmac(
 /// (plus the client secret for HS*). Returns the claims payload.
 ///
 /// This is the pure core of oracle `verifyOidcIdToken`
-/// (`oidc.js:196-209`); fetching the JWKS stays with the caller.
+/// ; fetching the JWKS stays with the caller.
 pub fn verify_oidc_id_token(
     jwks: &Value,
     id_token: &str,

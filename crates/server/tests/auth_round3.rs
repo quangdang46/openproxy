@@ -1,4 +1,4 @@
-//! Round-3 integration tests (subagent A: auth/web-login).
+//! Integration tests: auth/web-login.
 //!
 //! - Browser web-login capture against a local fixture login site
 //!   (real Chrome/Chromium over CDP when a binary is discoverable;
@@ -122,7 +122,7 @@ impl Drop for EnvGuard {
 }
 
 /// Find a browser binary for the fixture test: explicit test env,
-/// product discovery, or the round-3 cache outside the repo
+/// product discovery, or the cache outside the repo
 /// (`~/workspace/openproxy-work/browser-cache`, populated with
 /// `npx @puppeteer/browsers install chrome-headless-shell`).
 fn find_test_browser() -> Option<std::path::PathBuf> {

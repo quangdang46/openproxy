@@ -73,7 +73,6 @@ pub struct StrippedModel {
 
 /// Strip a trailing Claude Code context marker (`[1m]`) from a model name.
 ///
-/// Port of `stripModelContextMarker` (`open-sse/utils/modelMarkers.js`).
 /// The JS original accepts any value and echoes non-strings back inside
 /// `{model, contextMarker}`; this API is string-only (see crate docs).
 pub fn strip_model_context_marker(model_str: &str) -> StrippedModel {

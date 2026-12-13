@@ -7,10 +7,10 @@
 
 use serde_json::{Value, json};
 
-/// `VERCEL_API` (`route.js:4`).
+/// `VERCEL_API`.
 pub const VERCEL_API: &str = "https://api.vercel.com";
 
-/// Project-name fallback (`route.js:57`): `relay-{Date.now().toString(36)}`.
+/// Project-name fallback: `relay-{Date.now.toString(36)}`.
 pub fn fallback_project_name(now_ms: i64) -> String {
     format!("relay-{}", to_base36(now_ms))
 }
@@ -35,7 +35,7 @@ fn to_base36(mut n: i64) -> String {
     out.iter().rev().collect()
 }
 
-/// Input validation (`route.js:56-61`): rejection or resolved
+/// Input validation: rejection or resolved
 /// `(vercel_token, project_name)`.
 pub fn validate_input(body: &Value, now_ms: i64) -> Result<(String, String), (u16, Value)> {
     let token = body
@@ -55,7 +55,7 @@ pub fn validate_input(body: &Value, now_ms: i64) -> Result<(String, String), (u1
     Ok((token.to_string(), name))
 }
 
-/// Deploy request payload (`route.js:70-88`): 3 files + settings.
+/// Deploy request payload: 3 files + settings.
 pub fn deploy_payload(project_name: &str) -> Value {
     json!({
         "name": project_name,
@@ -69,7 +69,7 @@ pub fn deploy_payload(project_name: &str) -> Value {
     })
 }
 
-/// Upstream-failure body (`route.js:95-99`): error message or default.
+/// Upstream-failure body: error message or default.
 pub fn upstream_error_body(err_body: &Value) -> Value {
     let msg = err_body
         .get("error")
@@ -80,7 +80,7 @@ pub fn upstream_error_body(err_body: &Value) -> Value {
     json!({"error": msg})
 }
 
-/// Poll verdict (`route.js:46-48`): terminal states.
+/// Poll verdict: terminal states.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum PollVerdict {
     Ready,
@@ -96,23 +96,23 @@ pub fn poll_verdict(ready_state: Option<&str>) -> PollVerdict {
     }
 }
 
-/// Poll failure message (`route.js:48`).
+/// Poll failure message.
 pub fn poll_failed_message(ready_state: &str) -> String {
     format!("Deployment failed: {ready_state}")
 }
 
-/// Deploy URL (`route.js:116`): `https://{ready.url}`.
+/// Deploy URL: `https://{ready.url}`.
 pub fn deploy_url(ready_url: &str) -> String {
     format!("https://{ready_url}")
 }
 
-/// Catch body (`route.js:135`): message or `"Deploy failed"`.
+/// Catch body: message or `"Deploy failed"`.
 pub fn error_body(message: Option<&str>) -> (u16, Value) {
     let m = message.filter(|s| !s.is_empty()).unwrap_or("Deploy failed");
     (500, json!({"error": m}))
 }
 
-/// The relay function source deployed to Vercel (`route.js:8-35`),
+/// The relay function source deployed to Vercel,
 /// verbatim.
 pub fn relay_function_code() -> &'static str {
     RELAY_CODE

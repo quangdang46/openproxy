@@ -140,7 +140,6 @@ fn process_turn(turn: &mut Value) -> Result<(), String> {
     Ok(())
 }
 
-/// Port of `postProcessForVertex` (`openai-to-vertex.js:12`).
 fn post_process_for_vertex(body: &mut Value) -> Result<(), String> {
     // `if (!body?.contents) return body;` — `?.` yields undefined on
     // null/undefined; reads on other primitives yield undefined too.
@@ -206,7 +205,6 @@ fn post_process_for_vertex(body: &mut Value) -> Result<(), String> {
     Ok(())
 }
 
-/// Port of `openaiToVertexRequest` (`openai-to-vertex.js:37`).
 pub fn openai_to_vertex_request_value(
     model: Value,
     body: Value,

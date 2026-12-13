@@ -4,7 +4,7 @@
 //!
 //! Oracle state: flat `modelLock_<model>` / `modelLock___all` expiry
 //! fields plus `rateLimitedUntil` / `backoffLevel` on the connection
-//! record (`open-sse/services/accountFallback.js:87-135`), written
+//! record, written
 //! through the connection JSON blob. That survives restart only as
 //! long as every writer remembers to patch the blob, and selection
 //! code has to re-scan JSON per connection.

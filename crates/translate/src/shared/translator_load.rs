@@ -6,7 +6,7 @@
 
 use serde_json::{Value, json};
 
-/// `allowedFiles` (`route.js:12`).
+/// `allowedFiles`.
 pub const ALLOWED_FILES: &[&str] = &[
     "1_req_client.json",
     "2_req_source.json",
@@ -18,7 +18,7 @@ pub const ALLOWED_FILES: &[&str] = &[
     "7_res_client.json",
 ];
 
-/// GET pre-checks (`route.js:8-22`): `{"success": false, "error": …}`
+/// GET pre-checks: `{"success": false, "error": …}`
 /// (HTTP 400) or `null` when the file may be read. Mirrors the JS
 /// `!file` falsy check (empty string counts as missing).
 pub fn load_precheck(file: Option<&str>) -> Option<Value> {
@@ -31,7 +31,7 @@ pub fn load_precheck(file: Option<&str>) -> Option<Value> {
     }
 }
 
-/// Default translator logs dir (`route.js:24`):
+/// Default translator logs dir:
 /// `<cwd>/logs/translator`.
 pub fn default_logs_dir() -> std::path::PathBuf {
     std::env::current_dir()
@@ -40,7 +40,7 @@ pub fn default_logs_dir() -> std::path::PathBuf {
         .join("translator")
 }
 
-/// GET handler over an explicit directory (`route.js:8-35`):
+/// GET handler over an explicit directory:
 /// pre-check failure and a missing file return the `{success:
 /// false, error}` envelope as `Ok`; only an unexpected IO failure
 /// is an `Err` (JS 500).
@@ -57,7 +57,7 @@ pub fn get_from(dir: &std::path::Path, file: &str) -> Result<Value, String> {
     }
 }
 
-/// GET handler (`route.js:8-35`): reads `request["file"]` (or
+/// GET handler: reads `request["file"]` (or
 /// `request["query"]["file"]`) out of the default logs dir.
 pub async fn get(request: Value) -> Result<Value, String> {
     let file = request

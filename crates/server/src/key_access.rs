@@ -57,7 +57,7 @@ use crate::models_routes::restricted_key_allow;
 
 /// `?key=` value from the request URI (last-resort client-key
 /// spelling, keyAccess.js:38-49), percent-decoded exactly as the
-/// guard decodes it (oracle `URLSearchParams`): `sk%2D…` is the
+/// guard decodes it: `sk%2D…` is the
 /// same key as `sk-…`, so a restricted key cannot hide behind an
 /// encoded spelling.
 pub(crate) fn query_key_owned(uri: &Uri) -> Option<String> {

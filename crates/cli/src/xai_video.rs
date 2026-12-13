@@ -201,7 +201,6 @@ fn redact_bearer(units: &[u16]) -> Vec<u16> {
     out
 }
 
-/// Port of `sanitizeText` (`cli/src/cli/commands/xaiVideo.js:46`).
 pub fn sanitize_text_value(text: Value) -> Result<Value, String> {
     // `String(text ?? "")` — null/undefined -> "".
     let source = if text.is_null() || js_values::js::is_undefined(&text) {
@@ -212,7 +211,7 @@ pub fn sanitize_text_value(text: Value) -> Result<Value, String> {
     Ok(js_values::js::utf16_string(&redact_bearer(&source)))
 }
 
-/// `sanitizeText` (`cli/src/cli/commands/xaiVideo.js`) — replaces every
+/// `sanitizeText` — replaces every
 /// `/Bearer\s+[A-Za-z0-9._~+/=-]{8,}/gi` match with `"Bearer [redacted]"`.
 ///
 /// The JS original coerces `String(text ?? "")` first; the typed API

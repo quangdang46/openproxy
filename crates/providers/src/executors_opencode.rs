@@ -2,10 +2,10 @@
 
 use serde_json::Value;
 
-/// `MAX_SESSION_LENGTH = 256` (`opencode.js:23`).
+/// `MAX_SESSION_LENGTH = 256`.
 pub const MAX_SESSION_LENGTH: usize = 256;
 
-/// `hasValidOpencodeVersion(ua)` (`opencode.js:67`):
+/// `hasValidOpencodeVersion(ua)`:
 /// `^opencode/[a-z0-9-]+/(\d+)\.\d+\.\d+/[a-z0-9-]+$` (i) with
 /// major ≥ 2.
 pub fn has_valid_opencode_version(ua: &Value) -> bool {
@@ -57,7 +57,7 @@ pub fn has_valid_opencode_version(ua: &Value) -> bool {
         || major.unwrap().parse::<i64>().is_ok_and(|n| n >= 2)
 }
 
-/// `descendingTimeHex(time, counterValue)` (`opencode.js:95`):
+/// `descendingTimeHex(time, counterValue)`:
 /// `~((time * 0x1000 + counter) & (2^48 - 1))` as 12 hex chars.
 pub fn descending_time_hex(time: u64, counter_value: u64) -> String {
     let masked = (time.wrapping_mul(0x1000).wrapping_add(counter_value)) & ((1u64 << 48) - 1);
@@ -80,7 +80,7 @@ pub fn is_opencode_session_id(s: &str) -> bool {
         && bytes[12..].iter().all(|b| b.is_ascii_alphanumeric())
 }
 
-/// `normalizeSession(value)` (`opencode.js:146`): trimmed string
+/// `normalizeSession(value)`: trimmed string
 /// of length ≤ 256 (JS UTF-16 units), else `None`.
 pub fn normalize_session(value: &Value) -> Option<String> {
     let s = value.as_str()?;

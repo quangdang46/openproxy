@@ -348,7 +348,6 @@ fn strict_string_eq(v: &Value, s: &str) -> bool {
 // Ports
 // ---------------------------------------------------------------------------
 
-/// Port of `t` (`gitbook/constants/docsConfig.js:217`).
 pub fn t(lang: serde_json::Value, key: serde_json::Value) -> Result<serde_json::Value, String> {
     let tr = translations();
     let lang_key = prop_key(&lang);
@@ -373,7 +372,6 @@ pub fn t(lang: serde_json::Value, key: serde_json::Value) -> Result<serde_json::
     Ok(key)
 }
 
-/// Port of `getNavigation` (`gitbook/constants/docsConfig.js:222`).
 pub fn get_navigation(lang: serde_json::Value) -> Result<serde_json::Value, String> {
     let nav = nav_structure();
     let sections = nav.as_array().cloned().unwrap_or_default();
@@ -406,13 +404,11 @@ pub fn get_navigation(lang: serde_json::Value) -> Result<serde_json::Value, Stri
     Ok(Value::Array(out))
 }
 
-/// Port of `isValidLang` (`gitbook/constants/languages.js:13`).
 pub fn is_valid_lang(code: serde_json::Value) -> Result<serde_json::Value, String> {
     let ok = lang_codes().iter().any(|c| strict_string_eq(&code, c));
     Ok(Value::Bool(ok))
 }
 
-/// Port of `getLanguage` (`gitbook/constants/languages.js:17`).
 pub fn get_language(code: serde_json::Value) -> Result<serde_json::Value, String> {
     let langs = languages();
     let arr = langs.as_array().cloned().unwrap_or_default();
@@ -433,10 +429,10 @@ pub fn get_language(code: serde_json::Value) -> Result<serde_json::Value, String
 // `isValidLang` itself is already ported in `rust/gitbook-constants`
 // (`is_valid_lang`) — the verdict is provided by `valid_lang`.
 
-/// `DEFAULT_LANG` (`gitbook/constants/languages.js:9`).
+/// `DEFAULT_LANG`.
 pub const DEFAULT_LANG: &str = "en";
 
-/// `loadContent` lang resolution (`content.js:15`): invalid
+/// `loadContent` lang resolution: invalid
 /// `lang` falls back to the default. `lang` arrives as a JSON
 /// value (JS `isValidLang(lang)` also go-false for non-strings via
 /// the already-ported Rust helper).
@@ -449,7 +445,7 @@ pub fn resolve_lang(lang: &Value, valid_lang: bool) -> String {
     }
 }
 
-/// Sort key for one slug entry (`content.js:34-35`): the
+/// Sort key for one slug entry: the
 /// `/`-joined relative path with `.md` stripped, index excluded.
 pub fn slug_of(relative_path: &str) -> Option<Vec<String>> {
     if relative_path == "index.md" {
@@ -459,7 +455,7 @@ pub fn slug_of(relative_path: &str) -> Option<Vec<String>> {
     Some(stripped.split('/').map(str::to_string).collect())
 }
 
-/// `getAllSlugs` ordering shape (`content.js:21-42`) over
+/// `getAllSlugs` ordering shape over
 /// already-walked relative paths: directories recurse in readdir
 /// order — the caller keeps that order; here we preserve input
 /// order, drop non-`.md`/`index.md`, and split on `/`.
@@ -471,7 +467,7 @@ pub fn slugs_from(relative_paths: &[String]) -> Vec<Value> {
         .collect()
 }
 
-/// `loadContent` slug normalisation (`content.js:16`): array
+/// `loadContent` slug normalisation: array
 /// slugs join with `/`, string slugs pass through.
 pub fn slug_path(slug: &Value) -> String {
     match slug {
@@ -518,12 +514,12 @@ fn confined_md_path(lang_dir: &std::path::Path, slug: &str) -> Option<std::path:
     Some(path)
 }
 
-/// Default content root (`content.js:5`): `cwd()/content`.
+/// Default content root: `cwd/content`.
 fn content_root() -> std::path::PathBuf {
     std::env::current_dir().unwrap_or_default().join("content")
 }
 
-/// Port of `loadContent` (`content.js:14`) against an explicit root:
+/// Port of `loadContent` against an explicit root:
 /// resolve lang via `resolve_lang` + `is_valid_lang_typed`, slug
 /// defaults to `index`, try `<root>/<lang>/<slug>.md` then the
 /// default-lang fallback (confined the same way). Missing (or
@@ -547,12 +543,12 @@ pub fn load_content_with_root(
     }
 }
 
-/// Port of `loadContent` (`content.js:14`) against `cwd()/content`.
+/// Port of `loadContent` against `cwd/content`.
 pub fn load_content(lang: Value, slug: Option<String>) -> Result<Value, String> {
     load_content_with_root(&content_root(), lang, slug)
 }
 
-/// Recursive walk for `getAllSlugs` (`content.js:25`): `read_dir`
+/// Recursive walk for `getAllSlugs`: `read_dir`
 /// iteration order, recursing into directories as encountered,
 /// collecting `.md` files that are not `index.md` as path segments.
 fn walk_slugs(dir: &std::path::Path, segments: &[String], out: &mut Vec<Value>) {
@@ -575,7 +571,7 @@ fn walk_slugs(dir: &std::path::Path, segments: &[String], out: &mut Vec<Value>) 
     }
 }
 
-/// Port of `getAllSlugs` (`content.js:21`) against an explicit root:
+/// Port of `getAllSlugs` against an explicit root:
 /// missing `lang` dir yields an empty array. `lang` is used verbatim
 /// (the JS default parameter only applies when omitted).
 pub fn get_all_slugs_with_root(
@@ -595,7 +591,7 @@ pub fn get_all_slugs_with_root(
     Ok(Value::Array(out))
 }
 
-/// Port of `getAllSlugs` (`content.js:21`) against `cwd()/content`.
+/// Port of `getAllSlugs` against `cwd/content`.
 pub fn get_all_slugs(lang: Option<Value>) -> Result<Value, String> {
     get_all_slugs_with_root(&content_root(), lang)
 }
@@ -603,7 +599,7 @@ pub fn get_all_slugs(lang: Option<Value>) -> Result<Value, String> {
 // ===== typed API from `rust/gitbook-constants/src/lib.rs` (real-Rust port) =====
 use serde::Serialize;
 
-/// One entry of the JS `LANGUAGES` const (`languages.js`).
+/// One entry of the JS `LANGUAGES` const.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct Language {
     pub code: &'static str,
@@ -612,7 +608,7 @@ pub struct Language {
     pub flag: &'static str,
 }
 
-/// The JS `LANGUAGES` const (`languages.js`).
+/// The JS `LANGUAGES` const.
 pub const LANGUAGES: &[Language] = &[
     Language {
         code: "en",
@@ -769,7 +765,6 @@ fn gbc_strict_string_eq(v: &Value, s: &str) -> bool {
 // Typed API
 // ---------------------------------------------------------------------------
 
-/// Port of `t` (`gitbook/constants/docsConfig.js:217`).
 ///
 /// `TRANSLATIONS[lang]?.[key] || TRANSLATIONS[DEFAULT_LANG][key] || key`.
 /// Returns the matched translation, else the *original* `key` argument
@@ -813,7 +808,7 @@ pub struct NavSection {
     pub items: Vec<NavItem>,
 }
 
-/// Port of `getNavigation` (`gitbook/constants/docsConfig.js:222`):
+/// Port of `getNavigation`:
 /// `NAV_STRUCTURE.map(section => ({ key, title: t_typed(lang, key), items:
 /// items.map(item => ({ key, slug, title: t_typed(lang, key) })) }))`.
 pub fn get_navigation_typed(lang: &Value) -> Vec<NavSection> {
@@ -861,13 +856,13 @@ fn title_of(v: Value) -> String {
     }
 }
 
-/// Port of `isValidLang` (`gitbook/constants/languages.js:13`):
+/// Port of `isValidLang`:
 /// `LANG_CODES.includes(code)` — strict string equality, no coercion.
 pub fn is_valid_lang_typed(code: &Value) -> bool {
     LANGUAGES.iter().any(|l| gbc_strict_string_eq(code, l.code))
 }
 
-/// Port of `getLanguage` (`gitbook/constants/languages.js:17`): the
+/// Port of `getLanguage`: the
 /// matching `LANGUAGES` entry, or the first (`en`) entry as fallback.
 pub fn get_language_typed(code: &Value) -> Language {
     LANGUAGES

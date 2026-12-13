@@ -546,7 +546,6 @@ fn pow_core(prefix_units: &[u16], target: &[u8; 32], difficulty: f64) -> i64 {
     -1
 }
 
-/// Port of `findDeepSeekPowNonce` (`open-sse/lib/deepseek-pow-hash.js:92`).
 pub fn find_deep_seek_pow_nonce(
     prefix: Value,
     challenge: Value,
@@ -573,7 +572,6 @@ const MAX_DIFFICULTY: i64 = 250_000;
 const MAX_SALT_LENGTH: usize = 1024;
 const ALGORITHM: &str = "DeepSeekHashV1";
 
-/// Port of `solveDeepSeekPow` (`open-sse/lib/deepseek-pow.js:150`).
 pub fn solve_deep_seek_pow(
     algorithm: Value,
     challenge: Value,

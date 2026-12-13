@@ -1,4 +1,4 @@
-//! Authentication domain for OpenProxy (ported from 9Router).
+//! Authentication domain for OpenProxy.
 //!
 //! Modules by concern, not by former micro-crate:
 //! - [`constants`] — OAuth client metadata / AWS region.

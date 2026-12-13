@@ -26,7 +26,6 @@ fn js_truthy(v: &Value) -> bool {
     }
 }
 
-/// Port of `asRecord` (`open-sse/translator/deepseekWebToolBinding.js:17`).
 pub fn as_record(value: Value) -> Result<Value, String> {
     Ok(match value {
         Value::Object(_) => value,
@@ -34,8 +33,6 @@ pub fn as_record(value: Value) -> Result<Value, String> {
     })
 }
 
-/// Port of `hasMalformedDeepSeekToolMarkup`
-/// (`open-sse/translator/deepseekWebToolBinding.js:109`).
 pub fn has_malformed_deep_seek_tool_markup(text: Value) -> Result<Value, String> {
     let Value::String(s) = &text else {
         return Ok(Value::Bool(false));
@@ -47,8 +44,6 @@ pub fn has_malformed_deep_seek_tool_markup(text: Value) -> Result<Value, String>
     Ok(Value::Bool(RE_DSML.is_match(s) || RE_TOOL_TAG.is_match(s)))
 }
 
-/// Port of `hasMalformedDeepSeekToolIntent`
-/// (`open-sse/translator/deepseekWebToolBinding.js:119`).
 pub fn has_malformed_deep_seek_tool_intent(
     text: Value,
     requested_tools: Value,

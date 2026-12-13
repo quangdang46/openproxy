@@ -3,7 +3,7 @@
 //! Account selection with persistent failure locks/cooldowns.
 //!
 //! Oracle: `filterAvailableAccounts` + `isModelLockActive` +
-//! `buildModelLockUpdate` (`open-sse/services/accountFallback.js`),
+//! `buildModelLockUpdate`,
 //! where lock state lived in flat `modelLock_*` fields on the
 //! connection JSON and every caller had to patch the blob back.
 //! Here the lock state is the `accountLocks` table

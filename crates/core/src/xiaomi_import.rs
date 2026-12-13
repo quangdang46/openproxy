@@ -8,7 +8,7 @@
 
 use serde_json::{Value, json};
 
-/// `getCandidatePaths()` (`route.js:25-47`) with `platform`/`env`
+/// `getCandidatePaths` with `platform`/`env`
 /// as parameters (JS reads `process.platform`/`process.env.APPDATA`).
 /// Paths use `/` joining here; the JS `path.join` separator is
 /// platform-defined and the caller maps if needed.
@@ -29,7 +29,7 @@ pub fn candidate_paths(home: &str, platform: &str, appdata: Option<&str>) -> Vec
     paths
 }
 
-/// Not-found error body (`route.js:67-72`): candidates joined by `\n`.
+/// Not-found error body: candidates joined by `\n`.
 pub fn not_found_body(candidates: &[String]) -> Value {
     json!({
         "found": false,
@@ -102,12 +102,12 @@ pub fn shape_found_response(auth: &Value, source: &str, pass_token: Option<&Valu
     })
 }
 
-/// Invalid-JSON / missing-key error bodies (`route.js:79-91`).
+/// Invalid-JSON / missing-key error bodies.
 pub fn invalid_json_body() -> Value {
     json!({"found": false, "error": "auth.json is not valid JSON. Please sign in to Xiaomi MiMo Desktop again."})
 }
 
-/// GET handler (`route.js`) over an explicit home/platform seam.
+/// GET handler over an explicit home/platform seam.
 /// `pass_token` is the Desktop cookie-store read result (injected;
 /// the cookie DB read itself is platform keychain IO owned by the
 /// mimo provider slice) — `None` mirrors the oracle's non-fatal

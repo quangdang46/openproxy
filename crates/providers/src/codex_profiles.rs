@@ -51,7 +51,7 @@ fn body_str<'a>(request: &'a Value, key: &str) -> Option<&'a str> {
     request.get(key).and_then(Value::as_str)
 }
 
-/// `isValidProfileName(name)` (`route.js:10`):
+/// `isValidProfileName(name)`:
 /// `/^[a-zA-Z0-9_-]+$/`, length ≤ 64, not `"config"` (any case).
 pub fn is_valid_profile_name(name: &Value) -> bool {
     let Some(s) = name.as_str() else {
@@ -66,7 +66,7 @@ pub fn is_valid_profile_name(name: &Value) -> bool {
     // makes the byte count equal for every passing string.
 }
 
-/// `isValidModel(model)` (`route.js:14`): non-blank trimmed,
+/// `isValidModel(model)`: non-blank trimmed,
 /// length ≤ 256, no CR/LF/quote.
 pub fn is_valid_model(model: &Value) -> bool {
     let Some(s) = model.as_str() else {
@@ -77,7 +77,7 @@ pub fn is_valid_model(model: &Value) -> bool {
         && !s.bytes().any(|b| matches!(b, b'\r' | b'\n' | b'"'))
 }
 
-/// GET (`route.js`): list `~/.codex/*.config.toml` profiles; a missing
+/// GET: list `~/.codex/*.config.toml` profiles; a missing
 /// dir yields an empty list. Per-file read failures keep the profile
 /// with an empty model, matching the JS.
 pub async fn get() -> Result<Value, String> {
@@ -118,7 +118,7 @@ pub async fn get() -> Result<Value, String> {
     Ok(json!({"profiles": profiles}))
 }
 
-/// POST (`route.js`): create/update `~/.codex/<name>.config.toml`.
+/// POST: create/update `~/.codex/<name>.config.toml`.
 pub async fn post(request: Value) -> Result<Value, String> {
     let clean_name = body_str(&request, "name")
         .map(|s| s.trim().to_lowercase())
@@ -145,7 +145,7 @@ pub async fn post(request: Value) -> Result<Value, String> {
     }))
 }
 
-/// DELETE (`route.js`): remove `~/.codex/<name>.config.toml`.
+/// DELETE: remove `~/.codex/<name>.config.toml`.
 pub async fn delete(request: Value) -> Result<Value, String> {
     let clean_name = body_str(&request, "name")
         .map(|s| s.trim().to_lowercase())

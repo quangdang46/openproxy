@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 /// `STREAM_STALL_TIMEOUT_MS` default (`runtimeConfig.js:55`,
 /// env-overridable in JS — the override is a call-site parameter).
 pub const STREAM_STALL_TIMEOUT_MS: i64 = 360 * 1000;
-/// Disconnect abort delay (`streamHandler.js:49-51`).
+/// Disconnect abort delay.
 pub const DISCONNECT_ABORT_DELAY_MS: i64 = 500;
 
 /// `${symbol} ${provider}/{model} · ${status} · ${durationMs}ms`

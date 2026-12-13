@@ -25,17 +25,17 @@ fn js_string(v: &Value) -> String {
     }
 }
 
-/// GET success envelope (`route.js:14`): `{aliases}` passthrough.
+/// GET success envelope: `{aliases}` passthrough.
 pub fn aliases_body(aliases: &Value) -> Value {
     json!({"aliases": aliases})
 }
 
-/// GET catch body (`route.js:17`).
+/// GET catch body.
 pub fn fetch_error_body() -> (u16, Value) {
     (500, json!({"error": "Failed to fetch aliases"}))
 }
 
-/// PUT validation (`route.js:26-28`): `!tool || !mappings ||
+/// PUT validation: `!tool || !mappings ||
 /// typeof mappings !== "object"` — JS `typeof null === "object"`,
 /// so null mappings pass this gate exactly as in JS.
 pub fn validate_put_input(body: &Value) -> Result<(String, Value), (u16, Value)> {
@@ -56,7 +56,7 @@ pub fn validate_put_input(body: &Value) -> Result<(String, Value), (u16, Value)>
     Ok((tool, mappings.cloned().unwrap_or(Value::Null)))
 }
 
-/// DNS gate (`route.js:31-37`): verdict over the already-read
+/// DNS gate: verdict over the already-read
 /// MITM status (`dnsStatus[tool]` truthiness).
 pub fn dns_gate(tool: &str, dns_status: &Value) -> Result<(), (u16, Value)> {
     let ok = dns_status.get(tool).is_some_and(|v| truthy(Some(v)));
@@ -70,7 +70,7 @@ pub fn dns_gate(tool: &str, dns_status: &Value) -> Result<(), (u16, Value)> {
     }
 }
 
-/// Mapping filter (`route.js:39-44`): keeps entries whose model
+/// Mapping filter: keeps entries whose model
 /// trims non-empty; stored value is the trimmed string.
 /// Non-object mappings yield `{}` here (JS `Object.entries(null)`
 /// throws into the route catch → save-error 500).
@@ -89,7 +89,7 @@ pub fn filter_mappings(mappings: &Value) -> Value {
     Value::Object(out)
 }
 
-/// PUT catch body (`route.js:51`).
+/// PUT catch body.
 pub fn save_error_body() -> (u16, Value) {
     (500, json!({"error": "Failed to save aliases"}))
 }

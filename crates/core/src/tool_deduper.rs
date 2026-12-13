@@ -378,7 +378,7 @@ fn clean_stripped_tool_references(
     edits
 }
 
-/// Port of `dedupeTools` (`open-sse/utils/toolDeduper.js`) — the typed
+/// The typed
 /// domain version returning `{ tools, stripped, edits }` in one struct.
 ///
 /// `opts` is `None` for the JS `opts = {}` default (`undefined`/absent).
@@ -879,7 +879,7 @@ fn dedupe(tools: &Value, opts_in: &Value) -> Result<(Value, Value, Vec<Value>), 
     Ok((Value::Array(out_tools), Value::Array(stripped_items), edits))
 }
 
-/// Port of `dedupeTools` (`open-sse/utils/toolDeduper.js:80`) — parity shape
+/// Parity shape
 /// `{ tools, stripped }` (edits dropped; the JS adapter uses the `*Edits`
 /// export and replays them).
 pub fn dedupe_tools_value(tools: Value, opts: Value) -> Result<Value, String> {

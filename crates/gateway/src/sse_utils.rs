@@ -82,7 +82,7 @@ fn js_number_to_string(n: f64) -> String {
 
 /// Format a thinking intent for the request log line.
 ///
-/// Port of `fmtThink` (`src/sse/utils/logger.js:47`). `None` is the JS
+/// Port of `fmtThink`. `None` is the JS
 /// `null`/`undefined` intent or an unrecognized mode; `Some` is the
 /// display label (`"off"`, `"auto"`, `"{n}k"`, raw budget, or the level
 /// label verbatim).
@@ -107,7 +107,7 @@ pub fn fmt_think(intent: Option<&ThinkMode>) -> Option<String> {
 /// Mask an API key for logs: `"<first4 UTF-16 units>...<last4>"`, or
 /// `"***"` when shorter than 8 UTF-16 code units.
 ///
-/// Port of `maskKey` (`src/sse/utils/logger.js:114`). Slicing is on
+/// Port of `maskKey`. Slicing is on
 /// UTF-16 code units like JS `String#slice`/`length`; a slice boundary
 /// inside a surrogate pair degrades to U+FFFD via `from_utf16_lossy`,
 /// matching the scaffold's behavior (JS would emit a lone surrogate —

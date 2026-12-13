@@ -1,7 +1,6 @@
 #![forbid(unsafe_code)]
 
-//! Malformed-input depth guard for JSON request bodies (round-7
-//! security sweep).
+//! Malformed-input depth guard for JSON request bodies.
 //!
 //! Every crate in this workspace enables serde_json's
 //! `unbounded_depth` feature (needed by the recorded parity corpora),

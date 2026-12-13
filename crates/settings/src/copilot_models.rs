@@ -127,7 +127,7 @@ fn iter_items(raw: &Value) -> Result<&[Value], String> {
 /// policy-enabled, deduplicated `{id, name}` entries.
 ///
 /// Port of the private `expandCatalog`
-/// (`open-sse/services/copilotModels.js`). `raw` is the decoded `data`
+/// `raw` is the decoded `data`
 /// array (or any iterable the JS original accepted).
 pub fn expand_catalog(raw: &Value) -> Result<Vec<CopilotModel>, String> {
     let items = iter_items(raw)?;

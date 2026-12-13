@@ -6,7 +6,7 @@
 use serde_json::{Value, json};
 use sha1::{Digest, Sha1};
 
-/// `LINUX_CERT_PATHS` (`install.js:11`).
+/// `LINUX_CERT_PATHS`.
 pub const LINUX_CERT_PATHS: &[(&str, &str)] = &[
     ("/usr/local/share/ca-certificates", "update-ca-certificates"),
     (
@@ -17,10 +17,10 @@ pub const LINUX_CERT_PATHS: &[(&str, &str)] = &[
     ("/etc/pki/trust/anchors", "update-ca-certificates"),
 ];
 
-/// `ROOT_CA_CN` (`install.js:30`).
+/// `ROOT_CA_CN`.
 pub const ROOT_CA_CN: &str = "9Router MITM Root CA";
 
-/// `getLinuxCertConfig` selection (`install.js:21`): first config
+/// `getLinuxCertConfig` selection: first config
 /// whose `dir` exists, else the Debian default (`[0]`). Existence
 /// is probed by the caller (fs IO stays JS).
 pub fn linux_cert_config(existing_dirs: &[&str]) -> Value {
@@ -32,7 +32,7 @@ pub fn linux_cert_config(existing_dirs: &[&str]) -> Value {
     json!({"dir": LINUX_CERT_PATHS[0].0, "cmd": LINUX_CERT_PATHS[0].1})
 }
 
-/// `getCertFingerprint` formatting (`install.js:33`): strip PEM
+/// `getCertFingerprint` formatting: strip PEM
 /// armour and whitespace, base64-decode, SHA1, uppercase hex
 /// grouped in byte pairs joined by `:`.
 pub fn cert_fingerprint_from_pem(pem: &str) -> String {

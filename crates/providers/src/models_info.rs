@@ -2,7 +2,7 @@
 
 use serde_json::{Value, json};
 
-/// `KIND_ENDPOINT` (`route.js:6`).
+/// `KIND_ENDPOINT`.
 pub fn kind_endpoint(kind: &str) -> Option<&'static str> {
     Some(match kind {
         "llm" | "imageToText" => "/v1/chat/completions",
@@ -16,7 +16,7 @@ pub fn kind_endpoint(kind: &str) -> Option<&'static str> {
     })
 }
 
-/// `TTS_VOICES_API` (`route.js:16`).
+/// `TTS_VOICES_API`.
 pub fn tts_voices_api(provider_id: &str) -> bool {
     matches!(
         provider_id,
@@ -25,7 +25,7 @@ pub fn tts_voices_api(provider_id: &str) -> bool {
 }
 
 /// `buildInfo({alias, providerId, model, kind, providerInfo})`
-/// (`route.js:18`). Optional model fields are copied only when
+/// Optional model fields are copied only when
 /// truthy, matching the JS guards.
 pub fn build_info(
     alias: &str,

@@ -4,7 +4,7 @@
 //! `src/shared/utils/ssrfGuard.js`: `assertPublicUrl`,
 //! `assertPublicUrlResolved`, `fetchPublic`).
 //!
-//! Round-3 hardened `crates/server/src/v1_extra_routes.rs` with
+//! Hardened `crates/server/src/v1_extra_routes.rs` with
 //! resolve-validate-pin per redirect hop. This module is the shared
 //! core version (server depends on core) closing the residuals that
 //! audit found in that copy:
@@ -52,7 +52,7 @@
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::time::Duration;
 
-/// Blocked (non-global) IP ranges: oracle set (`ssrfGuard.js:31-40`)
+/// Blocked (non-global) IP ranges: oracle set
 /// plus the full IANA special-purpose registries. Anything not
 /// globally routable is blocked; only ordinary unicast passes.
 pub fn is_blocked_ip(ip: IpAddr) -> bool {
@@ -190,7 +190,7 @@ pub fn is_blocked_host(host: &str) -> bool {
         || host.parse::<IpAddr>().is_ok_and(is_blocked_ip)
 }
 
-/// `assertPublicUrl` (`ssrfGuard.js:158`): literal host checks only.
+/// `assertPublicUrl`: literal host checks only.
 pub fn assert_public_url(target: &str) -> Result<(), String> {
     let host = canonical_host(target)?;
     if is_blocked_host(&host) {

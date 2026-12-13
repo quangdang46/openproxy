@@ -487,7 +487,6 @@ fn bases_obj(b: &RegionBasesEngine) -> Value {
     Value::Object(m)
 }
 
-/// Port of `qoderRegionBases` (`open-sse/shared/qoder/constants.js:42`).
 pub fn qoder_region_bases_value(region: Value) -> Result<Value, String> {
     match region_kind_value(&region) {
         RegionKindEngine::Proto => {
@@ -500,7 +499,6 @@ pub fn qoder_region_bases_value(region: Value) -> Result<Value, String> {
     }
 }
 
-/// Port of `qoderRegionOf` (`open-sse/shared/qoder/constants.js:47`).
 pub fn qoder_region_of_value(provider_id: Value) -> Result<Value, String> {
     let out = if provider_id == Value::String("qoder-cn".into()) {
         CN_ENGINE
@@ -518,7 +516,6 @@ fn member_value<'a>(
     bases_for_value(kind).map(f)
 }
 
-/// Port of `qoderOpenApiBase` (`open-sse/shared/qoder/constants.js:61`).
 pub fn qoder_open_api_base_value(region: Value) -> Result<Value, String> {
     match member_value(&region_kind_value(&region), |b| b.open_api) {
         Some(s) => Ok(Value::String(s.into())),
@@ -526,28 +523,24 @@ pub fn qoder_open_api_base_value(region: Value) -> Result<Value, String> {
     }
 }
 
-/// Port of `qoderDeviceTokenUrl` (`open-sse/shared/qoder/constants.js:64`).
 pub fn qoder_device_token_url_value(region: Value) -> Result<Value, String> {
     let kind = region_kind_value(&region);
     let base = member_value(&kind, |b| b.open_api).unwrap_or("undefined");
     Ok(Value::String(format!("{base}/api/v1/deviceToken/poll")))
 }
 
-/// Port of `qoderUserInfoUrl` (`open-sse/shared/qoder/constants.js:67`).
 pub fn qoder_user_info_url_value(region: Value) -> Result<Value, String> {
     let kind = region_kind_value(&region);
     let base = member_value(&kind, |b| b.open_api).unwrap_or("undefined");
     Ok(Value::String(format!("{base}/api/v1/userinfo")))
 }
 
-/// Port of `qoderQuotaUsageUrl` (`open-sse/shared/qoder/constants.js:70`).
 pub fn qoder_quota_usage_url_value(region: Value) -> Result<Value, String> {
     let kind = region_kind_value(&region);
     let base = member_value(&kind, |b| b.open_api).unwrap_or("undefined");
     Ok(Value::String(format!("{base}/api/v2/quota/usage")))
 }
 
-/// Port of `qoderRefreshTokenUrl` (`open-sse/shared/qoder/constants.js:73`).
 pub fn qoder_refresh_token_url_value(region: Value) -> Result<Value, String> {
     let kind = region_kind_value(&region);
     let base = member_value(&kind, |b| b.center).unwrap_or("undefined");
@@ -556,7 +549,6 @@ pub fn qoder_refresh_token_url_value(region: Value) -> Result<Value, String> {
     )))
 }
 
-/// Port of `qoderLoginUrl` (`open-sse/shared/qoder/constants.js:76`).
 pub fn qoder_login_url_value(region: Value) -> Result<Value, String> {
     match member_value(&region_kind_value(&region), |b| b.login) {
         Some(s) => Ok(Value::String(s.into())),
@@ -564,7 +556,6 @@ pub fn qoder_login_url_value(region: Value) -> Result<Value, String> {
     }
 }
 
-/// Port of `qoderWebsiteUrl` (`open-sse/shared/qoder/constants.js:79`).
 pub fn qoder_website_url_value(region: Value) -> Result<Value, String> {
     match member_value(&region_kind_value(&region), |b| b.website) {
         Some(s) => Ok(Value::String(s.into())),
@@ -572,21 +563,18 @@ pub fn qoder_website_url_value(region: Value) -> Result<Value, String> {
     }
 }
 
-/// Port of `qoderJobTokenExchangeUrl` (`open-sse/shared/qoder/constants.js:91`).
 pub fn qoder_job_token_exchange_url_value(region: Value) -> Result<Value, String> {
     let kind = region_kind_value(&region);
     let base = member_value(&kind, |b| b.open_api).unwrap_or("undefined");
     Ok(Value::String(format!("{base}/api/v1/jobToken/exchange")))
 }
 
-/// Port of `qoderModelListUrl` (`open-sse/shared/qoder/constants.js:100`).
 pub fn qoder_model_list_url_value(region: Value) -> Result<Value, String> {
     let kind = region_kind_value(&region);
     let base = member_value(&kind, |b| b.chat).unwrap_or("undefined");
     Ok(Value::String(format!("{base}/algo/api/v2/model/list")))
 }
 
-/// Port of `qoderInferenceBase` (`open-sse/shared/qoder/constants.js:126`).
 pub fn qoder_inference_base_value(
     credentials: Value,
     region: Option<Value>,
@@ -639,7 +627,6 @@ fn static_model_config_value(key: &str, display_name: &str) -> Value {
     Value::Object(m)
 }
 
-/// Port of `getQoderStaticModelConfig` (`open-sse/shared/qoder/constants.js:227`).
 pub fn get_qoder_static_model_config_value(key: Value) -> Result<Value, String> {
     // `QODER_STATIC_MODEL_CONFIGS[key]` — JS coerces the key via
     // ToPropertyKey, so `["smodel"]` hits "smodel" and the original value is

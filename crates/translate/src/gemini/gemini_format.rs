@@ -1145,7 +1145,6 @@ fn enforce_type_constraints(v: &mut Value) -> Result<(), String> {
 // Exported functions
 // ---------------------------------------------------------------------------
 
-/// Port of `convertOpenAIContentToParts` (`gemini.js:67`).
 pub fn convert_open_ai_content_to_parts_value(
     content: serde_json::Value,
 ) -> Result<serde_json::Value, String> {
@@ -1260,7 +1259,6 @@ pub fn convert_open_ai_content_to_parts_value(
     Ok(Value::Array(parts))
 }
 
-/// Port of `extractTextContent` (`gemini.js:125`).
 pub fn extract_text_content_value(
     content: serde_json::Value,
     separator: Option<String>,
@@ -1295,7 +1293,7 @@ pub fn extract_text_content_value(
     Ok(Value::String(String::new()))
 }
 
-/// Port of `tryParseJSON` (`gemini.js:134`) = `safeParseJSON(str, null)`.
+/// Port of `tryParseJSON` = `safeParseJSON(str, null)`.
 pub fn try_parse_json_value(str: serde_json::Value) -> Result<serde_json::Value, String> {
     let Some(text) = js_string(&str) else {
         return Ok(str);
@@ -1315,7 +1313,6 @@ pub fn try_parse_json_value(str: serde_json::Value) -> Result<serde_json::Value,
     }
 }
 
-/// Port of `cleanJSONSchemaForAntigravity` (`gemini.js:439`).
 pub fn clean_json_schema_for_antigravity_value(
     schema: serde_json::Value,
 ) -> Result<serde_json::Value, String> {
@@ -1346,7 +1343,6 @@ fn reserved_key(key: &str) -> &str {
     if key == "$ref" { "_ref" } else { key }
 }
 
-/// Port of `sanitizeFunctionResponsePayload` (`gemini.js:540`).
 pub fn sanitize_function_response_payload_value(
     value: serde_json::Value,
 ) -> Result<serde_json::Value, String> {
@@ -1437,7 +1433,6 @@ fn is_gemini4_model(model: Option<&Value>) -> bool {
     false
 }
 
-/// Port of `normalizeGeminiContents` (`gemini.js:565`).
 pub fn normalize_gemini_contents_value(
     contents: serde_json::Value,
     model: Option<serde_json::Value>,

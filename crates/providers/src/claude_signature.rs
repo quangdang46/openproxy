@@ -63,7 +63,7 @@ fn node_b64_decode(s: &str) -> Vec<u8> {
 /// Whether the signature carries a Claude `E`/`R` form prefix.
 ///
 /// Port of `hasClaudeSignaturePrefix`
-/// (`open-sse/utils/claudeSignature.js:16`): after trimming and
+/// after trimming and
 /// stripping any `#` cache prefix, the signature must be non-empty and
 /// start with `E` or `R`.
 pub fn has_claude_signature_prefix(raw_signature: &str) -> bool {
@@ -74,7 +74,7 @@ pub fn has_claude_signature_prefix(raw_signature: &str) -> bool {
 /// Whether the signature fully validates as a Claude thinking signature.
 ///
 /// Port of `isValidClaudeSignature`
-/// (`open-sse/utils/claudeSignature.js:22`): empty or over-length
+/// empty or over-length
 /// signatures are invalid; `E`-form requires the first decoded byte to
 /// be [`CLAUDE_SIGNATURE_MARKER`]; `R`-form requires the outer decode to
 /// start with `E` and the inner decode to start with the marker; any
@@ -212,7 +212,6 @@ fn node_b64_decode_value(s: &str) -> Vec<u8> {
     out
 }
 
-/// Port of `hasClaudeSignaturePrefix` (`open-sse/utils/claudeSignature.js:16`).
 pub fn has_claude_signature_prefix_value(raw_signature: Value) -> Result<Value, String> {
     let sig = strip_cache_prefix_value(&raw_signature)?;
     let first = sig.chars().next();
@@ -220,7 +219,6 @@ pub fn has_claude_signature_prefix_value(raw_signature: Value) -> Result<Value, 
     Ok(Value::Bool(ok))
 }
 
-/// Port of `isValidClaudeSignature` (`open-sse/utils/claudeSignature.js:22`).
 pub fn is_valid_claude_signature_value(raw_signature: Value) -> Result<Value, String> {
     let sig = strip_cache_prefix_value(&raw_signature)?;
     if sig.is_empty() || sig.encode_utf16().count() > MAX_CLAUDE_SIGNATURE_LEN_ENGINE {

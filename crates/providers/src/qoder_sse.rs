@@ -219,8 +219,7 @@ fn spread_object(src: Option<&Value>) -> Map<String, Value> {
 
 /// Canonicalize a Qoder/OpenAI usage object.
 ///
-/// Port of `canonicalizeQoderUsage`
-/// (`open-sse/shared/qoder/sse.js`). `usage` is the decoded provider
+/// `usage` is the decoded provider
 /// usage JSON; `None` models the JS `null` return.
 pub fn canonicalize_qoder_usage(usage: &Value) -> Option<CanonicalUsage> {
     // `!usage || typeof usage !== "object" || Array.isArray(usage)` → null.
@@ -487,7 +486,6 @@ fn set_num(out: &mut Map<String, Value>, key: &str, v: f64) {
     out.insert(key.to_string(), js_values::js::number(v));
 }
 
-/// Port of `canonicalizeQoderUsage` (`open-sse/shared/qoder/sse.js:23`).
 pub fn canonicalize_qoder_usage_value(usage: Value) -> Result<Value, String> {
     // `!usage || typeof usage !== "object" || Array.isArray(usage)` → null.
     if !js_truthy_value(&usage)

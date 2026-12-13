@@ -16,7 +16,7 @@ fn js_truthy(v: Option<&Value>) -> bool {
     }
 }
 
-/// Body normalization (`route.js:31-47`): array | `{accounts}` |
+/// Body normalization: array | `{accounts}` |
 /// single object; empty/non-object → `Err("No accounts provided")`.
 pub fn normalize_accounts(body: &Value) -> Result<Vec<Value>, String> {
     let accounts: Option<Vec<Value>> = if body.is_array() {
@@ -35,7 +35,7 @@ pub fn normalize_accounts(body: &Value) -> Result<Vec<Value>, String> {
     }
 }
 
-/// Per-item shaping (`route.js:58-104`): strip server fields,
+/// Per-item shaping: strip server fields,
 /// require string `accessToken`, apply defaults. `jwt_info` is the
 /// `extractCodexAccountInfo` result the caller computed (or `null`).
 /// `expiresAt` needs `now_ms` (JS `Date.now()`), passed in.
@@ -140,7 +140,7 @@ pub async fn post(request: Value) -> Result<Value, String> {
 // `src/app/api/oauth/cursor/import/route.js`; the token validation
 // (`CursorService`) and DB write need DB/network.
 
-/// POST validation (`route.js:17-29`).
+/// POST validation.
 pub fn validate_import_input(body: &Value) -> Result<(String, String), Value> {
     match body.get("accessToken") {
         Some(Value::String(_)) => {}
@@ -164,7 +164,7 @@ pub fn validate_import_input(body: &Value) -> Result<(String, String), Value> {
     ))
 }
 
-/// POST DB-payload shaping (`route.js:43-57`) over caller-supplied
+/// POST DB-payload shaping over caller-supplied
 /// validated fields (token validation + DB write need DB/network).
 /// `expiresAtMs` = `now_ms + tokenData.expiresIn*1000` (`:48`).
 pub fn cursor_build_connection_payload(
@@ -202,7 +202,7 @@ pub fn cursor_build_connection_payload(
     })
 }
 
-/// POST success body (`route.js:59-66`).
+/// POST success body.
 pub fn cursor_import_success_body(connection: &Value) -> Value {
     json!({"success": true, "connection": {
         "id": connection.get("id").cloned().unwrap_or(Value::Null),
@@ -211,7 +211,7 @@ pub fn cursor_import_success_body(connection: &Value) -> Value {
     }})
 }
 
-/// GET instructions body (`route.js:81-99`); `instructions` comes
+/// GET instructions body; `instructions` comes
 /// from `CursorService.getTokenStorageInstructions()` (JS).
 pub fn instructions_body(instructions: &Value) -> Value {
     json!({
@@ -268,7 +268,7 @@ fn trim_str(v: Option<&Value>) -> String {
         .unwrap_or_default()
 }
 
-/// POST input shaping (`route.js:18-21`): `accessToken` (string,
+/// POST input shaping: `accessToken` (string,
 /// trimmed), `userId` (`String(userId).trim()`), `systemId`
 /// (trimmed string or the caller-supplied `randomUUID()` fallback).
 pub fn normalize_import_input(body: &Value, uuid_fallback: &str) -> Value {
@@ -304,14 +304,14 @@ pub async fn post_zed_import(request: Value) -> Result<Value, String> {
 /// UA strings (`route.js:19-21`).
 pub const API_UA: &str = "miNative PC/Normal Windows_NT/10.0.19045 SDKV/1.0.0 DEVT/PC DEVS/Windows APP/miaccount_desktop APPV/0.1.0";
 pub const SSO_UA: &str = "MiClaw/1.0";
-/// Local proxy probe ports (`route.js:22`).
+/// Local proxy probe ports.
 pub const LOCAL_PROXY_PORTS: &[i64] = &[10808, 10809, 7890, 7891, 1080, 1081, 8080, 8888];
-/// `SESSION_TTL_MS` (`mimoLoginSession.js:23`).
+/// `SESSION_TTL_MS`.
 pub const SESSION_TTL_MS: i64 = 15 * 60 * 1000;
-/// `SESSION_COOKIE` (`mimoLoginSession.js:22`).
+/// `SESSION_COOKIE`.
 pub const SESSION_COOKIE: &str = "9r_mimo_login";
 
-/// Region selection (`route.js:73-79`): body region lowercased,
+/// Region selection: body region lowercased,
 /// known clusters only, default `"cn"` (also on parse failure).
 pub fn select_region(body_region: Option<&str>) -> String {
     let r = body_region.unwrap_or("").to_lowercase();
@@ -321,7 +321,7 @@ pub fn select_region(body_region: Option<&str>) -> String {
     }
 }
 
-/// Egress selection (`route.js:87-94`): CN is always direct;
+/// Egress selection: CN is always direct;
 /// otherwise the probe result (parameter) wins when present.
 pub fn select_egress(region: &str, probed: Option<&str>) -> (Option<String>, &'static str) {
     if region == "cn" {
@@ -334,7 +334,7 @@ pub fn select_egress(region: &str, probed: Option<&str>) -> (Option<String>, &'s
     }
 }
 
-/// Credential masking for logs (`route.js:125`):
+/// Credential masking for logs:
 /// `//[^@/]+@` → `//***@`.
 pub fn mask_egress(egress: Option<&str>) -> String {
     match egress {
@@ -353,7 +353,7 @@ pub fn mask_egress(egress: Option<&str>) -> String {
     }
 }
 
-/// Hop-1 502 body (`route.js:100-104`).
+/// Hop-1 502 body.
 pub fn unexpected_me_body(status: i64) -> (u16, Value) {
     (
         502,
@@ -361,7 +361,7 @@ pub fn unexpected_me_body(status: i64) -> (u16, Value) {
     )
 }
 
-/// Hop-2 502 body (`route.js:111-115`).
+/// Hop-2 502 body.
 pub fn unexpected_login_body(status: i64) -> (u16, Value) {
     (
         502,
@@ -369,17 +369,17 @@ pub fn unexpected_login_body(status: i64) -> (u16, Value) {
     )
 }
 
-/// Success body (`route.js:128`).
+/// Success body.
 pub fn xiaomi_success_body(state: &str, page_url: &str, region: &str) -> Value {
     json!({"success": true, "state": state, "pageUrl": page_url, "region": region})
 }
 
-/// Session-cookie options (`route.js:129-134`).
+/// Session-cookie options.
 pub fn session_cookie_options() -> Value {
     json!({"path": "/", "httpOnly": true, "sameSite": "lax", "maxAge": 15 * 60})
 }
 
-/// Catch body (`route.js:138`): message or `"login start failed"`.
+/// Catch body: message or `"login start failed"`.
 pub fn xiaomi_error_body(message: Option<&str>) -> (u16, Value) {
     let m = message
         .filter(|s| !s.is_empty())
@@ -408,7 +408,7 @@ fn truthy(v: Option<&Value>) -> bool {
     }
 }
 
-/// POST validation (`route.js:15-27`): `code`+`codeVerifier`
+/// POST validation: `code`+`codeVerifier`
 /// required, then `provider` ∈ {google, github} (strict includes).
 pub fn validate_exchange_input(body: &Value) -> Result<Value, Value> {
     if !truthy(body.get("code")) || !truthy(body.get("codeVerifier")) {
@@ -428,7 +428,7 @@ pub fn validate_exchange_input(body: &Value) -> Result<Value, Value> {
     )
 }
 
-/// DB payload (`route.js:37-50`): `authMethod` is the raw provider,
+/// DB payload: `authMethod` is the raw provider,
 /// `provider` label is capitalised-first (`charAt(0).toUpperCase() +
 /// slice(1)`). `expiresAtMs` stands in for the `Date.now()` math.
 pub fn kiro_build_connection_payload(
@@ -460,7 +460,7 @@ pub fn kiro_build_connection_payload(
     })
 }
 
-/// Success body (`route.js:53-61`).
+/// Success body.
 pub fn kiro_success_body(connection: &Value) -> Value {
     json!({"success": true, "connection": {
         "id": connection.get("id").cloned().unwrap_or(Value::Null),
@@ -487,7 +487,7 @@ fn trim_trailing_slashes(s: &str) -> String {
     s.trim_end_matches('/').to_string()
 }
 
-/// `getPublicOrigin(request)` (`oidc.js:24`) over explicit inputs:
+/// `getPublicOrigin(request)` over explicit inputs:
 /// env base URL first (no settings layer here), then forwarded
 /// proto/host, then request origin.
 pub fn get_public_origin(
@@ -519,16 +519,16 @@ pub fn get_public_origin(
     request_origin.map(trim_trailing_slashes)
 }
 
-/// Cookie base options (`route.js:36-43`); `secure` is the
+/// Cookie base options; `secure` is the
 /// `shouldUseSecureCookie` verdict passed in.
 pub fn cookie_options(secure: bool) -> Value {
     json!({"httpOnly": true, "secure": secure, "sameSite": "lax", "path": "/", "maxAge": 600})
 }
 
-/// Cookie names set at start (`route.js:44-46`).
+/// Cookie names set at start.
 pub const START_COOKIES: &[&str] = &["oidc_state", "oidc_nonce", "oidc_code_verifier"];
 
-/// Not-configured redirect (`route.js:15`).
+/// Not-configured redirect.
 pub fn not_configured_redirect(origin: &str) -> String {
     format!(
         "{}/login?error=oidc_not_configured",
@@ -536,7 +536,7 @@ pub fn not_configured_redirect(origin: &str) -> String {
     )
 }
 
-/// Error redirect (`route.js:49`).
+/// Error redirect.
 pub fn error_redirect(origin: &str, message: Option<&str>) -> String {
     let msg = message
         .filter(|m| !m.is_empty())

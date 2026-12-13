@@ -17,7 +17,7 @@ static UNICODE_PROPERTY_ESCAPE: LazyLock<Regex> =
 /// `hasUnicodePropertyEscape(pattern)` → `bool`.
 ///
 /// Port of `hasUnicodePropertyEscape`
-/// (`open-sse/utils/codexToolSchema.js`): tests whether a `pattern`
+/// tests whether a `pattern`
 /// string contains a Unicode property escape Codex's validator rejects.
 /// Non-string inputs → `false` (the JS original's `as_str` equivalent).
 pub fn has_unicode_property_escape(pattern: &Value) -> bool {
@@ -43,7 +43,7 @@ pub struct StrippedSchema {
 /// `stripCodexUnsupportedPatterns(schema)` → [`StrippedSchema`].
 ///
 /// Port of the schema walk in `stripCodexUnsupportedPatterns`
-/// (`open-sse/utils/codexToolSchema.js`): recursively drops `pattern`
+/// recursively drops `pattern`
 /// keys whose string value contains a Unicode property escape. A
 /// `properties` object recurses per-property so a property literally
 /// named `"pattern"`/`"properties"` is treated as data, not a keyword.
@@ -148,7 +148,6 @@ fn as_str(v: &Value) -> Option<String> {
     }
 }
 
-/// Port of `hasUnicodePropertyEscape` (`open-sse/utils/codexToolSchema.js:28`).
 pub fn has_unicode_property_escape_value(pattern: Value) -> Result<Value, String> {
     Ok(Value::Bool(match as_str(&pattern) {
         Some(s) => UNICODE_PROPERTY_ESCAPE_ENGINE.is_match(&s),
@@ -199,7 +198,6 @@ fn stats_read_error(stats: &Value) -> Option<String> {
     }
 }
 
-/// Port of `stripNode` (`open-sse/utils/codexToolSchema.js:34`).
 /// Returns `(value, changed, removed_count)`.
 fn strip_node_value(node: &Value, removed: &mut u64) -> (Value, bool) {
     match node {
@@ -291,7 +289,6 @@ fn has_unicode_property_escape_inner(v: &Value) -> bool {
     }
 }
 
-/// Port of `stripCodexUnsupportedPatterns` (`open-sse/utils/codexToolSchema.js:78`).
 /// Returns the stripped schema; replicates the strict-mode TypeError that
 /// `stats.removed++` raises when `stats` is a primitive and a pattern was
 /// removed. The mutation itself is applied by the JS wrapper.

@@ -277,7 +277,7 @@ fn sha256_hex16(s: &str) -> String {
 
 const AUTH_LEASE_MAX_MIN_VALIDITY_MS: i64 = 5 * 60 * 1000;
 
-/// `readCapability(dataDir)` (`minimaxCodeLease.js:99`): trim the
+/// `readCapability(dataDir)`: trim the
 /// capability file; `BROKER_UNAVAILABLE` on read failure or content
 /// that is not `[A-Za-z0-9_-]{43}`.
 pub fn read_capability(data_dir: Value) -> Result<Value, String> {
@@ -404,7 +404,7 @@ fn pipe_roundtrip(endpoint: &str, frame: &[u8]) -> Result<Vec<u8>, String> {
 }
 
 /// `sendRequest` — one length-prefixed JSON frame over the unix socket
-/// or Windows named pipe (`minimaxCodeLease.js:163`).
+/// or Windows named pipe.
 fn send_request(
     endpoint: &str,
     transport: &str,
@@ -444,7 +444,7 @@ fn send_request(
     serde_json::from_str(&text).map_err(|_| "Broker sent a non-JSON frame.".to_string())
 }
 
-/// `assertOk` (`minimaxCodeLease.js:154`): known broker error codes pass
+/// `assertOk`: known broker error codes pass
 /// through with their frozen message; anything else is INTERNAL_ERROR.
 fn assert_ok(response: &Value) -> Result<Value, String> {
     const MESSAGES: &[(&str, &str)] = &[
@@ -526,7 +526,7 @@ fn timeout_or(v: Option<f64>, default_ms: i64) -> i64 {
     }
 }
 
-/// `requestStatus` (`minimaxCodeLease.js:210`).
+/// `requestStatus`.
 pub async fn request_status(data_dir: Value, timeout_ms: Option<f64>) -> Result<Value, String> {
     let timeout = timeout_or(timeout_ms, 5000);
     let (endpoint, transport, capability) = endpoint_parts(&data_dir)?;
@@ -547,7 +547,7 @@ pub async fn request_status(data_dir: Value, timeout_ms: Option<f64>) -> Result<
     }))
 }
 
-/// `requestLease` (`minimaxCodeLease.js:227`).
+/// `requestLease`.
 pub async fn request_lease(
     data_dir: Value,
     min_validity_ms: Option<Value>,
@@ -585,7 +585,7 @@ pub async fn request_lease(
 }
 
 // ─── Lease cache ──────────────────────────────────────────────────────────────
-// 60s refresh margin (`minimaxCodeLease.js:257`): a cached token is reused
+// 60s refresh margin: a cached token is reused
 // while `expiresAtMs - now > 60000`; otherwise a fresh lease is requested.
 // ponytail: single-flight is approximated by holding the lock across the
 // socket round-trip — concurrent callers queue instead of sharing one

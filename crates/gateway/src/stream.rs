@@ -8,28 +8,28 @@ use serde_json::{Value, json};
 
 /// `SSE_DONE` (`sseConstants.js:2`).
 pub const SSE_DONE: &str = "data: [DONE]\n\n";
-/// `PENDING_COMPLETION_FLUSH_MS` (`stream.js:31`).
+/// `PENDING_COMPLETION_FLUSH_MS`.
 pub const PENDING_COMPLETION_FLUSH_MS: i64 = 3000;
-/// `STREAM_STALL_TIMEOUT_MS` default (`runtimeConfig.js:55`).
+/// `STREAM_STALL_TIMEOUT_MS` default.
 pub const STREAM_STALL_TIMEOUT_MS: i64 = 360 * 1000;
-/// `STREAM_FIRST_CHUNK_TIMEOUT_MS` default (`runtimeConfig.js:58`).
+/// `STREAM_FIRST_CHUNK_TIMEOUT_MS` default.
 pub const STREAM_FIRST_CHUNK_TIMEOUT_MS: i64 = 200 * 1000;
 
-/// `STREAM_MODE` (`stream.js:23-26`).
+/// `STREAM_MODE`.
 pub const STREAM_MODE_TRANSLATE: &str = "translate";
 pub const STREAM_MODE_PASSTHROUGH: &str = "passthrough";
 
-/// `SSE_HEADERS` (`sseConstants.js:4-8`).
+/// `SSE_HEADERS`.
 pub fn sse_headers() -> Value {
     json!({"Content-Type": "text/event-stream", "Cache-Control": "no-cache", "Connection": "keep-alive"})
 }
 
-/// `SSE_HEADERS_NO_BUFFER` (`sseConstants.js:11-15`).
+/// `SSE_HEADERS_NO_BUFFER`.
 pub fn sse_headers_no_buffer() -> Value {
     json!({"Content-Type": "text/event-stream", "Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 }
 
-/// `SSE_HEADERS_CORS` (`sseConstants.js:18-23`).
+/// `SSE_HEADERS_CORS`.
 pub fn sse_headers_cors() -> Value {
     json!({"Content-Type": "text/event-stream", "Cache-Control": "no-cache", "Connection": "keep-alive", "Access-Control-Allow-Origin": "*"})
 }

@@ -1,6 +1,6 @@
 // ===== `rust/api-keys` (micro-crate `api-keys`) =====
 //! Pure core of `src/app/api/keys/route.js`: POST `name` validation
-//! (`route.js:24`). GET/POST handlers need DB.
+//! GET/POST handlers need DB.
 
 use serde_json::{Map, Value, json};
 
@@ -16,7 +16,7 @@ fn js_truthy(v: Option<&Value>) -> bool {
     }
 }
 
-/// POST validation core (`route.js:21-26`): destructures `name` from
+/// POST validation core: destructures `name` from
 /// the body and rejects falsy names. On success returns the name
 /// value verbatim (JS passes it uncoerced to `createApiKey`).
 /// Returns `{"error": "Name is required"}` on failure.
@@ -28,7 +28,7 @@ pub fn validate_create_key_name(body: &Value) -> Value {
     json!({"name": name.cloned().unwrap_or(Value::Null)})
 }
 
-/// POST success-response shaping (`route.js:32-37`): picks
+/// POST success-response shaping: picks
 /// `key/name/id/machineId` from the created key. IO needs DB.
 pub fn shape_created_key(created: &Value) -> Value {
     json!({
@@ -58,12 +58,12 @@ pub async fn post(request: Value) -> Result<Value, String> {
 
 // ===== `rust/api-keys-id` (micro-crate `api-keys-id`) =====
 // Pure core of `src/app/api/keys/[id]/route.js`: PUT update
-// shaping (`route.js:32-38`). `validateKeyAccessInput` is already
+// shaping. `validateKeyAccessInput` is already
 // ported in `rust/shared-utils` and is NOT duplicated here — the
 // already-checked access value is passed in. GET/PUT/DELETE
 // handlers need DB.
 
-/// PUT update shaping (`route.js:32-38`): builds `updateData` from
+/// PUT update shaping: builds `updateData` from
 /// the fields present (`!== undefined`) in the body. `isActive` is
 /// copied verbatim; `access` is replaced by the pre-validated value
 /// (`checked.value` from `validateKeyAccessInput`, shared-utils).

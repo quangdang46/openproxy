@@ -16,7 +16,7 @@
 use openproxy_db::sqlite_store::SqliteStore;
 use std::path::PathBuf;
 
-/// The placeholder that must never be written (`resolveApiKey.js:29`).
+/// The placeholder that must never be written.
 pub const PLACEHOLDER_KEY: &str = "sk_9router";
 
 /// `resolveCliApiKey(callerKey)` — `store` is `None` when no database

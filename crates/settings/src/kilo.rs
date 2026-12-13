@@ -58,7 +58,7 @@ fn strip_trailing_commas(s: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-/// `readJson` (`route.js:35`): tolerant parse; missing/unparseable → None.
+/// `readJson`: tolerant parse; missing/unparseable → None.
 fn read_json(path: &PathBuf) -> Option<Value> {
     let content = std::fs::read_to_string(path).ok()?;
     serde_json::from_str(&strip_trailing_commas(&content)).ok()
@@ -110,7 +110,7 @@ fn status_body(status: u32, body: Value) -> Value {
     json!({"status": status, "body": body})
 }
 
-/// `has9RouterConfig(auth)` (`route.js:47`) — `openai-compatible`
+/// `has9RouterConfig(auth)` — `openai-compatible`
 /// or `9router` entry whose baseUrl/baseURL looks local/9router.
 pub fn has_9_router_config(auth: &Value) -> bool {
     if matches!(auth, Value::Null) {
@@ -153,7 +153,7 @@ pub async fn get() -> Result<Value, String> {
     }))
 }
 
-/// POST handler (`route.js:74`).
+/// POST handler.
 pub async fn post(request: Value) -> Result<Value, String> {
     let req = if request.is_object() {
         &request
@@ -208,7 +208,7 @@ pub async fn post(request: Value) -> Result<Value, String> {
     }))
 }
 
-/// DELETE handler (`route.js:109`).
+/// DELETE handler.
 pub async fn delete() -> Result<Value, String> {
     let fail = || "Failed to reset kilo settings".to_string();
     let Some(auth) = read_json(&auth_path()) else {

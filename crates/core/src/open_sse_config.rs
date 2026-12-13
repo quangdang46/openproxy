@@ -464,7 +464,6 @@ fn gemini_cli_arch() -> &'static str {
     if a == "ia32" { "x86" } else { a }
 }
 
-/// Port of `geminiCLIUserAgent` (`open-sse/config/appConstants.js:28`).
 pub fn gemini_cli_user_agent(model: Option<String>) -> Result<serde_json::Value, String> {
     // `GeminiCLI/${GEMINI_CLI_VERSION}/${model || "unknown"} (${platform()}; ${geminiCLIArch()}; terminal)`
     let m = model
@@ -479,7 +478,6 @@ pub fn gemini_cli_user_agent(model: Option<String>) -> Result<serde_json::Value,
     )))
 }
 
-/// Port of `getPlatformEnum` (`open-sse/config/appConstants.js:65`).
 pub fn get_platform_enum() -> Result<serde_json::Value, String> {
     let os = node_platform();
     let arch = node_arch();
@@ -495,7 +493,6 @@ pub fn get_platform_enum() -> Result<serde_json::Value, String> {
     Ok(json!(v))
 }
 
-/// Port of `getPlatformUserAgent` (`open-sse/config/appConstants.js:74`).
 pub fn get_platform_user_agent() -> Result<serde_json::Value, String> {
     Ok(json!(ANTIGRAVITY_IDE_USER_AGENT))
 }
@@ -504,7 +501,6 @@ pub fn get_platform_user_agent() -> Result<serde_json::Value, String> {
 // open-sse/config/grokCli.js
 // ---------------------------------------------------------------------------
 
-/// Port of `supportsGrokCliReasoningEffort` (`open-sse/config/grokCli.js:10`).
 pub fn supports_grok_cli_reasoning_effort(
     model: serde_json::Value,
 ) -> Result<serde_json::Value, String> {
@@ -543,7 +539,6 @@ fn strip_anthropic_snapshot(id: &str) -> &str {
     }
 }
 
-/// Port of `resolveDefaultProfileArn` (`open-sse/config/kiroConstants.js:42`).
 pub fn resolve_default_profile_arn(
     auth_method: serde_json::Value,
 ) -> Result<serde_json::Value, String> {
@@ -555,7 +550,6 @@ pub fn resolve_default_profile_arn(
     }))
 }
 
-/// Port of `normalizeKiroUpstreamModelId` (`open-sse/config/kiroConstants.js:75`).
 pub fn normalize_kiro_upstream_model_id(model: String) -> Result<String, String> {
     if model.is_empty() {
         return Ok(model);
@@ -865,7 +859,6 @@ fn kiro_model_parts(model: &Value) -> (Value, bool, bool) {
     (current, agentic, thinking)
 }
 
-/// Port of `resolveKiroModelIntent` (`open-sse/config/kiroConstants.js:121`).
 pub fn resolve_kiro_model_intent(model: serde_json::Value) -> Result<serde_json::Value, String> {
     let parsed = osc_parse_suffix(model)?;
     let clean = prop(&parsed, "cleanModel").cloned().unwrap_or(Value::Null);
@@ -880,7 +873,6 @@ pub fn resolve_kiro_model_intent(model: serde_json::Value) -> Result<serde_json:
     }))
 }
 
-/// Port of `applyKiroThinkingOverride` (`open-sse/config/kiroConstants.js:131`).
 pub fn apply_kiro_thinking_override(
     body: serde_json::Value,
     r#override: serde_json::Value,
@@ -981,7 +973,6 @@ fn contains_thinking_mode_tag(body: &Value) -> bool {
     false
 }
 
-/// Port of `resolveKiroThinkingBudget` (`open-sse/config/kiroConstants.js:215`).
 pub fn resolve_kiro_thinking_budget(
     body: serde_json::Value,
     headers: Option<serde_json::Value>,
@@ -1082,7 +1073,6 @@ fn kiro_effort_candidate(body: &Value) -> Option<Value> {
     None
 }
 
-/// Port of `extractKiroEffortLevel` (`open-sse/config/kiroConstants.js:257`).
 pub fn extract_kiro_effort_level(
     body: serde_json::Value,
     model: serde_json::Value,
@@ -1130,7 +1120,6 @@ fn extract_kiro_gpt_effort_level(body: &Value) -> Option<String> {
     }
 }
 
-/// Port of `buildKiroAdditionalModelRequestFields` (`open-sse/config/kiroConstants.js:286`).
 pub fn build_kiro_additional_model_request_fields(
     body: serde_json::Value,
     effort_path: Option<String>,
@@ -1168,7 +1157,6 @@ fn is_gpt56(normalized_dots: &str) -> bool {
     RE.is_match(normalized_dots)
 }
 
-/// Port of `resolveKiroEffortPath` (`open-sse/config/kiroConstants.js:302`).
 pub fn resolve_kiro_effort_path(model: serde_json::Value) -> Result<serde_json::Value, String> {
     let Some(s) = js_str(&model) else {
         return Ok(Value::Null);
@@ -1193,14 +1181,12 @@ pub fn resolve_kiro_effort_path(model: serde_json::Value) -> Result<serde_json::
     }
 }
 
-/// Port of `supportsKiroAdditionalModelRequestFields` (`open-sse/config/kiroConstants.js:321`).
 pub fn supports_kiro_additional_model_request_fields(
     model: serde_json::Value,
 ) -> Result<serde_json::Value, String> {
     Ok(json!(!resolve_kiro_effort_path(model)?.is_null()))
 }
 
-/// Port of `usesKiroNativeGptEffort` (`open-sse/config/kiroConstants.js:325`).
 pub fn uses_kiro_native_gpt_effort(
     body: serde_json::Value,
     model: serde_json::Value,
@@ -1212,7 +1198,6 @@ pub fn uses_kiro_native_gpt_effort(
     ))
 }
 
-/// Port of `buildKiroAdditionalModelRequestFieldsForModel` (`open-sse/config/kiroConstants.js:330`).
 pub fn build_kiro_additional_model_request_fields_for_model(
     body: serde_json::Value,
     model: serde_json::Value,
@@ -1225,7 +1210,6 @@ pub fn build_kiro_additional_model_request_fields_for_model(
     build_kiro_additional_model_request_fields(body, Some(path_str), model)
 }
 
-/// Port of `isThinkingEnabled` (`open-sse/config/kiroConstants.js:345`).
 pub fn is_thinking_enabled(
     body: serde_json::Value,
     headers: Option<serde_json::Value>,
@@ -1234,12 +1218,10 @@ pub fn is_thinking_enabled(
     Ok(resolve_kiro_thinking_budget(body, headers, model)?.is_some())
 }
 
-/// Port of `isAgenticModel` (`open-sse/config/kiroConstants.js:357`).
 pub fn is_agentic_model(model: String) -> Result<bool, String> {
     Ok(model.ends_with(KIRO_AGENTIC_SUFFIX))
 }
 
-/// Port of `stripAgenticSuffix` (`open-sse/config/kiroConstants.js:367`).
 pub fn strip_agentic_suffix(model: String) -> Result<String, String> {
     if model.ends_with(KIRO_AGENTIC_SUFFIX) {
         Ok(model[..model.len() - KIRO_AGENTIC_SUFFIX.len()].to_string())
@@ -1248,12 +1230,10 @@ pub fn strip_agentic_suffix(model: String) -> Result<String, String> {
     }
 }
 
-/// Port of `isThinkingModel` (`open-sse/config/kiroConstants.js:384`).
 pub fn is_thinking_model(model: String) -> Result<bool, String> {
     Ok(model.ends_with(KIRO_THINKING_SUFFIX))
 }
 
-/// Port of `stripThinkingSuffix` (`open-sse/config/kiroConstants.js:394`).
 pub fn strip_thinking_suffix(model: String) -> Result<String, String> {
     if model.ends_with(KIRO_THINKING_SUFFIX) {
         Ok(model[..model.len() - KIRO_THINKING_SUFFIX.len()].to_string())
@@ -1262,13 +1242,11 @@ pub fn strip_thinking_suffix(model: String) -> Result<String, String> {
     }
 }
 
-/// Port of `resolveKiroModel` (`open-sse/config/kiroConstants.js:415`).
 pub fn resolve_kiro_model(model: String) -> Result<serde_json::Value, String> {
     let (upstream, agentic, thinking) = kiro_model_parts(&json!(model));
     Ok(json!({ "upstream": upstream, "agentic": agentic, "thinking": thinking }))
 }
 
-/// Port of `buildThinkingSystemPrefix` (`open-sse/config/kiroConstants.js:436`).
 pub fn build_thinking_system_prefix(budget: Option<f64>) -> Result<serde_json::Value, String> {
     // `Math.max(1, Math.min(32000, Number(budget) || KIRO_THINKING_BUDGET_DEFAULT))`
     let n = budget.unwrap_or(f64::NAN);
@@ -1288,7 +1266,6 @@ pub fn build_thinking_system_prefix(budget: Option<f64>) -> Result<serde_json::V
 // open-sse/config/models.js
 // ---------------------------------------------------------------------------
 
-/// Port of `getModelInfo` (`open-sse/config/models.js:11`).
 /// `MODEL_INFO` is an empty object, so the result is always the default merge.
 pub fn get_model_info(_model_id: serde_json::Value) -> Result<serde_json::Value, String> {
     Ok(json!({ "type": ["chat"], "contextWindow": 200000 }))
@@ -1301,7 +1278,6 @@ pub fn get_model_info(_model_id: serde_json::Value) -> Result<serde_json::Value,
 /// `OLLAMA_LOCAL_DEFAULT_HOST` (providers.js:5).
 const OLLAMA_LOCAL_DEFAULT_HOST: &str = "http://localhost:11434";
 
-/// Port of `resolveOllamaLocalHost` (`open-sse/config/providers.js:7`).
 pub fn resolve_ollama_local_host(
     credentials: serde_json::Value,
 ) -> Result<serde_json::Value, String> {
@@ -1350,7 +1326,6 @@ const XIAOMI_REGION_URLS: [(&str, &str); 3] = [
     ("ams", "https://token-plan-ams.xiaomimimo.com/v1"),
 ];
 
-/// Port of `resolveXiaomiTokenplanBaseUrl` (`open-sse/config/providers.js:16`).
 pub fn resolve_xiaomi_tokenplan_base_url(
     credentials: serde_json::Value,
 ) -> Result<serde_json::Value, String> {
@@ -1373,7 +1348,6 @@ pub fn resolve_xiaomi_tokenplan_base_url(
 /// `RETRY_CONFIG.delayMs` (runtimeConfig.js:121-124).
 const RETRY_DELAY_MS: f64 = 2000.0;
 
-/// Port of `resolveRetryEntry` (`open-sse/config/runtimeConfig.js:136`).
 pub fn resolve_retry_entry(entry: serde_json::Value) -> Result<serde_json::Value, String> {
     // `entry == null` — null or undefined.
     if entry.is_null() || is_undef(&entry) {
@@ -1409,7 +1383,6 @@ static TTS_CONFIG: LazyLock<Value> = LazyLock::new(|| {
         .expect("embedded tts_models_config.json must be valid JSON")
 });
 
-/// Port of `getTtsVoicesForModel` (`open-sse/config/ttsModels.js:224`).
 pub fn get_tts_voices_for_model(
     provider: serde_json::Value,
     model_id: serde_json::Value,
@@ -1432,7 +1405,6 @@ pub fn get_tts_voices_for_model(
     Ok(found.unwrap_or(Value::Null))
 }
 
-/// Port of `buildTtsProviderModels` (`open-sse/config/ttsModels.js:231`).
 pub fn build_tts_provider_models() -> Result<serde_json::Value, String> {
     let mut entries = Map::new();
     if let Some(obj) = TTS_CONFIG.as_object() {

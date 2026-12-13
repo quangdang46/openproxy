@@ -270,7 +270,6 @@ fn or_zero(v: Option<&Value>) -> Value {
 // see `apply_filter` below.
 // ---------------------------------------------------------------------------
 
-/// Port of `formatRtkLog` (`open-sse/rtk/index.js:149`).
 pub fn format_rtk_log_value(stats: serde_json::Value) -> Result<serde_json::Value, String> {
     // `if (!stats || !stats.hits || stats.hits.length === 0) return null;`
     if !js_truthy(&stats) {
@@ -413,7 +412,6 @@ fn same_value_zero(a: &Value, b: &Value) -> bool {
 // headroom.js
 // ---------------------------------------------------------------------------
 
-/// Port of `formatHeadroomLog` (`open-sse/rtk/headroom.js:526`).
 pub fn format_headroom_log_value(stats: serde_json::Value) -> Result<serde_json::Value, String> {
     if !js_truthy(&stats) {
         return Ok(Value::Null);
@@ -443,7 +441,6 @@ pub fn format_headroom_log_value(stats: serde_json::Value) -> Result<serde_json:
     Ok(Value::String(msg.trim().to_string()))
 }
 
-/// Port of `formatHeadroomSizeLog` (`open-sse/rtk/headroom.js:535`).
 pub fn format_headroom_size_log_value(
     diagnostics: serde_json::Value,
 ) -> Result<serde_json::Value, String> {
@@ -491,7 +488,6 @@ pub fn format_headroom_size_log_value(
     )))
 }
 
-/// Port of `isHeadroomPhantomSavings` (`open-sse/rtk/headroom.js:545`).
 pub fn is_headroom_phantom_savings_value(
     stats: serde_json::Value,
     diagnostics: serde_json::Value,
@@ -608,7 +604,7 @@ fn set_diagnostic(diagnostics: &mut Value, reason: &str) {
     }
 }
 
-/// `buildCompressEndpoint` (`headroom.js`): `<url>/v1/compress`,
+/// `buildCompressEndpoint`: `<url>/v1/compress`,
 /// preserving the query string, dropping the hash.
 fn build_compress_endpoint(url: &str) -> String {
     match url::Url::parse(url) {
@@ -633,7 +629,7 @@ fn build_compress_endpoint(url: &str) -> String {
     }
 }
 
-/// `maskEndpoint` (`headroom.js`): strip credentials, query, hash.
+/// `maskEndpoint`: strip credentials, query, hash.
 fn mask_endpoint(endpoint: &str) -> String {
     match url::Url::parse(endpoint) {
         Ok(mut parsed) => {
@@ -908,7 +904,7 @@ fn has_unsafe_responses_input(body: &Value) -> bool {
     })
 }
 
-/// `collectToolOutputText` (`headroom.js`): project only plain
+/// `collectToolOutputText`: project only plain
 /// tool-output leaves. Returns `None` when the format has no
 /// tool-output path (then the caller falls through to the format
 /// projections below).
@@ -1070,7 +1066,7 @@ fn apply_tool_output_text(
     true
 }
 
-/// `collectClaudeHeadroomMessages` (`headroom.js`): text leaves of a
+/// `collectClaudeHeadroomMessages`: text leaves of a
 /// Claude body, with assistant tool-use blocks as context messages.
 fn collect_claude_messages(body: &Value) -> Option<Projection> {
     let mut messages = Vec::new();
@@ -1192,7 +1188,7 @@ fn collect_claude_messages(body: &Value) -> Option<Projection> {
     }
 }
 
-/// `collectKiroHeadroomMessages` (`headroom.js`).
+/// `collectKiroHeadroomMessages`.
 fn collect_kiro_messages(body: &Value) -> Option<Projection> {
     let state = prop(body, "conversationState")?;
     if !state.is_object() {
@@ -1323,7 +1319,7 @@ fn collect_kiro_messages(body: &Value) -> Option<Projection> {
     }
 }
 
-/// `collectCommandCodeHeadroomMessages` (`headroom.js`).
+/// `collectCommandCodeHeadroomMessages`.
 fn collect_commandcode_messages(body: &Value) -> Option<Projection> {
     let params = prop(body, "params")?;
     let arr = prop(params, "messages").and_then(Value::as_array)?;
@@ -1420,7 +1416,7 @@ fn collect_commandcode_messages(body: &Value) -> Option<Projection> {
     }
 }
 
-/// Port of `compressWithHeadroom` (`open-sse/rtk/headroom.js`) over
+/// Port of `compressWithHeadroom` over
 /// an injected HTTP client. Fail-open: returns `(None, diagnostics)`
 /// on any error and leaves `body` untouched. The public wrapper
 /// `compress_with_headroom` returns the proxy response data, or
@@ -1738,7 +1734,7 @@ fn headroom_client() -> reqwest::Client {
     reqwest::Client::new()
 }
 
-/// Port of `compressWithHeadroom` (`open-sse/rtk/headroom.js`) —
+/// Port of `compressWithHeadroom`
 /// POSTs the body to the Headroom proxy. Fail-open: returns the
 /// proxy response data, or `null` on any error (body untouched).
 /// Diagnostics are available via `compress_with_headroom_detailed`.
@@ -1787,7 +1783,7 @@ fn est_tokens(chars: usize) -> i64 {
     (chars as f64 / PXPIPE_EST_CHARS_PER_TOKEN).round() as i64
 }
 
-/// Port of `compressWithPxpipe` (`open-sse/rtk/pxpipe.js`) over an
+/// Port of `compressWithPxpipe` over an
 /// injected transform. `transform: None` is the JS "transform is not
 /// a function" case → `skipped("not_installed")`. The transform runs
 /// on a detached thread so the timeout race can discard a slow
@@ -1937,7 +1933,7 @@ pub async fn compress_with_pxpipe_with_transform(
     }))
 }
 
-/// Port of `compressWithPxpipe` (`open-sse/rtk/pxpipe.js`) — runs the
+/// Runs the
 /// pxpipe image transform. Without an injected transform there is
 /// nothing to run (`skipped("not_installed")`); use
 /// `compress_with_pxpipe_with_transform` to inject one.
@@ -1948,7 +1944,6 @@ pub async fn compress_with_pxpipe(
     compress_with_pxpipe_with_transform(body, arg1, None).await
 }
 
-/// Port of `formatPxpipeLog` (`open-sse/rtk/pxpipe.js:100`).
 pub fn format_pxpipe_log_value(summary: serde_json::Value) -> Result<serde_json::Value, String> {
     if !js_truthy(&summary) {
         return Ok(Value::Null);
@@ -1978,7 +1973,7 @@ pub fn format_pxpipe_log_value(summary: serde_json::Value) -> Result<serde_json:
 // Autodetect / registry / custom-prompt injection.
 // ---------------------------------------------------------------------------
 
-/// The twelve RTK filter names, in `FILTERS` order (`constants.js`):
+/// The twelve RTK filter names, in `FILTERS` order:
 /// git-diff, git-status, git-log, grep, find, ls, tree, dedup-log,
 /// smart-truncate, read-numbered, search-list, build-output.
 const FILTER_NAMES: [&str; 12] = [
@@ -1996,7 +1991,7 @@ const FILTER_NAMES: [&str; 12] = [
     "build-output",
 ];
 
-/// Port of `autoDetectFilter` (`open-sse/rtk/autodetect.js`) — the JS
+/// Port of `autoDetectFilter` — the JS
 /// returns a filter function; here the detected filter *name* as a
 /// string, or `null` when nothing matches (or `text` is not a string).
 pub fn auto_detect_filter(text: serde_json::Value) -> Result<serde_json::Value, String> {
@@ -2009,7 +2004,7 @@ pub fn auto_detect_filter(text: serde_json::Value) -> Result<serde_json::Value, 
     })
 }
 
-/// Port of `injectCustomPrompt` (`open-sse/rtk/customPrompt.js`):
+/// Port of `injectCustomPrompt`:
 /// inject `text` into `body`'s system message via the shared
 /// `injectSystemPrompt`. Returns `false` (body untouched) when `text`
 /// is not a string or is blank; otherwise applies and returns `true`.
@@ -2029,7 +2024,7 @@ pub fn inject_custom_prompt(
     Ok(true)
 }
 
-/// Port of `resolveFilter` (`open-sse/rtk/registry.js`) — the JS
+/// Port of `resolveFilter` — the JS
 /// returns the filter function for `name`; here the name itself when
 /// it is one of the twelve registry names, else `null`.
 pub fn resolve_filter(name: serde_json::Value) -> Result<serde_json::Value, String> {
@@ -2039,7 +2034,7 @@ pub fn resolve_filter(name: serde_json::Value) -> Result<serde_json::Value, Stri
     }
 }
 
-/// Port of `allFilters` (`open-sse/rtk/registry.js`) — the twelve
+/// The twelve
 /// registry names (keys are the contract), each mapping to itself,
 /// in `constants.js` `FILTERS` order.
 pub fn all_filters() -> Result<serde_json::Value, String> {
@@ -2104,7 +2099,6 @@ fn string_or_null(v: Value, fname: &str) -> Result<Option<String>, String> {
 /// `formatRtkLog(stats)` → the `[RTK] saved …` log line, or `None`
 /// (JS `null`) when there is nothing to report.
 ///
-/// Port of `formatRtkLog` (`open-sse/rtk/index.js:149`).
 pub fn format_rtk_log(stats: &Value) -> Result<Option<String>, String> {
     string_or_null(format_rtk_log_value(stats.clone())?, "formatRtkLog")
 }
@@ -2112,7 +2106,6 @@ pub fn format_rtk_log(stats: &Value) -> Result<Option<String>, String> {
 /// `formatHeadroomLog(stats)` → the `reported token delta=…` log line,
 /// or `None` (JS `null`) when `stats` is falsy.
 ///
-/// Port of `formatHeadroomLog` (`open-sse/rtk/headroom.js:526`).
 pub fn format_headroom_log(stats: &Value) -> Result<Option<String>, String> {
     string_or_null(
         format_headroom_log_value(stats.clone())?,
@@ -2124,7 +2117,6 @@ pub fn format_headroom_log(stats: &Value) -> Result<Option<String>, String> {
 /// diagnostics line. Returns `Some("")` (JS `""`, not `null`) when the
 /// before/after snapshots are missing or falsy.
 ///
-/// Port of `formatHeadroomSizeLog` (`open-sse/rtk/headroom.js:535`).
 pub fn format_headroom_size_log(diagnostics: &Value) -> Result<Option<String>, String> {
     string_or_null(
         format_headroom_size_log_value(diagnostics.clone())?,
@@ -2138,7 +2130,6 @@ pub fn format_headroom_size_log(diagnostics: &Value) -> Result<Option<String>, S
 /// `min_shrink_ratio`: `None` ≡ JS `undefined` (default `0.05` applies);
 /// `Some(v)` is the raw JS value (`null` → `Number(null)` → `0`).
 ///
-/// Port of `isHeadroomPhantomSavings` (`open-sse/rtk/headroom.js:545`).
 pub fn is_headroom_phantom_savings(
     stats: &Value,
     diagnostics: &Value,
@@ -2158,7 +2149,6 @@ pub fn is_headroom_phantom_savings(
 /// `formatPxpipeLog(summary)` → the `imaged …ch → …` log line, or `None`
 /// (JS `null`) when the summary is absent or `applied` is falsy.
 ///
-/// Port of `formatPxpipeLog` (`open-sse/rtk/pxpipe.js:100`).
 pub fn format_pxpipe_log(summary: &Value) -> Result<Option<String>, String> {
     string_or_null(format_pxpipe_log_value(summary.clone())?, "formatPxpipeLog")
 }

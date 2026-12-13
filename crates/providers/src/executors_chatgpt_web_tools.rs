@@ -2,7 +2,7 @@
 
 use serde_json::{Value, json};
 
-/// `SSE_HEADERS` (`chatgptWebTools.js:17`).
+/// `SSE_HEADERS`.
 pub fn sse_headers() -> Value {
     json!({
         "Content-Type": "text/event-stream",
@@ -11,7 +11,7 @@ pub fn sse_headers() -> Value {
     })
 }
 
-/// `sseChunk(data)` (`chatgptWebTools.js:23`):
+/// `sseChunk(data)`:
 /// `data: {json}\n\n`.
 pub fn sse_chunk(data: &Value) -> String {
     format!("data: {}\n\n", compact_json(data))
@@ -21,7 +21,7 @@ fn compact_json(v: &Value) -> String {
     serde_json::to_string(v).unwrap_or_else(|_| "null".to_string())
 }
 
-/// One `toolCompletionToSseStream` chunk (`chatgptWebTools.js:62`):
+/// One `toolCompletionToSseStream` chunk:
 /// fixed `system_fingerprint: null`, `index: 0`, `logprobs: null`.
 fn completion_chunk(
     cid: &str,
@@ -41,7 +41,7 @@ fn completion_chunk(
 }
 
 /// The chunk texts of `toolCompletionToSseStream`
-/// (`chatgptWebTools.js:54`): role chunk, one indexed chunk per
+/// role chunk, one indexed chunk per
 /// tool call (or the content chunk), terminal finish chunk,
 /// `[DONE]`. Key order per chunk object matches JS insertion
 /// order (serde `preserve_order` feature required).
@@ -110,7 +110,7 @@ pub fn tool_completion_sse_chunks(
 }
 
 /// The JSON rewrite inside `applyToolCallsToJsonResponse`
-/// (`chatgptWebTools.js:32`): on parse success, tool calls replace
+/// on parse success, tool calls replace
 /// the message and finish reason; otherwise content is swapped.
 /// On any failure the original body passes through untouched.
 /// `parsed_result` is `buildToolAwareResult`'s

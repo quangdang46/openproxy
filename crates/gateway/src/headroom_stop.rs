@@ -4,7 +4,7 @@
 
 use serde_json::{Value, json};
 
-/// `result.stopped ? 200 : 409` (`route.js:8`).
+/// `result.stopped ? 200: 409`.
 pub fn stop_status(result: &Value) -> u16 {
     if result.get("stopped") == Some(&Value::Bool(true)) {
         200
@@ -13,7 +13,7 @@ pub fn stop_status(result: &Value) -> u16 {
     }
 }
 
-/// Error envelope `{error, code: code || null}` (`route.js:11`).
+/// Error envelope `{error, code: code || null}`.
 pub fn error_envelope(message: &str, code: Option<&str>) -> Value {
     json!({"error": message, "code": code})
 }

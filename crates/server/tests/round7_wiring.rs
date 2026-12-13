@@ -1,6 +1,6 @@
-//! Round-7 server wiring (merge F: A gemini/muse DOM + chatgpt
-//! images + muse video, B cursor AgentService dispatch + devin
-//! MCP body/subcommand seam + local-device voices).
+//! Server wiring: gemini/muse DOM + chatgpt images + muse
+//! video, cursor AgentService dispatch + devin MCP
+//! body/subcommand seam + local-device voices.
 //!
 //! Loopback mocks / fixtures only: in-memory store, fixture
 //! cookies, `psd.pageUrl` on the mock (never gemini.google.com /

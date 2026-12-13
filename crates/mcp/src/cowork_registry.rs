@@ -6,7 +6,7 @@
 //! with `fetch`, keeps a mutable `globalThis` cache with a 1h TTL, and
 //! returns `NextResponse.json` — all IO/state-bound.
 //!
-//! The pure helper `isDirectConnect` (`route.js:16`) IS portable and is
+//! The pure helper `isDirectConnect` IS portable and is
 //! bound below as the extra native export `isDirectConnect`. It is not part
 //! of the original module's public API, so `record` cannot reach it; the
 //! port is verified by reading only.
@@ -38,7 +38,6 @@ fn re_https() -> &'static Regex {
     RE.get_or_init(|| Regex::new(r"(?i)^https://").unwrap())
 }
 
-/// Port of `isDirectConnect` (`src/app/api/cli-tools/cowork-mcp-registry/route.js:16`).
 ///
 /// Returns true only for plain `https://` remote URLs that are not
 /// claude.ai-mediated (`mcp.claude.com`), not the Anthropic-hosted MCP
@@ -72,7 +71,7 @@ pub fn is_direct_connect_value(url: Value) -> bool {
 // `src/wire.rs` when present) stay behind the non-default
 // plain dependency.
 
-/// `isDirectConnect(url)` (`route.js:16`) — pure URL filter.
+/// `isDirectConnect(url)` — pure URL filter.
 pub fn is_direct_connect(url: &Value) -> bool {
     is_direct_connect_value(url.clone())
 }

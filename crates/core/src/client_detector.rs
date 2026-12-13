@@ -135,7 +135,6 @@ fn to_key_string(v: &Value) -> String {
 
 /// `detectClientTool(headers, body)` → `Result<Option<ClientTool>, String>`.
 ///
-/// Port of `detectClientTool` (`open-sse/utils/clientDetector.js`).
 /// `None` arguments model JS `undefined` (the `= {}` default applies);
 /// `Some(&Value::Null)` models `null`, which throws the same
 /// null-dereference `TypeError`s as the original — in source order:
@@ -205,7 +204,7 @@ pub fn detect_client_tool(
 
 /// `isNativePassthrough(clientTool, provider)` → `Result<bool, String>`.
 ///
-/// Port of `isNativePassthrough` (`open-sse/utils/clientDetector.js`):
+/// Port of `isNativePassthrough`:
 /// falsy `clientTool` → `false`; otherwise the JS property-key coercion is
 /// looked up in `NATIVE_PAIRS` (`claude`→`[claude, anthropic]`,
 /// `gemini-cli`, `antigravity`, `codex`); `provider` is normalized

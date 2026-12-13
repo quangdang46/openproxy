@@ -5,10 +5,10 @@
 use serde_json::{Map, Value, json};
 
 /// `DEFAULT_HEADROOM_URL = process.env.HEADROOM_URL || "http://localhost:8787"`
-/// (`detect.js:49`); the env value is a parameter.
+/// ; the env value is a parameter.
 pub const FALLBACK_HEADROOM_URL: &str = "http://localhost:8787";
 
-/// `settings.headroomUrl || DEFAULT_HEADROOM_URL` (`route.js:10`):
+/// `settings.headroomUrl || DEFAULT_HEADROOM_URL`:
 /// any falsy setting falls back.
 pub fn resolve_headroom_url(settings: &Value, env_url: Option<&str>) -> String {
     let from_settings = settings
@@ -22,7 +22,7 @@ pub fn resolve_headroom_url(settings: &Value, env_url: Option<&str>) -> String {
         .to_string()
 }
 
-/// `{...status, url, managedPid}` overlay (`route.js:13`).
+/// `{...status, url, managedPid}` overlay.
 pub fn overlay_status(status: &Value, url: &str, managed_pid: &Value) -> Value {
     let mut out = match status.as_object() {
         Some(o) => o.clone(),

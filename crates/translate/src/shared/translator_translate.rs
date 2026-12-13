@@ -23,7 +23,7 @@ fn truthy(v: &Value) -> bool {
     }
 }
 
-/// Outer pre-check (`route.js:11`): `!step || !body` →
+/// Outer pre-check: `!step || !body` →
 /// `{"success": false, "error": "Step and body required"}`.
 pub fn outer_precheck(body: &Value) -> Option<Value> {
     let step_ok = body.get("step").is_some_and(truthy);
@@ -49,7 +49,7 @@ pub fn stream_flag(body: &Value) -> bool {
     body.get("stream") != Some(&Value::Bool(false))
 }
 
-/// Step-3 pre-check (`route.js:47`): provider/model required.
+/// Step-3 pre-check: provider/model required.
 pub fn step3_precheck(body: &Value) -> Option<Value> {
     let provider_ok = body.get("provider").is_some_and(truthy);
     let model_ok = body.get("model").is_some_and(truthy);
@@ -60,7 +60,7 @@ pub fn step3_precheck(body: &Value) -> Option<Value> {
     }
 }
 
-/// `connections.find(c => c.isActive !== false)` (`route.js:61`):
+/// `connections.find(c => c.isActive !== false)`:
 /// first connection whose `isActive` is not literally `false`.
 pub fn first_active_connection(connections: &[Value]) -> Option<Value> {
     connections
@@ -69,7 +69,7 @@ pub fn first_active_connection(connections: &[Value]) -> Option<Value> {
         .cloned()
 }
 
-/// Step-3 credentials projection (`route.js:66`): the seven fields
+/// Step-3 credentials projection: the seven fields
 /// copied verbatim (absent → `undefined`, omitted here as null).
 pub fn project_credentials(connection: &Value) -> Value {
     let get = |k: &str| connection.get(k).cloned().unwrap_or(Value::Null);
@@ -144,7 +144,7 @@ fn translate_error(msg: &str) -> Value {
 }
 
 /// POST handler over an injected store, with an optional step-3
-/// request builder (`route.js:11-96`).
+/// request builder.
 ///
 /// - Step 1: detect provider + formats from the client body.
 /// - Step 2: source → OpenAI intermediate (only formats with a

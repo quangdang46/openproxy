@@ -1,8 +1,8 @@
 //! Qoder attachment rewrite (oracle
 //! `open-sse/shared/qoder/attachments.js`
-//! `rewriteQoderMessageAttachments`; round-7 port — round 6
-//! passed data-URI images through `normalizeContent` verbatim,
-//! which 413s upstream on large images).
+//! `rewriteQoderMessageAttachments`; passing data-URI images
+//! through `normalizeContent` verbatim 413s upstream on large
+//! images).
 //!
 //! Native qodercli PUTs image bytes to
 //! `/algo/api/v2/image/upload` (COSY-signed multipart) and sends
@@ -71,7 +71,7 @@ fn stub_text(name: Option<&str>, mime: Option<&str>, bytes: usize, reason: &str)
     format!("[file omitted: {label}{size} — {reason}]")
 }
 
-/// Oracle `parseDataUri`: `/^data:([^;]+);base64,([\s\S]+)$/`.
+/// `/^data:([^;]+);base64,([\s\S]+)$/`.
 pub fn parse_data_uri(raw: &str) -> Option<(String, String)> {
     let rest = raw.strip_prefix("data:")?;
     let (mime, data) = rest.split_once(";base64,")?;
@@ -81,7 +81,6 @@ pub fn parse_data_uri(raw: &str) -> Option<(String, String)> {
     Some((mime.to_string(), data.to_string()))
 }
 
-/// Oracle `extractUrlFromUploadResponse`.
 pub fn extract_url_from_upload_response(json_value: &Value) -> Option<String> {
     if !json_value.is_object() {
         return None;
@@ -163,7 +162,7 @@ impl Uploader<'_> {
         )
     }
 
-    /// Oracle `defaultUploadImage`: COSY-signed multipart PUT.
+    /// COSY-signed multipart PUT.
     async fn upload(&self, buffer: &[u8], media_type: &str) -> Result<String, String> {
         let url = self.upload_url();
         let multipart = crate::qoder_attachments::build_multipart_file(
@@ -248,7 +247,6 @@ impl Uploader<'_> {
             .ok_or_else(|| "upload response missing url".to_string())
     }
 
-    /// Oracle `uploadImageData`.
     async fn upload_image_data(&mut self, base64_data: &str, media_type: &str) -> UploadOutcome {
         let compact: String = base64_data.chars().filter(|c| !c.is_whitespace()).collect();
         if compact.is_empty() {
@@ -573,7 +571,7 @@ fn strip_remaining_data_uris(messages: &mut [Value]) {
     }
 }
 
-/// Oracle `rewriteQoderMessageAttachments`: rewrite messages in
+/// Rewrite messages in
 /// place. Infallible — per-image failures stub/keep inline.
 pub async fn rewrite_qoder_message_attachments(
     messages: &mut [Value],

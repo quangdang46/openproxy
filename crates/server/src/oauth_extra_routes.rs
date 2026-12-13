@@ -1,6 +1,6 @@
 //! Remaining `/api/oauth/*` endpoints not covered by `oauth_routes.rs`.
 //!
-//! Round 2: loopback callback proxies (codex/xai/zed) bind real
+//! Loopback callback proxies (codex/xai/zed) bind real
 //! 127.0.0.1 listeners with server-side exchange + poll-status, and
 //! Zed authorize generates a real RSA-2048 keypair (see the proxy
 //! section near the end of this file). Generic provider
@@ -1031,7 +1031,7 @@ fn run_capture(
     }
 }
 
-/// Oracle `parseSecretToolSearch`: first username/label/secret triple.
+/// First username/label/secret triple.
 fn parse_secret_tool_search(
     text: &str,
 ) -> Option<(Option<String>, Option<String>, Option<String>)> {
@@ -2989,8 +2989,7 @@ pub async fn codex_stop_proxy() -> Response {
 /// body, persist via `mapTokens` shaping, clear the session. A missing
 /// session (or missing code) is a client error: 400, consistent with the
 /// sibling zed/xiaomi handlers' missing-field/state 400s — a deliberate
-/// deviation from the oracle, whose outer catch maps the throw to 500
-/// (round-14 E2E product bug).
+/// deviation from the oracle, whose outer catch maps the throw to 500.
 pub async fn xai_manual_code(State(state): State<AppState>, body: axum::body::Bytes) -> Response {
     let v = match parse_body_bytes(body) {
         Ok(v) => v,
@@ -3236,7 +3235,7 @@ pub async fn xiaomi_mimo_poll_status(Query(q): Query<Map<String, Value>>) -> Res
 
 /// POST /api/oauth/zed/exchange — oracle `[provider]/[action]/route.js:377-550`
 /// generic exchange with `zed.exchangeToken` + `postExchange`/`mapTokens`
-/// (`lib/oauth/providers/zed.js`): parse the pasted callback payload, decrypt
+/// parse the pasted callback payload, decrypt
 /// the RSA-encrypted access token with the per-attempt private key verifier,
 /// fetch `/client/users/me` (best-effort), resolve the organization, persist.
 /// Missing fields keep the oracle 400; decrypt/parse failures surface as 500.
@@ -3783,7 +3782,7 @@ fn random_uuid() -> String {
 }
 
 // ---------------------------------------------------------------------------
-// Loopback OAuth callback proxies (round 2).
+// Loopback OAuth callback proxies.
 //
 // Oracle `lib/oauth/utils/server.js`: codex fixed port 1455
 // (`startCodexProxy`, :194-296), xai fixed port 56121

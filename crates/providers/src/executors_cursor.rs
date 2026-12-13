@@ -784,7 +784,6 @@ fn role_is_value(m: &Value, role: &str) -> bool {
 
 // ─── Exports ─────────────────────────────────────────────────────────────────
 
-/// Port of `isAgentCapableRequest` (`open-sse/executors/cursor.js:81`).
 pub fn is_agent_capable_request_value(
     body: serde_json::Value,
 ) -> Result<serde_json::Value, String> {
@@ -832,7 +831,6 @@ pub fn is_agent_capable_request_value(
     Ok(Value::Bool(true))
 }
 
-/// Port of `encodeKvClientMessage` (`open-sse/executors/cursor.js:242`).
 pub fn encode_kv_client_message_value(
     kv_id: serde_json::Value,
     result_field: serde_json::Value,
@@ -887,7 +885,6 @@ pub fn encode_kv_client_message_value(
     Ok(bytes_marker(frame))
 }
 
-/// Port of `tailOnlyCursorMessages` (`open-sse/executors/cursor.js:399`).
 pub fn tail_only_cursor_messages_value(
     messages: serde_json::Value,
 ) -> Result<serde_json::Value, String> {
@@ -987,7 +984,7 @@ fn agent_bool(field: u64, value: bool) -> Result<Vec<u8>, String> {
     agent_field(field, 0, &serde_json::Value::from(u64::from(value)))
 }
 
-/// `textFromContent` (`cursor.js:69`): string as-is; array parts with
+/// `textFromContent`: string as-is; array parts with
 /// `type === "text"` joined by `\n`.
 fn text_from_content(content: Option<&serde_json::Value>) -> String {
     match content {
@@ -1006,7 +1003,7 @@ fn role_of(m: &serde_json::Value) -> &str {
     m.get("role").and_then(|r| r.as_str()).unwrap_or_default()
 }
 
-/// `encodeHistoryMessage` (`cursor.js:83`); `None` when no text body.
+/// `encodeHistoryMessage`; `None` when no text body.
 fn encode_history_message(message: &serde_json::Value) -> Result<Option<Vec<u8>>, String> {
     let content = text_from_content(message.get("content"));
     let mut extras: Vec<String> = Vec::new();
@@ -1053,7 +1050,7 @@ fn encode_history_message(message: &serde_json::Value) -> Result<Option<Vec<u8>>
     }
 }
 
-/// Port of `buildAgentRunFrame` (`open-sse/executors/cursor.js:105`):
+/// Port of `buildAgentRunFrame`:
 /// system text folds into the current user message, history is encoded,
 /// MCP tools via `cursor_protobuf::encode_mcp_tools`, result wrapped in a
 /// Connect-RPC frame (`wrapConnectRPCFrame`, uncompressed). Returns the

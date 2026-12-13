@@ -1399,7 +1399,6 @@ fn lookup(provider_id: &Value) -> Option<Normalizer> {
     })
 }
 
-/// Port of `normalizeSearchResponse` (`normalizers.js:319`).
 pub(super) fn normalize_search_response_impl(
     provider_id: &Value,
     data: &Value,

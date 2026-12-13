@@ -43,11 +43,11 @@ fn base_url_trimmed(body: &Value, default: &str) -> String {
     trimmed.strip_suffix('/').unwrap_or(trimmed).to_string()
 }
 
-/// POST validation + node shaping (`route.js:37-99`). Returns
+/// POST validation + node shaping. Returns
 /// `{node}` (without `id`; the caller supplies the `generateId()`
 /// suffix) or `{error, status}`. JS spreads: on the
 /// openai-compatible branch `baseUrl` is NOT slash-stripped
-/// (`route.js:58`), unlike the other two (`:66,:84`).
+/// unlike the other two (`:66,:84`).
 pub fn normalize_node_input(body: &Value, generate_id: &str) -> Value {
     if !trim_truthy(body.get("name")) {
         return json!({"error": "Name is required", "status": 400});

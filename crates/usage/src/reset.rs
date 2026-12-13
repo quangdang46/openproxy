@@ -19,7 +19,7 @@ pub mod claude {
         obj.get(key).and_then(Value::as_str)
     }
 
-    /// Connection guard (`route.js:16-19`): `Ok(provider)` when the
+    /// Connection guard: `Ok(provider)` when the
     /// connection may consume a grant, `Err((status, body))` otherwise.
     /// `connection` is the already-loaded DB row (null = not found).
     pub fn connection_guard(connection: &Value) -> Result<String, (u16, Value)> {
@@ -39,7 +39,7 @@ pub mod claude {
             .to_string())
     }
 
-    /// `proxyOptions` shaping (`route.js:22-28`):
+    /// `proxyOptions` shaping:
     /// `enabled === true`, string fields `|| ""`, `strictProxy` false.
     pub fn proxy_options(proxy_config: &Value) -> Value {
         let s = |k: &str| -> &str { get_str(proxy_config, k).unwrap_or("") };
@@ -52,7 +52,7 @@ pub mod claude {
         })
     }
 
-    /// Result→response mapping (`route.js:33-35`): ok passes through;
+    /// Result→response mapping: ok passes through;
     /// 4xx status keeps, else 409; message falls back to
     /// `Reset not applied: {reason || result || "unknown"}`.
     pub fn consume_response(result: &Value) -> (u16, Value) {
@@ -88,7 +88,7 @@ pub mod claude {
 pub mod codex {
     use serde_json::{Value, json};
 
-    /// `AUTH_EXPIRED_PATTERNS` (`route.js:9`).
+    /// `AUTH_EXPIRED_PATTERNS`.
     pub const AUTH_EXPIRED_PATTERNS: &[&str] = &[
         "expired",
         "authentication",
@@ -120,7 +120,7 @@ pub mod codex {
         }
     }
 
-    /// `isAuthExpiredResult` (`route.js:11-16`): any of
+    /// `isAuthExpiredResult`: any of
     /// message/code/raw.detail/raw.error (JS-truthy only), stringified
     /// + lowercased, containing an auth-expired pattern.
     pub fn is_auth_expired_result(result: &Value) -> bool {
@@ -137,7 +137,7 @@ pub mod codex {
         })
     }
 
-    /// `isAuthExpiredError` (`route.js:18-20`).
+    /// `isAuthExpiredError`.
     pub fn is_auth_expired_error(message: Option<&str>) -> bool {
         match message {
             Some(m) => is_auth_expired_result(&json!({"message": m})),
@@ -170,7 +170,7 @@ pub mod codex {
         Ok((is_oauth, is_access_token))
     }
 
-    /// `proxyOptions` shaping (`route.js:67-73`).
+    /// `proxyOptions` shaping.
     pub fn proxy_options(proxy_config: &Value) -> Value {
         let s = |k: &str| -> &str { get_str(proxy_config, k).unwrap_or("") };
         json!({
@@ -182,7 +182,7 @@ pub mod codex {
         })
     }
 
-    /// `getResponseForConsumeResult` (`route.js:22-48`):
+    /// `getResponseForConsumeResult`:
     /// `redeem_request_id` is the server-generated UUID (parameter).
     pub fn consume_response(result: &Value, redeem_request_id: &str) -> (u16, Value) {
         if truthy(result.get("ok")) {

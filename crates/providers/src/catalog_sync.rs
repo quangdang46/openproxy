@@ -12,9 +12,9 @@
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 
-/// `CATALOG_URL` (`sync.js:15`).
+/// `CATALOG_URL`.
 pub const CATALOG_SYNC_URL: &str = "https://models.dev/api.json";
-/// `SYNC_INTERVAL_MS` (`sync.js:18`): 24h in ms.
+/// `SYNC_INTERVAL_MS`: 24h in ms.
 pub const CATALOG_SYNC_INTERVAL_MS: u64 = 24 * 60 * 60 * 1000;
 
 /// Default catalog file (`sync.js` `CATALOG_FILE`):
@@ -23,7 +23,7 @@ pub fn default_catalog_file() -> PathBuf {
     openproxy_db::sqlite_store::data_dir().join("model-catalog.json")
 }
 
-/// Fresh `getSyncState()` (`sync.js:42-47`) before any sync/restore.
+/// Fresh `getSyncState` before any sync/restore.
 pub fn default_sync_state(file: &Path) -> Value {
     json!({
         "running": false,
@@ -51,7 +51,7 @@ fn js_truthy(v: &Value) -> bool {
 
 /// `(state, catalog summary)` for GET: restore `etag` /
 /// `fileVersion` / `lastSync` from the catalog file like
-/// `restoreEtag` (`sync.js:165-175`); any read/parse/stat failure
+/// `restoreEtag`; any read/parse/stat failure
 /// leaves the default state and a `null` catalog (the route's
 /// catch, `route.js:18-20`).
 pub fn sync_state_for(file: &Path) -> (Value, Option<Value>) {
@@ -73,7 +73,7 @@ pub fn sync_state_for(file: &Path) -> (Value, Option<Value>) {
             .cloned()
             .unwrap_or(Value::Null);
         obj.insert("etag".into(), etag);
-        // `state.fileVersion = parsed.v || 1` (`sync.js:169`).
+        // `state.fileVersion = parsed.v || 1`.
         let file_version = parsed
             .get("v")
             .filter(|v| js_truthy(v))
@@ -91,20 +91,20 @@ pub fn sync_state_for(file: &Path) -> (Value, Option<Value>) {
 }
 
 /// GET handler over an explicit catalog file
-/// (`catalog-sync/route.js:7-22`): `{...getSyncState(), catalog}`
+/// `{...getSyncState, catalog}`
 /// where `catalog` is the on-disk summary or `null`.
 pub fn get_from(file: &Path) -> Value {
     let (state, summary) = sync_state_for(file);
     get_body(&state, summary.as_ref())
 }
 
-/// GET handler (`catalog-sync/route.js:7-22`) over the default
+/// GET handler over the default
 /// catalog file.
 pub async fn get() -> Result<Value, String> {
     Ok(get_from(&default_catalog_file()))
 }
 
-/// Catalog summary (`route.js:11-17`): `syncedAt` passes through;
+/// Catalog summary: `syncedAt` passes through;
 /// `models`/`providers` count the keys of the parsed objects
 /// (`Object.keys(parsed.models || {}).length`); `bytes` is the file
 /// size, passed in.
@@ -124,7 +124,7 @@ pub fn catalog_summary(parsed: &Value, bytes: u64) -> Value {
     })
 }
 
-/// GET body (`route.js:21`): `{ ...state, catalog }` — the sync state
+/// GET body: `{...state, catalog }` — the sync state
 /// spread with the catalog summary (or null) winning on key collision.
 pub fn get_body(state: &Value, catalog: Option<&Value>) -> Value {
     let mut out = state.as_object().cloned().unwrap_or_default();
@@ -132,12 +132,12 @@ pub fn get_body(state: &Value, catalog: Option<&Value>) -> Value {
     Value::Object(out)
 }
 
-/// POST success body (`route.js:30`).
+/// POST success body.
 pub fn post_success_body(result: &Value) -> Value {
     json!({ "success": true, "result": result })
 }
 
-/// POST busy body (`route.js:28`): `{ error: getSyncState().lastError ||
+/// POST busy body: `{ error: getSyncState.lastError ||
 /// "sync in progress" }` — the caller supplies the last error ("" when
 /// unset, which falls back to "sync in progress").
 pub fn post_busy_body(last_error: &str) -> Value {

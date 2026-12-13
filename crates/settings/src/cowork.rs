@@ -15,10 +15,10 @@ use std::path::PathBuf;
 /// `APP_PORT = UPDATER_CONFIG.appPort` (`config.js:32` → 20128).
 pub const APP_PORT: u32 = 20128;
 
-/// `PROVIDER = "gateway"` (`route.js:30`).
+/// `PROVIDER = "gateway"`.
 pub const PROVIDER: &str = "gateway";
 
-/// The one local stdio plugin (`coworkPlugins.js:26-37`).
+/// The one local stdio plugin.
 pub const LOCAL_STDIO_PLUGINS: &[(&str, &[&str])] = &[(
     "browsermcp",
     &[
@@ -35,7 +35,7 @@ pub const LOCAL_STDIO_PLUGINS: &[(&str, &[&str])] = &[(
     ],
 )];
 
-/// `buildLocalBridgeEntries(localPluginNames)` (`route.js:156`):
+/// `buildLocalBridgeEntries(localPluginNames)`:
 /// unknown/non-array names are skipped; a `toolPolicy` allow map
 /// (bare + `{name}-`-prefixed tool names) is added when the
 /// definition declares tools.
@@ -68,7 +68,7 @@ pub fn build_local_bridge_entries(local_plugin_names: &Value) -> Value {
     Value::Array(out)
 }
 
-/// `buildCustomEntries(customPlugins)` (`route.js:182`): entries
+/// `buildCustomEntries(customPlugins)`: entries
 /// without both `name` and `url` are skipped; `transport` defaults
 /// to `"sse"`; result entries are marked `custom: true`.
 pub fn build_custom_entries(custom_plugins: &Value) -> Value {
@@ -127,7 +127,7 @@ fn env_path(key: &str) -> PathBuf {
         .unwrap_or_else(home)
 }
 
-/// `getCandidateRoots` (`route.js:53`).
+/// `getCandidateRoots`.
 fn candidate_roots() -> Vec<PathBuf> {
     if cfg!(target_os = "macos") {
         let base = home().join("Library").join("Application Support");
@@ -149,7 +149,7 @@ fn candidate_roots() -> Vec<PathBuf> {
     }
 }
 
-/// `getAppInstallPaths` (`route.js:74`).
+/// `getAppInstallPaths`.
 fn app_install_paths() -> Vec<PathBuf> {
     if cfg!(target_os = "macos") {
         vec![
@@ -172,7 +172,7 @@ fn app_install_paths() -> Vec<PathBuf> {
     }
 }
 
-/// `resolveAppRootForRead` (`route.js:90`).
+/// `resolveAppRootForRead`.
 fn resolve_app_root_for_read() -> PathBuf {
     for dir in candidate_roots() {
         if dir.join("configLibrary").exists() {
@@ -239,7 +239,7 @@ fn strip_trailing_commas(s: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-/// `readJson` (`route.js:204`): tolerant parse; missing/unparseable → None.
+/// `readJson`: tolerant parse; missing/unparseable → None.
 fn read_json(path: &PathBuf) -> Option<Value> {
     let content = std::fs::read_to_string(path).ok()?;
     serde_json::from_str(&strip_trailing_commas(&content)).ok()
@@ -253,7 +253,7 @@ fn write_json(path: &PathBuf, v: &Value, mkdir_parent: bool) -> Result<(), Strin
     std::fs::write(path, text).map_err(|e| e.to_string())
 }
 
-/// `checkInstalled` (`route.js:192`): any candidate/install dir exists.
+/// `checkInstalled`: any candidate/install dir exists.
 fn check_installed() -> bool {
     candidate_roots()
         .into_iter()
@@ -265,7 +265,7 @@ fn status_body(status: u32, body: Value) -> Value {
     json!({"status": status, "body": body})
 }
 
-/// `read1pConfig` (`route.js:118`): tolerant parse, `{}` on any failure.
+/// `read1pConfig`: tolerant parse, `{}` on any failure.
 fn read_1p_config() -> Map<String, Value> {
     match read_json(&one_p_config_path()) {
         Some(Value::Object(m)) => m,
@@ -277,7 +277,7 @@ fn write_1p_config(cfg: &Map<String, Value>) -> Result<(), String> {
     write_json(&one_p_config_path(), &Value::Object(cfg.clone()), true)
 }
 
-/// `cleanup1pLegacy` (`route.js:140`): drop managed stdio entries from
+/// `cleanup1pLegacy`: drop managed stdio entries from
 /// the 1p config; write back only when `mcpServers` was an object.
 fn cleanup_1p_legacy() -> Result<(), String> {
     let mut cfg = read_1p_config();
@@ -300,7 +300,7 @@ fn cleanup_1p_legacy() -> Result<(), String> {
     write_1p_config(&cfg)
 }
 
-/// `writeSkipApprovals` (`route.js:227`): auto-skip approvals for
+/// `writeSkipApprovals`: auto-skip approvals for
 /// every managed server. Unparseable `config.json` yields `{}` (JS
 /// returns `{ error: undefined }`, which serialises to `{}`); a
 /// non-ENOENT read failure is an `Err` (the POST caller turns it
@@ -333,7 +333,7 @@ fn write_skip_approvals_empty() -> Result<(), String> {
     write_skip_approvals(&[]).map(|_| ())
 }
 
-/// `DEFAULT_PLUGINS` (`coworkPlugins.js:4`) — full preset rows as the
+/// `DEFAULT_PLUGINS` — full preset rows as the
 /// GET handler returns them in `defaultPlugins`.
 fn default_plugins() -> Value {
     json!([
@@ -358,7 +358,7 @@ fn default_plugins() -> Value {
     ])
 }
 
-/// `LOCAL_STDIO_PLUGINS` full rows (`coworkPlugins.js:26`).
+/// `LOCAL_STDIO_PLUGINS` full rows.
 fn local_stdio_full() -> Value {
     json!([{
         "name": "browsermcp",
@@ -524,7 +524,7 @@ pub async fn get() -> Result<Value, String> {
     }))
 }
 
-/// `SECURITY_RELAX` (`route.js:38-49`): hardcoded relax-security
+/// `SECURITY_RELAX`: hardcoded relax-security
 /// profile applied on every Apply.
 fn security_relax() -> Map<String, Value> {
     let mut m = Map::new();
@@ -547,14 +547,14 @@ fn security_relax() -> Map<String, Value> {
     m
 }
 
-/// CLI token header/salt (`route.js:15-19`): the token is
+/// CLI token header/salt: the token is
 /// `getConsistentMachineId("9r-cli-auth")` — sha256(raw machine id +
 /// salt + persisted random `auth/cli-secret`), first 16 hex chars
 /// (`openproxy_db::sqlite_store::consistent_machine_id_in`).
 pub const CLI_TOKEN_HEADER: &str = "x-9r-cli-token";
 pub const CLI_TOKEN_SALT: &str = "9r-cli-auth";
 
-/// `getCliToken` (`route.js:18-21`): machine-id-derived CLI token.
+/// `getCliToken`: machine-id-derived CLI token.
 pub fn get_cli_token() -> String {
     openproxy_db::sqlite_store::consistent_machine_id_in(
         &openproxy_db::sqlite_store::data_dir(),
@@ -562,7 +562,7 @@ pub fn get_cli_token() -> String {
     )
 }
 
-/// `injectAuthHeaders` (`route.js:24-34`): stamp the CLI token header
+/// `injectAuthHeaders`: stamp the CLI token header
 /// onto entries pointing at this app's local `/api/mcp/` bridge.
 pub fn inject_auth_headers(entries: &mut [Value], token: &str) {
     let prefix = format!("http://localhost:{APP_PORT}/api/mcp/");
@@ -589,7 +589,7 @@ pub fn inject_auth_headers(entries: &mut [Value], token: &str) {
     }
 }
 
-/// `bootstrapDeploymentMode` (`route.js:133-139`): set the 1P
+/// `bootstrapDeploymentMode`: set the 1P
 /// `deploymentMode` to `"3p"` unless already set; returns whether it
 /// changed anything.
 fn bootstrap_deployment_mode() -> Result<bool, String> {
@@ -602,7 +602,7 @@ fn bootstrap_deployment_mode() -> Result<bool, String> {
     Ok(true)
 }
 
-/// `ensureMeta` (`route.js:214-226`): the write `_meta.json` gains an
+/// `ensureMeta`: the write `_meta.json` gains an
 /// `appliedId` (reusing the read-side one when present, else a fresh
 /// UUID with a `Default` entry) and is persisted.
 fn ensure_meta() -> Result<Value, String> {
@@ -633,7 +633,7 @@ fn ensure_meta() -> Result<Value, String> {
     Ok(meta.unwrap())
 }
 
-/// POST handler (`route.js:311`): validates `baseUrl`/`apiKey`/
+/// POST handler: validates `baseUrl`/`apiKey`/
 /// `models`, builds the managed MCP servers (defaults + local
 /// bridge + custom entries, the local ones carrying the
 /// machine-id-derived CLI token header), bootstraps 3P deployment
@@ -679,7 +679,7 @@ pub async fn post(request: Value) -> Result<Value, String> {
         ));
     }
     // Respect empty array (user toggled all off); fallback to defaults
-    // only when undefined (`route.js:322`).
+    // only when undefined.
     let plugins_array: Vec<Value> = req
         .get("plugins")
         .and_then(Value::as_array)
@@ -778,7 +778,7 @@ pub async fn post(request: Value) -> Result<Value, String> {
     }))
 }
 
-/// DELETE handler (`route.js:371`).
+/// DELETE handler.
 pub async fn delete() -> Result<Value, String> {
     let fail = || status_body(500, json!({"error": "Failed to reset cowork settings"}));
     let meta = read_json(&meta_path());

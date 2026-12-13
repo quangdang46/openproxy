@@ -605,7 +605,6 @@ fn assistant_text_session_id(scope: &str, body: &Value) -> Option<String> {
 
 // ---------- exports ----------
 
-/// Port of `deriveSessionId` (`sessionManager.js:45`).
 ///
 /// Wire/JSON paths only deliver strings; non-string `connectionId` values are
 /// rejected by the bridge before reaching here (documented limitation).
@@ -613,12 +612,10 @@ pub fn derive_session_id_engine(connection_id: String) -> Result<String, String>
     derive_session_id_value(&Value::String(connection_id))
 }
 
-/// Port of `generateBinaryStyleId` (`sessionManager.js:74`).
 pub fn generate_binary_style_id() -> Result<String, String> {
     Ok(binary_style_id())
 }
 
-/// Port of `clearSessionStore` (`sessionManager.js:81`).
 pub fn clear_session_store_value() -> Result<Value, String> {
     if let Some(s) = stores().as_mut() {
         s.runtime = OrderedMap::default();
@@ -644,7 +641,6 @@ fn or_empty_string(v: &Value) -> String {
     }
 }
 
-/// Port of `resolveSessionIdentity` (`sessionManager.js:212`).
 pub fn resolve_session_identity_value(arg0: Value) -> Result<Value, String> {
     let props = destructure_opts(&arg0, "headers")?;
     let headers = prop_value(&props, "headers").clone();
@@ -698,7 +694,6 @@ pub fn derive_session_id_value(connection_id: &Value) -> Result<String, String> 
     Ok(id)
 }
 
-/// Port of `resolveSessionId` (`sessionManager.js:223`).
 pub fn resolve_session_id_value(opts: Value) -> Result<Value, String> {
     // `opts = {}` default applies to `undefined` only; `null` flows into the
     // inner destructure and throws there.
@@ -714,7 +709,6 @@ pub fn resolve_session_id_value(opts: Value) -> Result<Value, String> {
     })
 }
 
-/// Port of `resolveContinuationId` (`sessionManager.js:227`).
 pub fn resolve_continuation_id_value(arg0: Value) -> Result<Value, String> {
     let props = destructure_opts(&arg0, "sessionId")?;
     let session_id = prop_value(&props, "sessionId").clone();
@@ -742,7 +736,6 @@ pub fn resolve_continuation_id_value(arg0: Value) -> Result<Value, String> {
     Ok(Value::String(id))
 }
 
-/// Port of `captureSessionId` (`sessionManager.js:246`).
 pub fn capture_session_id_value(
     body: Value,
     credentials: Value,
@@ -774,7 +767,6 @@ fn is_int_string(v: &str) -> bool {
     !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit())
 }
 
-/// Port of `toNumericSessionId` (`sessionManager.js:252`).
 pub fn to_numeric_session_id_value(session_id: Value) -> Result<Value, String> {
     let Some(v) = normalize_session_id(&session_id) else {
         return Ok(Value::Null);

@@ -38,12 +38,12 @@ impl RpcRequest {
     }
 }
 
-/// `rpc` (`devin-cli.js:68`) over plain request-body JSON.
+/// `rpc` over plain request-body JSON.
 pub fn rpc(method: &Value, params: &Value, id: Option<&Value>) -> Result<String, String> {
     RpcRequest::new(method, params, id).map(|r| r.to_line())
 }
 
-/// `toMcpToolName` (`devin-cli.js:119`) over plain JSON; `None` is JS
+/// `toMcpToolName` over plain JSON; `None` is JS
 /// `undefined`, modeled as a receiver TypeError.
 pub fn to_mcp_tool_name(name: Option<&Value>) -> Result<String, String> {
     let s = require_string(name, "name", "startsWith")?;
@@ -54,7 +54,7 @@ pub fn to_mcp_tool_name(name: Option<&Value>) -> Result<String, String> {
     }
 }
 
-/// `fromMcpToolName` (`devin-cli.js:122`) over plain JSON.
+/// `fromMcpToolName` over plain JSON.
 pub fn from_mcp_tool_name(name: Option<&Value>) -> Result<String, String> {
     let s = require_string(name, "name", "startsWith")?;
     Ok(s.strip_prefix(MCP_TOOL_PREFIX).unwrap_or(s).to_string())
@@ -106,7 +106,7 @@ impl ClientToolResults {
     }
 }
 
-/// `extractClientToolResults` (`devin-cli.js:152`) over plain JSON messages.
+/// `extractClientToolResults` over plain JSON messages.
 pub fn extract_client_tool_results(messages: &Value) -> Result<ClientToolResults, String> {
     let mut ids = ToolIdIndex::default();
     let mut results = ClientToolResults::default();
@@ -181,7 +181,7 @@ impl PromptSection {
     }
 }
 
-/// `buildPromptText` (`devin-cli.js:252`) over plain JSON messages.
+/// `buildPromptText` over plain JSON messages.
 pub fn build_prompt_text(messages: &Value) -> Result<String, String> {
     let mut sections = Vec::new();
     for m in iterate(messages, "messages")? {
@@ -216,7 +216,7 @@ pub fn build_prompt_text(messages: &Value) -> Result<String, String> {
     })
 }
 
-/// `extractResultText` (`devin-cli.js:752`) — first string of
+/// `extractResultText` — first string of
 /// `content` / `text` / `message.content`, else the joined assistant
 /// contents of `messages`, else `""`.
 pub fn extract_result_text(result: Option<&Value>) -> Result<String, String> {
@@ -510,7 +510,6 @@ fn results_set(results: &mut serde_json::Map<String, Value>, key: &str, val: Val
 
 // ─── Ports ──────────────────────────────────────────────────────────────────
 
-/// Port of `rpc` (`devin-cli.js:68`).
 pub fn rpc_value(
     method: serde_json::Value,
     params: serde_json::Value,
@@ -537,7 +536,6 @@ pub fn rpc_value(
     Ok(Value::String(out))
 }
 
-/// Port of `toMcpToolName` (`devin-cli.js:119`).
 pub fn to_mcp_tool_name_value(name: serde_json::Value) -> Result<serde_json::Value, String> {
     const PREFIX: &str = "mcp_";
     if name.is_null() {
@@ -562,7 +560,6 @@ pub fn to_mcp_tool_name_value(name: serde_json::Value) -> Result<serde_json::Val
     Ok(js_values::js::utf16_string(&joined))
 }
 
-/// Port of `fromMcpToolName` (`devin-cli.js:122`).
 pub fn from_mcp_tool_name_value(name: serde_json::Value) -> Result<serde_json::Value, String> {
     const PREFIX: &str = "mcp_";
     if name.is_null() {
@@ -586,7 +583,6 @@ pub fn from_mcp_tool_name_value(name: serde_json::Value) -> Result<serde_json::V
 }
 
 /// `mcpName` result-object insert: `results[mcpName] = v` on a plain object.
-/// Port of `extractClientToolResults` (`devin-cli.js:152`).
 pub fn extract_client_tool_results_value(
     messages: serde_json::Value,
 ) -> Result<serde_json::Value, String> {
@@ -694,7 +690,6 @@ pub fn extract_client_tool_results_value(
     Ok(Value::Object(results))
 }
 
-/// Port of `buildPromptText` (`devin-cli.js:252`).
 pub fn build_prompt_text_value(messages: serde_json::Value) -> Result<serde_json::Value, String> {
     let items = js_iterate(&messages)?;
     let mut lines: Vec<String> = Vec::new();
@@ -860,7 +855,6 @@ pub fn build_prompt_text_value(messages: serde_json::Value) -> Result<serde_json
     }))
 }
 
-/// Port of `extractResultText` (`devin-cli.js:828`).
 pub fn extract_result_text_value(result: serde_json::Value) -> Result<serde_json::Value, String> {
     if matches!(result, Value::Null) || is_undef_engine(&result) {
         return Err(format!(

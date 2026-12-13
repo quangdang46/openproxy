@@ -1,4 +1,4 @@
-//! Round-6 worker G: missing oracle routes (devin-settings,
+//! Missing oracle routes (devin-settings,
 //! codex/import-token, providers/{id}/test-models, GET /v1 + rewrite
 //! aliases, /api/shutdown, trae/windsurf oauth proxy + ide-status).
 //! Local/mocked only: in-memory store, loopback mock upstream, no

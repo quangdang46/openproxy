@@ -162,7 +162,7 @@ fn js_string(v: &Value) -> String {
 }
 
 /// `normalizeZedProvider(value, model)` — explicit provider spelling wins,
-/// otherwise infer from the model name (`zed.js:46-58`).
+/// otherwise infer from the model name.
 ///
 /// `None` models the JS `undefined` (e.g. a missing catalog `raw.provider`).
 pub fn normalize_zed_provider(value: Option<&Value>, model: Option<&Value>) -> ZedProvider {
@@ -200,7 +200,7 @@ fn js_trim(s: &str) -> &str {
 }
 
 /// `unwrapZedLine(line)` — decode one line of the Zed NDJSON stream
-/// (`zed.js:118-135`). A `None` argument models JS `undefined` (which
+/// A `None` argument models JS `undefined` (which
 /// throws on `.replace`).
 pub fn unwrap_zed_line(line: Option<&Value>) -> Result<Option<ZedLine>, UnwrapError> {
     let Value::String(line) = line.ok_or(UnwrapError::Undefined)? else {
@@ -344,7 +344,6 @@ pub fn normalize_status(status: &Value) -> ZedStatus {
 use js_values::js;
 // ─── normalizeZedProvider ────────────────────────────────────────────────────
 
-/// Port of `normalizeZedProvider` (`oracle.mjs`).
 pub fn normalize_zed_provider_value(value: Value, model: Value) -> Result<Value, String> {
     // `String(value || "").toLowerCase()`
     let raw = lowered_string_value(&value);
@@ -383,7 +382,6 @@ fn lowered_string_value(v: &Value) -> String {
 
 // ─── unwrapZedLine ───────────────────────────────────────────────────────────
 
-/// Port of `unwrapZedLine` (`oracle.mjs`).
 pub fn unwrap_zed_line_value(line: Value) -> Result<Value, String> {
     if matches!(line, Value::Null) {
         return Err("Cannot read properties of null (reading 'replace')".into());
@@ -553,7 +551,6 @@ fn spread_entries_value(v: &Value) -> Vec<(String, Value)> {
     }
 }
 
-/// Port of `normalizeStatus` (`oracle.mjs`).
 pub fn normalize_status_value(status: Value) -> Result<Value, String> {
     if !js::js_truthy(&status) {
         return Ok(Value::Null);

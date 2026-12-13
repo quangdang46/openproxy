@@ -16,7 +16,7 @@
 //! `startMitm`, `stopMitm`, `getConsoleLogs`, `runQuotaAutoPingTick`),
 //! `web/src/components/TokenSaverPageClient.tsx:446` (headroom proxy link).
 //!
-//! MITM start/stop are real and Node-free (round 3): pure-Rust Root
+//! MITM start/stop are real and Node-free: pure-Rust Root
 //! CA, in-process rustls TLS proxy (feature `mitm-tls`), pid file,
 //! DNS cleanup; privilege/trust/DNS steps that this process cannot
 //! perform return precise runtime errors + manual instructions.
@@ -30,8 +30,8 @@
 //! - `/api/quota/auto-ping/tick` runs one real tick: opted-in
 //!   Claude/Codex OAuth accounts get the synthetic warm ping when
 //!   their 5h window resets / schedule slot is due
-//!   (`quotaAutoPing.js`). Token refresh before ping is not done
-//!   here (oracle `refreshAndUpdateCredentials`); an expired token
+//!   Token refresh before ping is not done
+//!   here; an expired token
 //!   surfaces as a failed ping + failure cooldown.
 //! - Language/region display names use a small built-in table (no ICU in
 //!   Rust); unknown codes fall back to the code itself, matching the JS
@@ -1564,7 +1564,7 @@ fn quota_exhausted(quota: &Value) -> bool {
     matches!((used, total), (Some(u), Some(t)) if t > 0.0 && u >= t)
 }
 
-/// Anchored schedule (`quotaPingSchedule.js`): real IANA/DST
+/// Anchored schedule: real IANA/DST
 /// handling via `openproxy_usage::quota_schedule` (system TZif
 /// zoneinfo, embedded tzdb fallback where none exists, e.g. Windows),
 /// replacing the former UTC/fixed-offset fallback (D3).

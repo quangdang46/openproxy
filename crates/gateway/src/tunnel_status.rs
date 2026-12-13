@@ -4,10 +4,10 @@
 
 use serde_json::{Map, Value, json};
 
-/// `STATUS_CACHE_TTL_MS = 3000` (`route.js:4`).
+/// `STATUS_CACHE_TTL_MS = 3000`.
 pub const STATUS_CACHE_TTL_MS: i64 = 3000;
 
-/// Cache verdict (`route.js:13`): stale when empty or
+/// Cache verdict: stale when empty or
 /// `now - fetchedAt >= TTL` (JS `Date.now()` injected as `now_ms`).
 pub fn cache_stale(fetched_at_ms: Option<i64>, now_ms: i64) -> bool {
     match fetched_at_ms {
@@ -16,7 +16,7 @@ pub fn cache_stale(fetched_at_ms: Option<i64>, now_ms: i64) -> bool {
     }
 }
 
-/// `{...probes, download}` overlay (`route.js:19`): download is
+/// `{...probes, download}` overlay: download is
 /// always live and merged last.
 pub fn status_body(probes: &Value, download: &Value) -> Value {
     let mut out = match probes.as_object() {

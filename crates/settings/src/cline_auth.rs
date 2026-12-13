@@ -51,7 +51,7 @@ static RE_WORKOS_JWT: LazyLock<regex::Regex> =
 
 /// Normalize a Cline access token.
 ///
-/// Port of `getClineAccessToken` (`open-sse/shared/clineAuth.js`). Empty
+/// Port of `getClineAccessToken`. Empty
 /// input (including the `""` stand-in for JS non-string arguments) yields
 /// `""`; `workos:`-prefixed and WorkOS-JWT inputs are normalized to the
 /// `workos:` scheme; everything else is returned trimmed.
@@ -71,7 +71,6 @@ pub fn cline_access_token(token: &str) -> String {
 
 /// Build the `Authorization` header value for a Cline token.
 ///
-/// Port of `getClineAuthorizationHeader` (`open-sse/shared/clineAuth.js`).
 /// Returns `""` when the normalized access token is empty, else
 /// `"Bearer <access>"`.
 pub fn cline_authorization_header(token: &str) -> String {
@@ -97,7 +96,6 @@ fn as_js_string(v: &Value) -> Option<String> {
     }
 }
 
-/// Port of `getClineAccessToken` (`open-sse/shared/clineAuth.js:5`).
 pub fn get_cline_access_token_value(token: Value) -> Result<Value, String> {
     // JS: typeof token !== "string" → ""
     let Some(s) = as_js_string(&token) else {
@@ -116,7 +114,6 @@ pub fn get_cline_access_token_value(token: Value) -> Result<Value, String> {
     Ok(Value::String(trimmed))
 }
 
-/// Port of `getClineAuthorizationHeader` (`open-sse/shared/clineAuth.js:19`).
 pub fn get_cline_authorization_header_value(token: Value) -> Result<Value, String> {
     let access = get_cline_access_token_value(token)?;
     let s = access.as_str().unwrap_or("");

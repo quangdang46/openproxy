@@ -273,7 +273,6 @@ fn js_date_get_time(v: &Value) -> Result<f64, String> {
 
 // ---- stripContinuityFields -------------------------------------------------------
 
-/// Port of `stripContinuityFields` (`chatCore.js:53`).
 ///
 /// `if (!body || !Array.isArray(body.messages)) return body;` then deletes
 /// `encrypted_content`/`reasoning_encrypted_content` from every object message,
@@ -311,7 +310,6 @@ pub fn strip_continuity_fields_value(mut body: Value) -> Result<Value, String> {
 
 // ---- isTokenExpiringSoon ---------------------------------------------------------
 
-/// Port of `isTokenExpiringSoon` (`chatCore.js:541`).
 ///
 /// `if (!expiresAt) return false;` then
 /// `new Date(expiresAt).getTime() - Date.now() < bufferMs` with

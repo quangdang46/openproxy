@@ -18,7 +18,7 @@
 //!   covering the assertion is also accepted (both fully verified).
 //! - Conditions/Audience/SubjectConfirmationData windows are checked
 //!   with the oracle's 60 s clock skew.
-//! - Malformed-input bounds (round-7 sweep): document size, element
+//! - Malformed-input bounds: document size, element
 //!   nesting depth, and attributes-per-element are capped. The
 //!   parser/canonicalizer are recursive, so an uncapped
 //!   `<a><a><a>…` document (a few hundred KB) overflowed the stack
@@ -925,7 +925,6 @@ pub struct SamlValidationOptions<'a> {
     pub audience: &'a str,
     /// Expected ACS URL for SubjectConfirmationData Recipient (empty = skip).
     pub recipient: &'a str,
-    /// Oracle `acceptedClockSkewMs: 60000`.
     pub clock_skew_secs: i64,
     /// Injectable clock for tests.
     pub now_epoch_secs: i64,
@@ -933,8 +932,8 @@ pub struct SamlValidationOptions<'a> {
     /// and `EncryptedID` (XML Encryption key transport). The oracle never configures a
     /// decryption key (`saml.js:88-102` passes the IdP cert as `cert`
     /// and no `privateKey`), so encrypted assertions fail there;
-    /// round 2 gave the SP a real keypair and advertises it as an
-    /// encryption KeyDescriptor in metadata, so round 3 decrypts.
+    /// the SP has a real keypair, advertised as an encryption
+    /// KeyDescriptor in metadata, so encrypted assertions decrypt.
     /// `None` = encrypted assertions are rejected with a precise error.
     /// SECRET — never logged.
     pub sp_private_key_pem: Option<&'a str>,

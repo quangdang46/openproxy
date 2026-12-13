@@ -5,7 +5,6 @@ use sha2::Digest;
 
 // ---- ported exports ------------------------------------------------------------
 
-/// Port of `generateCodeChallenge` (`src/lib/oauth/utils/pkce.js:15`).
 pub fn generate_code_challenge(verifier: &Value) -> Result<String, String> {
     let bytes = update_bytes(verifier).ok_or_else(|| {
         format!(
@@ -17,45 +16,41 @@ pub fn generate_code_challenge(verifier: &Value) -> Result<String, String> {
     Ok(base64url_encode(&digest))
 }
 
-/// Port of `success` (`src/lib/oauth/utils/ui.js:8`) — `chalk.green` is
+/// `chalk.green` is
 /// the identity without color; `console.log` appends one `\n`.
 pub fn success(message: &Value) -> String {
     format!("\n\u{2713} {}\n\n", js_to_string(message))
 }
 
-/// Port of `error` (`src/lib/oauth/utils/ui.js:12`).
 pub fn error(message: &Value) -> String {
     format!("\n\u{2717} {}\n\n", js_to_string(message))
 }
 
-/// Port of `info` (`src/lib/oauth/utils/ui.js:16`).
 pub fn info(message: &Value) -> String {
     format!("\n{}\n\n", js_to_string(message))
 }
 
-/// Port of `warn` (`src/lib/oauth/utils/ui.js:20`).
 pub fn warn(message: &Value) -> String {
     format!("\n\u{26a0} {}\n\n", js_to_string(message))
 }
 
-/// Port of `gray` (`src/lib/oauth/utils/ui.js:24`).
 pub fn gray(message: &Value) -> String {
     format!("{}\n", js_to_string(message))
 }
 
-/// Port of `printSection` (`src/lib/oauth/utils/ui.js:32`) — same shape
+/// Same shape
 /// as `info` (`chalk.blue` is also the identity without color).
 pub fn print_section(title: &Value) -> String {
     format!("\n{}\n\n", js_to_string(title))
 }
 
-/// Port of `printKeyValue` (`src/lib/oauth/utils/ui.js:36`). `isSuccess`
+/// Port of `printKeyValue`. `isSuccess`
 /// only selected chalk colors — dropped (see module docs).
 pub fn print_key_value(key: &Value, value: &Value) -> String {
     format!("  {}: {}\n", js_to_string(key), js_to_string(value))
 }
 
-/// Port of `printList` (`src/lib/oauth/utils/ui.js:41`). `is_success` is
+/// Port of `printList`. `is_success` is
 /// the JS-truthy flag picking the ✓/✗ glyph.
 pub fn print_list(items: &Value, is_success: bool) -> Result<String, String> {
     if is_nullish(items) {

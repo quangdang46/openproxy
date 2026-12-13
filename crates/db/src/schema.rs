@@ -43,7 +43,6 @@ fn array_index(s: &str) -> Option<u64> {
     (n < 4_294_967_295).then_some(n)
 }
 
-/// Port of `buildCreateTableSql` (`src/lib/db/schema.js:167`).
 ///
 /// ```text
 /// CREATE TABLE IF NOT EXISTS <name> (<col def>, <col def>, [primaryKey])

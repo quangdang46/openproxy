@@ -6,7 +6,7 @@
 //! once on success, DELETE cancels a running session, GET without a
 //! provider lists providers + browser profiles.
 //!
-//! Round 3: a POST with no supplied material starts real browser
+//! A POST with no supplied material starts real browser
 //! capture (`openproxy_auth::browser_capture`): a discovered
 //! Chrome/Chromium (env `OPENPROXY_BROWSER_BIN` /
 //! `NINEROUTER_BROWSER_BIN` / `CHROME_PATH`, PATH, install paths,
@@ -30,10 +30,10 @@
 //! saves with `testStatus: "active"`, name = account email or
 //! provider display name, matched by email (else the single existing
 //! web-login row), deleting same-email duplicates. Manual supplied
-//! material keeps the round-2 behavior (`testStatus: "unknown"`, no
+//! material keeps `testStatus: "unknown"` (no
 //! probe — the pasted credential was not just observed live).
 //!
-//! Browser-pool capture (round 5 worker J): start acquires a
+//! Browser-pool capture: start acquires a
 //! pooled CDP lease (`crate::acquire_browser_session(provider,
 //! profile)`) and captures on that browser via
 //! `openproxy_auth::browser_capture::capture_web_login_on_cdp`;
@@ -569,7 +569,7 @@ async fn start_browser_capture(state: &AppState, provider: &str, profile: &str) 
         profile_dir(state, profile),
     );
     // The profile dir is the persistent identity home for this
-    // login (oracle `<DATA_DIR>/browser-profiles/<profile>`); create
+    // login; create
     // it even when capture runs on a pooled browser whose own
     // profile may be temp/evictable.
     let _ = std::fs::create_dir_all(profile_dir(state, profile));
@@ -977,7 +977,7 @@ mod tests {
             .unwrap()
             .iter()
             .any(|v| v == "default"));
-        // Round 5: pooled-browser stats ride along additively.
+        // Pooled-browser stats ride along additively.
         assert!(
             body["browserPool"]["maxSessions"].as_u64().is_some(),
             "{body}"

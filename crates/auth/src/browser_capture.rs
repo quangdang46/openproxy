@@ -23,14 +23,14 @@
 //!    in-tree WebSocket client (no websocket crate in the offline
 //!    registry): `Page.navigate` to the login URL, then poll
 //!    `Network.getAllCookies` + `Runtime.evaluate` localStorage every
-//!    1.5 s (oracle `POLL_INTERVAL_MS`, `webLogin.js:19`) and run the
+//!    1.5 s and run the
 //!    same ready-check as supplied-material harvest
 //!    ([`crate::web_login::harvest_with_target`], oracle
 //!    `harvest()` `webLogin.js:64-101`) until ready, cancelled, or
-//!    the 5-minute login timeout (oracle `LOGIN_TIMEOUT_MS`).
+//!    the 5-minute login timeout.
 //! 4. Close the browser, clear stale Singleton locks (oracle
 //!    `clearStaleSingletonLocks`, `webLogin.js:166-172`), prune
-//!    rebuildable profile caches (oracle `browserProfileCache.js`).
+//!    rebuildable profile caches.
 //!
 //! Pooled capture: [`capture_web_login_on_cdp`] attaches to an
 //! already-running browser's CDP endpoint (the server crate's
@@ -56,9 +56,7 @@ use serde_json::{Value, json};
 
 use crate::web_login::{HarvestResult, SuppliedCookie, TokenSource, harvest_with_target};
 
-/// Oracle `POLL_INTERVAL_MS` (`webLogin.js:19`).
 pub const POLL_INTERVAL: Duration = Duration::from_millis(1500);
-/// Oracle `LOGIN_TIMEOUT_MS` (`webLogin.js:20`).
 pub const LOGIN_TIMEOUT: Duration = Duration::from_millis(300_000);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -108,7 +106,7 @@ pub struct BrowserCaptureConfig {
     pub headless: HeadlessMode,
     pub timeout: Duration,
     pub poll_interval: Duration,
-    /// Cooperative cancellation (oracle `session.cancelled`).
+    /// Cooperative cancellation.
     pub cancel: Arc<AtomicBool>,
     /// Explicit browser binary; `None` = discover.
     pub browser_binary: Option<PathBuf>,
@@ -134,9 +132,9 @@ pub enum CaptureError {
     BrowserUnavailable(String),
     /// Browser exited / CDP failed before capture completed.
     LaunchFailed(String),
-    /// Login window timed out (oracle `webLogin.js:232-233`).
+    /// Login window timed out.
     Timeout,
-    /// Cancelled via the cancel flag (oracle `cancelWebLogin`).
+    /// Cancelled via the cancel flag.
     Cancelled,
 }
 
@@ -344,7 +342,7 @@ fn has_display() -> bool {
         .any(|v| std::env::var(v).is_ok_and(|s| !s.trim().is_empty()))
 }
 
-/// Start a private Xvfb (oracle `virtualDisplay.js`): `-displayfd`
+/// Start a private Xvfb: `-displayfd`
 /// would need fd plumbing; instead probe display numbers 99..=120 for
 /// a free lock and wait for the X socket. Returns (child, ":NN").
 fn start_xvfb() -> Option<(Child, String)> {

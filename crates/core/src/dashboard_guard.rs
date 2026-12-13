@@ -6,10 +6,10 @@
 
 use serde_json::Value;
 
-/// `LOOPBACK_HOSTS` (`dashboardGuard.js:101`).
+/// `LOOPBACK_HOSTS`.
 pub const LOOPBACK_HOSTS: &[&str] = &["localhost", "127.0.0.1", "::1"];
 
-/// Public top-level prefixes (`dashboardGuard.js:29`).
+/// Public top-level prefixes.
 pub const PUBLIC_PREFIXES: &[&str] = &[
     "/v1",
     "/v1beta",
@@ -19,7 +19,7 @@ pub const PUBLIC_PREFIXES: &[&str] = &[
     "/responses",
 ];
 
-/// `PUBLIC_API_PATHS` (`dashboardGuard.js:18`).
+/// `PUBLIC_API_PATHS`.
 pub const PUBLIC_API_PATHS: &[&str] = &[
     "/api/health",
     "/api/init",
@@ -36,7 +36,7 @@ pub const PUBLIC_API_PATHS: &[&str] = &[
     "/api/catalog",
 ];
 
-/// `isLoopbackHostname(h)` (`dashboardGuard.js:105`): trims,
+/// `isLoopbackHostname(h)`: trims,
 /// lowercases, unwraps `[...]` (IPv6 literal), strips a single
 /// `:port`, strips a `::ffff:` prefix, then set membership.
 pub fn is_loopback_hostname(h: Option<&str>) -> bool {
@@ -56,14 +56,14 @@ pub fn is_loopback_hostname(h: Option<&str>) -> bool {
     LOOPBACK_HOSTS.contains(&name.as_str())
 }
 
-/// `isPublicLlmApi(pathname)` (`dashboardGuard.js:141`).
+/// `isPublicLlmApi(pathname)`.
 pub fn is_public_llm_api(pathname: &str) -> bool {
     PUBLIC_PREFIXES
         .iter()
         .any(|p| pathname == *p || pathname.starts_with(&format!("{p}/")))
 }
 
-/// `isPublicApi(pathname)` (`dashboardGuard.js:195`).
+/// `isPublicApi(pathname)`.
 pub fn is_public_api(pathname: &str) -> bool {
     if is_public_llm_api(pathname) {
         return true;
@@ -73,7 +73,7 @@ pub fn is_public_api(pathname: &str) -> bool {
         .any(|p| pathname == *p || pathname.starts_with(&format!("{p}/")))
 }
 
-/// `extractApiKey(request)` (`dashboardGuard.js:145`): Bearer
+/// `extractApiKey(request)`: Bearer
 /// token, then `x-api-key`, then `x-goog-api-key`, then `key`
 /// query param. Headers are given as `(name, value)` pairs;
 /// header lookup is case-insensitive, first match wins (like

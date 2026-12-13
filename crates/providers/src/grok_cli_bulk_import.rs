@@ -17,7 +17,7 @@ fn first_truthy<'a>(obj: &'a Value, keys: &[&str]) -> Option<&'a Value> {
         .find(|v| js_truthy(Some(v)))
 }
 
-/// Body normalization (`route.js:32-48`), same as codex bulk-import.
+/// Body normalization, same as codex bulk-import.
 pub fn normalize_accounts(body: &Value) -> Result<Vec<Value>, String> {
     let accounts: Option<Vec<Value>> = if body.is_array() {
         Some(body.as_array().unwrap().clone())
@@ -35,7 +35,7 @@ pub fn normalize_accounts(body: &Value) -> Result<Vec<Value>, String> {
     }
 }
 
-/// Per-item shaping (`route.js:57-100`). `decoded_email` is the
+/// Per-item shaping. `decoded_email` is the
 /// caller's `decodeXaiIdTokenEmail(idToken) ||
 /// extractEmailFromAccessToken(accessToken)` result (or `null`).
 /// Returns the `createProviderConnection` payload minus the DB
@@ -109,7 +109,7 @@ pub fn shape_grok_account(
     Ok(Value::Object(payload))
 }
 
-/// Bulk tally (`route.js:110-115`) over per-item outcomes.
+/// Bulk tally over per-item outcomes.
 pub fn bulk_results(total: usize, outcomes: &[Result<Value, String>]) -> Value {
     let mut success = 0;
     let mut failed = 0;
@@ -133,7 +133,7 @@ pub fn bulk_results(total: usize, outcomes: &[Result<Value, String>]) -> Value {
     json!({"total": total, "success": success, "failed": failed, "results": results})
 }
 
-/// POST core over an injected store (`route.js:32-115`): normalize
+/// POST core over an injected store: normalize
 /// accounts, shape each (email from id/access token JWT claims),
 /// persist via `createProviderConnection`, tally outcomes.
 pub fn post_with_store(

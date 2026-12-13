@@ -658,7 +658,6 @@ fn obj(pairs: Vec<(&str, Value)>) -> Value {
 
 // ─── Exports ─────────────────────────────────────────────────────────────────
 
-/// Port of `resolveWsModelId` (`open-sse/executors/windsurf.js:121`).
 pub fn resolve_ws_model_id(model: serde_json::Value) -> Result<serde_json::Value, String> {
     let key = to_property_key(&model)?;
     let mapped = ws_model_alias(&key);
@@ -779,7 +778,7 @@ fn ws_str(v: &serde_json::Value) -> String {
     v.as_str().unwrap_or_default().to_string()
 }
 
-/// Port of `buildGetChatMessageRequest` (`open-sse/executors/windsurf.js:96`)
+/// Port of `buildGetChatMessageRequest`
 /// with `buildMetadata`/`buildModelOrAlias`/`buildChatMessage` (`:76-94`).
 /// Returns the protobuf payload as a `$bytes` marker (wire shape used by
 /// the other byte-returning ports in this crate).
@@ -817,7 +816,6 @@ pub fn build_get_chat_message_request(
     }))
 }
 
-/// Port of `grpcWebFrame` (`open-sse/executors/windsurf.js:209`).
 pub fn grpc_web_frame(payload: serde_json::Value) -> Result<serde_json::Value, String> {
     // `5 + payload.length` — JS `+`: string concat if either side is a
     // string after ToPrimitive, else numeric add; BigInt mix throws.
@@ -901,7 +899,6 @@ fn to_index_value(sum: &Sum, display: &str) -> Result<f64, String> {
     }
 }
 
-/// Port of `decodeCompletionChunk` (`open-sse/executors/windsurf.js:311`).
 pub fn decode_completion_chunk(buf: serde_json::Value) -> Result<serde_json::Value, String> {
     let blen = buf_len(&buf)?;
     let mut off = 0.0;

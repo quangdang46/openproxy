@@ -11,7 +11,6 @@ const BASE64_BLOCK_SIZE: usize = 4;
 /// `src/lib/oauth/constants/oauth.js:124`.
 const KIMCHI_WEB_APP_URL: &str = "https://app.kimchi.dev";
 
-/// Port of `buildKimchiAuthUrl` (`src/lib/oauth/services/kimchi.js:19`).
 ///
 /// `new URLSearchParams({ callback: callbackUrl, state })` then
 /// `${KIMCHI_CONFIG.webAppUrl}/cli-auth?${params.toString()}`.
@@ -23,7 +22,6 @@ pub fn build_kimchi_auth_url(callback_url: &Value, state: &Value) -> String {
     )
 }
 
-/// Port of `validateOAuthEndpoint` (`src/lib/oauth/services/xai.js:26`).
 pub fn validate_o_auth_endpoint(raw_url: &Value, field: &Value) -> Result<String, String> {
     let value = js_string(raw_url);
     let value = value.trim().to_string();
@@ -59,7 +57,6 @@ pub fn validate_o_auth_endpoint(raw_url: &Value, field: &Value) -> Result<String
     Ok(value)
 }
 
-/// Port of `decodeIdTokenEmail` (`src/lib/oauth/services/xai.js:82`).
 ///
 /// `idToken.split(".")` must give exactly 3 parts; part[1] is
 /// base64url→base64 decoded (Node `Buffer.from` leniency: ignore

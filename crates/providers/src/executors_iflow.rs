@@ -9,7 +9,7 @@ pub const HMAC_KEY_TYPE_ERROR: &str = "The \"key\" argument must be of type stri
 /// V8 error for property access on `null`/`undefined` bodies.
 pub const MESSAGES_TYPE_ERROR: &str = "Cannot read properties of null (reading 'messages')";
 
-/// Parameters of `createIFlowSignature` (`iflow.js:29–35`).
+/// Parameters of `createIFlowSignature`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SignatureInput {
     pub user_agent: String,
@@ -155,7 +155,6 @@ fn hmac_sha256_hex(key: &[u8], msg: &[u8]) -> String {
         .collect()
 }
 
-/// Port of `createIFlowSignature` (`iflow.js:29–35`).
 ///
 /// An empty `api_key` returns `""` (the original's `if (!apiKey)`).
 /// Otherwise the payload is `"<user_agent>:<session_id>:<timestamp>"`.
@@ -170,7 +169,6 @@ pub fn create_iflow_signature(input: &SignatureInput) -> String {
     hmac_sha256_hex(input.api_key.as_bytes(), payload.as_bytes())
 }
 
-/// Port of `transformRequest` (`iflow.js:99–105`).
 ///
 /// `stream && body.messages && !body.stream_options` → insert
 /// `{ include_usage: true }`. Plain-JSON truthiness; `null` body with
@@ -407,7 +405,7 @@ fn hmac_sha256_hex_value(key: &[u8], msg: &[u8]) -> String {
         .collect()
 }
 
-/// Port of `createIFlowSignature` (`oracle.mjs`): `!apiKey` → `""`;
+/// `!apiKey` → `""`;
 /// payload is the template literal `${userAgent}:${sessionID}:${timestamp}`;
 /// HMAC key/message are the JS string forms (UTF-8).
 pub fn create_i_flow_signature(
@@ -439,7 +437,7 @@ pub fn create_i_flow_signature(
     )))
 }
 
-/// Port of `transformRequest` (`oracle.mjs`): clone, then
+/// Clone, then
 /// `if (stream && body.messages && !body.stream_options)
 ///    body.stream_options = { include_usage: true }`.
 pub fn transform_request_value(

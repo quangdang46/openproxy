@@ -73,7 +73,6 @@ fn js_to_string(v: &Value) -> String {
     }
 }
 
-/// Port of `cookieHeader` (`open-sse/executors/chatgpt-web/imageGenHttp.js:45`).
 ///
 /// `storageState?.cookies` must be an array; each entry needs a truthy `name`
 /// (any JS type — coerced via template literal) and a string `value`.

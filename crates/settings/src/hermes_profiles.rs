@@ -8,7 +8,7 @@
 
 use serde_json::{Value, json};
 
-/// `IDENTITY_FILES` (`hermesProfiles.js:42`): a directory counts
+/// `IDENTITY_FILES`: a directory counts
 /// as a profile only when it carries one of these.
 pub const IDENTITY_FILES: &[&str] = &[
     "config.yaml",
@@ -41,7 +41,7 @@ pub fn error_body() -> Value {
     json!({"error": "Failed to list hermes profiles"})
 }
 
-/// GET handler (`hermes-profiles/route.js:9`): defers to
+/// GET handler: defers to
 /// `crate::hermes::list_profiles`, whose root defaults to `~/.hermes`.
 pub async fn get() -> Result<Value, String> {
     let root = std::env::var("HERMES_HOME")

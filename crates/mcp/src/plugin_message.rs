@@ -19,12 +19,12 @@ use crate::browsermcp::{BrowserBackend, BrowserMcpServer, Screenshot};
 use serde_json::{Value, json};
 use std::sync::Mutex;
 
-/// Unknown-plugin rejection (`route.js:9-11`).
+/// Unknown-plugin rejection.
 pub fn unknown_plugin_body(plugin: &str) -> (u16, Value) {
     (404, json!({"error": format!("Unknown plugin: {plugin}")}))
 }
 
-/// Catch body (`route.js:17`): parse/send failure message.
+/// Catch body: parse/send failure message.
 pub fn error_body(message: Option<&str>) -> (u16, Value) {
     (500, json!({"error": message.unwrap_or("")}))
 }
@@ -99,7 +99,7 @@ fn native_server() -> &'static Mutex<NativeServer> {
     })
 }
 
-/// POST handler (`route.js`): unknown plugin 404, success 202.
+/// POST handler: unknown plugin 404, success 202.
 /// `request` = body (or `{body}`), `arg1` = plugin name string or
 /// `{plugin}`. Unlike the oracle (202 with the reply arriving over
 /// SSE from the child), the native handler returns the JSON-RPC

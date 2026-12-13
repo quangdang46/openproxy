@@ -17,8 +17,7 @@
 //! suffixes, negative and >24h transition times, `<...>` zone names,
 //! half/three-quarter-hour offsets, negative DST).
 //!
-//! Wiring seam for `crates/usage/src/quota_schedule.rs` (not owned by
-//! the round-5 D worker): store `footer: Option<PosixTz>` on
+//! Wiring seam for `crates/usage/src/quota_schedule.rs`: store `footer: Option<PosixTz>` on
 //! `TimeZone` (parsed in `parse_tzif` via [`extract_tzif_footer`]),
 //! add `openproxy-core = { path = "../core" }` to
 //! `crates/usage/Cargo.toml` (no cycle: core does not depend on

@@ -1,8 +1,8 @@
-//! Round-7 DOM-bound web executors: gemini-web chat + images and
+//! DOM-bound web executors: gemini-web chat + images and
 //! muse-web chat + image/video, driven over CDP against a pooled
 //! browser (`browser_pool` lease endpoint + `cdp_page::CdpPage`),
 //! plus chatgpt-web image generation over its plain-HTTP
-//! picture_v2 flow and (round 8) the chatgpt-web Turnstile browser
+//! picture_v2 flow and the chatgpt-web Turnstile browser
 //! fallback: the logged-in page's own first-party module solves
 //! Sentinel/Turnstile in-page and posts the conversation there,
 //! exactly as the oracle clean-room path does.
@@ -32,7 +32,7 @@
 //!
 //! DOM entry points are synchronous (CDP over std sockets);
 //! async callers run them on a blocking thread. The muse async
-//! wrappers renew the session first (oracle `_openThreadPage`)
+//! wrappers renew the session first
 //! and return the rotated cookie header for persistence.
 //!
 //! Deliberate divergences from the oracle, all documented at the
@@ -316,7 +316,7 @@ fn gemini_quota(page: &mut CdpPage) -> Option<String> {
         .filter(|s| !s.is_empty())
 }
 
-/// Oracle `geminiAppBlocker`: `None` when the composer is usable,
+/// `None` when the composer is usable,
 /// else the named cause (quota / refused session / marketing
 /// bounce). Plain-Error in the oracle → status 500.
 fn gemini_app_blocker(
@@ -374,7 +374,6 @@ fn gemini_app_blocker(
     Ok(None)
 }
 
-/// Oracle `waitForGeminiComposer`.
 fn gemini_wait_composer(page: &mut CdpPage, options: &GeminiDomOptions) -> TransportResult<()> {
     let deadline = Instant::now() + options.composer_timeout;
     while Instant::now() < deadline {
@@ -494,7 +493,7 @@ struct UiMode {
     pattern_flags: String,
 }
 
-/// Oracle `selectGeminiUiMode`: click the toggle, then READ BACK
+/// Click the toggle, then READ BACK
 /// the active-mode indicator — a click landing is never itself
 /// success. Returns the failure reason when unconfirmed.
 fn gemini_select_ui_mode(
@@ -1057,7 +1056,7 @@ struct MuseChatState {
     tail: String,
 }
 
-/// Oracle `readChatState`: quota only counts when a finished
+/// Quota only counts when a finished
 /// agent reply itself says so (429).
 fn muse_read_chat_state(page: &mut CdpPage) -> TransportResult<MuseChatState> {
     let value = page.evaluate(&muse_chat_state_script())?;
@@ -1138,7 +1137,7 @@ fn muse_wait_ready(page: &mut CdpPage, options: &MuseDomOptions) -> TransportRes
     Err(err(504, "muse.ai page did not become ready"))
 }
 
-/// Oracle `sendPrompt`: fill, click send (5 s), Enter fallback.
+/// Fill, click send (5 s), Enter fallback.
 fn muse_send_prompt(
     page: &mut CdpPage,
     prompt: &str,
@@ -1219,7 +1218,7 @@ fn muse_attach_images(page: &mut CdpPage, images: &[(String, String)]) -> Transp
     Ok(attached)
 }
 
-/// Oracle `pollChat`: stability-based completion (4 stable polls
+/// Stability-based completion (4 stable polls
 /// not generating, 12 regardless), approval cards denied,
 /// stall detection, deltas collected for SSE re-emission.
 fn muse_poll_chat(
@@ -1284,7 +1283,6 @@ fn muse_poll_chat(
     }
 }
 
-/// Oracle `buildMediaPrompt`.
 pub fn muse_build_media_prompt(
     prompt: &str,
     kind: &str,
@@ -1319,7 +1317,7 @@ pub fn muse_build_media_prompt(
     format!("{verb}{suffix}: {prompt}")
 }
 
-/// Oracle `pickMediaUrl`: best media URL from a reply bubble.
+/// Best media URL from a reply bubble.
 pub fn muse_pick_media_url(links: &[String], kind: &str) -> Option<String> {
     const VIDEO_EXT: [&str; 4] = [".mp4", ".webm", ".mov", ".m4v"];
     const IMAGE_EXT: [&str; 6] = [".png", ".jpg", ".jpeg", ".webp", ".gif", ".avif"];
@@ -1380,7 +1378,7 @@ pub fn muse_pick_media_url(links: &[String], kind: &str) -> Option<String> {
         .map(|url| (*url).clone())
 }
 
-/// Oracle `waitForMedia`: inline attachment, then ask-to-attach
+/// Inline attachment, then ask-to-attach
 /// follow-up, then media link in the reply bubble. Soft timeout
 /// while visibly generating (2.5× overrun).
 fn muse_wait_media(
@@ -1534,7 +1532,7 @@ pub fn muse_web_chat_dom(
 }
 
 /// Synchronous muse media core over an already-renewed cookie
-/// header; one fresh thread per artifact (oracle `generateMedia`).
+/// header; one fresh thread per artifact.
 #[allow(clippy::too_many_arguments)]
 pub fn muse_web_media_dom(
     cdp_endpoint: &str,
@@ -1601,9 +1599,9 @@ pub fn muse_web_media_dom(
     })
 }
 
-/// Resolve chat image refs (oracle `resolveImageRef`): data URI
+/// Resolve chat image refs: data URI
 /// or http(s) fetch with an image mime; failures drop the ref,
-/// all-failed is an upstream error (oracle `attachImages`).
+/// all-failed is an upstream error.
 async fn muse_resolve_images(refs: &[String]) -> TransportResult<Vec<(String, String)>> {
     use base64::Engine as _;
     let mut resolved = Vec::new();
@@ -1678,7 +1676,7 @@ pub struct MuseChatResult {
     pub cookie_header: String,
 }
 
-/// muse-web chat turn (oracle `MuseWebExecutor.execute`):
+/// muse-web chat turn:
 /// validate, flatten, renew session over HTTP, then DOM-drive a
 /// fresh thread on the pooled browser. `session_base_override`
 /// is the `/api/session` base seam (fixture/mock); production
@@ -1757,7 +1755,7 @@ pub struct MuseMediaResult {
     pub cookie_header: String,
 }
 
-/// muse-web image/video generation (oracle `generateMedia`):
+/// muse-web image/video generation:
 /// renew + fresh thread per artifact.
 #[allow(clippy::too_many_arguments)]
 pub async fn muse_web_media(
@@ -1843,7 +1841,7 @@ impl Default for ChatGptImageOptions {
     }
 }
 
-/// Oracle `collectIds`: file-service / file_000… / sediment ids.
+/// File-service / file_000… / sediment ids.
 pub fn chatgpt_collect_image_ids(
     text: &str,
     file_ids: &mut Vec<String>,
@@ -2293,7 +2291,7 @@ pub async fn chatgpt_web_image(
 // with them (documented divergence: oracle fetches prepare/
 // conversation in-page; endpoints and headers are identical).
 //
-// Attachments are ported (round 11): data-URL sources resolve
+// Attachments are ported: data-URL sources resolve
 // host-side (oracle attachments.js caps + image sniff), register
 // in-page via safePost("/files"), upload host-side PUT to the
 // validated oaiusercontent URL, process in-page, then join the
@@ -2441,7 +2439,7 @@ fn chatgpt_open_page(
     }
 }
 
-/// Oracle `readAssetSource`: plain host-side fetch of a first-party
+/// Plain host-side fetch of a first-party
 /// asset (no cookies), 20 s, 24 MiB cap. Runs on a current-thread
 /// runtime; callers are already on a blocking thread.
 fn chatgpt_fetch_asset_source(
@@ -2663,7 +2661,7 @@ fn chatgpt_discover_bridge(
     }
 }
 
-/// Oracle `ensureFirstPartyBridge`: no-op when the bridge is
+/// No-op when the bridge is
 /// already installed, else discover + inject the bridge module as
 /// a blob script, capturing CSP violations for the diagnostic.
 fn chatgpt_ensure_bridge(
@@ -2687,7 +2685,7 @@ fn chatgpt_ensure_bridge(
     .map_err(upstream)?;
     // Oracle in-page loader, returning {ok,error} instead of
     // throwing so the CSP/pageerror detail survives the CDP
-    // boundary (oracle `collectBridgeFailureSignals`). Module
+    // boundary. Module
     // scripts can fire `load` before the imported graph settles
     // over CDP, so poll briefly for the bridge key.
     let script = format!(
@@ -3170,7 +3168,7 @@ fn chatgpt_resolve_attachments(
     Ok(resolved)
 }
 
-/// Oracle `requireUploadUrl`: https on `*.oaiusercontent.com` only.
+/// Https on `*.oaiusercontent.com` only.
 /// Fixture seam: when the operator overrode the page to a loopback
 /// fixture origin, an upload URL on a loopback origin is accepted
 /// so tests can prove the PUT without live hosts. The production
@@ -3191,7 +3189,7 @@ fn chatgpt_require_upload_url(value: &str, page_origin: &str) -> TransportResult
     Err(invalid())
 }
 
-/// Oracle `uploadRegisteredAttachments`: host-side PUT of the bytes
+/// Host-side PUT of the bytes
 /// to the registered Azure blob URL. Runs on a current-thread
 /// runtime; callers are already on a blocking thread.
 fn chatgpt_upload_attachment(
@@ -4532,7 +4530,7 @@ document.querySelector('button[aria-label="Send message"]').addEventListener('cl
         ));
         assert!(mock.saw("Say hello"));
         assert!(mock.saw("\"model\":\"gpt-5-6\""));
-        // Attachment turn (round 11): register in-page -> host PUT
+        // Attachment turn: register in-page -> host PUT
         // -> process in-page -> multimodal draft.
         let png_1x1 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAwMCAO+ip1sAAAAASUVORK5CYII=";
         let body = json!({"messages": [{"role": "user", "content": [

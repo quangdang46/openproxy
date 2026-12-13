@@ -34,7 +34,6 @@
 /// crate returns the bracketed form.
 pub const LOOPBACK_HOSTS: [&str; 5] = ["localhost", "127.0.0.1", "::1", "[::1]", "0.0.0.0"];
 
-/// Port of `isLoopbackHeadroomUrl` (`src/lib/headroom/detect.js:135`).
 ///
 /// Returns `true` iff `url` parses as an absolute URL whose hostname is
 /// in [`LOOPBACK_HOSTS`]. Unparseable input and cannot-be-a-base URLs
@@ -51,7 +50,7 @@ pub fn is_loopback_headroom_url(url: &str) -> bool {
 }
 
 // ---------------------------------------------------------------------------
-// Round 3: headroom remains an external native binary (headroom-ai);
+// Headroom remains an external native binary (headroom-ai);
 // the Rust server owns its lifecycle (`misc2_routes`, other owner).
 // Discovery helper shared by status/start: `HEADROOM_BIN` env, then
 // `{data}/headroom/bin/headroom`, then PATH. No Node involved.

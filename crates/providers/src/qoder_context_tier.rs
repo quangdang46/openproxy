@@ -488,7 +488,6 @@ fn normalize_mode(preference: Option<&Value>) -> String {
     }
 }
 
-/// Port of `parseTierTokenCount` (`open-sse/shared/qoder/contextTier.js:27`).
 pub fn parse_tier_token_count_value(value: Value) -> Result<Value, String> {
     match &value {
         Value::Number(n) => {
@@ -559,7 +558,6 @@ fn tier_obj(name: String, token_count: i64, is_default: bool) -> Value {
     Value::Object(m)
 }
 
-/// Port of `getQoderContextTiers` (`open-sse/shared/qoder/contextTier.js:48`).
 pub fn get_qoder_context_tiers_value(model_config: Value) -> Result<Value, String> {
     // `modelConfig?.context_config ?? modelConfig?.contextConfig`
     let list = first_nullish_value(&model_config, &["context_config", "contextConfig"]);
@@ -657,7 +655,6 @@ fn is_cjk_unit_value(u: u16) -> bool {
     )
 }
 
-/// Port of `estimateQoderPromptTokens` (`open-sse/shared/qoder/contextTier.js:76`).
 pub fn estimate_qoder_prompt_tokens_value(prompt: Value) -> Result<Value, String> {
     // `{ system, messages, tools } = {}` — the `undefined` marker takes the
     // default, `null` throws a destructure TypeError, primitives destructure
@@ -734,7 +731,6 @@ fn find_named_tier_value(tiers: &[Value], name: &str) -> Option<Value> {
     None
 }
 
-/// Port of `resolveQoderContextTier` (`open-sse/shared/qoder/contextTier.js:107`).
 pub fn resolve_qoder_context_tier_value(
     model_config: Value,
     prompt: Value,

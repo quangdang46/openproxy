@@ -96,7 +96,6 @@ fn imul(a: u32, b: u32) -> u32 {
     ((a as u64).wrapping_mul(b as u64) & 0xffff_ffff) as u32
 }
 
-/// Port of `sentinelHash` (`open-sse/executors/chatgpt-web/sentinel.js:28`).
 ///
 /// `input.length` / `input.charCodeAt(i)` over UTF-16 code units. Non-string
 /// inputs with no usable `length` skip the loop entirely (V8: `i < undefined`

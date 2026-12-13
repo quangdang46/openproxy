@@ -396,7 +396,7 @@ static MP4_PATTERN: LazyLock<regex::Regex> =
 
 // ─── buildGrokVideoPayload ───────────────────────────────────────────────────
 
-/// Port of `buildGrokVideoPayload` (`oracle.mjs`): destructures
+/// Destructures
 /// `{ prompt, size, duration }` (primitives box to `undefined` props; `null`/
 /// `undefined` throw the V8 destructure TypeError).
 pub fn build_grok_video_payload_value(arg0: Value) -> Result<Value, String> {
@@ -488,7 +488,6 @@ fn arg_prop<'a>(v: &'a Value, key: &str) -> Option<&'a Value> {
 
 // ─── findGrokVideoUrl ────────────────────────────────────────────────────────
 
-/// Port of `findGrokVideoUrl` (`oracle.mjs`).
 pub fn find_grok_video_url_value(text: Value) -> Result<Value, String> {
     // `String(text)` — `undefined` → "undefined" (js_to_string has no case for
     // the marker and would say "[object Object]").
@@ -559,7 +558,6 @@ fn visit_grok(value: &Value, found: &mut Vec<String>) {
 
 // ─── parseOpenAIMessages ─────────────────────────────────────────────────────
 
-/// Port of `parseOpenAIMessages` (`oracle.mjs`).
 pub fn parse_open_ai_messages_value(messages: Value) -> Result<Value, String> {
     let items = js::js_iterate(&messages)?;
     let mut extracted: Vec<(String, String)> = Vec::new();

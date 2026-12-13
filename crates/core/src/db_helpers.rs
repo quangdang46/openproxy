@@ -56,7 +56,7 @@ use serde_json::Value;
 
 /// `parseJson(str, fallback = null)` → `Value`.
 ///
-/// Port of `parseJson` (`src/lib/db/helpers/jsonCol.js`):
+/// Port of `parseJson`:
 ///
 ///   • `str` null → `fallback` (or `null` when `None`/absent).
 ///   • `str` a string → `JSON.parse` semantics: parsed value on success,
@@ -129,7 +129,7 @@ fn write_json(v: &Value, out: &mut String) {
 
 /// `stringifyJson(value)` → JSON `String`.
 ///
-/// Port of `stringifyJson` (`src/lib/db/helpers/jsonCol.js`):
+/// Port of `stringifyJson`:
 /// `JSON.stringify(value)` where `null` input stringifies to `"null"`.
 /// Plain-JSON inputs only — JS `undefined` object properties (dropped by
 /// `JSON.stringify`) and `$undefined`/`$num`/`$utf16` markers are
@@ -142,7 +142,7 @@ pub fn stringify_json(value: &Value) -> String {
 
 /// `stripNullBytes(value)` → `Value`.
 ///
-/// Port of `stripNullBytes` (`src/lib/db/helpers/nullBytes.js`): strings
+/// Port of `stripNullBytes`: strings
 /// have every `\0` removed (SQLite binds TEXT NUL-terminated); every
 /// other value passes through unchanged. Only the top-level value is
 /// inspected — matching the JS original, which does not recurse.

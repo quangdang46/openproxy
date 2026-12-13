@@ -537,7 +537,7 @@ fn json_parse(s: &str) -> Option<Value> {
     serde_json::from_str::<Value>(s).ok()
 }
 
-/// Port of `parseSSELine` (`streamHelpers.js:9`). `format` default `null`;
+/// Port of `parseSSELine`. `format` default `null`;
 /// `undefined`/`null` are equivalent here (only `=== "ollama"` matters).
 pub fn parse_sse_line(line: Value, format: Option<Value>) -> Result<Value, String> {
     let format = format.unwrap_or_else(js_values::js::undefined);
@@ -597,7 +597,6 @@ fn delta_has_content(delta: &Value, key: &str) -> bool {
     prop(delta, key).map(js_truthy).unwrap_or(false)
 }
 
-/// Port of `hasValuableContent` (`streamHelpers.js:42`).
 pub fn has_valuable_content(chunk: Value, format: Value) -> Result<Value, String> {
     let fmt = as_js_string(&format);
     let is_openai = fmt.as_deref() == Some("openai");
@@ -1081,7 +1080,6 @@ fn clean_usage_payload(payload: &Value) -> (Value, bool) {
     (cleaned, changed)
 }
 
-/// Port of `formatSSE` (`streamHelpers.js:153`).
 pub fn format_sse(data: Value, source_format: Value) -> Result<Value, String> {
     // `data === null || data === undefined` → "data: null\n\n"
     if matches!(data, Value::Null) || is_undef(&data) {
@@ -1130,7 +1128,6 @@ pub fn format_sse(data: Value, source_format: Value) -> Result<Value, String> {
 // buildStreamErrorBytes
 // ---------------------------------------------------------------------------
 
-/// Port of `buildStreamErrorBytes` (`streamHelpers.js:184`).
 pub fn build_stream_error_bytes(
     status_code: Value,
     message: Value,

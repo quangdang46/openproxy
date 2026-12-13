@@ -136,8 +136,7 @@ fn array_or_empty(v: Option<&Value>) -> &[Value] {
 
 /// Parse a Command Code `/provider/v1/models?view=client` payload.
 ///
-/// Port of `parseCommandCodeModels`
-/// (`open-sse/services/commandcodeModels.js`). `data` is the decoded
+/// `data` is the decoded
 /// response body; only its `data` array member is read.
 pub fn parse_command_code_models(data: &Value) -> Vec<CommandCodeModel> {
     let items = array_or_empty(prop(data, "data"));

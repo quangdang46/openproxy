@@ -3,11 +3,11 @@
 //! (`PLATFORM_MAPPINGS`, `PLATFORM_FALLBACK`, `getDownloadUrl`,
 //! `QUICK_TUNNEL_PROTOCOLS`); download/spawn IO stays JS.
 
-/// `GITHUB_BASE_URL` (`cloudflared.js:16`).
+/// `GITHUB_BASE_URL`.
 pub const GITHUB_BASE_URL: &str =
     "https://github.com/cloudflare/cloudflared/releases/latest/download";
 
-/// `PLATFORM_MAPPINGS` (`cloudflared.js:18`).
+/// `PLATFORM_MAPPINGS`.
 pub fn platform_binary(platform: &str, arch: &str) -> Option<&'static str> {
     Some(match (platform, arch) {
         ("darwin", "x64") => "cloudflared-darwin-amd64.tgz",
@@ -20,7 +20,7 @@ pub fn platform_binary(platform: &str, arch: &str) -> Option<&'static str> {
     })
 }
 
-/// `PLATFORM_FALLBACK` (`cloudflared.js:32`).
+/// `PLATFORM_FALLBACK`.
 pub fn platform_fallback(platform: &str) -> Option<&'static str> {
     Some(match platform {
         "darwin" => "cloudflared-darwin-amd64.tgz",
@@ -30,7 +30,7 @@ pub fn platform_fallback(platform: &str) -> Option<&'static str> {
     })
 }
 
-/// `getDownloadUrl(platform, arch)` (`cloudflared.js:43`):
+/// `getDownloadUrl(platform, arch)`:
 /// mapped binary or platform fallback; unsupported platform is an
 /// error (`Unsupported platform: {platform}`).
 pub fn get_download_url(platform: &str, arch: &str) -> Result<String, String> {
@@ -41,7 +41,7 @@ pub fn get_download_url(platform: &str, arch: &str) -> Result<String, String> {
 }
 
 /// `QUICK_TUNNEL_PROTOCOLS = {"http2", "quic", "auto"}`
-/// (`cloudflared.js:15`) — membership check.
+///  — membership check.
 pub fn is_quick_tunnel_protocol(protocol: &str) -> bool {
     matches!(protocol, "http2" | "quic" | "auto")
 }

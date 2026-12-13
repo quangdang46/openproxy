@@ -7,7 +7,7 @@
 
 use serde_json::{Map, Value, json};
 
-/// Success headers (`route.js:12-15`).
+/// Success headers.
 pub fn success_headers() -> Map<String, Value> {
     let mut h = Map::new();
     h.insert("Content-Type".into(), json!("application/xml"));
@@ -15,14 +15,14 @@ pub fn success_headers() -> Map<String, Value> {
     h
 }
 
-/// Error headers (`route.js:20-22`).
+/// Error headers.
 pub fn error_headers() -> Map<String, Value> {
     let mut h = Map::new();
     h.insert("Content-Type".into(), json!("application/xml"));
     h
 }
 
-/// Error XML body (`route.js:18`): the error message, or
+/// Error XML body: the error message, or
 /// `"Failed to generate metadata"` when empty.
 pub fn error_body(message: &str) -> String {
     let msg = if message.is_empty() {
@@ -33,7 +33,7 @@ pub fn error_body(message: &str) -> String {
     format!("<?xml version=\"1.0\"?><Error>{msg}</Error>")
 }
 
-/// GET handler (`route.js`): origin from `request.url`/`origin`,
+/// GET handler: origin from `request.url`/`origin`,
 /// settings from `request.settings` (else read from the default DB
 /// store, like `getSettings()`), metadata XML via the ported
 /// `generateSamlMetadata` in `lib_auth`. Errors shape to the

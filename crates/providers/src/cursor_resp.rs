@@ -19,8 +19,7 @@ fn json_truthy(v: &Value) -> bool {
 
 /// Cursor-to-OpenAI response translation — a truthiness passthrough.
 ///
-/// Port of `cursorToOpenAIResponse`
-/// (`open-sse/translator/response/cursor-to-openai.js`). Returns `Some`
+/// Returns `Some`
 /// with the chunk itself when it is truthy, `None` when falsy (JS `null`).
 /// `state` is unused in the original and absent here.
 pub fn cursor_to_openai_response(chunk: &Value) -> Option<&Value> {
@@ -82,7 +81,6 @@ fn js_truthy(v: &Value) -> bool {
     }
 }
 
-/// Port of `cursorToOpenAIResponse` (`js/9router/open-sse/translator/response/cursor-to-openai.js:13`).
 ///
 /// Every truthy path returns `chunk` unchanged — the `object === ... &&
 /// choices` checks only document the expected shapes; no branch filters.

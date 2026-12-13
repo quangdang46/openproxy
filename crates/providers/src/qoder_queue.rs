@@ -507,7 +507,6 @@ fn info_field(out: &mut Map<String, Value>, key: &str, v: Option<Value>) {
     out.insert(key.to_string(), v.unwrap_or_else(undef));
 }
 
-/// Port of `parseQoderQueueInfo` (`open-sse/shared/qoder/queue.js:118`).
 pub fn parse_qoder_queue_info_value(input: Value) -> Result<Value, String> {
     let root = match &input {
         Value::String(_) => try_parse_value(&input),
@@ -583,13 +582,11 @@ pub fn parse_qoder_queue_info_value(input: Value) -> Result<Value, String> {
     Ok(Value::Object(out))
 }
 
-/// Port of `isQoderQueuedBody` (`open-sse/shared/qoder/queue.js:161`).
 pub fn is_qoder_queued_body_value(input: Value) -> Result<Value, String> {
     let info = parse_qoder_queue_info_value(input)?;
     Ok(Value::Bool(!info.is_null()))
 }
 
-/// Port of `computeQoderQueueDelayMs` (`open-sse/shared/qoder/queue.js:179`).
 pub fn compute_qoder_queue_delay_ms_value(info: Value, arg1: Value) -> Result<Value, String> {
     // `{ fromStatus = false } = {}` — undefined → {}, null → TypeError,
     // primitives destructure to undefined props.
@@ -618,7 +615,6 @@ pub fn compute_qoder_queue_delay_ms_value(info: Value, arg1: Value) -> Result<Va
     Ok(js_values::js::number(out))
 }
 
-/// Port of `parseQoderQueueStatus` (`open-sse/shared/qoder/queue.js:210`).
 pub fn parse_qoder_queue_status_value(input: Value) -> Result<Value, String> {
     let root = match &input {
         Value::String(_) => try_parse_value(&input),

@@ -292,7 +292,7 @@ impl TimeZone {
         })
     }
 
-    /// Oracle `getLocalTimezone()`: `$TZ` (IANA name, fixed offset,
+    /// `$TZ` (IANA name, fixed offset,
     /// or POSIX rule string), else the OS local zone,
     /// else UTC. The OS lookup goes through `iana-time-zone`, which
     /// returns an IANA name on every platform — on Windows via WinRT

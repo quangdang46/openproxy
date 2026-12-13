@@ -854,7 +854,7 @@ fn fetch_provider_config(provider_id: &str) -> Option<FetchProviderConfig> {
     })
 }
 
-/// `buildData` (`open-sse/handlers/fetch/index.js:60`): the normalized
+/// `buildData`: the normalized
 /// fetch result shape shared by all providers.
 /// Nine positional args mirror the oracle's `buildData` signature.
 #[allow(clippy::too_many_arguments)]
@@ -897,7 +897,7 @@ fn truncate_text(text: &str, max: usize) -> String {
 // SSRF guard (oracle `src/shared/utils/ssrfGuard.js`)
 // ---------------------------------------------------------------------------
 //
-// Single implementation in `openproxy_core::ssrf_guard` (round 5):
+// Single implementation in `openproxy_core::ssrf_guard`:
 // canonical-host URL rewriting so pin key = Host = SNI/cert name,
 // full IANA special-purpose ranges, embedded-IPv4 forms, exotic
 // IPv4 spellings, per-hop resolve-validate-pin. Re-exported here
@@ -908,7 +908,7 @@ pub use openproxy_core::ssrf_guard::{
     PinnedTarget,
 };
 
-/// `assertPublicUrlResolved` (`ssrfGuard.js:168`) with injected
+/// `assertPublicUrlResolved` with injected
 /// resolver: literal checks + DNS; any resolved non-global address
 /// blocks. Resolution failure is not an SSRF signal (oracle lets
 /// fetch fail itself).
@@ -1932,7 +1932,7 @@ pub async fn v1beta_models_get() -> Response {
 }
 
 /// POST /v1beta/models/{*path} — `:generateContent` /
-/// `:streamGenerateContent` (oracle `[...path]/route.js:54`).
+/// `:streamGenerateContent`.
 /// Path forms: `{model}:action`, `{provider}/{model}:action`.
 /// Gemini-native TTS requests forward directly to Google with the
 /// gemini connection credential (`forwardGeminiNativeRequest`);

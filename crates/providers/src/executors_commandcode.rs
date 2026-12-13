@@ -493,7 +493,6 @@ fn parse_iso_ms(s: &str) -> Option<f64> {
 // Ports
 // ---------------------------------------------------------------------------
 
-/// Port of `parseCommandCodeError` (`open-sse/executors/commandcode.js:80`).
 pub fn parse_command_code_error(event: serde_json::Value) -> Result<serde_json::Value, String> {
     // if (!event || typeof event !== "object") return {503,...}
     if !js_truthy(&event) || js_typeof(&event) != "object" {
@@ -607,7 +606,7 @@ pub fn parse_command_code_error(event: serde_json::Value) -> Result<serde_json::
 }
 
 /// Port of `inspectAndWrapCommandCodeResponse`
-/// (`open-sse/executors/commandcode.js:87-174`) over a buffered body:
+///  over a buffered body:
 /// scan NDJSON/SSE lines until the first meaningful event; an
 /// `error` event becomes the mapped error response descriptor,
 /// otherwise the original body passes through for the host's

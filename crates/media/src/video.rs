@@ -8,7 +8,7 @@ use serde_json::{Map, Value};
 
 /// A provider's `videoConfig`, verbatim from the registry.
 ///
-/// Source (`open-sse/providers/index.js:33-40`): `PROVIDER_MEDIA[provider]
+/// Source: `PROVIDER_MEDIA[provider]
 /// ?.videoConfig`; seven registry entries declare one. Empty objects
 /// mean "present but no fields".
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -73,7 +73,7 @@ pub fn video_config(provider: &str) -> Option<VideoConfig> {
     }
 }
 
-/// Credential fields redacted by `sanitizeSecrets` (`videoCore.js:100-104`).
+/// Credential fields redacted by `sanitizeSecrets`.
 /// Only string values of at least 8 UTF-16 units are used as needles.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SecretStrings {
@@ -120,7 +120,7 @@ fn replace_all(text: &str, needle: &str, replacement: &str) -> String {
 
 /// Strip bearer tokens and known credential values from error text.
 ///
-/// JS truthiness passthrough from `sanitizeSecrets` (`videoCore.js:100`):
+/// JS truthiness passthrough from `sanitizeSecrets`:
 /// falsy input (`""`, `0`, `false`, `null`, `undefined`) is returned
 /// unchanged rather than coerced to a string.
 ///
@@ -179,7 +179,7 @@ pub fn sanitize_text(text: &str, credentials: &SecretStrings) -> String {
     out
 }
 
-// ---- adapter dispatch (`videoProviders/index.js`) ----
+// ---- adapter dispatch ----
 
 /// The video adapter `getVideoAdapter` selects for a provider id.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -191,7 +191,6 @@ pub enum VideoAdapter {
     Vertex,
 }
 
-/// Port of `getVideoAdapter` (`open-sse/handlers/videoProviders/index.js:11`).
 ///
 /// Case-sensitive own-key lookup on `ADAPTERS`; returns `None` where the
 /// JS original yields `null` (and for `Object.prototype` member keys —
@@ -207,7 +206,7 @@ pub fn get_video_adapter(provider: &str) -> Option<VideoAdapter> {
 pub mod generations_cors {
     use serde_json::{Value, json};
 
-    /// CORS headers (`route.js:6-8`).
+    /// CORS headers.
     pub fn cors_headers() -> Value {
         json!({
             "Access-Control-Allow-Origin": "*",
@@ -233,7 +232,7 @@ pub mod status_cors {
 pub mod extensions_cors {
     use serde_json::{Value, json};
 
-    /// CORS headers (`route.js:6-8`).
+    /// CORS headers.
     pub fn cors_headers() -> Value {
         json!({
             "Access-Control-Allow-Origin": "*",

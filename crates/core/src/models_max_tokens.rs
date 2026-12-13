@@ -99,7 +99,6 @@ fn js_number_truthy(n: f64) -> bool {
 
 /// Adjust `max_tokens` based on request context.
 ///
-/// Port of `adjustMaxTokens` (`open-sse/translator/formats/maxTokens.js`).
 /// `ceiling` is the upper bound; pass `None` for the JS default parameter
 /// (`undefined` → [`DEFAULT_MAX_TOKENS`]).
 pub fn adjust_max_tokens(input: &MaxTokensInput, ceiling: Option<f64>) -> f64 {

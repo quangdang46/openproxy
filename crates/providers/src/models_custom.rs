@@ -2,13 +2,13 @@
 
 use serde_json::{Map, Value, json};
 
-/// `CAPACITY_META` keys (`shared/constants/models.js:46`).
+/// `CAPACITY_META` keys.
 pub const CAPACITY_KEYS: &[&str] = &["vision", "search", "reasoning"];
 
-/// `STT_TRANSPORT_META` keys (`shared/constants/models.js:58`).
+/// `STT_TRANSPORT_META` keys.
 pub const STT_TRANSPORTS: &[&str] = &["gemini-live"];
 
-/// `sanitizeCaps(caps)` (`route.js:8`): boolean whitelist over
+/// `sanitizeCaps(caps)`: boolean whitelist over
 /// `CAPACITY_META` keys; `null` when caps is not an object or no
 /// whitelisted boolean survives.
 pub fn sanitize_caps(caps: &Value) -> Value {
@@ -28,7 +28,7 @@ pub fn sanitize_caps(caps: &Value) -> Value {
     }
 }
 
-/// `sanitizeTransport(transport, type)` (`route.js:23`): only
+/// `sanitizeTransport(transport, type)`: only
 /// `type === "stt"` with a whitelisted transport survives, trimmed.
 pub fn sanitize_transport(transport: &Value, ty: &str) -> Value {
     if ty != "stt" {
@@ -59,7 +59,7 @@ fn truthy_string(v: Option<&Value>) -> Option<String> {
     }
 }
 
-/// GET core over an injected store (`custom/route.js:28-36`).
+/// GET core over an injected store.
 pub fn get_with_store(store: &crate::handler_seam::SqliteStore) -> Result<Value, String> {
     Ok(json!({"models": store.get_custom_models()?}))
 }
@@ -124,7 +124,7 @@ pub fn post_with_store(
     Ok(json!({"success": true, "added": added}))
 }
 
-/// DELETE core over an injected store (`custom/route.js:56-71`):
+/// DELETE core over an injected store:
 /// ids from the request object/query, `type` defaults to `"llm"`.
 pub fn delete_with_store(
     store: &crate::handler_seam::SqliteStore,

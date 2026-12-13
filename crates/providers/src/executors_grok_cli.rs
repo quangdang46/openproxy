@@ -842,7 +842,6 @@ fn js_json_quote_units(units: &[u16], out: &mut String) {
 // Ports
 // ---------------------------------------------------------------------------
 
-/// Port of `countGrokCliUserTurns` (`open-sse/executors/grok-cli.js:72`).
 pub fn count_grok_cli_user_turns_value(
     input: serde_json::Value,
 ) -> Result<serde_json::Value, String> {
@@ -875,7 +874,6 @@ pub fn count_grok_cli_user_turns_value(
     Ok(Value::from(n.max(1)))
 }
 
-/// Port of `normalizeGrokCliEffort` (`open-sse/executors/grok-cli.js:124`).
 pub fn normalize_grok_cli_effort_value(
     value: serde_json::Value,
 ) -> Result<serde_json::Value, String> {
@@ -896,7 +894,7 @@ pub fn normalize_grok_cli_effort_value(
     Ok(Value::String(out.to_string()))
 }
 
-/// `GROK_CLI_TURN_STORE_MAX` (`grok-cli.js:56`) and
+/// `GROK_CLI_TURN_STORE_MAX` and
 /// `MEMORY_CONFIG.sessionTtlMs` (`config/runtimeConfig.js:30`, 2h).
 pub const GROK_CLI_TURN_STORE_MAX: usize = 5000;
 pub const GROK_CLI_SESSION_TTL_MS: u64 = 2 * 60 * 60 * 1000;
@@ -938,7 +936,7 @@ fn value_key(v: &serde_json::Value) -> Option<String> {
     }
 }
 
-/// Port of `resolveGrokCliTurnIdx` (`open-sse/executors/grok-cli.js:89-113`):
+/// Port of `resolveGrokCliTurnIdx`:
 /// monotonic per-session turn index; retries with the same `request_key`
 /// reuse the recorded turn.
 pub fn resolve_grok_cli_turn_idx(
@@ -993,7 +991,6 @@ pub fn resolve_grok_cli_turn_idx(
     Ok(serde_json::Value::from(turn))
 }
 
-/// Port of `_getGrokCliTurnStoreSize` (`open-sse/executors/grok-cli.js:120`).
 pub fn _get_grok_cli_turn_store_size() -> Result<serde_json::Value, String> {
     let store = grok_turn_store()
         .lock()
@@ -1012,7 +1009,7 @@ fn normalized_id(v: Option<&serde_json::Value>) -> Option<String> {
     (!s.is_empty()).then(|| s.to_string())
 }
 
-/// Port of `resolveGrokCliSessionId` (`open-sse/executors/grok-cli.js:133-146`)
+/// Port of `resolveGrokCliSessionId`
 /// over `resolveSessionId` (sessionManager): explicit body ids
 /// (`prompt_cache_key`/`session_id`/`conversation_id`/`metadata.user_id`),
 /// then session headers, then workspaceId, then a stable per-connection
@@ -1075,7 +1072,6 @@ pub fn resolve_grok_cli_session_id(
     Ok(serde_json::Value::String(id))
 }
 
-/// Port of `normalizeGrokCliInput` (`open-sse/executors/grok-cli.js:209`).
 ///
 /// The original changes `body` in place: this port takes it by `&mut` and must leave it as the original does. `record` keeps the arguments after each call and the output; `diff` compares both.
 pub fn normalize_grok_cli_input_value(

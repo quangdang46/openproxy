@@ -2,11 +2,11 @@
 
 use serde_json::{Map, Value, json};
 
-/// `MAX_HEADERS` (`route.js:9`).
+/// `MAX_HEADERS`.
 pub const MAX_HEADERS: usize = 20;
-/// `MAX_HEADER_VALUE_LENGTH` (`route.js:10`).
+/// `MAX_HEADER_VALUE_LENGTH`.
 pub const MAX_HEADER_VALUE_LENGTH: usize = 8192;
-/// `BLOCKED_HEADERS` (`route.js:14-22`), lowercased.
+/// `BLOCKED_HEADERS`, lowercased.
 pub const BLOCKED_HEADERS: &[&str] = &[
     "host",
     "content-length",
@@ -17,7 +17,7 @@ pub const BLOCKED_HEADERS: &[&str] = &[
     "cookie",
 ];
 
-/// `normalizeOverride({headers})` (`route.js:28-59`). Returns
+/// `normalizeOverride({headers})`. Returns
 /// `{override}` (null when no headers survive — delete) or `{error}`.
 /// Note the order: count check (over filtered entries) precedes the
 /// per-entry checks in object order (`:35-53`).
@@ -90,7 +90,7 @@ fn builtin_headers(provider_id: &str) -> Value {
         .unwrap_or_else(|| json!({}))
 }
 
-/// GET core over an injected store (`overrides/route.js`):
+/// GET core over an injected store:
 /// `{headers, builtinHeaders}` for the provider id.
 pub fn get_with_store(
     store: &crate::handler_seam::SqliteStore,

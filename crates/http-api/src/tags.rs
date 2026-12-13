@@ -6,9 +6,9 @@
 
 use serde_json::{Map, Value, json};
 
-/// GET body (`route.js:14`): the `ollamaModels` config passed through
+/// GET body: the `ollamaModels` config passed through
 /// as JSON text.
-/// `CORS_HEADERS` (`route.js:3-7`).
+/// `CORS_HEADERS`.
 pub fn cors_headers() -> Map<String, Value> {
     let mut h = Map::new();
     h.insert("Access-Control-Allow-Origin".into(), json!("*"));
@@ -21,7 +21,7 @@ pub fn get_body(ollama_models: &Value) -> String {
     ollama_models.to_string()
 }
 
-/// GET headers (`route.js:15`): `Content-Type: application/json` merged
+/// GET headers: `Content-Type: application/json` merged
 /// with `CORS_HEADERS`.
 pub fn get_headers() -> Map<String, Value> {
     let mut h = Map::new();
@@ -47,7 +47,7 @@ pub async fn get() -> Result<Value, String> {
     }))
 }
 
-/// The static `ollamaModels` config (`open-sse/config/ollamaModels.js`).
+/// The static `ollamaModels` config.
 pub fn ollama_models() -> Value {
     json!({
         "models": [
