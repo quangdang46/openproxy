@@ -15,10 +15,20 @@
  *     with, plus the 16 strings passed to translate() explicitly in
  *     WebLoginButton.tsx (incl. its STAGES labels), which previously existed
  *     in no locale at all. Deleting/renaming a core key anywhere fails.
- *   EXTENDED (the remaining ~1375 keys in the union of all files): only
+ *   EXTENDED (the remaining 1103 keys in the union of all files): only
  *     fa/km/th/zh-CN/pt-BR carry extended translations; the other 29
  *     locales are core-only and those strings fall back to English there.
  *     That large untranslated block is documented, not machine-filled.
+ *     Round 25 stale sweep: 272 extended keys that appear nowhere in
+ *     web/src, crates/, docs/, scripts/, tests/ or .agents/ (verbatim,
+ *     whitespace/escape-normalized) and cannot be produced by a JS
+ *     template literal or Rust format string were removed from every
+ *     locale — pre-rename 9Router wording, old landing-page copy, and
+ *     superseded phrasings whose current wording is a different key.
+ *     13 template-produced keys were kept (e.g. `Manage your ${label}
+ *     providers`, `Remove [${extra}] and its packages?`). pt-BR was
+ *     then filled to the full union (missing 0); fa/km/th still miss
+ *     the 92 keys only pt-BR (+zh-CN for 9) carries, zh-CN misses 83.
  *     For the 5 extended locales a ratchet baseline below pins the exact
  *     set of extended keys each is still missing (count + hash of the
  *     sorted missing keys): any NEW missing key fails, and filling keys
@@ -58,18 +68,19 @@ const WEB_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."
 
 /**
  * Ratchet baseline: extended keys each extended locale is still missing
- * vs the union of all locale files, as of round 23. fa/km/th miss the same
- * 128 (112 keys only pt-BR has + 16 only zh-CN has); zh-CN misses the 112
- * pt-BR-only keys; pt-BR misses 584. Lower these (count + hash printed by
- * a failing run) in the same change that fills keys — never raise them to
- * make a regression pass without translating or documenting why.
+ * vs the union of all locale files, as of round 25 (272 stale keys
+ * removed, pt-BR filled to the full union). fa/km/th miss the same 92
+ * (83 keys only pt-BR has + 9 only pt-BR/zh-CN have); zh-CN misses the
+ * 83 pt-BR-only keys; pt-BR misses 0. Lower these (count + hash printed
+ * by a failing run) in the same change that fills keys — never raise
+ * them to make a regression pass without translating or documenting why.
  */
 export const EXTENDED_BASELINE = {
-  fa: { missing: 128, hash: "03bfdec3b21d1298" },
-  km: { missing: 128, hash: "03bfdec3b21d1298" },
-  th: { missing: 128, hash: "03bfdec3b21d1298" },
-  "pt-BR": { missing: 584, hash: "bf0541631fedcc5b" },
-  "zh-CN": { missing: 112, hash: "512bba8153632cba" },
+  fa: { missing: 92, hash: "20cc560667cea5bb" },
+  km: { missing: 92, hash: "20cc560667cea5bb" },
+  th: { missing: 92, hash: "20cc560667cea5bb" },
+  "pt-BR": { missing: 0, hash: "e3b0c44298fc1c14" },
+  "zh-CN": { missing: 83, hash: "c35c2c17c7641d05" },
 };
 
 function missingHash(sortedMissing) {
