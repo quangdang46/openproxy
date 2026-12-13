@@ -1826,8 +1826,10 @@ pub async fn compress_with_pxpipe_with_transform(
         .and_then(Value::as_str)
         .unwrap_or("")
         .to_string();
+    // Cap the caller-supplied budget: the wait below blocks this
+    // task, so an absurd timeoutMs must not pin it for hours.
     let budget_ms = match prop(&opts, "timeoutMs").and_then(Value::as_f64) {
-        Some(n) if n > 0.0 => n as u64,
+        Some(n) if n > 0.0 => (n as u64).min(300_000),
         _ => PXPIPE_DEFAULT_TIMEOUT_MS,
     };
     let encoded = serde_json::to_vec(&body).unwrap_or_default();

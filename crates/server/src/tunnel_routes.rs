@@ -177,21 +177,35 @@ fn cloudflared_bin(state: &AppState) -> Option<std::path::PathBuf> {
     }
     None
 }
+
+/// Bounded subprocess probe (which/kill/tasklist/tar): no probe
+/// may wedge a handler or buffer unbounded output.
+fn probe_capped(
+    program: &str,
+    args: &[String],
+    timeout: std::time::Duration,
+) -> Option<openproxy_gateway::proc_util::CmdOut> {
+    openproxy_gateway::proc_util::run_capped(
+        program,
+        args,
+        None,
+        timeout,
+        openproxy_gateway::proc_util::DEFAULT_OUTPUT_CAP,
+        None,
+    )
+    .ok()
+}
+
 fn find_on_path_tunnel(name: &str) -> Option<String> {
-    #[cfg(windows)]
-    let out = std::process::Command::new("where")
-        .arg(name)
-        .output()
-        .ok()?;
-    #[cfg(not(windows))]
-    let out = std::process::Command::new("which")
-        .arg(name)
-        .output()
-        .ok()?;
-    if !out.status.success() {
+    let out = probe_capped(
+        if cfg!(windows) { "where" } else { "which" },
+        &[name.to_string()],
+        std::time::Duration::from_secs(10),
+    )?;
+    if !out.success {
         return None;
     }
-    let s = String::from_utf8_lossy(&out.stdout);
+    let s = &out.stdout;
     let first = s.lines().next().unwrap_or("").trim();
     if first.is_empty() {
         None
@@ -205,25 +219,27 @@ fn cf_pid_alive(pid: i64) -> bool {
     }
     #[cfg(windows)]
     {
-        let out = std::process::Command::new("tasklist")
-            .args(["/FI", &format!("PID eq {pid}"), "/FO", "CSV", "/NH"])
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .output();
-        matches!(out, Ok(o) if String::from_utf8_lossy(&o.stdout).contains(&pid.to_string()))
+        probe_capped(
+            "tasklist",
+            &[
+                "/FI".to_string(),
+                format!("PID eq {pid}"),
+                "/FO".to_string(),
+                "CSV".to_string(),
+                "/NH".to_string(),
+            ],
+            std::time::Duration::from_secs(10),
+        )
+        .is_some_and(|o| o.stdout.contains(&pid.to_string()))
     }
     #[cfg(not(windows))]
     {
-        match std::process::Command::new("kill")
-            .args(["-0", &pid.to_string()])
-            .output()
-        {
-            Ok(o) => {
-                o.status.success()
-                    || String::from_utf8_lossy(&o.stderr).contains("Operation not permitted")
-            }
-            Err(_) => false,
-        }
+        probe_capped(
+            "kill",
+            &["-0".to_string(), pid.to_string()],
+            std::time::Duration::from_secs(10),
+        )
+        .is_some_and(|o| o.success || o.stderr.contains("Operation not permitted"))
     }
 }
 
@@ -260,7 +276,7 @@ async fn ensure_cloudflared(state: &AppState) -> Result<std::path::PathBuf, Stri
         .timeout(std::time::Duration::from_secs(120))
         .build()
         .map_err(|e| e.to_string())?;
-    let resp = client
+    let mut resp = client
         .get(&url)
         .send()
         .await
@@ -271,10 +287,30 @@ async fn ensure_cloudflared(state: &AppState) -> Result<std::path::PathBuf, Stri
             resp.status()
         ));
     }
-    let bytes = resp
-        .bytes()
+    // Bounded body: stream chunks under a hard cap instead of
+    // buffering an unbounded download into memory.
+    const MAX_DOWNLOAD_BYTES: usize = 256 * 1024 * 1024;
+    if resp
+        .content_length()
+        .is_some_and(|len| len > MAX_DOWNLOAD_BYTES as u64)
+    {
+        return Err(format!(
+            "cloudflared download too large (>{MAX_DOWNLOAD_BYTES} bytes) — refusing"
+        ));
+    }
+    let mut bytes: Vec<u8> = Vec::new();
+    while let Some(chunk) = resp
+        .chunk()
         .await
-        .map_err(|e| format!("cloudflared download failed: {e}"))?;
+        .map_err(|e| format!("cloudflared download failed: {e}"))?
+    {
+        if bytes.len() + chunk.len() > MAX_DOWNLOAD_BYTES {
+            return Err(format!(
+                "cloudflared download too large (>{MAX_DOWNLOAD_BYTES} bytes) — refusing"
+            ));
+        }
+        bytes.extend_from_slice(&chunk);
+    }
     if bytes.len() < 1_000_000 {
         return Err(format!(
             "cloudflared download too small ({} bytes) — refusing",
@@ -284,15 +320,19 @@ async fn ensure_cloudflared(state: &AppState) -> Result<std::path::PathBuf, Stri
     if url.ends_with(".tgz") {
         let tmp = bin_dir.join("cloudflared.tgz");
         std::fs::write(&tmp, &bytes).map_err(|e| e.to_string())?;
-        let out = std::process::Command::new("tar")
-            .args(["-xzf"])
-            .arg(&tmp)
-            .arg("-C")
-            .arg(&bin_dir)
-            .output()
-            .map_err(|e| format!("extract cloudflared.tgz: {e}"))?;
+        let out = probe_capped(
+            "tar",
+            &[
+                "-xzf".to_string(),
+                tmp.to_string_lossy().into_owned(),
+                "-C".to_string(),
+                bin_dir.to_string_lossy().into_owned(),
+            ],
+            std::time::Duration::from_secs(120),
+        )
+        .ok_or_else(|| "extract cloudflared.tgz: failed to run tar".to_string())?;
         let _ = std::fs::remove_file(&tmp);
-        if !out.status.success() || !dest.is_file() {
+        if !out.success || !dest.is_file() {
             return Err("extract cloudflared.tgz failed".to_string());
         }
     } else {
@@ -312,7 +352,18 @@ async fn ensure_cloudflared(state: &AppState) -> Result<std::path::PathBuf, Stri
 /// else spawn cloudflared quick tunnel, register URL, persist
 /// settings. Binary discovery: CLOUDFLARED_BIN, {data_dir}/bin,
 /// PATH, else oracle GitHub download.
+/// Serializes tunnel mutations: concurrent enable calls must not
+/// double-spawn cloudflared (pid file last-writer-wins would leak
+/// the other process), and disable must not race a half-started
+/// enable. Tailscale mutations get their own lock so a long
+/// install does not block cloudflare operations.
+static CF_LOCK: std::sync::LazyLock<tokio::sync::Mutex<()>> =
+    std::sync::LazyLock::new(|| tokio::sync::Mutex::new(()));
+static TS_LOCK: std::sync::LazyLock<tokio::sync::Mutex<()>> =
+    std::sync::LazyLock::new(|| tokio::sync::Mutex::new(()));
+
 pub async fn enable_post(State(state): State<AppState>) -> Response {
+    let _guard = CF_LOCK.lock().await;
     let bin = match ensure_cloudflared(&state).await {
         Ok(b) => b,
         Err(e) => return err(StatusCode::INTERNAL_SERVER_ERROR, &e),
@@ -382,11 +433,13 @@ pub async fn enable_post(State(state): State<AppState>) -> Response {
     let mut tunnel_url = String::new();
     for _ in 0..40 {
         tokio::time::sleep(std::time::Duration::from_millis(500)).await;
-        if let Ok(text) = std::fs::read_to_string(&log_path) {
-            if let Some(u) = find_trycloudflare_url(&text) {
-                tunnel_url = u;
-                break;
-            }
+        // Bounded head read: the URL is printed early; a spewing
+        // cloudflared must not make each poll read an ever-growing
+        // log into memory.
+        let text = openproxy_gateway::proc_util::read_head_capped(&log_path, 1024 * 1024);
+        if let Some(u) = find_trycloudflare_url(&text) {
+            tunnel_url = u;
+            break;
         }
         if let Some(_st) = child.try_wait().ok().flatten() {
             break;
@@ -394,6 +447,7 @@ pub async fn enable_post(State(state): State<AppState>) -> Response {
     }
     if tunnel_url.is_empty() {
         let _ = child.kill();
+        let _ = child.wait();
         let _ = std::fs::remove_file(&pid_path);
         return err(
             StatusCode::INTERNAL_SERVER_ERROR,
@@ -435,6 +489,8 @@ pub async fn enable_post(State(state): State<AppState>) -> Response {
     let _ = state
         .store
         .update_settings(&json!({"tunnelEnabled": true, "tunnelUrl": tunnel_url}));
+    // Detached daemon, reaped on exit (no zombie).
+    openproxy_gateway::proc_util::reap_detached(child);
     let public_url = format!("https://r{}.abc-tunnel.us", short_id);
     Json(json!({"success": true, "tunnelUrl": tunnel_url, "shortId": short_id, "publicUrl": public_url})).into_response()
 }
@@ -472,6 +528,7 @@ fn find_trycloudflare_url(text: &str) -> Option<String> {
 /// cancel, kill cloudflared (pid file), persist
 /// {tunnelEnabled:false, tunnelUrl:""}.
 pub async fn disable_post(State(state): State<AppState>) -> Response {
+    let _guard = CF_LOCK.lock().await;
     let data_dir = state.data_dir_or_default();
     let pid_path = data_dir.join("tunnel.pid");
     if let Ok(text) = std::fs::read_to_string(&pid_path) {
@@ -503,15 +560,24 @@ fn kill_pid(pid: i64) {
     }
     #[cfg(windows)]
     {
-        let _ = std::process::Command::new("taskkill")
-            .args(["/PID", &pid.to_string(), "/T", "/F"])
-            .status();
+        let _ = probe_capped(
+            "taskkill",
+            &[
+                "/PID".to_string(),
+                pid.to_string(),
+                "/T".to_string(),
+                "/F".to_string(),
+            ],
+            std::time::Duration::from_secs(10),
+        );
     }
     #[cfg(not(windows))]
     {
-        let _ = std::process::Command::new("kill")
-            .args(["-TERM", &pid.to_string()])
-            .status();
+        let _ = probe_capped(
+            "kill",
+            &["-TERM".to_string(), pid.to_string()],
+            std::time::Duration::from_secs(10),
+        );
     }
 }
 
@@ -530,13 +596,12 @@ pub async fn tailscale_check_get() -> Response {
         "linux"
     };
     let brew_available = if platform == "darwin" {
-        std::process::Command::new("which")
-            .arg("brew")
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .status()
-            .map(|st| st.success())
-            .unwrap_or(false)
+        probe_capped(
+            "which",
+            &["brew".to_string()],
+            std::time::Duration::from_secs(10),
+        )
+        .is_some_and(|o| o.success)
     } else {
         false
     };
@@ -577,6 +642,7 @@ pub async fn tailscale_check_get() -> Response {
 /// cert provisioning and health-wait steps have no public gateway API, so
 /// they surface as the 500 error instead (ponytail: revisit once exported).
 pub async fn tailscale_enable_post(State(state): State<AppState>) -> Response {
+    let _guard = TS_LOCK.lock().await;
     match gw_ts::start_daemon_with_password(json!("")).await {
         Ok(_) => {}
         Err(e) => return err(StatusCode::INTERNAL_SERVER_ERROR, &e),
@@ -614,6 +680,7 @@ pub async fn tailscale_enable_post(State(state): State<AppState>) -> Response {
 /// `js/9router/src/lib/tunnel/tailscale/manager.js:disableTailscale`:
 /// cancel + stop funnel + persist {tailscaleEnabled:false, tailscaleUrl:""}.
 pub async fn tailscale_disable_post(State(state): State<AppState>) -> Response {
+    let _guard = TS_LOCK.lock().await;
     // Best-effort funnel stop via gateway (no-op if binary/socket missing).
     let _ = openproxy_gateway::tailscale::disable_tailscale(&mut String::new()).await;
     let _ = state
@@ -630,6 +697,7 @@ pub async fn tailscale_disable_post(State(state): State<AppState>) -> Response {
 /// preserving event names and the oracle error-shape mapping (ponytail: add
 /// progress streaming when gateway exposes a callback).
 pub async fn tailscale_install_post(body: axum::body::Bytes) -> Response {
+    let _guard = TS_LOCK.lock().await;
     let body: Value = serde_json::from_slice(&body).unwrap_or_else(|_| json!({}));
     let platform = if cfg!(target_os = "macos") {
         "darwin"
@@ -639,13 +707,12 @@ pub async fn tailscale_install_post(body: axum::body::Bytes) -> Response {
         "linux"
     };
     let brew_available = if platform == "darwin" {
-        std::process::Command::new("which")
-            .arg("brew")
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .status()
-            .map(|st| st.success())
-            .unwrap_or(false)
+        probe_capped(
+            "which",
+            &["brew".to_string()],
+            std::time::Duration::from_secs(10),
+        )
+        .is_some_and(|o| o.success)
     } else {
         false
     };

@@ -44,7 +44,11 @@ fn rotated_events_file_path_in(dir: &Path) -> PathBuf {
 }
 
 fn read_json_file(path: &Path) -> Option<Value> {
-    let text = std::fs::read_to_string(path).ok()?;
+    // Small metadata files only; never buffer an unbounded file.
+    let text = openproxy_gateway::proc_util::read_head_capped(path, 1024 * 1024);
+    if text.is_empty() {
+        return None;
+    }
     serde_json::from_str(&text).ok()
 }
 
@@ -280,10 +284,16 @@ fn as_i64_or_zero(v: Option<&Value>) -> i64 {
 fn read_pxpipe_events(dir: &Path, limit: Option<usize>) -> Vec<Value> {
     let mut events: Vec<Value> = Vec::new();
     for file in [rotated_events_file_path_in(dir), events_file_path_in(dir)] {
-        let text = match std::fs::read_to_string(&file) {
-            Ok(t) => t,
-            Err(_) => continue,
-        };
+        // Bounded tail read: the JSONL logs are append-only and
+        // can grow without limit; stats/logs over more than the
+        // last 16MiB per file are computed from that tail rather
+        // than buffering the whole history per request. A partial
+        // first line from the tail cut fails JSON parsing and is
+        // skipped below.
+        let text = openproxy_gateway::proc_util::read_tail_capped(&file, 16 * 1024 * 1024);
+        if text.is_empty() {
+            continue;
+        }
         for line in text.lines() {
             if line.trim().is_empty() {
                 continue;
@@ -529,10 +539,8 @@ pub struct LogsQuery {
 
 fn read_install_log_tail(dir: &Path, max_lines: usize) -> String {
     let path = install_log_path_in(dir);
-    let text = match std::fs::read_to_string(path) {
-        Ok(t) => t,
-        Err(_) => return String::new(),
-    };
+    // Append-only log: bounded tail read, never the whole file.
+    let text = openproxy_gateway::proc_util::read_tail_capped(&path, 1024 * 1024);
     let lines: Vec<&str> = text.lines().filter(|l| !l.is_empty()).collect();
     let start = lines.len().saturating_sub(max_lines);
     lines[start..].join("\n")

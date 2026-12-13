@@ -22,7 +22,7 @@ use crate::precise_media::{TransportError, TransportResult};
 use serde_json::{Value, json};
 use std::io::{Read as _, Write as _};
 use std::net::TcpStream;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 fn upstream(message: impl Into<String>) -> TransportError {
     TransportError::new(502, message)
@@ -38,6 +38,12 @@ pub struct CdpPage {
     next_id: u64,
     owned_target: bool,
     closed: bool,
+    /// Overall deadline for one CDP round-trip. The socket read
+    /// timeout alone only bounds idle gaps: a page flooding event
+    /// notifications (or dripping frames) could otherwise extend
+    /// a call forever. 180s preserves the long in-page media
+    /// download evaluate the read timeout was sized for.
+    call_timeout: Duration,
 }
 
 impl CdpPage {
@@ -78,6 +84,7 @@ impl CdpPage {
             next_id: 0,
             owned_target,
             closed: false,
+            call_timeout: Duration::from_secs(180),
         })
     }
 
@@ -95,9 +102,29 @@ impl CdpPage {
         let id = self.next_id;
         let request = json!({"id": id, "method": method, "params": params});
         self.ws.send_text(&request.to_string()).map_err(upstream)?;
+        let deadline = Instant::now() + self.call_timeout;
         loop {
-            let Some(text) = self.ws.recv_text().map_err(upstream)? else {
-                return Err(upstream("CDP connection closed"));
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            if remaining.is_zero() {
+                return Err(upstream(format!(
+                    "CDP {method} timed out after {:?}",
+                    self.call_timeout
+                )));
+            }
+            self.ws
+                .set_read_timeout(remaining.min(Duration::from_secs(180)));
+            let text = match self.ws.recv_text() {
+                Ok(Some(text)) => text,
+                Ok(None) => return Err(upstream("CDP connection closed")),
+                // A read timeout at/past the deadline is the call
+                // deadline firing, not a transport failure.
+                Err(_) if Instant::now() >= deadline => {
+                    return Err(upstream(format!(
+                        "CDP {method} timed out after {:?}",
+                        self.call_timeout
+                    )));
+                }
+                Err(e) => return Err(upstream(e)),
             };
             let message: Value =
                 serde_json::from_str(&text).map_err(|_| upstream("invalid CDP message"))?;
@@ -281,9 +308,14 @@ fn create_page_target(port: u16) -> Result<String, String> {
 }
 
 fn http_request(port: u16, method: &str, path: &str) -> Result<String, String> {
-    let mut stream = TcpStream::connect(("127.0.0.1", port))
+    // Total deadline, not just per-read: a slow-drip response
+    // (one byte per read-timeout) must not extend this forever.
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let addr = std::net::SocketAddr::from(([127, 0, 0, 1], port));
+    let mut stream = TcpStream::connect_timeout(&addr, Duration::from_secs(5))
         .map_err(|e| format!("CDP HTTP connect failed: {e}"))?;
     stream.set_read_timeout(Some(Duration::from_secs(10))).ok();
+    stream.set_write_timeout(Some(Duration::from_secs(5))).ok();
     let request = format!(
         "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"
     );
@@ -298,6 +330,11 @@ fn http_request(port: u16, method: &str, path: &str) -> Result<String, String> {
         if let Some(idx) = find_subslice(&raw, b"\r\n\r\n") {
             break idx + 4;
         }
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            return Err("CDP HTTP response timed out".into());
+        }
+        stream.set_read_timeout(Some(remaining)).ok();
         let n = stream
             .read(&mut chunk)
             .map_err(|e| format!("CDP HTTP read failed: {e}"))?;
@@ -328,6 +365,11 @@ fn http_request(port: u16, method: &str, path: &str) -> Result<String, String> {
                 return Ok(decode_chunked(&text));
             }
         }
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            return Err("CDP HTTP response timed out".into());
+        }
+        stream.set_read_timeout(Some(remaining)).ok();
         let n = stream
             .read(&mut chunk)
             .map_err(|e| format!("CDP HTTP read failed: {e}"))?;
@@ -374,6 +416,9 @@ fn find_subslice(haystack: &[u8], needle: &[u8]) -> Option<usize> {
 struct WsClient {
     stream: TcpStream,
     buffer: Vec<u8>,
+    /// Cap on one reassembled (possibly fragmented) message;
+    /// per-frame caps alone leave fragmentation unbounded.
+    max_message_bytes: usize,
 }
 
 impl WsClient {
@@ -386,10 +431,22 @@ impl WsClient {
             Some((hp, p)) => (hp, format!("/{p}")),
             None => (rest, "/".to_string()),
         };
-        let mut stream = TcpStream::connect(host_port)
+        // Loopback only, including a ws_url handed back by the
+        // CDP HTTP endpoint: CDP grants full browser control.
+        if !cdp_ws_is_loopback(ws_url) {
+            return Err(format!("refusing non-loopback CDP websocket URL {ws_url}"));
+        }
+        use std::net::ToSocketAddrs as _;
+        let addr = host_port
+            .to_socket_addrs()
+            .map_err(|e| format!("CDP websocket resolve failed: {e}"))?
+            .next()
+            .ok_or_else(|| "CDP websocket resolve failed: no address".to_string())?;
+        let mut stream = TcpStream::connect_timeout(&addr, Duration::from_secs(10))
             .map_err(|e| format!("CDP websocket connect failed: {e}"))?;
         // Long enough for an in-page media download evaluate.
         stream.set_read_timeout(Some(Duration::from_secs(180))).ok();
+        stream.set_write_timeout(Some(Duration::from_secs(30))).ok();
         stream.set_nodelay(true).ok();
         // Sec-WebSocket-Key: 16 bytes, base64. Entropy from time+pid —
         // this is a handshake nonce, not a secret.
@@ -410,7 +467,13 @@ impl WsClient {
             .map_err(|e| format!("CDP websocket handshake write failed: {e}"))?;
         let mut buffer = Vec::new();
         let mut chunk = [0u8; 4096];
+        let handshake_deadline = Instant::now() + Duration::from_secs(10);
         loop {
+            let remaining = handshake_deadline.saturating_duration_since(Instant::now());
+            if remaining.is_zero() {
+                return Err("CDP websocket handshake timed out".into());
+            }
+            stream.set_read_timeout(Some(remaining)).ok();
             let n = stream
                 .read(&mut chunk)
                 .map_err(|e| format!("CDP websocket handshake read failed: {e}"))?;
@@ -427,13 +490,22 @@ impl WsClient {
                     ));
                 }
                 buffer.drain(..idx + 4);
+                stream.set_read_timeout(Some(Duration::from_secs(180))).ok();
                 break;
             }
             if buffer.len() > 65_536 {
                 return Err("CDP websocket handshake response too large".into());
             }
         }
-        Ok(Self { stream, buffer })
+        Ok(Self {
+            stream,
+            buffer,
+            max_message_bytes: 64 * 1024 * 1024,
+        })
+    }
+
+    fn set_read_timeout(&mut self, timeout: Duration) {
+        self.stream.set_read_timeout(Some(timeout)).ok();
     }
 
     fn send_text(&mut self, text: &str) -> Result<(), String> {
@@ -471,6 +543,9 @@ impl WsClient {
                 0x9 => self.send_frame(0xA, &payload)?, // ping → pong
                 0xA => {}                               // pong
                 0x0..=0x2 => {
+                    if message.len() + payload.len() > self.max_message_bytes {
+                        return Err("CDP websocket message too large".into());
+                    }
                     message.extend_from_slice(&payload);
                     if fin {
                         return Ok(Some(String::from_utf8_lossy(&message).into_owned()));
@@ -542,5 +617,79 @@ mod tests {
         // Non-loopback endpoints are refused before any socket work.
         let err = CdpPage::connect("http://example.com:9222").err().unwrap();
         assert_eq!(err.status, 503);
+    }
+
+    fn ws_pair() -> (WsClient, TcpStream) {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let client = TcpStream::connect(addr).unwrap();
+        let (server, _) = listener.accept().unwrap();
+        client
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
+        (
+            WsClient {
+                stream: client,
+                buffer: Vec::new(),
+                max_message_bytes: 64 * 1024 * 1024,
+            },
+            server,
+        )
+    }
+
+    fn server_frame(fin: bool, opcode: u8, payload: &[u8]) -> Vec<u8> {
+        let mut frame = vec![(if fin { 0x80 } else { 0 }) | opcode];
+        if payload.len() < 126 {
+            frame.push(payload.len() as u8);
+        } else {
+            frame.push(126);
+            frame.extend_from_slice(&(payload.len() as u16).to_be_bytes());
+        }
+        frame.extend_from_slice(payload);
+        frame
+    }
+
+    #[test]
+    fn fragmented_message_is_capped() {
+        let (mut ws, mut server) = ws_pair();
+        ws.max_message_bytes = 1000;
+        // Two 600-byte fragments: each frame is small, the
+        // reassembled message exceeds the cap.
+        server
+            .write_all(&server_frame(false, 0x1, &[b'a'; 600]))
+            .unwrap();
+        server
+            .write_all(&server_frame(true, 0x0, &[b'b'; 600]))
+            .unwrap();
+        let err = ws.recv_text().unwrap_err();
+        assert!(err.contains("too large"), "{err}");
+    }
+
+    #[test]
+    fn call_deadline_bounds_event_flood() {
+        let (ws, mut server) = ws_pair();
+        // Flood event notifications (never the awaited response):
+        // the per-read timeout never fires, the overall call
+        // deadline must.
+        std::thread::spawn(move || {
+            let event = server_frame(true, 0x1, br#"{"method":"Page.loadEventFired"}"#);
+            loop {
+                if server.write_all(&event).is_err() {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        });
+        let mut page = CdpPage {
+            ws,
+            next_id: 0,
+            owned_target: false,
+            closed: false,
+            call_timeout: Duration::from_millis(300),
+        };
+        let started = Instant::now();
+        let err = page.call("Page.enable", json!({})).unwrap_err();
+        assert!(err.message.contains("timed out"), "{}", err.message);
+        assert!(started.elapsed() < Duration::from_secs(5));
     }
 }

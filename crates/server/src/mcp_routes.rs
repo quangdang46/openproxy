@@ -55,11 +55,22 @@ struct BridgeEntry {
     tx: broadcast::Sender<String>,
     sessions: Mutex<HashMap<u64, ()>>,
     /// Client messages, processed in order on the bridge thread
-    /// (oracle: child stdin). Dropping the last `Arc<BridgeEntry>`
-    /// closes the inbox, ending the thread and dropping the browser
-    /// backend/page/lease.
-    inbox: mpsc::Sender<Value>,
+    /// (oracle: child stdin). Bounded: the bridge is serial and a
+    /// tool call can take minutes, so an unbounded queue would let
+    /// a flooding client grow memory without limit; a full queue
+    /// is a precise 503 instead. Dropping the last
+    /// `Arc<BridgeEntry>` closes the inbox, ending the thread and
+    /// dropping the browser backend/page/lease.
+    inbox: mpsc::SyncSender<Value>,
 }
+
+/// Max queued client messages per bridge.
+const INBOX_CAPACITY: usize = 64;
+/// Max concurrent SSE sessions per bridge. Replies broadcast to
+/// every session, so session count is a fan-out multiplier; the
+/// main listener's connection cap is the outer bound, this keeps
+/// one plugin from consuming it.
+const MAX_SESSIONS: usize = 64;
 
 static BRIDGES: OnceLock<Mutex<HashMap<String, Arc<BridgeEntry>>>> = OnceLock::new();
 static NEXT_SESSION_ID: AtomicU64 = AtomicU64::new(1);
@@ -78,7 +89,7 @@ fn unknown(plugin: &str) -> Response {
 
 fn new_bridge(factory: BackendFactory) -> Arc<BridgeEntry> {
     let (tx, _rx) = broadcast::channel::<String>(256);
-    let (inbox, inbox_rx) = mpsc::channel::<Value>();
+    let (inbox, inbox_rx) = mpsc::sync_channel::<Value>(INBOX_CAPACITY);
     let tx_thread = tx.clone();
     std::thread::Builder::new()
         .name("browsermcp-bridge".to_string())
@@ -105,23 +116,35 @@ async fn get_or_create_bridge(plugin: &str) -> Arc<BridgeEntry> {
         .clone()
 }
 
-/// Queue one client message for the bridge thread. `Err` only when
-/// the bridge thread is gone (entry being torn down).
-fn dispatch(entry: &BridgeEntry, payload: Value) -> Result<(), String> {
-    entry
-        .inbox
-        .send(payload)
-        .map_err(|_| "MCP bridge is not running".to_string())
+#[derive(Debug, PartialEq, Eq)]
+enum DispatchError {
+    /// Queue full: bridge is behind; client should retry later.
+    Full,
+    /// Bridge thread is gone (entry being torn down).
+    Closed,
+}
+
+/// Queue one client message for the bridge thread without ever
+/// blocking the request handler or growing the queue unboundedly.
+fn dispatch(entry: &BridgeEntry, payload: Value) -> Result<(), DispatchError> {
+    entry.inbox.try_send(payload).map_err(|e| match e {
+        mpsc::TrySendError::Full(_) => DispatchError::Full,
+        mpsc::TrySendError::Disconnected(_) => DispatchError::Closed,
+    })
 }
 
 fn sse_frame(event: &str, data: &str) -> String {
     format!("event: {event}\ndata: {data}\n\n")
 }
 
-async fn register_session(entry: &Arc<BridgeEntry>) -> (u64, broadcast::Receiver<String>) {
+async fn register_session(entry: &Arc<BridgeEntry>) -> Option<(u64, broadcast::Receiver<String>)> {
+    let mut sessions = entry.sessions.lock().await;
+    if sessions.len() >= MAX_SESSIONS {
+        return None;
+    }
     let sid = NEXT_SESSION_ID.fetch_add(1, Ordering::Relaxed);
-    entry.sessions.lock().await.insert(sid, ());
-    (sid, entry.tx.subscribe())
+    sessions.insert(sid, ());
+    Some((sid, entry.tx.subscribe()))
 }
 
 async fn unregister_session(plugin_name: &str, entry: &Arc<BridgeEntry>, sid: u64) {
@@ -173,16 +196,21 @@ pub async fn message_post(Path(plugin): Path<String>, body: axum::body::Bytes) -
                 StatusCode::BAD_REQUEST,
                 Json(json!({"error": format!("Invalid JSON body: {e}")})),
             )
-                .into_response()
+                .into_response();
         }
     };
     let entry = get_or_create_bridge(&plugin).await;
     match dispatch(&entry, payload) {
         // Oracle: 202, reply arrives over SSE.
         Ok(()) => StatusCode::ACCEPTED.into_response(),
-        Err(e) => (
+        Err(DispatchError::Full) => (
+            StatusCode::SERVICE_UNAVAILABLE,
+            Json(json!({"error": format!("MCP bridge for plugin \"{plugin}\" queue is full ({INBOX_CAPACITY} messages); retry later")})),
+        )
+            .into_response(),
+        Err(DispatchError::Closed) => (
             StatusCode::BAD_GATEWAY,
-            Json(json!({"error": format!("MCP bridge for plugin \"{plugin}\" failed: {e}")})),
+            Json(json!({"error": format!("MCP bridge for plugin \"{plugin}\" failed: MCP bridge is not running")})),
         )
             .into_response(),
     }
@@ -195,7 +223,13 @@ pub async fn sse_get(Path(plugin): Path<String>) -> Response {
     // Native bridge creation cannot fail for lack of Node/a browser:
     // the browser is only acquired on the first tools/call.
     let entry = get_or_create_bridge(&plugin).await;
-    let (sid, rx) = register_session(&entry).await;
+    let Some((sid, rx)) = register_session(&entry).await else {
+        return (
+            StatusCode::SERVICE_UNAVAILABLE,
+            Json(json!({"error": format!("MCP bridge for plugin \"{plugin}\" session limit reached ({MAX_SESSIONS})")})),
+        )
+            .into_response();
+    };
     let endpoint = sse_frame(
         "endpoint",
         &format!("/api/mcp/{plugin}/message?sessionId={sid}"),
@@ -887,7 +921,7 @@ mod tests {
     #[tokio::test]
     async fn bridge_initialize_list_call_round_trip() {
         let entry = new_bridge(|| Ok(Box::new(FakeBackend) as BoxedBackend));
-        let (_sid, mut rx) = register_session(&entry).await;
+        let (_sid, mut rx) = register_session(&entry).await.unwrap();
 
         dispatch(
             &entry,
@@ -934,7 +968,7 @@ mod tests {
         let entry = new_bridge(|| {
             Err("browsermcp requires a Chrome/Chromium browser: none found".to_string())
         });
-        let (_sid, mut rx) = register_session(&entry).await;
+        let (_sid, mut rx) = register_session(&entry).await.unwrap();
         dispatch(
             &entry,
             json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{
@@ -946,6 +980,32 @@ mod tests {
         let text = call["result"]["content"][0]["text"].as_str().unwrap();
         assert!(text.contains("Chrome/Chromium"), "{text}");
         assert!(!text.contains("npx"), "{text}");
+    }
+
+    #[test]
+    fn dispatch_queue_is_bounded() {
+        // Entry with a 1-deep inbox and no bridge thread draining
+        // it: first message queues, second is a precise Full
+        // (503 at the route), never an unbounded queue.
+        let (tx, _rx) = broadcast::channel::<String>(4);
+        let (inbox, _inbox_rx) = mpsc::sync_channel::<Value>(1);
+        let entry = BridgeEntry {
+            tx,
+            sessions: Mutex::new(HashMap::new()),
+            inbox,
+        };
+        assert!(dispatch(&entry, json!({"id": 1})).is_ok());
+        assert_eq!(dispatch(&entry, json!({"id": 2})), Err(DispatchError::Full));
+    }
+
+    #[tokio::test]
+    async fn sse_sessions_are_capped() {
+        let entry = new_bridge(|| Ok(Box::new(FakeBackend) as BoxedBackend));
+        let mut held = Vec::new();
+        for _ in 0..MAX_SESSIONS {
+            held.push(register_session(&entry).await.unwrap());
+        }
+        assert!(register_session(&entry).await.is_none());
     }
 
     #[test]
@@ -1123,7 +1183,9 @@ mod tests {
                 } else if expr.contains("location.href") && !expr.contains("Page URL") {
                     json!("https://example.com/b")
                 } else if expr.contains("Page URL") {
-                    json!("- Page URL: https://example.com/b\n- Page Title: B\n- textbox \"Name\" [ref=e1]\n- button \"Go\" [ref=e2]")
+                    json!(
+                        "- Page URL: https://example.com/b\n- Page Title: B\n- textbox \"Name\" [ref=e1]\n- button \"Go\" [ref=e2]"
+                    )
                 } else if expr.contains(".click()") {
                     json!({"ok": true, "label": "Go"})
                 } else if expr.contains("insertText") {

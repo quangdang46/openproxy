@@ -61,6 +61,9 @@ pub mod rtk_autodetect;
 pub mod rtk_filters;
 pub mod rtk_system_inject;
 
+// --- bounded child-process / log-read helpers ---
+pub mod proc_util;
+
 // --- deploy/v1 ---
 pub mod netlify_deploy;
 pub mod v1_messages;

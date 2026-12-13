@@ -1401,25 +1401,37 @@ pub fn devin_acp_chat_with_body(
     let mut stdin = child.stdin.take().expect("piped stdin");
     let stdout = child.stdout.take().expect("piped stdout");
     // Drain stderr so the child never blocks on a full pipe.
+    // Discard, never accumulate: a spewing child must not OOM us.
     if let Some(mut stderr) = child.stderr.take() {
         std::thread::spawn(move || {
-            use std::io::Read as _;
-            let mut sink = Vec::new();
-            let _ = stderr.read_to_end(&mut sink);
+            let _ = std::io::copy(&mut stderr, &mut std::io::sink());
         });
     }
-    // Reader thread + channel gives us a timeout on a blocking pipe.
-    let (tx, rx) = std::sync::mpsc::channel::<String>();
+    // Reader thread + bounded channel gives us a timeout on a
+    // blocking pipe and backpressure when the child outruns the
+    // consumer. Lines are capped: one ACP frame is one JSON line,
+    // and an unbounded line is an unbounded allocation.
+    const MAX_ACP_LINE_BYTES: u64 = 32 * 1024 * 1024;
+    let (tx, rx) = std::sync::mpsc::sync_channel::<String>(256);
     std::thread::spawn(move || {
-        let reader = BufReader::new(stdout);
-        for line in reader.lines() {
-            match line {
-                Ok(line) => {
+        use std::io::Read as _;
+        let mut reader = BufReader::new(stdout);
+        loop {
+            let mut line = String::new();
+            match reader
+                .by_ref()
+                .take(MAX_ACP_LINE_BYTES)
+                .read_line(&mut line)
+            {
+                Ok(0) | Err(_) => break,
+                Ok(_) => {
+                    if line.len() as u64 >= MAX_ACP_LINE_BYTES && !line.ends_with('\n') {
+                        break; // oversized frame: drop the stream
+                    }
                     if tx.send(line).is_err() {
                         break;
                     }
                 }
-                Err(_) => break,
             }
         }
     });
@@ -1576,6 +1588,14 @@ pub fn devin_acp_chat_with_body(
                                     .and_then(Value::as_str)
                                     .or_else(|| update.get("text").and_then(Value::as_str))
                                     .unwrap_or("");
+                                // Bounded accumulation: a spewing
+                                // child within the turn timeout must
+                                // not grow the outcome without limit.
+                                if outcome.content.len() + outcome.reasoning.len()
+                                    > 16 * 1024 * 1024
+                                {
+                                    return Err(upstream("Devin ACP output exceeded 16MiB cap"));
+                                }
                                 if !text.is_empty() {
                                     outcome.deltas.push(text.to_string());
                                     outcome.content.push_str(text);

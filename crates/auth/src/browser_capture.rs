@@ -456,9 +456,14 @@ fn prune_profile_caches(dir: &Path) {
 // ---------------------------------------------------------------------------
 
 fn http_request(port: u16, method: &str, path: &str) -> Result<String, String> {
-    let mut stream = TcpStream::connect(("127.0.0.1", port))
+    // Total deadline, not just per-read: a slow-drip response
+    // (one byte per read-timeout) must not extend this forever.
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let addr = std::net::SocketAddr::from(([127, 0, 0, 1], port));
+    let mut stream = TcpStream::connect_timeout(&addr, Duration::from_secs(5))
         .map_err(|e| format!("CDP HTTP connect failed: {e}"))?;
     stream.set_read_timeout(Some(Duration::from_secs(10))).ok();
+    stream.set_write_timeout(Some(Duration::from_secs(5))).ok();
     let request = format!(
         "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"
     );
@@ -473,6 +478,11 @@ fn http_request(port: u16, method: &str, path: &str) -> Result<String, String> {
         if let Some(idx) = find_subslice(&raw, b"\r\n\r\n") {
             break idx + 4;
         }
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            return Err("CDP HTTP response timed out".into());
+        }
+        stream.set_read_timeout(Some(remaining)).ok();
         let n = stream
             .read(&mut chunk)
             .map_err(|e| format!("CDP HTTP read failed: {e}"))?;
@@ -503,6 +513,11 @@ fn http_request(port: u16, method: &str, path: &str) -> Result<String, String> {
                 return Ok(decode_chunked(&text));
             }
         }
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            return Err("CDP HTTP response timed out".into());
+        }
+        stream.set_read_timeout(Some(remaining)).ok();
         let n = stream
             .read(&mut chunk)
             .map_err(|e| format!("CDP HTTP read failed: {e}"))?;
@@ -545,6 +560,9 @@ fn decode_chunked(body: &str) -> String {
 struct WsClient {
     stream: TcpStream,
     buffer: Vec<u8>,
+    /// Cap on one reassembled (possibly fragmented) message;
+    /// per-frame caps alone leave fragmentation unbounded.
+    max_message_bytes: usize,
 }
 
 impl WsClient {
@@ -557,9 +575,21 @@ impl WsClient {
             Some((hp, p)) => (hp, format!("/{p}")),
             None => (rest, "/".to_string()),
         };
-        let mut stream = TcpStream::connect(host_port)
+        // Loopback only, including a ws_url handed back by the
+        // CDP HTTP endpoint: CDP grants full browser control.
+        if !cdp_ws_is_loopback(ws_url) {
+            return Err(format!("refusing non-loopback CDP websocket URL {ws_url}"));
+        }
+        use std::net::ToSocketAddrs as _;
+        let addr = host_port
+            .to_socket_addrs()
+            .map_err(|e| format!("CDP websocket resolve failed: {e}"))?
+            .next()
+            .ok_or_else(|| "CDP websocket resolve failed: no address".to_string())?;
+        let mut stream = TcpStream::connect_timeout(&addr, Duration::from_secs(10))
             .map_err(|e| format!("CDP websocket connect failed: {e}"))?;
         stream.set_read_timeout(Some(Duration::from_secs(30))).ok();
+        stream.set_write_timeout(Some(Duration::from_secs(30))).ok();
         stream.set_nodelay(true).ok();
         // Sec-WebSocket-Key: 16 bytes, base64. Entropy from time+pid+
         // address — this is a handshake nonce, not a secret.
@@ -580,7 +610,13 @@ impl WsClient {
             .map_err(|e| format!("CDP websocket handshake write failed: {e}"))?;
         let mut buffer = Vec::new();
         let mut chunk = [0u8; 4096];
+        let handshake_deadline = Instant::now() + Duration::from_secs(10);
         loop {
+            let remaining = handshake_deadline.saturating_duration_since(Instant::now());
+            if remaining.is_zero() {
+                return Err("CDP websocket handshake timed out".into());
+            }
+            stream.set_read_timeout(Some(remaining)).ok();
             let n = stream
                 .read(&mut chunk)
                 .map_err(|e| format!("CDP websocket handshake read failed: {e}"))?;
@@ -597,13 +633,22 @@ impl WsClient {
                     ));
                 }
                 buffer.drain(..idx + 4);
+                stream.set_read_timeout(Some(Duration::from_secs(30))).ok();
                 break;
             }
             if buffer.len() > 65_536 {
                 return Err("CDP websocket handshake response too large".into());
             }
         }
-        Ok(Self { stream, buffer })
+        Ok(Self {
+            stream,
+            buffer,
+            max_message_bytes: 64 * 1024 * 1024,
+        })
+    }
+
+    fn set_read_timeout(&mut self, timeout: Duration) {
+        self.stream.set_read_timeout(Some(timeout)).ok();
     }
 
     fn send_text(&mut self, text: &str) -> Result<(), String> {
@@ -641,6 +686,9 @@ impl WsClient {
                 0x9 => self.send_frame(0xA, &payload)?, // ping → pong
                 0xA => {}                               // pong
                 0x0..=0x2 => {
+                    if message.len() + payload.len() > self.max_message_bytes {
+                        return Err("CDP websocket message too large".into());
+                    }
                     message.extend_from_slice(&payload);
                     if fin {
                         return Ok(Some(String::from_utf8_lossy(&message).into_owned()));
@@ -713,9 +761,25 @@ impl Cdp {
         let id = self.next_id;
         let request = json!({"id": id, "method": method, "params": params});
         self.ws.send_text(&request.to_string())?;
+        // Overall deadline (oracle page.goto bound is 60s): the
+        // 30s socket timeout only bounds idle gaps, so an event
+        // flood or frame drip could otherwise extend a call past
+        // the login poll deadline indefinitely.
+        let deadline = Instant::now() + Duration::from_secs(60);
         loop {
-            let Some(text) = self.ws.recv_text()? else {
-                return Err("CDP connection closed".into());
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            if remaining.is_zero() {
+                return Err(format!("CDP {method} timed out after 60s"));
+            }
+            self.ws
+                .set_read_timeout(remaining.min(Duration::from_secs(30)));
+            let text = match self.ws.recv_text() {
+                Ok(Some(text)) => text,
+                Ok(None) => return Err("CDP connection closed".into()),
+                Err(_) if Instant::now() >= deadline => {
+                    return Err(format!("CDP {method} timed out after 60s"));
+                }
+                Err(e) => return Err(e),
             };
             let message: Value =
                 serde_json::from_str(&text).map_err(|_| "invalid CDP message".to_string())?;
@@ -835,12 +899,20 @@ fn launch_browser(
     if let Some(display) = &display_env {
         command.env("DISPLAY", display);
     }
-    let mut child = command.spawn().map_err(|e| {
-        CaptureError::LaunchFailed(format!(
-            "failed to launch browser {}: {e}",
-            binary.display()
-        ))
-    })?;
+    let mut child = match command.spawn() {
+        Ok(child) => child,
+        Err(e) => {
+            // Do not leak the private Xvfb we just started.
+            if let Some(mut xvfb) = xvfb.take() {
+                let _ = xvfb.kill();
+                let _ = xvfb.wait();
+            }
+            return Err(CaptureError::LaunchFailed(format!(
+                "failed to launch browser {}: {e}",
+                binary.display()
+            )));
+        }
+    };
     let stderr_tail = Arc::new(std::sync::Mutex::new(String::new()));
     if let Some(mut stderr) = child.stderr.take() {
         let tail = stderr_tail.clone();
@@ -853,7 +925,13 @@ fn launch_browser(
                         if let Ok(mut guard) = tail.lock() {
                             guard.push_str(&String::from_utf8_lossy(&buf[..n]));
                             if guard.len() > 8192 {
-                                let cut = guard.len() - 8192;
+                                // Drain on a char boundary: an
+                                // arbitrary byte cut panics on
+                                // multibyte stderr output.
+                                let mut cut = guard.len() - 8192;
+                                while !guard.is_char_boundary(cut) {
+                                    cut += 1;
+                                }
                                 guard.drain(..cut);
                             }
                         }

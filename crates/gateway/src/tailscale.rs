@@ -172,15 +172,17 @@ pub(crate) fn tailscale_bin() -> Option<String> {
         return Some(p.to_string());
     }
     let which = if cfg!(windows) { "where" } else { "which" };
-    let out = Command::new(which)
-        .arg("tailscale")
-        .env("PATH", extended_path())
-        .output()
-        .ok()?;
-    if !out.status.success() {
+    let out = run_cmd_timeout(
+        which,
+        &["tailscale".to_string()],
+        None,
+        Duration::from_secs(10),
+    )
+    .ok()?;
+    if !out.success {
         return None;
     }
-    let text = String::from_utf8_lossy(&out.stdout);
+    let text = &out.stdout;
     let first = text.lines().next().unwrap_or("").trim();
     (!first.is_empty()).then(|| first.to_string())
 }
@@ -210,44 +212,38 @@ pub(crate) fn system_socket_args() -> Vec<String> {
     }
 }
 
-pub(crate) struct CmdOut {
-    pub success: bool,
-    pub stdout: String,
-    pub stderr: String,
-    pub code: Option<i32>,
-}
+pub(crate) use crate::proc_util::CmdOut;
 
-/// Run a command with argv arrays (no shell). ponytail: std `Command` has
-/// no per-call timeout, so the JS 1.5–30s probe timeouts are dropped;
-/// add a waiter thread if a hung daemon ever wedges a probe.
+/// Default probe timeout (JS probes used 1.5–30s).
+const CMD_TIMEOUT: Duration = Duration::from_secs(30);
+/// Package-manager installs legitimately run for minutes.
+const INSTALL_TIMEOUT: Duration = Duration::from_secs(600);
+
+/// Run a command with argv arrays (no shell), bounded by the
+/// default probe timeout and a capped output buffer: a hung
+/// tailscaled/CLI can no longer wedge a request handler forever.
 pub(crate) fn run_cmd(
     program: &str,
     args: &[String],
     stdin_data: Option<&str>,
 ) -> Result<CmdOut, String> {
-    let mut cmd = Command::new(program);
-    cmd.args(args)
-        .env("PATH", extended_path())
-        .stdin(if stdin_data.is_some() {
-            Stdio::piped()
-        } else {
-            Stdio::null()
-        })
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    let mut child = cmd.spawn().map_err(|e| e.to_string())?;
-    if let Some(data) = stdin_data
-        && let Some(mut stdin) = child.stdin.take()
-    {
-        let _ = stdin.write_all(data.as_bytes());
-    }
-    let out = child.wait_with_output().map_err(|e| e.to_string())?;
-    Ok(CmdOut {
-        success: out.status.success(),
-        stdout: String::from_utf8_lossy(&out.stdout).into_owned(),
-        stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
-        code: out.status.code(),
-    })
+    run_cmd_timeout(program, args, stdin_data, CMD_TIMEOUT)
+}
+
+pub(crate) fn run_cmd_timeout(
+    program: &str,
+    args: &[String],
+    stdin_data: Option<&str>,
+    timeout: Duration,
+) -> Result<CmdOut, String> {
+    crate::proc_util::run_capped(
+        program,
+        args,
+        stdin_data,
+        timeout,
+        crate::proc_util::DEFAULT_OUTPUT_CAP,
+        Some(&extended_path()),
+    )
 }
 
 pub(crate) fn ts_run(socket_args: &[String], args: &[&str]) -> Option<CmdOut> {
@@ -330,7 +326,10 @@ pub(crate) fn login_up(hostname: Option<&str>) -> Result<Value, String> {
     if let Some(h) = hostname.filter(|h| !h.is_empty()) {
         argv.push(format!("--hostname={h}"));
     }
-    let out = run_cmd(&bin, &argv, None)?;
+    // `up` blocks while the user completes browser login; bound
+    // it generously and still harvest an auth URL printed before
+    // the deadline from the partial output.
+    let out = run_cmd_timeout(&bin, &argv, None, Duration::from_secs(180))?;
     let text = format!("{}{}", out.stdout, out.stderr);
     if let Some(url) = find_login_url(&text) {
         return Ok(json!({"authUrl": url}));
@@ -366,18 +365,18 @@ pub(crate) fn provision_cert(hostname: &str) {
     argv.push("--key-file".to_string());
     argv.push(key.to_string_lossy().into_owned());
     argv.push(hostname.to_string());
-    let _ = run_cmd(&bin, &argv, None);
+    let _ = run_cmd_timeout(&bin, &argv, None, Duration::from_secs(60));
 }
 
 pub(crate) fn has_brew() -> bool {
     !cfg!(windows)
-        && Command::new("which")
-            .arg("brew")
-            .env("PATH", extended_path())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .is_ok_and(|s| s.success())
+        && run_cmd_timeout(
+            "which",
+            &["brew".to_string()],
+            None,
+            Duration::from_secs(10),
+        )
+        .is_ok_and(|o| o.success)
 }
 
 /// True = TUN, false = userspace-networking, None = not running
@@ -513,7 +512,9 @@ fn spawn_detached(program: &str, args: &[String], stdin_data: Option<&str>) -> R
     {
         let _ = stdin.write_all(data.as_bytes());
     }
-    // Detached like the JS `unref`: dropping the handle does not kill it.
+    // Detached like the JS `unref` (dropping the handle does not
+    // kill it), but reaped on exit so no zombie is left behind.
+    crate::proc_util::reap_detached(child);
     Ok(())
 }
 
@@ -582,7 +583,11 @@ pub async fn probe_url_alive(url: Value) -> Result<Value, String> {
 /// cancel flag is a snapshot — a token flipped mid-wait is not re-read.
 pub async fn wait_for_health(arg: Value) -> Result<Value, String> {
     let url = arg_string(&arg, &["url", "0", "href"]);
-    let timeout_ms = arg_i64(&arg, &["timeoutMs"]).unwrap_or(HEALTH_TIMEOUT_MS);
+    // Cap the caller-supplied wait: an absurd timeoutMs must not
+    // overflow the deadline or pin the caller for hours.
+    let timeout_ms = arg_i64(&arg, &["timeoutMs"])
+        .unwrap_or(HEALTH_TIMEOUT_MS)
+        .clamp(0, 600_000);
     let cancelled = arg
         .get("cancelled")
         .and_then(Value::as_bool)
@@ -732,7 +737,7 @@ pub async fn install_tailscale(arg: Value) -> Result<Value, String> {
     if cfg!(windows) {
         // Windows: winget when present (honest error otherwise —
         // MSI/UAC elevation cannot be driven headlessly).
-        match run_cmd(
+        match run_cmd_timeout(
             "winget",
             &[
                 "install".to_string(),
@@ -743,6 +748,7 @@ pub async fn install_tailscale(arg: Value) -> Result<Value, String> {
                 "--accept-package-agreements".to_string(),
             ],
             None,
+            INSTALL_TIMEOUT,
         ) {
             Ok(out) if out.success => return login_up(Some(&hostname)),
             Ok(out) => {
@@ -760,10 +766,11 @@ pub async fn install_tailscale(arg: Value) -> Result<Value, String> {
         }
     }
     if cfg!(target_os = "macos") && has_brew() {
-        let out = run_cmd(
+        let out = run_cmd_timeout(
             "brew",
             &["install".to_string(), "tailscale".to_string()],
             None,
+            INSTALL_TIMEOUT,
         )?;
         if !out.success {
             return Err(format!(
@@ -889,7 +896,10 @@ pub async fn start_funnel(arg: Value) -> Result<Value, String> {
     argv.push("funnel".to_string());
     argv.push("--bg".to_string());
     argv.push(port.to_string());
-    let out = run_cmd(&bin, &argv, None)?;
+    // `up` blocks while the user completes browser login; bound
+    // it generously and still harvest an auth URL printed before
+    // the deadline from the partial output.
+    let out = run_cmd_timeout(&bin, &argv, None, Duration::from_secs(180))?;
     let text = format!("{}{}", out.stdout, out.stderr);
     if text.contains("Funnel is not enabled")
         && let Some(url) = find_login_url(&text)

@@ -552,7 +552,9 @@ fn is_executable(p: &Path) -> bool {
 }
 
 fn scan_cache(root: &Path, depth: usize, out: &mut Vec<PathBuf>) {
-    if depth == 0 {
+    // Bounded scan: a huge cache tree must not turn discovery
+    // into an unbounded walk/allocation.
+    if depth == 0 || out.len() >= 256 {
         return;
     }
     let Ok(entries) = std::fs::read_dir(root) else {
@@ -774,9 +776,9 @@ fn launch_args(config: &BrowserPoolConfig, profile_dir: &Path, no_sandbox: bool)
 /// A bare "exited (signal: 6)" is undiagnosable; Chrome usually
 /// prints the sandbox/display reason before aborting.
 fn stderr_tail(profile_dir: &Path) -> String {
-    let Ok(text) = std::fs::read_to_string(profile_dir.join("browser-stderr.log")) else {
-        return String::new();
-    };
+    // Bounded tail read: a verbose browser can grow this log
+    // without limit over a session's lifetime.
+    let text = read_tail_capped(&profile_dir.join("browser-stderr.log"), 64 * 1024);
     let text = text.trim();
     if text.is_empty() {
         return String::new();
@@ -790,6 +792,21 @@ fn stderr_tail(profile_dir: &Path) -> String {
         .rev()
         .collect();
     format!("; browser stderr: {tail}")
+}
+
+/// Read at most the last `cap` bytes of a file as lossy UTF-8.
+fn read_tail_capped(path: &Path, cap: usize) -> String {
+    use std::io::{Read as _, Seek as _, SeekFrom};
+    let Ok(mut file) = std::fs::File::open(path) else {
+        return String::new();
+    };
+    let len = file.metadata().map(|m| m.len()).unwrap_or(0);
+    if len > cap as u64 {
+        let _ = file.seek(SeekFrom::Start(len - cap as u64));
+    }
+    let mut buf = Vec::new();
+    let _ = file.take(cap as u64).read_to_end(&mut buf);
+    String::from_utf8_lossy(&buf).into_owned()
 }
 
 fn launch_error(message: String, profile_dir: &Path) -> BrowserError {
@@ -807,11 +824,15 @@ fn http_get_json(url: &str, timeout: Duration) -> Result<serde_json::Value, Stri
     let addr: std::net::SocketAddr = authority
         .parse()
         .map_err(|_| "bad CDP authority".to_string())?;
+    // `timeout` is a total budget, not a per-read idle timeout:
+    // a slow-drip CDP response must not stall launch past it.
+    let deadline = Instant::now() + timeout;
     let mut stream =
         std::net::TcpStream::connect_timeout(&addr, timeout).map_err(|e| e.to_string())?;
     stream
         .set_read_timeout(Some(timeout))
         .map_err(|e| e.to_string())?;
+    stream.set_write_timeout(Some(timeout)).ok();
     write!(
         stream,
         "GET {path} HTTP/1.1\r\nHost: {authority}\r\nConnection: close\r\n\r\n"
@@ -848,6 +869,11 @@ fn http_get_json(url: &str, timeout: Duration) -> Result<serde_json::Value, Stri
         if raw_bytes.len() > 1_000_000 {
             return Err("CDP response too large".to_string());
         }
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            return Err("CDP response timed out".to_string());
+        }
+        stream.set_read_timeout(Some(remaining)).ok();
         let n = stream.read(&mut chunk).map_err(|e| e.to_string())?;
         if n == 0 {
             break;

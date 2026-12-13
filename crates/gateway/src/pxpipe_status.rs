@@ -133,19 +133,31 @@ pub mod sidecar {
         }
         #[cfg(all(unix, not(target_os = "linux")))]
         {
-            std::process::Command::new("kill")
-                .args(["-0", &pid.to_string()])
-                .output()
-                .map(|o| o.status.success())
-                .unwrap_or(false)
+            crate::proc_util::run_capped(
+                "kill",
+                &["-0".to_string(), pid.to_string()],
+                None,
+                std::time::Duration::from_secs(10),
+                64 * 1024,
+                None,
+            )
+            .is_ok_and(|o| o.success)
         }
         #[cfg(windows)]
         {
-            std::process::Command::new("tasklist")
-                .args(["/FI", &format!("PID eq {pid}"), "/NH"])
-                .output()
-                .map(|o| String::from_utf8_lossy(&o.stdout).contains(&pid.to_string()))
-                .unwrap_or(false)
+            crate::proc_util::run_capped(
+                "tasklist",
+                &[
+                    "/FI".to_string(),
+                    format!("PID eq {pid}"),
+                    "/NH".to_string(),
+                ],
+                None,
+                std::time::Duration::from_secs(10),
+                64 * 1024,
+                None,
+            )
+            .is_ok_and(|o| o.stdout.contains(&pid.to_string()))
         }
     }
 
@@ -166,6 +178,7 @@ pub mod sidecar {
             return false;
         };
         let _ = stream.set_read_timeout(Some(timeout));
+        let _ = stream.set_write_timeout(Some(timeout));
         let req = format!("GET {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n");
         if stream.write_all(req.as_bytes()).is_err() {
             return false;
@@ -180,15 +193,24 @@ pub mod sidecar {
         }
     }
 
+    /// Serializes spawn/stop: concurrent start/health/stop calls
+    /// must not double-spawn the sidecar (pid file last-writer-wins
+    /// would leak the other process) or stop it mid-spawn.
+    static LIFECYCLE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
     /// Spawn the native binary detached (own process group on unix),
-    /// write the pid file, poll `/health` up to `health_timeout`.
-    /// A binary that exits early or never becomes healthy is killed
-    /// and reported with its log tail — never fake-running.
+    /// write the pid file, poll `/health` up to `health_timeout`
+    /// (capped at 60s). A binary that exits early or never becomes
+    /// healthy is killed, reaped, and reported with its log tail —
+    /// never fake-running. The healthy child is reaped by a waiter
+    /// thread when it eventually exits (no zombie).
     pub fn spawn(
         dir: &Path,
         port: u16,
         health_timeout: std::time::Duration,
     ) -> Result<u32, String> {
+        let _guard = LIFECYCLE.lock().unwrap_or_else(|e| e.into_inner());
+        let health_timeout = health_timeout.min(std::time::Duration::from_secs(60));
         if let Some(pid) = running_pid(dir) {
             return Ok(pid);
         }
@@ -224,8 +246,23 @@ pub mod sidecar {
         let pid = child.id();
         let deadline = std::time::Instant::now() + health_timeout;
         loop {
+            // Check exit before health: a foreign process already
+            // answering on `port` must not make a dead child look
+            // healthy (and get its pid recorded).
+            if let Ok(Some(status)) = child.try_wait() {
+                // runtime.log is append-only across restarts: read
+                // only its tail, never the whole file.
+                let tail = crate::proc_util::read_tail_capped(&log_path, 64 * 1024);
+                let last = tail.lines().last().unwrap_or("").to_string();
+                return Err(format!("pxpipe exited ({status}): {last}"));
+            }
             if health_ok(port, "/health", std::time::Duration::from_millis(300)) {
-                std::fs::write(pid_file(dir), format!("{pid}\n")).map_err(|e| e.to_string())?;
+                if let Err(e) = std::fs::write(pid_file(dir), format!("{pid}\n")) {
+                    // Never leak a running sidecar we failed to record.
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Err(e.to_string());
+                }
                 let ready = serde_json::json!({
                     "pid": pid,
                     "loadedAt": std::time::SystemTime::now()
@@ -236,15 +273,12 @@ pub mod sidecar {
                     "mode": "native-binary",
                 });
                 let _ = std::fs::write(dir.join("pxpipe-ready.json"), ready.to_string());
+                crate::proc_util::reap_detached(child);
                 return Ok(pid);
-            }
-            if let Ok(Some(status)) = child.try_wait() {
-                let tail = std::fs::read_to_string(&log_path).unwrap_or_default();
-                let last = tail.lines().last().unwrap_or("").to_string();
-                return Err(format!("pxpipe exited ({status}): {last}"));
             }
             if std::time::Instant::now() >= deadline {
                 let _ = child.kill();
+                let _ = child.wait();
                 return Err(format!(
                     "pxpipe did not become healthy on port {port} within {:?}",
                     health_timeout
@@ -257,6 +291,7 @@ pub mod sidecar {
     /// Stop via pid file (TERM, then KILL after grace). True if a
     /// live process was stopped.
     pub fn stop(dir: &Path) -> bool {
+        let _guard = LIFECYCLE.lock().unwrap_or_else(|e| e.into_inner());
         let Some(pid) = running_pid(dir) else {
             let _ = std::fs::remove_file(pid_file(dir));
             return false;
@@ -283,13 +318,28 @@ pub mod sidecar {
             if force {
                 args.push("/F".into());
             }
-            let _ = std::process::Command::new("taskkill").args(args).output();
+            let _ = crate::proc_util::run_capped(
+                "taskkill",
+                &args,
+                None,
+                std::time::Duration::from_secs(10),
+                64 * 1024,
+                None,
+            );
         }
         #[cfg(not(windows))]
         {
-            let _ = std::process::Command::new("kill")
-                .args([if force { "-KILL" } else { "-TERM" }, &pid.to_string()])
-                .output();
+            let _ = crate::proc_util::run_capped(
+                "kill",
+                &[
+                    if force { "-KILL" } else { "-TERM" }.to_string(),
+                    pid.to_string(),
+                ],
+                None,
+                std::time::Duration::from_secs(10),
+                64 * 1024,
+                None,
+            );
         }
     }
 
@@ -378,7 +428,7 @@ pub mod sidecar {
             .timeout(std::time::Duration::from_secs(120))
             .build()
             .map_err(|e| e.to_string())?;
-        let resp = client
+        let mut resp = client
             .get(url)
             .send()
             .await
@@ -389,10 +439,30 @@ pub mod sidecar {
                 resp.status()
             ));
         }
-        let bytes = resp
-            .bytes()
+        // Bounded body: stream chunks under a hard cap instead of
+        // buffering an unbounded download into memory.
+        const MAX_DOWNLOAD_BYTES: usize = 256 * 1024 * 1024;
+        if resp
+            .content_length()
+            .is_some_and(|len| len > MAX_DOWNLOAD_BYTES as u64)
+        {
+            return Err(format!(
+                "download pxpipe from {url}: body exceeds {MAX_DOWNLOAD_BYTES} bytes"
+            ));
+        }
+        let mut bytes: Vec<u8> = Vec::new();
+        while let Some(chunk) = resp
+            .chunk()
             .await
-            .map_err(|e| format!("download pxpipe body: {e}"))?;
+            .map_err(|e| format!("download pxpipe body: {e}"))?
+        {
+            if bytes.len() + chunk.len() > MAX_DOWNLOAD_BYTES {
+                return Err(format!(
+                    "download pxpipe from {url}: body exceeds {MAX_DOWNLOAD_BYTES} bytes"
+                ));
+            }
+            bytes.extend_from_slice(&chunk);
+        }
         if let Some(expected) = expected_sha256 {
             let actual = sha256_hex(&bytes);
             if !actual.eq_ignore_ascii_case(expected.trim()) {
@@ -404,7 +474,11 @@ pub mod sidecar {
         let bin_dir = dir.join("bin");
         std::fs::create_dir_all(&bin_dir).map_err(|e| e.to_string())?;
         let dest = bin_dir.join(binary_name());
-        let tmp = bin_dir.join(format!(".pxpipe-download-{}", std::process::id()));
+        // Unique per call: concurrent installs in one process must
+        // not share (and corrupt) a single temp file.
+        static DOWNLOAD_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let seq = DOWNLOAD_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let tmp = bin_dir.join(format!(".pxpipe-download-{}-{seq}", std::process::id()));
         std::fs::write(&tmp, &bytes).map_err(|e| e.to_string())?;
         #[cfg(unix)]
         {

@@ -4,7 +4,7 @@
 //! The GET status probe runs a local `pip list` subprocess.
 
 use serde_json::{Value, json};
-use std::process::{Command, Stdio};
+use std::time::Duration;
 
 /// `HEADROOM_COMPRESSION_EXTRAS = ["code", "ml"]`.
 pub const HEADROOM_COMPRESSION_EXTRAS: &[&str] = &["code", "ml"];
@@ -61,20 +61,29 @@ fn extended_path() -> String {
     }
 }
 
+/// Bounded probe runner: a hung python/pip must not wedge the
+/// status handler; output is capped.
+fn probe(program: &str, args: &[&str], timeout: Duration) -> Option<crate::proc_util::CmdOut> {
+    let argv: Vec<String> = args.iter().map(|a| a.to_string()).collect();
+    crate::proc_util::run_capped(
+        program,
+        &argv,
+        None,
+        timeout,
+        crate::proc_util::DEFAULT_OUTPUT_CAP,
+        Some(&extended_path()),
+    )
+    .ok()
+}
+
 /// `which headroom`.
 fn find_headroom_binary() -> Option<String> {
     let which = if cfg!(windows) { "where" } else { "which" };
-    let out = Command::new(which)
-        .arg("headroom")
-        .env("PATH", extended_path())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .output()
-        .ok()?;
-    if !out.status.success() {
+    let out = probe(which, &["headroom"], Duration::from_secs(10))?;
+    if !out.success {
         return None;
     }
-    let text = String::from_utf8_lossy(&out.stdout);
+    let text = &out.stdout;
     text.lines()
         .next()
         .map(|l| l.trim().to_string())
@@ -108,21 +117,13 @@ fn find_python310() -> Option<String> {
         candidates.push(name.to_string());
     }
     for candidate in candidates {
-        let out = Command::new(&candidate)
-            .arg("--version")
-            .env("PATH", extended_path())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .output();
-        let Ok(out) = out else { continue };
-        if !out.status.success() {
+        let Some(out) = probe(&candidate, &["--version"], Duration::from_secs(10)) else {
+            continue;
+        };
+        if !out.success {
             continue;
         }
-        let text = format!(
-            "{}{}",
-            String::from_utf8_lossy(&out.stdout),
-            String::from_utf8_lossy(&out.stderr)
-        );
+        let text = format!("{}{}", out.stdout, out.stderr);
         let eligible = text
             .split(|c: char| !c.is_ascii_digit())
             .filter_map(|p| p.parse::<u32>().ok())
@@ -139,13 +140,12 @@ fn find_python310() -> Option<String> {
         if fallback.is_none() {
             fallback = Some(candidate.clone());
         }
-        let sees = Command::new(&candidate)
-            .args(["-m", "pip", "show", "headroom-ai"])
-            .env("PATH", extended_path())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status();
-        if sees.is_ok_and(|s| s.success()) {
+        let sees = probe(
+            &candidate,
+            &["-m", "pip", "show", "headroom-ai"],
+            Duration::from_secs(30),
+        );
+        if sees.is_some_and(|o| o.success) {
             return Some(candidate);
         }
     }
@@ -161,23 +161,23 @@ fn installed_extras(python: Option<String>) -> Value {
     let Some(py) = owned.as_deref() else {
         return absent();
     };
-    let out = Command::new(py)
-        .args([
+    let Some(out) = probe(
+        py,
+        &[
             "-m",
             "pip",
             "list",
             "--format=json",
             "--disable-pip-version-check",
-        ])
-        .env("PATH", extended_path())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .output();
-    let Ok(out) = out else { return absent() };
-    if !out.status.success() {
+        ],
+        Duration::from_secs(60),
+    ) else {
+        return absent();
+    };
+    if !out.success {
         return absent();
     }
-    let Ok(packages) = serde_json::from_slice::<Value>(&out.stdout) else {
+    let Ok(packages) = serde_json::from_str::<Value>(&out.stdout) else {
         return absent();
     };
     let Some(items) = packages.as_array() else {
@@ -218,9 +218,7 @@ fn install_log_tail() -> String {
     let path = crate::tailscale::data_dir()
         .join("headroom")
         .join("install.log");
-    let Ok(text) = std::fs::read_to_string(&path) else {
-        return String::new();
-    };
+    let text = crate::proc_util::read_tail_capped(&path, 1024 * 1024);
     let lines: Vec<&str> = text.lines().filter(|l| !l.trim().is_empty()).collect();
     let start = lines.len().saturating_sub(15);
     lines[start..].join("\n")

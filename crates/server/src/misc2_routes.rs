@@ -275,28 +275,47 @@ fn version_ge_310(maj: i32, min: i32) -> bool {
     maj > 3 || (maj == 3 && min >= 10)
 }
 
+/// Bounded subprocess probe: a hung python/pip/which must not
+/// wedge a request handler; output is capped.
+fn probe_capped(
+    program: &str,
+    args: &[&str],
+    timeout: std::time::Duration,
+) -> Option<openproxy_gateway::proc_util::CmdOut> {
+    let argv: Vec<String> = args.iter().map(|a| a.to_string()).collect();
+    openproxy_gateway::proc_util::run_capped(
+        program,
+        &argv,
+        None,
+        timeout,
+        openproxy_gateway::proc_util::DEFAULT_OUTPUT_CAP,
+        None,
+    )
+    .ok()
+}
+
 fn pip_show_headroom(py: &str) -> bool {
-    std::process::Command::new(py)
-        .args(["-m", "pip", "show", "headroom-ai"])
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .status()
-        .map(|s| s.success())
-        .unwrap_or(false)
+    probe_capped(
+        py,
+        &["-m", "pip", "show", "headroom-ai"],
+        std::time::Duration::from_secs(30),
+    )
+    .is_some_and(|o| o.success)
 }
 
 fn find_python310() -> Option<String> {
     let mut fallback: Option<String> = None;
     for candidate in python_candidates() {
-        let out = std::process::Command::new(&candidate)
-            .arg("--version")
-            .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::piped())
-            .output();
-        let Ok(out) = out else { continue };
-        let mut ver = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        let Some(out) = probe_capped(
+            &candidate,
+            &["--version"],
+            std::time::Duration::from_secs(10),
+        ) else {
+            continue;
+        };
+        let mut ver = out.stdout.trim().to_string();
         if ver.is_empty() {
-            ver = String::from_utf8_lossy(&out.stderr).trim().to_string();
+            ver = out.stderr.trim().to_string();
         }
         let Some((maj, min)) = parse_python_major_minor(&ver) else {
             continue;
@@ -315,22 +334,21 @@ fn find_python310() -> Option<String> {
 }
 
 fn pip_list_json(py: &str) -> Option<Vec<Value>> {
-    let out = std::process::Command::new(py)
-        .args([
+    let out = probe_capped(
+        py,
+        &[
             "-m",
             "pip",
             "list",
             "--format=json",
             "--disable-pip-version-check",
-        ])
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::null())
-        .output()
-        .ok()?;
-    if !out.status.success() {
+        ],
+        std::time::Duration::from_secs(60),
+    )?;
+    if !out.success {
         return None;
     }
-    serde_json::from_slice::<Vec<Value>>(&out.stdout).ok()
+    serde_json::from_str::<Vec<Value>>(&out.stdout).ok()
 }
 
 fn headroom_extras_status(py: Option<&str>) -> Value {
@@ -380,16 +398,25 @@ fn run_pip_capture(py: &str, args: &[&str], log_path: &std::path::Path) -> (bool
         let _ = std::fs::create_dir_all(parent);
     }
     let _ = std::fs::File::create(log_path); // truncate oracle-style
-    let out = std::process::Command::new(py)
-        .args(args)
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
-        .output();
+                                             // pip installs legitimately run for minutes, but not forever,
+                                             // and their output is capped instead of buffered unboundedly.
+    let argv: Vec<String> = args.iter().map(|a| a.to_string()).collect();
+    let out = openproxy_gateway::proc_util::run_capped(
+        py,
+        &argv,
+        None,
+        std::time::Duration::from_secs(900),
+        openproxy_gateway::proc_util::DEFAULT_OUTPUT_CAP,
+        None,
+    );
     match out {
         Ok(o) => {
             let mut text = String::new();
-            text.push_str(&String::from_utf8_lossy(&o.stdout));
-            text.push_str(&String::from_utf8_lossy(&o.stderr));
+            text.push_str(&o.stdout);
+            text.push_str(&o.stderr);
+            if o.timed_out {
+                text.push_str("\n[pip timed out after 900s and was killed]\n");
+            }
             if let Ok(mut f) = std::fs::OpenOptions::new()
                 .create(true)
                 .append(true)
@@ -398,8 +425,8 @@ fn run_pip_capture(py: &str, args: &[&str], log_path: &std::path::Path) -> (bool
                 use std::io::Write;
                 let _ = f.write_all(text.as_bytes());
             }
-            let code = o.status.code().unwrap_or(-1);
-            (o.status.success(), code, text)
+            let code = o.code.unwrap_or(-1);
+            (o.success, code, text)
         }
         Err(e) => {
             let msg = format!("Failed to spawn pip: {e}\n");
@@ -513,20 +540,15 @@ pub async fn headroom_status_get(State(state): State<AppState>) -> Response {
 }
 
 fn find_on_path(name: &str) -> Option<String> {
-    #[cfg(windows)]
-    let out = std::process::Command::new("where")
-        .arg(name)
-        .output()
-        .ok()?;
-    #[cfg(not(windows))]
-    let out = std::process::Command::new("which")
-        .arg(name)
-        .output()
-        .ok()?;
-    if !out.status.success() {
+    let out = probe_capped(
+        if cfg!(windows) { "where" } else { "which" },
+        &[name],
+        std::time::Duration::from_secs(10),
+    )?;
+    if !out.success {
         return None;
     }
-    let s = String::from_utf8_lossy(&out.stdout);
+    let s = &out.stdout;
     let first = s.lines().next().unwrap_or("").trim();
     if first.is_empty() {
         None
@@ -551,28 +573,21 @@ fn pid_alive(pid: i64) -> bool {
     }
     #[cfg(windows)]
     {
-        let out = std::process::Command::new("tasklist")
-            .args(["/FI", &format!("PID eq {pid}"), "/FO", "CSV", "/NH"])
-            .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::null())
-            .output();
-        match out {
-            Ok(o) => String::from_utf8_lossy(&o.stdout).contains(&pid.to_string()),
-            Err(_) => false,
-        }
+        probe_capped(
+            "tasklist",
+            &["/FI", &format!("PID eq {pid}"), "/FO", "CSV", "/NH"],
+            std::time::Duration::from_secs(10),
+        )
+        .is_some_and(|o| o.stdout.contains(&pid.to_string()))
     }
     #[cfg(not(windows))]
     {
-        match std::process::Command::new("kill")
-            .args(["-0", &pid.to_string()])
-            .output()
-        {
-            Ok(o) => {
-                o.status.success()
-                    || String::from_utf8_lossy(&o.stderr).contains("Operation not permitted")
-            }
-            Err(_) => false,
-        }
+        probe_capped(
+            "kill",
+            &["-0", &pid.to_string()],
+            std::time::Duration::from_secs(10),
+        )
+        .is_some_and(|o| o.success || o.stderr.contains("Operation not permitted"))
     }
 }
 
@@ -607,12 +622,17 @@ fn ensure_headroom_dir(state: &AppState) -> std::io::Result<()> {
     std::fs::create_dir_all(headroom_dir(state))
 }
 
+/// Serializes headroom spawn/stop: concurrent starts must not
+/// double-spawn (pid file last-writer-wins would leak a process).
+static HEADROOM_LIFECYCLE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 fn spawn_headroom(
     state: &AppState,
     port: u16,
     code_aware: bool,
     kompress: bool,
 ) -> Result<Value, (StatusCode, String, Option<String>)> {
+    let _guard = HEADROOM_LIFECYCLE.lock().unwrap_or_else(|e| e.into_inner());
     let Some(binary) = find_on_path("headroom") else {
         return Err((
             StatusCode::BAD_REQUEST,
@@ -687,39 +707,50 @@ fn spawn_headroom(
             Some("EARLY_EXIT".into()),
         ));
     }
+    // Detached sidecar, reaped on exit (no zombie).
+    openproxy_gateway::proc_util::reap_detached(child);
     Ok(json!({"pid": pid, "alreadyRunning": false}))
 }
 
 fn stop_headroom(state: &AppState) -> Result<Value, (StatusCode, String, Option<String>)> {
+    let _guard = HEADROOM_LIFECYCLE.lock().unwrap_or_else(|e| e.into_inner());
     let Some(pid) = read_managed_pid(state) else {
         return Ok(json!({"stopped": false, "reason": "not_running"}));
     };
     #[cfg(unix)]
     {
-        let _ = std::process::Command::new("kill")
-            .args(["-TERM", &pid.to_string()])
-            .status();
+        let _ = probe_capped(
+            "kill",
+            &["-TERM", &pid.to_string()],
+            std::time::Duration::from_secs(10),
+        );
     }
     #[cfg(windows)]
     {
-        let _ = std::process::Command::new("taskkill")
-            .args(["/PID", &pid.to_string(), "/T"])
-            .status();
+        let _ = probe_capped(
+            "taskkill",
+            &["/PID", &pid.to_string(), "/T"],
+            std::time::Duration::from_secs(10),
+        );
     }
     // grace then force (oracle 2s). Keep short.
     std::thread::sleep(std::time::Duration::from_millis(300));
     if pid_alive(pid) {
         #[cfg(unix)]
         {
-            let _ = std::process::Command::new("kill")
-                .args(["-KILL", &pid.to_string()])
-                .status();
+            let _ = probe_capped(
+                "kill",
+                &["-KILL", &pid.to_string()],
+                std::time::Duration::from_secs(10),
+            );
         }
         #[cfg(windows)]
         {
-            let _ = std::process::Command::new("taskkill")
-                .args(["/PID", &pid.to_string(), "/T", "/F"])
-                .status();
+            let _ = probe_capped(
+                "taskkill",
+                &["/PID", &pid.to_string(), "/T", "/F"],
+                std::time::Duration::from_secs(10),
+            );
         }
     }
     let _ = std::fs::remove_file(headroom_pid_path(state));
@@ -730,10 +761,8 @@ fn headroom_install_log_path(state: &AppState) -> std::path::PathBuf {
     headroom_dir(state).join("install.log")
 }
 fn read_log_tail(path: &std::path::Path, max_lines: usize) -> String {
-    let text = match std::fs::read_to_string(path) {
-        Ok(t) => t,
-        Err(_) => return String::new(),
-    };
+    // Append-only sidecar log: bounded tail read.
+    let text = openproxy_gateway::proc_util::read_tail_capped(path, 1024 * 1024);
     let lines: Vec<&str> = text.lines().filter(|l| !l.is_empty()).collect();
     let start = lines.len().saturating_sub(max_lines);
     lines[start..].join("\n")
@@ -1113,6 +1142,14 @@ pub async fn translator_load_get(Query(q): Query<TranslatorLoadQuery>) -> Respon
         }
     };
     let path = translator_logs_dir().join(&file);
+    // Bounded read: never buffer/return an unbounded log file.
+    const MAX_TRANSLATOR_FILE_BYTES: u64 = 16 * 1024 * 1024;
+    if std::fs::metadata(&path).is_ok_and(|m| m.len() > MAX_TRANSLATOR_FILE_BYTES) {
+        return err(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "Translator file too large to load",
+        );
+    }
     match std::fs::read_to_string(&path) {
         Ok(content) => Json(json!({ "success": true, "content": content })).into_response(),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => (
