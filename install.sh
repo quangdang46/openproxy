@@ -212,10 +212,35 @@ validate_version() {
         ''|*[!A-Za-z0-9.-]*|*..*|.*|*.|*-|*.-*|*-.*)
             die "invalid version \"$1\" (expected X.Y.Z or X.Y.Z-<prerelease>)"
             ;;
-        [0-9]*.[0-9]*.[0-9]*)
+    esac
+    # The core (before any -prerelease) must be exactly three
+    # dot-separated numbers. A glob like [0-9]*.[0-9]*.[0-9]* does
+    # not enforce that ([0-9] is one digit, * is anything), so it
+    # would accept e.g. 0.3.0junk.
+    _core=${1%%-*}
+    case $_core in
+        *[!0-9.]*|.*|*.|*..*)
+            die "invalid version \"$1\" (expected X.Y.Z or X.Y.Z-<prerelease>)"
             ;;
+    esac
+    _rest=${_core#*.}
+    case $_rest in
+        *.*) ;;
         *)
             die "invalid version \"$1\" (expected X.Y.Z or X.Y.Z-<prerelease>)"
+            ;;
+    esac
+    case ${_rest#*.} in
+        *.*)
+            die "invalid version \"$1\" (expected X.Y.Z or X.Y.Z-<prerelease>)"
+            ;;
+    esac
+    # A prerelease suffix, when present, must be non-empty (the
+    # trailing-dash case above already rejects "X.Y.Z-").
+    case $1 in
+        *-*)
+            [ -n "${1#*-}" ] \
+                || die "invalid version \"$1\" (expected X.Y.Z or X.Y.Z-<prerelease>)"
             ;;
     esac
 }

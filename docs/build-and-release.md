@@ -3,9 +3,11 @@
 How to build OpenProxy (Rust backend in `crates/`, Astro dashboard in
 `web/`) from source, run it, back it up, and what CI proves per
 platform. Status claims here are evidence-based: Linux is proven
-locally (round 5, 2026-12-12); Windows/macOS and the Docker image are
-proven only once the corresponding `.github/workflows/ci.yml` jobs are
-green — they had never been built before that workflow was added.
+locally; Windows/macOS and the Docker image had recorded green CI
+runs for parts of the matrix during rounds 8–10 (2026-12-12/13),
+but CI/CD is currently ignored per owner instruction and no final
+all-green run is recorded, so treat non-Linux platforms as less
+proven. No release is tagged yet (v0.3.0 pending owner decision).
 
 ## Prerequisites
 
@@ -186,6 +188,42 @@ release, verify the hashes, extract the tarball, and run
 `openproxy-server-windows-x86_64.exe --web-dist <extracted>\dist --port 4623`.
 The Windows binary is unsigned.
 
+### Local release dry-run (no tag, no upload)
+
+The exact artifact layout a release publishes — and that
+`install.sh` consumes — can be reproduced and tested locally
+without tagging. Asset names: `openproxy-server-linux-x86_64`
+(plus `-linux-aarch64`, `-macos-aarch64`,
+`-windows-x86_64.exe` from their native runners),
+`openproxy-web-dist-X.Y.Z.tar.gz` (a single top-level `dist/`,
+i.e. `tar -czf ... -C web dist`), and `SHA256SUMS` in plain
+`sha256sum` format (`<hex>  <asset-name>`, one line per asset,
+bare filenames — that is what `install.sh` parses).
+
+```sh
+# build
+(cd web && pnpm install --frozen-lockfile && pnpm build)
+cargo build --release --locked -p openproxy-server
+./target/release/openproxy-server --version   # must print X.Y.Z
+node .github/scripts/check-version.mjs vX.Y.Z
+
+# stage a fake release under /tmp (never in the repo tree)
+rel=/tmp/openproxy-fake-release/vX.Y.Z
+mkdir -p "$rel"
+cp target/release/openproxy-server "$rel/openproxy-server-linux-x86_64"
+tar -czf "$rel/openproxy-web-dist-X.Y.Z.tar.gz" -C web dist
+(cd "$rel" && sha256sum openproxy-server-* openproxy-web-dist-*.tar.gz > SHA256SUMS)
+
+# install + upgrade + tamper test in sandboxes (file:// base URL)
+OPENPROXY_RELEASE_BASE_URL="file:///tmp/openproxy-fake-release" \
+  ./install.sh --version X.Y.Z \
+  --install-dir /tmp/op-test/share --bin-dir /tmp/op-test/bin
+/tmp/op-test/bin/openproxy-server --version
+# re-run the same command = upgrade-in-place test; corrupting one
+# hex digit in SHA256SUMS (or one byte of an asset) must make the
+# installer abort with "SHA-256 mismatch" and install nothing.
+```
+
 ## Configuration (environment variables)
 
 Only names actually read by the code are listed. `.env.example` is
@@ -294,8 +332,9 @@ Not in the image: Chromium (web-login/web providers need
 `OPENPROXY_BROWSER_BIN` pointing at a browser you provide),
 `cloudflared` (tunnel), Headroom/PXPIPE binaries — those features
 report honest unavailable errors without them, as on a bare host.
-The image build itself is verified by the CI `docker` job; it was
-not built on the round-6 authoring machine (no Docker there).
+The image build was verified by the CI `docker` job in the
+rounds 8–10 recorded runs; it has not been built locally in the
+release dry-run (no Docker on the authoring machine).
 
 ## CI matrix (`.github/workflows/ci.yml`)
 

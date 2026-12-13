@@ -75,7 +75,7 @@ curl http://127.0.0.1:4623/api/health   # {"ok":true}
 
 ## Quick start (from source)
 
-Prerequisites: Rust stable ≥ 1.97, Node ≥ 20.3 + pnpm 10 (dashboard
+Prerequisites: Rust stable ≥ 1.97, Node ≥ 22.23.4 + pnpm 10 (dashboard
 build only), and CMake + Perl + a C/C++ compiler (the grok TLS
 client compiles BoringSSL; Windows also needs NASM). Per-OS details:
 [docs/build-and-release.md](docs/build-and-release.md).
