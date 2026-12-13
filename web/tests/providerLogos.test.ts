@@ -2,10 +2,13 @@
  * Provider-logo guard.
  *
  * Background: 32 files in web/public/providers/ were byte-identical copies
- * of openai.png (the OpenAI mark) standing in for unrelated providers.
- * They are now brand-neutral generated initials marks (see
- * web/scripts/generate-provider-initials-logos.mjs). This test keeps it
- * that way:
+ * of openai.png (the OpenAI mark) standing in for unrelated providers, and
+ * two more were copies of another provider's real mark (deepgram.png was
+ * anthropic.png, hyperbolic.png was openrouter.png). They are now
+ * brand-neutral generated initials marks (see
+ * web/scripts/generate-provider-initials-logos.mjs). Two further files
+ * (nebius.png, siliconflow.png) held JPEG bytes under a .png name; they
+ * are real PNGs now. This test keeps all of that from regressing:
  *
  *   1. Every provider in the Rust registries (the dashboard builds
  *      /providers/<id>.png dynamically) has a logo file, and every
@@ -16,6 +19,12 @@
  *      instead of shipping.
  *   3. No neutral mark collides with another neutral mark or with any
  *      real provider logo.
+ *   4. No two logo files are byte-identical unless they are variants of
+ *      the same brand/product family on the explicit
+ *      SAME_BRAND_DUPLICATE_GROUPS allowlist below — a wrong-brand copy
+ *      between different providers fails here.
+ *   5. Every logo file's actual bytes match its extension (a JPEG named
+ *      .png fails here), sniffed from magic bytes / SVG markup.
  *
  * Run with: node --test web/tests/providerLogos.test.ts
  */
@@ -93,11 +102,17 @@ test("every literal /providers/<file> reference in web/src exists", () => {
   assert.deepEqual(missing, [], `referenced logo files missing: ${missing}`);
 });
 
-test("manifest is exactly the 32 former openai.png placeholders", () => {
-  assert.equal(NEUTRAL_INITIALS_LOGOS.length, 32);
+test("manifest is exactly the 34 former wrong-brand placeholders", () => {
+  assert.equal(NEUTRAL_INITIALS_LOGOS.length, 34);
   const ids = NEUTRAL_INITIALS_LOGOS.map((e: any) => e.id);
   assert.equal(new Set(ids).size, ids.length, "manifest ids must be unique");
-  assert.ok(!ids.includes("openai"), "openai.png is a real logo, not a placeholder");
+  // The copied real marks stay real logos, never placeholders.
+  for (const real of ["openai", "anthropic", "openrouter"]) {
+    assert.ok(!ids.includes(real), `${real}.png is a real logo, not a placeholder`);
+  }
+  // The two wrong-brand copies found after the original 32.
+  assert.ok(ids.includes("deepgram"), "deepgram.png was a copy of anthropic.png");
+  assert.ok(ids.includes("hyperbolic"), "hyperbolic.png was a copy of openrouter.png");
   for (const { id, initials } of NEUTRAL_INITIALS_LOGOS) {
     assert.match(initials, /^[A-Z0-9]{2}$/, `${id} initials`);
     assert.ok(
@@ -159,6 +174,191 @@ test("planted copied brand mark fails the check, naming the file", () => {
     const errors = checkNeutralInitialsLogos(dir);
     assert.equal(errors.length, 1, `expected exactly the planted failure, got: ${errors}`);
     assert.ok(errors[0].includes("baidu.png"), errors[0]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+/**
+ * The only byte-identical logo groups allowed: variants of the same
+ * brand/product family intentionally sharing one mark (regional,
+ * web/CLI, or plan variants of one provider). Every other duplicate
+ * pair is a wrong-brand copy (anthropic/deepgram, hyperbolic/openrouter
+ * were exactly that) and must fail. Adding a group here is a deliberate
+ * review decision that the files really are the same brand — never a
+ * way to silence a copy between different providers; give the provider
+ * without a real logo a neutral initials mark instead.
+ */
+const SAME_BRAND_DUPLICATE_GROUPS: string[][] = [
+  ["alicode-intl.png", "alicode.png"],
+  ["cline.png", "clinepass.png"],
+  ["codebuddy-cn.png", "codebuddy-intl.png"],
+  ["copilot.png", "github.png"], // GitHub Copilot / GitHub
+  ["deepseek-web.png", "deepseek.png"],
+  ["gemini-web.png", "gemini.png", "nanobanana.png"], // Gemini family
+  ["glm-cn.png", "glm.png"],
+  ["grok-cli.png", "grok-web.png", "xai.png"], // Grok / xAI
+  ["kimi-coding.png", "kimi.png"],
+  ["mimo-free.png", "xiaomi-mimo.png", "xiaomi-tokenplan.png"],
+  ["minimax-cn.png", "minimax-code-global.png", "minimax-code.png", "minimax.png"],
+  ["ollama-local.png", "ollama-search.png", "ollama.png"],
+  ["opencode-go.png", "opencode.png"],
+  ["perplexity-agent.png", "perplexity-web.png", "perplexity.png"],
+  ["sensenova-intl.png", "sensenova.png"],
+  ["vertex-partner.png", "vertex.png"],
+];
+
+function logoFiles(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true })
+    .filter((e) => e.isFile())
+    .map((e) => e.name)
+    .sort();
+}
+
+/**
+ * Byte-duplicate guard: every group of byte-identical files in `dir`
+ * must be exactly one SAME_BRAND_DUPLICATE_GROUPS entry, and every
+ * allowlisted group must still exist and still be byte-identical (so a
+ * stale allowlist entry fails instead of quietly covering a future
+ * copy). Returns error strings; empty = all good.
+ */
+function duplicateLogoErrors(dir: string): string[] {
+  const errors: string[] = [];
+  const byHash = new Map<string, string[]>();
+  for (const file of logoFiles(dir)) {
+    const h = createHash("sha256").update(readFileSync(path.join(dir, file))).digest("hex");
+    byHash.set(h, [...(byHash.get(h) ?? []), file]);
+  }
+  const allowed = new Set(SAME_BRAND_DUPLICATE_GROUPS.map((g) => [...g].sort().join("\n")));
+  for (const group of byHash.values()) {
+    if (group.length < 2) continue;
+    if (!allowed.has([...group].sort().join("\n"))) {
+      errors.push(
+        `byte-identical logos across different providers: ${group.join(", ")} — ` +
+          `replace the wrong-brand copy with a neutral initials mark ` +
+          `(web/scripts/generate-provider-initials-logos.mjs), or, only if these ` +
+          `are variants of the same brand, add the group to SAME_BRAND_DUPLICATE_GROUPS`,
+      );
+    }
+  }
+  for (const group of SAME_BRAND_DUPLICATE_GROUPS) {
+    const hashes = group.map((file) => {
+      try {
+        return createHash("sha256").update(readFileSync(path.join(dir, file))).digest("hex");
+      } catch {
+        return null;
+      }
+    });
+    if (hashes.some((h) => h === null) || new Set(hashes).size !== 1) {
+      errors.push(
+        `stale SAME_BRAND_DUPLICATE_GROUPS entry [${group.join(", ")}]: ` +
+          `files are missing or no longer byte-identical — update the allowlist`,
+      );
+    }
+  }
+  return errors;
+}
+
+type LogoFormat = "png" | "jpeg" | "gif" | "webp" | "ico" | "svg";
+
+const EXTENSION_FORMAT: Record<string, LogoFormat> = {
+  ".png": "png",
+  ".jpg": "jpeg",
+  ".jpeg": "jpeg",
+  ".gif": "gif",
+  ".webp": "webp",
+  ".ico": "ico",
+  ".svg": "svg",
+};
+
+/** Sniff the real format from magic bytes (SVG: markup), not the name. */
+function sniffLogoFormat(buf: Buffer): LogoFormat | null {
+  if (buf.length >= 8 && buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return "png";
+  if (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return "jpeg";
+  if (buf.subarray(0, 6).toString("latin1").startsWith("GIF8")) return "gif";
+  if (buf.subarray(0, 4).toString("latin1") === "RIFF" && buf.subarray(8, 12).toString("latin1") === "WEBP") return "webp";
+  if (buf.length >= 4 && buf[0] === 0x00 && buf[1] === 0x00 && buf[2] === 0x01 && buf[3] === 0x00) return "ico";
+  const head = buf.subarray(0, 2048).toString("utf8").replace(/^\uFEFF/, "").trimStart();
+  if (head.startsWith("<") && /<svg[\s>]/.test(head)) return "svg";
+  return null;
+}
+
+/**
+ * Extension/format guard: every file in `dir` must carry a known image
+ * extension and bytes that actually are that format (nebius.png and
+ * siliconflow.png were JPEGs under a .png name). Returns error strings;
+ * empty = all good.
+ */
+function formatMismatchErrors(dir: string): string[] {
+  const errors: string[] = [];
+  for (const file of logoFiles(dir)) {
+    const ext = path.extname(file).toLowerCase();
+    const expected = EXTENSION_FORMAT[ext];
+    if (!expected) {
+      errors.push(`${file}: unknown logo extension "${ext || "(none)"}"`);
+      continue;
+    }
+    const actual = sniffLogoFormat(readFileSync(path.join(dir, file)));
+    if (actual !== expected) {
+      errors.push(
+        `${file}: extension ${ext} but bytes are ${actual ?? "not a recognized image"} — ` +
+          `convert the file to real ${expected} or rename it and update its references`,
+      );
+    }
+  }
+  return errors;
+}
+
+test("no byte-duplicate logos across different providers", () => {
+  // Allowlist hygiene: groups of >=2, no file in two groups.
+  const seen = new Set<string>();
+  for (const group of SAME_BRAND_DUPLICATE_GROUPS) {
+    assert.ok(group.length >= 2, `allowlist group too small: ${group}`);
+    for (const file of group) {
+      assert.ok(!seen.has(file), `${file} appears in two allowlist groups`);
+      seen.add(file);
+      assert.ok(existsSync(path.join(LOGO_DIR, file)), `allowlisted ${file} missing`);
+    }
+  }
+  assert.deepEqual(duplicateLogoErrors(LOGO_DIR), []);
+});
+
+test("every logo file's bytes match its extension", () => {
+  assert.ok(logoFiles(LOGO_DIR).length >= 150, "expected the full logo set");
+  assert.deepEqual(formatMismatchErrors(LOGO_DIR), []);
+});
+
+test("planted wrong-brand duplicate fails the guard, naming both files", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "openproxy-logos-"));
+  try {
+    cpSync(LOGO_DIR, dir, { recursive: true });
+    // Recreate the anthropic/deepgram bug class on non-manifest files:
+    // openai showing the Anthropic mark.
+    writeFileSync(path.join(dir, "openai.png"), readFileSync(path.join(dir, "anthropic.png")));
+    const errors = duplicateLogoErrors(dir);
+    assert.equal(errors.length, 1, `expected exactly the planted failure, got: ${errors}`);
+    assert.ok(errors[0].includes("anthropic.png"), errors[0]);
+    assert.ok(errors[0].includes("openai.png"), errors[0]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("planted extension/format mismatches fail the guard, naming the files", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "openproxy-logos-"));
+  try {
+    cpSync(LOGO_DIR, dir, { recursive: true });
+    // Recreate the nebius/siliconflow bug: JPEG bytes under a .png name.
+    writeFileSync(
+      path.join(dir, "nebius.png"),
+      Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00]),
+    );
+    // And the mirror image: PNG bytes under an .svg name.
+    writeFileSync(path.join(dir, "pi.svg"), readFileSync(path.join(dir, "openai.png")));
+    const errors = formatMismatchErrors(dir);
+    assert.equal(errors.length, 2, `expected exactly the planted failures, got: ${errors}`);
+    assert.ok(errors.some((e) => e.includes("nebius.png") && e.includes("jpeg")), `${errors}`);
+    assert.ok(errors.some((e) => e.includes("pi.svg") && e.includes("png")), `${errors}`);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

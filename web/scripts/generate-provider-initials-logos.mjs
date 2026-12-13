@@ -5,7 +5,9 @@
  *
  * Why this exists: 32 files in web/public/providers/ were byte-identical
  * copies of openai.png (the OpenAI mark) used as placeholders for unrelated
- * providers (agentrouter, baidu, tencent, scaleway, ...). Showing another
+ * providers (agentrouter, baidu, tencent, scaleway, ...), and two more
+ * were byte-identical copies of another provider's real mark (deepgram.png
+ * was anthropic.png, hyperbolic.png was openrouter.png). Showing another
  * company's logo for a provider is wrong; until a real logo is available
  * for one of these providers, it gets a neutral generated mark instead:
  * its initials (the provider's `textIcon` in
@@ -26,7 +28,7 @@
  * brand mark again.
  *
  * Usage (from web/):
- *   node scripts/generate-provider-initials-logos.mjs          # (re)write the 32 PNGs
+ *   node scripts/generate-provider-initials-logos.mjs          # (re)write the manifest PNGs
  *   node scripts/generate-provider-initials-logos.mjs --check  # verify, write nothing
  *
  * To retire a placeholder once a real logo lands: drop the real
@@ -47,9 +49,13 @@ export const LOGO_DIR = path.resolve(
 );
 
 /**
- * The 32 providers whose logo was a copy of openai.png, with the initials
- * rendered on their neutral mark. Sorted by id. `openai` itself is NOT in
- * this list: openai.png is that provider's real mark and stays untouched.
+ * The 34 providers whose logo was a copy of another provider's mark (32
+ * copies of openai.png, deepgram.png = anthropic.png, hyperbolic.png =
+ * openrouter.png), with the initials rendered on their neutral mark —
+ * each provider's `textIcon` in web/src/shared/constants/providers.ts.
+ * Sorted by id. The providers whose real marks were copied (openai,
+ * anthropic, openrouter) are NOT in this list: their files are their
+ * real marks and stay untouched.
  */
 export const NEUTRAL_INITIALS_LOGOS = [
   { id: "agentrouter", initials: "AR" },
@@ -63,8 +69,10 @@ export const NEUTRAL_INITIALS_LOGOS = [
   { id: "bytez", initials: "BT" },
   { id: "chatgpt-web", initials: "CG" },
   { id: "completions", initials: "CM" },
+  { id: "deepgram", initials: "DG" },
   { id: "enally", initials: "EN" },
   { id: "freetheai", initials: "FA" },
+  { id: "hyperbolic", initials: "HY" },
   { id: "kilo-gateway", initials: "KG" },
   { id: "kluster", initials: "KL" },
   { id: "llm7", initials: "L7" },
