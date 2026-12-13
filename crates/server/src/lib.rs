@@ -586,9 +586,19 @@ pub(crate) fn record_account_outcome_for(
             .any(|lock| lock.locked_until_ms > now_ms && !clear_models.contains(&lock.model));
         let mut cleared = 0usize;
         for clear_model in &clear_models {
-            cleared += store
-                .clear_account_lock(conn_id, Some(clear_model))
-                .unwrap_or(0);
+            // Skip the DELETE when no table row exists for this
+            // model (the common success path: no locks at all).
+            // Deleting an absent row is a semantic no-op returning
+            // 0, but still costs a write transaction on the
+            // store's single connection mutex — two of them per
+            // successful chat measurably queue concurrent chats
+            // (round 22 load test). Legacy-only locks have no
+            // table row; their mirror fields are patched below.
+            if table_locks.iter().any(|lock| &lock.model == clear_model) {
+                cleared += store
+                    .clear_account_lock(conn_id, Some(clear_model))
+                    .unwrap_or(0);
+            }
         }
         // Legacy mirror fields for the cleared models.
         let mut patch = serde_json::Map::new();
@@ -12903,6 +12913,440 @@ mod v1x_tests {
             .account_locks_for(first["id"].as_str().unwrap())
             .unwrap()
             .is_empty());
+    }
+
+    // ---- round 22 load/soak: concurrent chat, rotation, streaming ----
+    use std::time::Duration;
+
+    struct LoadMock {
+        port: u16,
+        seen: Arc<std::sync::Mutex<Vec<String>>>,
+        max_inflight: Arc<std::sync::atomic::AtomicUsize>,
+        bytes_written: Arc<std::sync::atomic::AtomicUsize>,
+        writers_done: Arc<std::sync::atomic::AtomicUsize>,
+    }
+
+    /// Thread-per-connection mock upstream (the sequential
+    /// `rotation_mock` would serialize concurrent requests in its
+    /// accept loop and mask server-side serialization). Answers
+    /// per Bearer key after `delay`; a request whose body contains
+    /// `other-probe` always gets a small 200 (liveness probe while
+    /// a big stream is paused/aborted). Payloads are written in
+    /// 64 KiB chunks with progress counters so backpressure and
+    /// disconnect behaviour are observable.
+    fn load_mock(
+        responses: Vec<(&'static str, u16, &'static str, String)>,
+        delay: Duration,
+    ) -> LoadMock {
+        use std::io::{Read as _, Write as _};
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let inflight = Arc::new(AtomicUsize::new(0));
+        let max_inflight = Arc::new(AtomicUsize::new(0));
+        let bytes_written = Arc::new(AtomicUsize::new(0));
+        let writers_done = Arc::new(AtomicUsize::new(0));
+        let responses = Arc::new(responses);
+        let (seen_t, inflight_t, max_t, bytes_t, done_t) = (
+            seen.clone(),
+            inflight.clone(),
+            max_inflight.clone(),
+            bytes_written.clone(),
+            writers_done.clone(),
+        );
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(mut stream) = stream else { break };
+                let (seen, inflight, max_inflight, bytes_written, writers_done, responses) = (
+                    seen_t.clone(),
+                    inflight_t.clone(),
+                    max_t.clone(),
+                    bytes_t.clone(),
+                    done_t.clone(),
+                    responses.clone(),
+                );
+                std::thread::spawn(move || {
+                    let mut raw: Vec<u8> = Vec::new();
+                    let mut chunk = [0u8; 8192];
+                    let (head, body) = loop {
+                        let text = String::from_utf8_lossy(&raw).into_owned();
+                        if let Some(hend) = text.find("\r\n\r\n") {
+                            let len = text[..hend]
+                                .lines()
+                                .find_map(|l| {
+                                    l.to_lowercase()
+                                        .strip_prefix("content-length:")
+                                        .and_then(|v| v.trim().parse::<usize>().ok())
+                                })
+                                .unwrap_or(0);
+                            if raw.len() >= hend + 4 + len {
+                                break (
+                                    text[..hend].to_string(),
+                                    text[hend + 4..hend + 4 + len].to_string(),
+                                );
+                            }
+                        }
+                        match stream.read(&mut chunk) {
+                            Ok(0) | Err(_) => break (String::new(), String::new()),
+                            Ok(n) => raw.extend_from_slice(&chunk[..n]),
+                        }
+                    };
+                    let key = head
+                        .lines()
+                        .find_map(|l| {
+                            let (name, value) = l.split_once(':')?;
+                            name.eq_ignore_ascii_case("authorization")
+                                .then(|| value.trim().trim_start_matches("Bearer ").to_string())
+                        })
+                        .unwrap_or_default();
+                    seen.lock().unwrap().push(key.clone());
+                    let now = inflight.fetch_add(1, Ordering::SeqCst) + 1;
+                    max_inflight.fetch_max(now, Ordering::SeqCst);
+                    if !delay.is_zero() {
+                        std::thread::sleep(delay);
+                    }
+                    let (status, content_type, payload) = if body.contains("other-probe") {
+                        (200, "application/json", rotation_ok_body("other ok"))
+                    } else {
+                        responses
+                            .iter()
+                            .find(|(k, _, _, _)| *k == key)
+                            .map(|(_, s, c, b)| (*s, *c, b.clone()))
+                            .unwrap_or((500, "application/json", "{\"error\":\"no mock\"}".into()))
+                    };
+                    let head = format!(
+                        "HTTP/1.1 {status} X\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                        payload.len()
+                    );
+                    let mut ok = stream.write_all(head.as_bytes()).is_ok();
+                    if ok {
+                        for part in payload.as_bytes().chunks(64 * 1024) {
+                            match stream.write_all(part) {
+                                Ok(()) => {
+                                    bytes_written.fetch_add(part.len(), Ordering::SeqCst);
+                                }
+                                Err(_) => {
+                                    ok = false;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    let _ = ok;
+                    inflight.fetch_sub(1, Ordering::SeqCst);
+                    writers_done.fetch_add(1, Ordering::SeqCst);
+                });
+            }
+        });
+        LoadMock {
+            port,
+            seen,
+            max_inflight,
+            bytes_written,
+            writers_done,
+        }
+    }
+
+    async fn rotation_chat_response(state: AppState, stream: bool, msg: &str) -> Response {
+        v1_post_chat(
+            axum::extract::State(state),
+            HeaderMap::new(),
+            axum::http::Uri::from_static("/v1/chat/completions"),
+            Json(json!({
+                "model": "openai-compatible-rotation/gpt-test",
+                "stream": stream,
+                "messages": [{"role": "user", "content": msg}],
+            })),
+        )
+        .await
+    }
+
+    /// ~16 MiB SSE payload: far beyond socket/channel buffers, so
+    /// a paused or disconnected client is observable upstream.
+    fn big_sse_payload() -> String {
+        let frame = format!(
+            "data: {{\"id\":\"chatcmpl-big\",\"choices\":[{{\"index\":0,\"delta\":{{\"content\":\"{}\"}},\"finish_reason\":null}}]}}\n\n",
+            "y".repeat(4096)
+        );
+        let mut payload = frame.repeat(4096);
+        payload.push_str("data: [DONE]\n\n");
+        payload
+    }
+
+    #[tokio::test]
+    async fn concurrent_chat_all_succeed_in_parallel() {
+        use std::sync::atomic::Ordering;
+        // 48 concurrent chats, 150 ms upstream delay each: a
+        // serialized path (store lock held across upstream, single
+        // pooled connection, ...) would take >= 7.2 s and show
+        // upstream in-flight == 1.
+        let mock = load_mock(
+            vec![(
+                "key-one",
+                200,
+                "application/json",
+                rotation_ok_body("concurrent ok"),
+            )],
+            Duration::from_millis(150),
+        );
+        let state = rotation_state("load-concurrent", mock.port, &["key-one"]);
+        let started = std::time::Instant::now();
+        let mut set = tokio::task::JoinSet::new();
+        for _ in 0..48 {
+            let state = state.clone();
+            set.spawn(async move {
+                let t = std::time::Instant::now();
+                let (status, text, _) = rotation_chat(state, false).await;
+                (status, text, t.elapsed())
+            });
+        }
+        let mut latencies = Vec::new();
+        tokio::time::timeout(Duration::from_secs(20), async {
+            while let Some(joined) = set.join_next().await {
+                let (status, text, latency) = joined.expect("chat task panicked");
+                assert_eq!(status, StatusCode::OK, "{text}");
+                assert!(text.contains("concurrent ok"), "{text}");
+                latencies.push(latency);
+            }
+        })
+        .await
+        .expect("concurrent chat deadlocked/timed out");
+        let elapsed = started.elapsed();
+        latencies.sort();
+        eprintln!(
+            "load: 48 concurrent chat (150ms upstream) in {elapsed:?} = {:.0} req/s, \
+             p50 {:?} p95 {:?}, upstream max in-flight {}",
+            48.0 / elapsed.as_secs_f64(),
+            latencies[latencies.len() / 2],
+            latencies[latencies.len() * 95 / 100],
+            mock.max_inflight.load(Ordering::SeqCst)
+        );
+        assert_eq!(mock.seen.lock().unwrap().len(), 48);
+        assert!(
+            mock.max_inflight.load(Ordering::SeqCst) >= 8,
+            "upstream requests were serialized: max in-flight {}",
+            mock.max_inflight.load(Ordering::SeqCst)
+        );
+        assert!(
+            elapsed < Duration::from_secs(4),
+            "concurrent chat looks serialized: {elapsed:?}"
+        );
+        // No usage write lost under concurrency (kv rows; the
+        // compat mirror may add history rows on top).
+        let usage_rows = state.store.kv_get_all("usageDetails").unwrap().len();
+        eprintln!("load: usageDetails rows after 48 concurrent chats: {usage_rows}");
+        assert!(usage_rows >= 48, "usage rows lost: {usage_rows} < 48");
+    }
+
+    #[tokio::test]
+    async fn concurrent_rotation_first_account_429_all_land_on_second() {
+        // 32 concurrent chats race the first account's 429: some
+        // select it before the lock lands and rotate in-request,
+        // the rest select the second account directly. Every
+        // request must succeed on the second account, the first
+        // must end with exactly one lock row, and a later request
+        // must not touch the locked account again.
+        let mock = load_mock(
+            vec![
+                (
+                    "key-one",
+                    429,
+                    "application/json",
+                    json!({"error": {"message": "rate limit exceeded"}}).to_string(),
+                ),
+                (
+                    "key-two",
+                    200,
+                    "application/json",
+                    rotation_ok_body("from second"),
+                ),
+            ],
+            Duration::from_millis(50),
+        );
+        let state = rotation_state("load-rotation", mock.port, &["key-one", "key-two"]);
+        let started = std::time::Instant::now();
+        let mut set = tokio::task::JoinSet::new();
+        for _ in 0..32 {
+            let state = state.clone();
+            set.spawn(async move { rotation_chat(state, false).await });
+        }
+        tokio::time::timeout(Duration::from_secs(20), async {
+            while let Some(joined) = set.join_next().await {
+                let (status, text, _) = joined.expect("chat task panicked");
+                assert_eq!(status, StatusCode::OK, "{text}");
+                assert!(text.contains("from second"), "{text}");
+            }
+        })
+        .await
+        .expect("concurrent rotation deadlocked/timed out");
+        let seen = mock.seen.lock().unwrap().clone();
+        let first_hits = seen.iter().filter(|k| *k == "key-one").count();
+        let second_hits = seen.iter().filter(|k| *k == "key-two").count();
+        eprintln!(
+            "load: 32 concurrent rotation in {:?}: key-one hits {first_hits}, key-two hits {second_hits}",
+            started.elapsed()
+        );
+        assert_eq!(second_hits, 32, "every request lands on second: {seen:?}");
+        assert!(
+            (1..=32).contains(&first_hits),
+            "first account hit count out of race bounds: {first_hits}"
+        );
+        let conns = state
+            .store
+            .get_connections_by_provider("openai-compatible-rotation")
+            .unwrap();
+        let first = conns.iter().find(|c| c["apiKey"] == "key-one").unwrap();
+        assert_eq!(first["testStatus"], "unavailable");
+        assert_eq!(
+            state
+                .store
+                .account_locks_for(first["id"].as_str().unwrap())
+                .unwrap()
+                .len(),
+            1,
+            "concurrent failure marks must converge on one lock row"
+        );
+        // Locked account is skipped afterwards.
+        let (status, text, _) = rotation_chat(state, false).await;
+        assert_eq!(status, StatusCode::OK, "{text}");
+        let seen_after = mock.seen.lock().unwrap().clone();
+        assert_eq!(
+            seen_after.iter().filter(|k| *k == "key-one").count(),
+            first_hits,
+            "locked account retried after concurrent rotation"
+        );
+    }
+
+    #[tokio::test]
+    async fn streaming_slow_client_backpressures_upstream_and_drains_intact() {
+        use futures_util::stream::StreamExt as _;
+        use std::sync::atomic::Ordering;
+        // Client does not poll the response body: the upstream
+        // writer must stall well short of the ~16 MiB payload
+        // (no unbounded in-process buffering of the stream), an
+        // unrelated chat must still complete, and a slow drain
+        // afterwards must deliver the exact payload.
+        let payload = big_sse_payload();
+        let payload_len = payload.len();
+        let mock = load_mock(
+            vec![("key-one", 200, "text/event-stream", payload)],
+            Duration::ZERO,
+        );
+        let state = rotation_state("load-stream-slow", mock.port, &["key-one"]);
+        let resp = rotation_chat_response(state.clone(), true, "hi").await;
+        assert_eq!(resp.status(), StatusCode::OK);
+        tokio::time::sleep(Duration::from_millis(700)).await;
+        let written_paused = mock.bytes_written.load(Ordering::SeqCst);
+        eprintln!(
+            "load: paused stream client, upstream wrote {written_paused}/{payload_len} bytes, writers_done {}",
+            mock.writers_done.load(Ordering::SeqCst)
+        );
+        assert!(
+            written_paused < payload_len / 2,
+            "upstream fully drained into the server for a paused client: \
+             {written_paused}/{payload_len} bytes (unbounded buffering?)"
+        );
+        assert_eq!(
+            mock.writers_done.load(Ordering::SeqCst),
+            0,
+            "upstream writer finished while client paused"
+        );
+        // Unrelated chat unaffected by the stalled stream.
+        let probe = tokio::time::timeout(
+            Duration::from_secs(5),
+            rotation_chat_response(state, false, "other-probe"),
+        )
+        .await
+        .expect("unrelated chat blocked by stalled stream");
+        assert_eq!(probe.status(), StatusCode::OK);
+        let probe_bytes = axum::body::to_bytes(probe.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        assert!(
+            String::from_utf8_lossy(&probe_bytes).contains("other ok"),
+            "{}",
+            String::from_utf8_lossy(&probe_bytes)
+        );
+        // Slow drain: exact payload, [DONE] tail.
+        let mut stream = resp.into_body().into_data_stream();
+        let mut received = 0usize;
+        let mut tail: Vec<u8> = Vec::new();
+        tokio::time::timeout(Duration::from_secs(20), async {
+            while let Some(chunk) = stream.next().await {
+                let chunk = chunk.expect("stream chunk error");
+                received += chunk.len();
+                tail.extend_from_slice(&chunk);
+                if tail.len() > 64 {
+                    tail.drain(..tail.len() - 64);
+                }
+                tokio::time::sleep(Duration::from_millis(1)).await;
+            }
+        })
+        .await
+        .expect("slow drain deadlocked/timed out");
+        assert_eq!(received, payload_len);
+        assert!(
+            String::from_utf8_lossy(&tail).contains("[DONE]"),
+            "stream tail missing [DONE]: {}",
+            String::from_utf8_lossy(&tail)
+        );
+    }
+
+    #[tokio::test]
+    async fn streaming_client_disconnect_stops_upstream_writer() {
+        use futures_util::stream::StreamExt as _;
+        use std::sync::atomic::Ordering;
+        // Dropping the response body mid-stream must propagate to
+        // the upstream connection (writer errors/stops, no leaked
+        // task draining 16 MiB into the void), and the server
+        // stays responsive.
+        let payload = big_sse_payload();
+        let payload_len = payload.len();
+        let mock = load_mock(
+            vec![("key-one", 200, "text/event-stream", payload)],
+            Duration::ZERO,
+        );
+        let state = rotation_state("load-stream-drop", mock.port, &["key-one"]);
+        let resp = rotation_chat_response(state.clone(), true, "hi").await;
+        assert_eq!(resp.status(), StatusCode::OK);
+        let mut stream = resp.into_body().into_data_stream();
+        let first = tokio::time::timeout(Duration::from_secs(5), stream.next())
+            .await
+            .expect("first stream chunk timed out")
+            .expect("stream ended before first chunk")
+            .expect("first chunk error");
+        assert!(!first.is_empty());
+        drop(stream);
+        // Upstream writer must observe the disconnect promptly.
+        let mut stopped = false;
+        for _ in 0..100 {
+            if mock.writers_done.load(Ordering::SeqCst) >= 1 {
+                stopped = true;
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        eprintln!(
+            "load: disconnect after first chunk, upstream wrote {}/{payload_len} bytes, writers_done {}",
+            mock.bytes_written.load(Ordering::SeqCst),
+            mock.writers_done.load(Ordering::SeqCst)
+        );
+        assert!(stopped, "upstream writer leaked after client disconnect");
+        assert!(
+            mock.bytes_written.load(Ordering::SeqCst) < payload_len,
+            "upstream wrote the whole payload after disconnect"
+        );
+        let resp = rotation_chat_response(state, false, "other-probe").await;
+        assert_eq!(resp.status(), StatusCode::OK);
+        let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        assert!(
+            String::from_utf8_lossy(&bytes).contains("other ok"),
+            "{}",
+            String::from_utf8_lossy(&bytes)
+        );
     }
 
     #[test]

@@ -275,12 +275,22 @@ mod tests {
     use super::*;
     use axum::{
         extract::ConnectInfo,
+        http::header,
         routing::{get, post},
     };
+    use std::sync::atomic::{AtomicUsize, Ordering};
     use tokio::{
         io::{AsyncReadExt, AsyncWriteExt},
         net::TcpStream,
     };
+
+    /// `/big` shape for the slow-reader backpressure test:
+    /// 128 x 256 KiB = 32 MiB, far beyond loopback socket buffers,
+    /// so a client that stops reading must stop chunk production
+    /// (not just fill kernel buffers) if backpressure propagates.
+    const BIG_CHUNKS: usize = 128;
+    const BIG_CHUNK_BYTES: usize = 256 * 1024;
+    static BIG_PRODUCED: AtomicUsize = AtomicUsize::new(0);
 
     fn test_router() -> Router {
         Router::new()
@@ -311,6 +321,31 @@ mod tests {
                         ))
                     });
                     Body::from_stream(stream)
+                }),
+            )
+            .route(
+                "/big",
+                get(|| async {
+                    let stream = futures_util::stream::unfold(0usize, |n| async move {
+                        if n >= BIG_CHUNKS {
+                            return None;
+                        }
+                        BIG_PRODUCED.fetch_add(1, Ordering::SeqCst);
+                        Some((
+                            Ok::<_, std::io::Error>(bytes::Bytes::from(vec![
+                                b'x';
+                                BIG_CHUNK_BYTES
+                            ])),
+                            n + 1,
+                        ))
+                    });
+                    (
+                        [(
+                            header::CONTENT_LENGTH,
+                            (BIG_CHUNKS * BIG_CHUNK_BYTES).to_string(),
+                        )],
+                        Body::from_stream(stream),
+                    )
                 }),
             )
     }
@@ -613,5 +648,199 @@ mod tests {
             .expect("serve did not return after drain")
             .unwrap()
             .unwrap();
+    }
+
+    // ---- round 22 load/soak ----
+
+    #[tokio::test]
+    async fn concurrent_requests_and_streams_all_complete_in_parallel() {
+        // 96 plain + 32 streaming (~800 ms each) requests at once.
+        // Serialized handling would take >25 s of stream time alone;
+        // per-connection tasks must overlap them.
+        let addr = spawn(ServeConfig {
+            header_read_timeout: Some(Duration::from_secs(5)),
+            max_connections: 256,
+        })
+        .await;
+        let started = std::time::Instant::now();
+        let mut set = JoinSet::new();
+        for _ in 0..96 {
+            set.spawn(request(
+                addr,
+                "GET /ok HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n",
+            ));
+        }
+        for _ in 0..32 {
+            set.spawn(request(
+                addr,
+                "GET /stream HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n",
+            ));
+        }
+        let mut ok = 0usize;
+        let mut streamed = 0usize;
+        tokio::time::timeout(Duration::from_secs(15), async {
+            while let Some(joined) = set.join_next().await {
+                let resp = joined.expect("request task panicked");
+                assert!(resp.contains("200"), "{resp}");
+                if resp.contains("chunk3") {
+                    streamed += 1;
+                } else {
+                    assert!(resp.ends_with("ok"), "{resp}");
+                    ok += 1;
+                }
+            }
+        })
+        .await
+        .expect("concurrent batch deadlocked/timed out");
+        assert_eq!((ok, streamed), (96, 32));
+        let elapsed = started.elapsed();
+        eprintln!(
+            "load: 128 concurrent (96 ok + 32 stream) in {elapsed:?} = {:.0} req/s",
+            128.0 / elapsed.as_secs_f64()
+        );
+        assert!(
+            elapsed < Duration::from_secs(4),
+            "concurrent batch looks serialized: {elapsed:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn connection_cap_at_scale_closes_excess_and_slots_are_reused() {
+        // Same mechanism as the production default cap (1024,
+        // asserted in config_defaults_and_env_parsing), exercised
+        // at 64 so the test does not exhaust process fds alongside
+        // parallel tests: fill every slot with incomplete headers,
+        // excess connections are closed unserved, and after the
+        // held sockets drop, a full cap's worth of fresh concurrent
+        // requests succeeds (no leaked permits/tasks).
+        const CAP: usize = 64;
+        let addr = spawn(ServeConfig {
+            header_read_timeout: Some(Duration::from_secs(30)),
+            max_connections: CAP,
+        })
+        .await;
+        let mut held = Vec::new();
+        for _ in 0..CAP {
+            let mut stream = TcpStream::connect(addr).await.unwrap();
+            stream.write_all(b"GET /ok HTTP/1.1\r\n").await.unwrap();
+            held.push(stream);
+        }
+        // Let the accept loop claim every slot before probing.
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        for _ in 0..16 {
+            let mut stream = TcpStream::connect(addr).await.unwrap();
+            // Write may race the server's close; either way no 200.
+            let _ = stream
+                .write_all(b"GET /ok HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n")
+                .await;
+            let resp = read_until_close(&mut stream, Duration::from_secs(3)).await;
+            assert!(
+                !String::from_utf8_lossy(&resp).contains("200"),
+                "over-cap request served at scale"
+            );
+        }
+        drop(held);
+        // Slots are released as held tasks observe EOF; poll until
+        // a full-cap concurrent batch passes, proving no permit
+        // leaked from the held or the rejected connections.
+        let mut recovered = false;
+        for _ in 0..40 {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            let mut set = JoinSet::new();
+            for _ in 0..CAP {
+                set.spawn(request(
+                    addr,
+                    "GET /ok HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n",
+                ));
+            }
+            let mut ok = 0usize;
+            while let Some(joined) = set.join_next().await {
+                if joined.expect("request task panicked").contains("200") {
+                    ok += 1;
+                }
+            }
+            if ok == CAP {
+                recovered = true;
+                break;
+            }
+        }
+        assert!(recovered, "cap slots leaked: full batch never passed");
+    }
+
+    #[tokio::test]
+    async fn slow_stream_reader_backpressures_and_does_not_block_others() {
+        // A client that stops reading a 32 MiB stream must (a) stop
+        // chunk production well short of the whole body — the
+        // server must not buffer the stream unboundedly in memory
+        // — (b) not block unrelated requests, and (c) still drain
+        // the exact body intact when it resumes.
+        BIG_PRODUCED.store(0, Ordering::SeqCst);
+        let addr = spawn(ServeConfig {
+            header_read_timeout: Some(Duration::from_secs(5)),
+            max_connections: 0,
+        })
+        .await;
+        let mut stream = TcpStream::connect(addr).await.unwrap();
+        stream
+            .write_all(b"GET /big HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n")
+            .await
+            .unwrap();
+        // Read just the head + a slice, then stop reading.
+        let mut buf = Vec::new();
+        let mut chunk = [0u8; 65536];
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while buf.len() < 65536 {
+                let n = stream.read(&mut chunk).await.unwrap();
+                assert!(n > 0, "closed before first big chunk");
+                buf.extend_from_slice(&chunk[..n]);
+            }
+        })
+        .await
+        .unwrap();
+        tokio::time::sleep(Duration::from_millis(600)).await;
+        let produced_paused = BIG_PRODUCED.load(Ordering::SeqCst);
+        eprintln!(
+            "load: slow reader paused, produced {produced_paused}/{BIG_CHUNKS} chunks \
+             ({} MiB of {} MiB)",
+            produced_paused * BIG_CHUNK_BYTES / (1024 * 1024),
+            BIG_CHUNKS * BIG_CHUNK_BYTES / (1024 * 1024)
+        );
+        assert!(
+            produced_paused < BIG_CHUNKS,
+            "whole stream produced for a paused reader: no backpressure"
+        );
+        // Production plateaus while paused (socket buffers full),
+        // it does not creep to completion in the background.
+        tokio::time::sleep(Duration::from_millis(400)).await;
+        let produced_later = BIG_PRODUCED.load(Ordering::SeqCst);
+        assert!(
+            produced_later <= produced_paused + 4 && produced_later < BIG_CHUNKS,
+            "production kept growing while reader paused: {produced_paused} -> {produced_later}"
+        );
+        // Unrelated request is unaffected by the stalled stream.
+        let started = std::time::Instant::now();
+        let resp = request(
+            addr,
+            "GET /ok HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n",
+        )
+        .await;
+        assert!(resp.contains("200") && resp.ends_with("ok"), "{resp}");
+        assert!(
+            started.elapsed() < Duration::from_secs(2),
+            "stalled stream blocked unrelated request: {:?}",
+            started.elapsed()
+        );
+        // Resume: the exact body drains intact.
+        let rest = read_until_close(&mut stream, Duration::from_secs(15)).await;
+        buf.extend_from_slice(&rest);
+        let head_end = buf
+            .windows(4)
+            .position(|w| w == b"\r\n\r\n")
+            .expect("response head")
+            + 4;
+        let payload = &buf[head_end..];
+        assert_eq!(payload.len(), BIG_CHUNKS * BIG_CHUNK_BYTES);
+        assert!(payload.iter().all(|b| *b == b'x'), "payload corrupted");
+        assert_eq!(BIG_PRODUCED.load(Ordering::SeqCst), BIG_CHUNKS);
     }
 }
