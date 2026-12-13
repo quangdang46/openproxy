@@ -1,0 +1,348 @@
+#!/usr/bin/env node
+/**
+ * check-i18n.mjs — locale completeness guard for the literal-key i18n system.
+ *
+ * How i18n works here (web/src/i18n/runtime.ts): the English source string is
+ * the key. `en` has no file (identity). Every other locale in
+ * web/src/i18n/config.ts LOCALES loads web/public/i18n/literals/<locale>.json
+ * (flat {english: translation}); a missing key falls back to the English
+ * literal (`translationMap[trimmed] || text`), so gaps degrade to English
+ * rather than blank/crash — but they are still gaps.
+ *
+ * Two tiers, because coverage is honestly uneven (round 23 audit):
+ *   CORE (web/scripts/i18n-core-keys.json, 214 keys): required in EVERY
+ *     locale file. This is the original 198-key set every locale shipped
+ *     with, plus the 16 strings passed to translate() explicitly in
+ *     WebLoginButton.tsx (incl. its STAGES labels), which previously existed
+ *     in no locale at all. Deleting/renaming a core key anywhere fails.
+ *   EXTENDED (the remaining ~1375 keys in the union of all files): only
+ *     fa/km/th/zh-CN/pt-BR carry extended translations; the other 29
+ *     locales are core-only and those strings fall back to English there.
+ *     That large untranslated block is documented, not machine-filled.
+ *     For the 5 extended locales a ratchet baseline below pins the exact
+ *     set of extended keys each is still missing (count + hash of the
+ *     sorted missing keys): any NEW missing key fails, and filling keys
+ *     fails until the baseline is lowered in the same change, so coverage
+ *     can only move in the open. Adding a brand-new key to any single
+ *     locale grows the union and trips the ratchet for the extended
+ *     locales — decide then whether it is core (add to the manifest +
+ *     translate everywhere), extended (translate in the 5 / update the
+ *     baseline), or not a UI string at all.
+ *
+ * Also checked: LOCALES <-> literal files <-> LOCALE_FLAGS agreement,
+ * normalizeLocale() branches, valid flat string->string JSON, no duplicate
+ * raw keys (JSON.parse would silently drop them), no empty values, no
+ * keys with leading/trailing whitespace (runtime trims before lookup, so
+ * such keys are unreachable), and every explicit translate("...") literal
+ * in web/src must be a core key. Dynamic translate(variable) call sites
+ * cannot be scanned; their strings must be added to core by hand (as the
+ * WebLoginButton STAGES labels were).
+ *
+ * Identical-to-English values are reported, not failed: proper nouns and
+ * technical terms (MITM, OK, provider names, URLs) legitimately stay
+ * identical in many locales.
+ *
+ * Run: `node scripts/check-i18n.mjs` (from web/, or anywhere — paths
+ * resolve relative to this file), `pnpm check:i18n`, or via the web unit
+ * tests (web/tests/i18n.test.ts, which also proves planted deletions fail).
+ *
+ * Node built-ins only; no dependencies.
+ */
+
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const WEB_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+
+/**
+ * Ratchet baseline: extended keys each extended locale is still missing
+ * vs the union of all locale files, as of round 23. fa/km/th miss the same
+ * 128 (112 keys only pt-BR has + 16 only zh-CN has); zh-CN misses the 112
+ * pt-BR-only keys; pt-BR misses 584. Lower these (count + hash printed by
+ * a failing run) in the same change that fills keys — never raise them to
+ * make a regression pass without translating or documenting why.
+ */
+export const EXTENDED_BASELINE = {
+  fa: { missing: 128, hash: "03bfdec3b21d1298" },
+  km: { missing: 128, hash: "03bfdec3b21d1298" },
+  th: { missing: 128, hash: "03bfdec3b21d1298" },
+  "pt-BR": { missing: 584, hash: "bf0541631fedcc5b" },
+  "zh-CN": { missing: 112, hash: "512bba8153632cba" },
+};
+
+function missingHash(sortedMissing) {
+  return createHash("sha256").update(sortedMissing.join("\n")).digest("hex").slice(0, 16);
+}
+
+/** Top-level keys of a flat JSON object, in raw order, duplicates kept. */
+export function rawTopLevelKeys(raw) {
+  const keys = [];
+  let i = 0;
+  const n = raw.length;
+  const skipWs = () => { while (i < n && /\s/.test(raw[i])) i++; };
+  const readString = () => {
+    // raw[i] === '"'; returns the decoded string.
+    let j = i + 1;
+    while (j < n) {
+      if (raw[j] === "\\") j += 2;
+      else if (raw[j] === '"') break;
+      else j++;
+    }
+    const decoded = JSON.parse(raw.slice(i, j + 1));
+    i = j + 1;
+    return decoded;
+  };
+  skipWs();
+  if (raw[i] !== "{") return keys;
+  i++;
+  skipWs();
+  if (raw[i] === "}") return keys;
+  while (i < n) {
+    skipWs();
+    if (raw[i] !== '"') break;
+    keys.push(readString());
+    skipWs();
+    if (raw[i] === ":") i++;
+    skipWs();
+    // Skip the value: string, or a primitive up to , or }.
+    if (raw[i] === '"') readString();
+    else while (i < n && raw[i] !== "," && raw[i] !== "}") i++;
+    skipWs();
+    if (raw[i] === ",") { i++; continue; }
+    break;
+  }
+  return keys;
+}
+
+function parseLocales(configSrc, errors) {
+  const m = configSrc.match(/export const LOCALES[^=]*=\s*\[([^\]]*)\]/);
+  if (!m) {
+    errors.push("config.ts: LOCALES array not found");
+    return [];
+  }
+  return [...m[1].matchAll(/"([^"]+)"/g)].map((x) => x[1]);
+}
+
+function parseFlagLocales(flagsSrc, errors) {
+  const m = flagsSrc.match(/LOCALE_FLAGS[^=]*=\s*\{([\s\S]*?)\n\};/);
+  if (!m) {
+    errors.push("locales.ts: LOCALE_FLAGS object not found");
+    return [];
+  }
+  return [...m[1].matchAll(/^\s*(?:"([^"]+)"|([A-Za-z][\w-]*))\s*:/gm)].map(
+    (x) => x[1] ?? x[2],
+  );
+}
+
+function walkSrc(dir, out = []) {
+  for (const entry of readdirSync(dir)) {
+    const p = path.join(dir, entry);
+    if (statSync(p).isDirectory()) walkSrc(p, out);
+    else if (/\.(ts|tsx|astro)$/.test(entry)) out.push(p);
+  }
+  return out;
+}
+
+/** Explicit translate("...") / translate('...') literals under srcDir. */
+export function explicitTranslateLiterals(srcDir) {
+  const found = new Map(); // literal -> first file (relative)
+  const re = /translate\(\s*(["'])((?:\\.|(?!\1)[\s\S])*?)\1/g;
+  for (const file of walkSrc(srcDir)) {
+    const src = readFileSync(file, "utf8");
+    for (const m of src.matchAll(re)) {
+      let literal;
+      try {
+        literal =
+          m[1] === '"'
+            ? JSON.parse(`"${m[2]}"`)
+            : m[2].replace(/\\'/g, "'").replace(/\\\\/g, "\\");
+      } catch {
+        continue;
+      }
+      if (!found.has(literal)) found.set(literal, path.relative(srcDir, file));
+    }
+  }
+  return found;
+}
+
+/**
+ * Run all checks. Paths default to the real tree; tests override
+ * literalsDir (and keep the rest real) to prove planted deletions fail.
+ * Returns { errors: string[], stats: {...} }.
+ */
+export function checkI18n({
+  literalsDir = path.join(WEB_ROOT, "public", "i18n", "literals"),
+  configPath = path.join(WEB_ROOT, "src", "i18n", "config.ts"),
+  flagsPath = path.join(WEB_ROOT, "src", "shared", "constants", "locales.ts"),
+  coreKeysPath = path.join(WEB_ROOT, "scripts", "i18n-core-keys.json"),
+  srcDir = path.join(WEB_ROOT, "src"),
+} = {}) {
+  const errors = [];
+  const configSrc = readFileSync(configPath, "utf8");
+  const locales = parseLocales(configSrc, errors);
+  const defaultLocale =
+    configSrc.match(/DEFAULT_LOCALE\s*=\s*"([^"]+)"/)?.[1] ?? "en";
+  const flagLocales = parseFlagLocales(readFileSync(flagsPath, "utf8"), errors);
+
+  // LOCALES <-> flags <-> normalizeLocale branches.
+  for (const loc of locales) {
+    if (!flagLocales.includes(loc))
+      errors.push(`LOCALE_FLAGS is missing locale "${loc}"`);
+  }
+  for (const loc of flagLocales) {
+    if (!locales.includes(loc))
+      errors.push(`LOCALE_FLAGS has "${loc}" which is not in LOCALES`);
+  }
+  const normalizeBody =
+    configSrc.match(/function normalizeLocale[\s\S]*?\n\}/)?.[0] ?? "";
+  const normalizeBranches = new Set(
+    [...normalizeBody.matchAll(/locale === "([^"]+)"/g)].map((x) => x[1]),
+  );
+  for (const loc of locales) {
+    if (!normalizeBranches.has(loc))
+      errors.push(`normalizeLocale() has no branch for locale "${loc}"`);
+  }
+
+  // Core manifest sanity.
+  let coreKeys = [];
+  try {
+    coreKeys = JSON.parse(readFileSync(coreKeysPath, "utf8"));
+  } catch (e) {
+    errors.push(`i18n-core-keys.json: ${e.message}`);
+  }
+  if (!Array.isArray(coreKeys) || coreKeys.some((k) => typeof k !== "string" || !k || k !== k.trim()))
+    errors.push("i18n-core-keys.json: must be an array of non-empty trimmed strings");
+  if (new Set(coreKeys).size !== coreKeys.length)
+    errors.push("i18n-core-keys.json: duplicate core keys");
+  const coreSet = new Set(coreKeys);
+
+  // Literal files <-> LOCALES (default locale has no file: identity).
+  const expectedFiles = locales.filter((l) => l !== defaultLocale);
+  const actualFiles = existsSync(literalsDir)
+    ? readdirSync(literalsDir)
+        .filter((f) => f.endsWith(".json"))
+        .map((f) => f.slice(0, -".json".length))
+    : [];
+  for (const loc of expectedFiles) {
+    if (!actualFiles.includes(loc))
+      errors.push(`missing literal file for locale "${loc}" (${loc}.json)`);
+  }
+  for (const loc of actualFiles) {
+    if (!expectedFiles.includes(loc))
+      errors.push(`literal file "${loc}.json" is not a non-default locale in LOCALES`);
+  }
+
+  // Per-file shape + core completeness.
+  const data = new Map();
+  for (const loc of actualFiles) {
+    const file = path.join(literalsDir, `${loc}.json`);
+    const raw = readFileSync(file, "utf8");
+    let obj;
+    try {
+      obj = JSON.parse(raw);
+    } catch (e) {
+      errors.push(`${loc}.json: invalid JSON (${e.message})`);
+      continue;
+    }
+    if (obj === null || typeof obj !== "object" || Array.isArray(obj)) {
+      errors.push(`${loc}.json: top level must be a flat object`);
+      continue;
+    }
+    const rawKeys = rawTopLevelKeys(raw);
+    const seen = new Set();
+    for (const k of rawKeys) {
+      if (seen.has(k)) errors.push(`${loc}.json: duplicate key ${JSON.stringify(k)}`);
+      seen.add(k);
+    }
+    for (const [k, v] of Object.entries(obj)) {
+      if (typeof v !== "string" || !v.trim())
+        errors.push(`${loc}.json: value for ${JSON.stringify(k)} must be a non-empty string`);
+      if (k !== k.trim())
+        errors.push(
+          `${loc}.json: key ${JSON.stringify(k)} has leading/trailing whitespace (unreachable: runtime trims before lookup)`,
+        );
+    }
+    for (const k of coreKeys) {
+      if (!(k in obj))
+        errors.push(`${loc}.json: missing core key ${JSON.stringify(k)}`);
+    }
+    data.set(loc, obj);
+  }
+
+  // Explicit translate() literals must be core (translated everywhere).
+  const explicit = explicitTranslateLiterals(srcDir);
+  for (const [literal, file] of explicit) {
+    if (!coreSet.has(literal))
+      errors.push(
+        `translate(${JSON.stringify(literal)}) in ${file} is not a core key — add it to i18n-core-keys.json and translate it in every locale`,
+      );
+  }
+
+  // Extended ratchet.
+  const union = new Set();
+  for (const obj of data.values()) for (const k of Object.keys(obj)) union.add(k);
+  const perLocale = {};
+  for (const [loc, obj] of [...data.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+    const missing = [...union].filter((k) => !(k in obj)).sort();
+    perLocale[loc] = {
+      keys: Object.keys(obj).length,
+      coreMissing: coreKeys.filter((k) => !(k in obj)).length,
+      missingVsUnion: missing.length,
+      identical: Object.entries(obj).filter(([k, v]) => k === v).length,
+    };
+    const baseline = EXTENDED_BASELINE[loc];
+    if (baseline) {
+      const hash = missingHash(missing);
+      if (missing.length !== baseline.missing || hash !== baseline.hash) {
+        errors.push(
+          `${loc}.json: extended-tier missing set changed (baseline ${baseline.missing} keys/${baseline.hash}, ` +
+            `now ${missing.length} keys/${hash}). If keys were filled, lower EXTENDED_BASELINE.${loc} to ` +
+            `{ missing: ${missing.length}, hash: "${hash}" } in the same change; if a key was deleted or a new ` +
+            `key was added elsewhere, translate it instead of raising the baseline. ` +
+            `First missing: ${missing.slice(0, 5).map((k) => JSON.stringify(k)).join(", ")}`,
+        );
+      }
+    }
+  }
+
+  return {
+    errors,
+    stats: {
+      locales: locales.length,
+      defaultLocale,
+      files: data.size,
+      coreKeys: coreKeys.length,
+      unionKeys: union.size,
+      explicitLiterals: explicit.size,
+      perLocale,
+    },
+  };
+}
+
+function main() {
+  const { errors, stats } = checkI18n();
+  console.log(
+    `i18n: ${stats.locales} locales (${stats.defaultLocale} = identity, no file), ` +
+      `${stats.files} literal files, ${stats.coreKeys} core keys, ` +
+      `${stats.unionKeys} keys in union, ${stats.explicitLiterals} explicit translate() literals`,
+  );
+  console.log("locale  keys  core-missing  missing-vs-union  identical-to-english");
+  for (const [loc, s] of Object.entries(stats.perLocale)) {
+    console.log(
+      `${loc.padEnd(7)} ${String(s.keys).padStart(5)} ${String(s.coreMissing).padStart(13)} ` +
+        `${String(s.missingVsUnion).padStart(17)} ${String(s.identical).padStart(21)}`,
+    );
+  }
+  if (errors.length) {
+    console.error(`\ncheck-i18n FAILED (${errors.length} error(s)):`);
+    for (const e of errors) console.error(`  - ${e}`);
+    process.exit(1);
+  }
+  console.log("\ncheck-i18n OK: core complete in every locale; extended ratchet unchanged.");
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main();
+}

@@ -196,5 +196,21 @@
  "Use Antigravity IDE & GitHub Copilot → with ANY provider/model from 9Router": "Gamitin ang Antigravity IDE & GitHub Copilot → sa ANUMANG provider/model mula sa OpenProxy",
  "Antigravity/Copilot IDE request → DNS redirect to localhost:443 → MITM proxy intercepts → 9Router → response to Antigravity/Copilot": "Antigravity/Copilot IDE request → DNS redirect sa localhost:443 → MITM proxy intercepts → OpenProxy → response sa Antigravity/Copilot",
  "sk_9router (default)": "sk_openproxy (default)",
- "⚠️ MITM intercepts HTTPS traffic of IDE tools (Antigravity, GitHub Copilot, Kiro) via local CA to redirect requests to your providers. May violate ToS → account ban. Use at your own risk.": "⚠️ Hinaharang ng MITM ang HTTPS traffic ng mga IDE tool (Antigravity, GitHub Copilot, Kiro) sa pamamagitan ng lokal na CA upang i-redirect ang mga kahilingan sa iyong mga provider. Maaaring lumabag sa ToS → panganib ng pag-ban sa account. Gamitin sa sarili mong panganib."
+ "⚠️ MITM intercepts HTTPS traffic of IDE tools (Antigravity, GitHub Copilot, Kiro) via local CA to redirect requests to your providers. May violate ToS → account ban. Use at your own risk.": "⚠️ Hinaharang ng MITM ang HTTPS traffic ng mga IDE tool (Antigravity, GitHub Copilot, Kiro) sa pamamagitan ng lokal na CA upang i-redirect ang mga kahilingan sa iyong mga provider. Maaaring lumabag sa ToS → panganib ng pag-ban sa account. Gamitin sa sarili mong panganib.",
+ "Done": "Tapos na",
+ "Login via Browser": "Mag-login gamit ang browser",
+ "Browser profile": "Profile ng browser",
+ "New profile": "Bagong profile",
+ "Connection saved": "Na-save ang koneksyon",
+ "Login failed": "Nabigo ang pag-login",
+ "Failed to start login": "Hindi masimulan ang pag-login",
+ "Signed in as": "Naka-login bilang",
+ "Open Browser & Login": "Buksan ang browser at mag-login",
+ "New browser profile name (e.g. work, personal):": "Pangalan ng bagong profile ng browser (hal. work, personal):",
+ "Open a browser window, log in by hand — the cookie is captured automatically": "Magbukas ng window ng browser at mag-login nang mano-mano — awtomatikong nakukuha ang cookie",
+ "A browser window has opened — log in there, this page updates itself.": "Nagbukas ang window ng browser — mag-login doon, awtomatikong mag-a-update ang pahinang ito.",
+ "A Chrome window opens on a shared browser profile. Log in there — the session is captured automatically. One Google login in a profile makes every other provider a single “Continue with Google” click.": "Magbubukas ang window ng Chrome sa shared na profile ng browser. Mag-login doon — awtomatikong nakukuha ang session. Ang isang Google login sa profile ay ginagawang isang click na “Continue with Google” ang bawat ibang provider.",
+ "Opening browser window": "Binubuksan ang window ng browser",
+ "Waiting for you to log in": "Naghihintay na mag-login ka",
+ "Saving connection": "Sine-save ang koneksyon"
 }

@@ -196,5 +196,21 @@
  "Use Antigravity IDE & GitHub Copilot → with ANY provider/model from 9Router": "Gunakan Antigravity IDE & GitHub Copilot → dengan PENYEDIA/model APA PUN dari OpenProxy",
  "Antigravity/Copilot IDE request → DNS redirect to localhost:443 → MITM proxy intercepts → 9Router → response to Antigravity/Copilot": "Permintaan Antigravity/Copilot IDE → Pengalihan DNS ke localhost:443 → Proxy MITM mengintersep → OpenProxy → respons ke Antigravity/Copilot",
  "sk_9router (default)": "sk_openproxy (bawaan)",
- "⚠️ MITM intercepts HTTPS traffic of IDE tools (Antigravity, GitHub Copilot, Kiro) via local CA to redirect requests to your providers. May violate ToS → account ban. Use at your own risk.": "⚠️ MITM mencegat lalu lintas HTTPS alat IDE (Antigravity, GitHub Copilot, Kiro) melalui CA lokal untuk mengalihkan permintaan ke penyedia Anda. Mungkin melanggar ToS → risiko ban akun. Gunakan dengan risiko Anda sendiri."
+ "⚠️ MITM intercepts HTTPS traffic of IDE tools (Antigravity, GitHub Copilot, Kiro) via local CA to redirect requests to your providers. May violate ToS → account ban. Use at your own risk.": "⚠️ MITM mencegat lalu lintas HTTPS alat IDE (Antigravity, GitHub Copilot, Kiro) melalui CA lokal untuk mengalihkan permintaan ke penyedia Anda. Mungkin melanggar ToS → risiko ban akun. Gunakan dengan risiko Anda sendiri.",
+ "Done": "Selesai",
+ "Login via Browser": "Masuk melalui browser",
+ "Browser profile": "Profil browser",
+ "New profile": "Profil baru",
+ "Connection saved": "Koneksi tersimpan",
+ "Login failed": "Gagal masuk",
+ "Failed to start login": "Gagal memulai proses masuk",
+ "Signed in as": "Masuk sebagai",
+ "Open Browser & Login": "Buka browser & masuk",
+ "New browser profile name (e.g. work, personal):": "Nama profil browser baru (mis. work, personal):",
+ "Open a browser window, log in by hand — the cookie is captured automatically": "Buka jendela browser dan masuk secara manual — cookie ditangkap secara otomatis",
+ "A browser window has opened — log in there, this page updates itself.": "Jendela browser telah terbuka — masuk di sana, halaman ini memperbarui dirinya sendiri.",
+ "A Chrome window opens on a shared browser profile. Log in there — the session is captured automatically. One Google login in a profile makes every other provider a single “Continue with Google” click.": "Jendela Chrome terbuka pada profil browser bersama. Masuk di sana — sesi ditangkap secara otomatis. Satu kali masuk Google dalam profil membuat setiap penyedia lain menjadi satu klik “Continue with Google”.",
+ "Opening browser window": "Membuka jendela browser",
+ "Waiting for you to log in": "Menunggu Anda masuk",
+ "Saving connection": "Menyimpan koneksi"
 }

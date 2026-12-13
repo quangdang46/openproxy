@@ -196,5 +196,21 @@
  "Use Antigravity IDE & GitHub Copilot → with ANY provider/model from 9Router": "Brug Antigravity IDE & GitHub Copilot → med ENHVER udbyder/model fra OpenProxy",
  "Antigravity/Copilot IDE request → DNS redirect to localhost:443 → MITM proxy intercepts → 9Router → response to Antigravity/Copilot": "Antigravity/Copilot IDE-anmodning → DNS-omdirigering til localhost:443 → MITM-proxy aflytter → OpenProxy → svar til Antigravity/Copilot",
  "sk_9router (default)": "sk_openproxy (standard)",
- "⚠️ MITM intercepts HTTPS traffic of IDE tools (Antigravity, GitHub Copilot, Kiro) via local CA to redirect requests to your providers. May violate ToS → account ban. Use at your own risk.": "⚠️ MITM opfanger HTTPS-trafik fra IDE-værktøjer (Antigravity, GitHub Copilot, Kiro) via lokal CA for at omdirigere anmodninger til dine udbydere. Kan overtræde ToS → risiko for kontoforbud. Brug på eget ansvar."
+ "⚠️ MITM intercepts HTTPS traffic of IDE tools (Antigravity, GitHub Copilot, Kiro) via local CA to redirect requests to your providers. May violate ToS → account ban. Use at your own risk.": "⚠️ MITM opfanger HTTPS-trafik fra IDE-værktøjer (Antigravity, GitHub Copilot, Kiro) via lokal CA for at omdirigere anmodninger til dine udbydere. Kan overtræde ToS → risiko for kontoforbud. Brug på eget ansvar.",
+ "Done": "Færdig",
+ "Login via Browser": "Log ind via browser",
+ "Browser profile": "Browserprofil",
+ "New profile": "Ny profil",
+ "Connection saved": "Forbindelse gemt",
+ "Login failed": "Login mislykkedes",
+ "Failed to start login": "Kunne ikke starte login",
+ "Signed in as": "Logget ind som",
+ "Open Browser & Login": "Åbn browser og log ind",
+ "New browser profile name (e.g. work, personal):": "Navn på ny browserprofil (f.eks. work, personal):",
+ "Open a browser window, log in by hand — the cookie is captured automatically": "Åbn et browservindue og log ind manuelt — cookien indfanges automatisk",
+ "A browser window has opened — log in there, this page updates itself.": "Et browservindue er åbnet — log ind der, denne side opdaterer sig selv.",
+ "A Chrome window opens on a shared browser profile. Log in there — the session is captured automatically. One Google login in a profile makes every other provider a single “Continue with Google” click.": "Et Chrome-vindue åbnes på en delt browserprofil. Log ind der — sessionen indfanges automatisk. Ét Google-login i en profil gør hver anden udbyder til et enkelt klik på “Continue with Google”.",
+ "Opening browser window": "Åbner browservindue",
+ "Waiting for you to log in": "Venter på, at du logger ind",
+ "Saving connection": "Gemmer forbindelse"
 }

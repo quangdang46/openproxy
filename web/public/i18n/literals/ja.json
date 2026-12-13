@@ -196,5 +196,21 @@
  "Use Antigravity IDE & GitHub Copilot → with ANY provider/model from 9Router": "Antigravity IDE & GitHub Copilot → OpenProxy の任意のプロバイダー/モデルを使用",
  "Antigravity/Copilot IDE request → DNS redirect to localhost:443 → MITM proxy intercepts → 9Router → response to Antigravity/Copilot": "Antigravity/Copilot IDE リクエスト → localhost:443 への DNS リダイレクト → MITM プロキシが傍受 → OpenProxy → Antigravity/Copilot への応答",
  "sk_9router (default)": "sk_openproxy（デフォルト）",
- "⚠️ MITM intercepts HTTPS traffic of IDE tools (Antigravity, GitHub Copilot, Kiro) via local CA to redirect requests to your providers. May violate ToS → account ban. Use at your own risk.": "⚠️ MITMはローカルCAを介してIDEツール (Antigravity, GitHub Copilot, Kiro) のHTTPSトラフィックを傍受し、リクエストをプロバイダーにリダイレクトします。ToS違反の可能性 → アカウントBANリスク。自己責任でご使用ください。"
+ "⚠️ MITM intercepts HTTPS traffic of IDE tools (Antigravity, GitHub Copilot, Kiro) via local CA to redirect requests to your providers. May violate ToS → account ban. Use at your own risk.": "⚠️ MITMはローカルCAを介してIDEツール (Antigravity, GitHub Copilot, Kiro) のHTTPSトラフィックを傍受し、リクエストをプロバイダーにリダイレクトします。ToS違反の可能性 → アカウントBANリスク。自己責任でご使用ください。",
+ "Done": "完了",
+ "Login via Browser": "ブラウザでログイン",
+ "Browser profile": "ブラウザプロファイル",
+ "New profile": "新しいプロファイル",
+ "Connection saved": "接続を保存しました",
+ "Login failed": "ログインに失敗しました",
+ "Failed to start login": "ログインを開始できませんでした",
+ "Signed in as": "ログイン中：",
+ "Open Browser & Login": "ブラウザを開いてログイン",
+ "New browser profile name (e.g. work, personal):": "新しいブラウザプロファイル名（例: work、personal）:",
+ "Open a browser window, log in by hand — the cookie is captured automatically": "ブラウザウィンドウを開いて手動でログイン — cookieは自動的に取得されます",
+ "A browser window has opened — log in there, this page updates itself.": "ブラウザウィンドウが開きました — そこでログインしてください。このページは自動的に更新されます。",
+ "A Chrome window opens on a shared browser profile. Log in there — the session is captured automatically. One Google login in a profile makes every other provider a single “Continue with Google” click.": "共有ブラウザプロファイルでChromeウィンドウが開きます。そこでログインしてください — セッションは自動的に取得されます。プロファイルで一度Googleにログインすれば、他のプロバイダーは「Continue with Google」を1回クリックするだけです。",
+ "Opening browser window": "ブラウザウィンドウを開いています",
+ "Waiting for you to log in": "ログインを待っています",
+ "Saving connection": "接続を保存しています"
 }

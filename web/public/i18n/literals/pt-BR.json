@@ -988,5 +988,20 @@
  "not installed": "não instalado",
  "sk_9router (default)": "sk_openproxy (padrão)",
  "tree-sitter AST compression for code responses": "Compressão AST tree-sitter para respostas de código",
- "⚠️ MITM intercepts HTTPS traffic of IDE tools (Antigravity, GitHub Copilot, Kiro) via local CA to redirect requests to your providers. May violate ToS → account ban. Use at your own risk.": "⚠️ MITM intercepta tráfego HTTPS de ferramentas IDE (Antigravity, GitHub Copilot, Kiro) via CA local para redirecionar solicitações aos seus provedores. Pode violar ToS → risco de banimento de conta. Use por sua conta e risco."
+ "⚠️ MITM intercepts HTTPS traffic of IDE tools (Antigravity, GitHub Copilot, Kiro) via local CA to redirect requests to your providers. May violate ToS → account ban. Use at your own risk.": "⚠️ MITM intercepta tráfego HTTPS de ferramentas IDE (Antigravity, GitHub Copilot, Kiro) via CA local para redirecionar solicitações aos seus provedores. Pode violar ToS → risco de banimento de conta. Use por sua conta e risco.",
+ "Login via Browser": "Entrar pelo navegador",
+ "Browser profile": "Perfil do navegador",
+ "New profile": "Novo perfil",
+ "Connection saved": "Conexão salva",
+ "Login failed": "Falha no login",
+ "Failed to start login": "Não foi possível iniciar o login",
+ "Signed in as": "Conectado como",
+ "Open Browser & Login": "Abrir navegador e entrar",
+ "New browser profile name (e.g. work, personal):": "Nome do novo perfil do navegador (ex.: work, personal):",
+ "Open a browser window, log in by hand — the cookie is captured automatically": "Abra uma janela do navegador e entre manualmente — o cookie é capturado automaticamente",
+ "A browser window has opened — log in there, this page updates itself.": "Uma janela do navegador foi aberta — entre lá, esta página se atualiza sozinha.",
+ "A Chrome window opens on a shared browser profile. Log in there — the session is captured automatically. One Google login in a profile makes every other provider a single “Continue with Google” click.": "Uma janela do Chrome abre em um perfil de navegador compartilhado. Entre lá — a sessão é capturada automaticamente. Um login do Google em um perfil torna cada outro provedor um único clique em “Continue with Google”.",
+ "Opening browser window": "Abrindo a janela do navegador",
+ "Waiting for you to log in": "Aguardando seu login",
+ "Saving connection": "Salvando a conexão"
 }

@@ -196,5 +196,21 @@
  "Use Antigravity IDE & GitHub Copilot → with ANY provider/model from 9Router": "Χρησιμοποιήστε Antigravity IDE & GitHub Copilot → με ΟΠΟΙΟΝΔΗΠΟΤΕ πάροχο/μοντέλο από OpenProxy",
  "Antigravity/Copilot IDE request → DNS redirect to localhost:443 → MITM proxy intercepts → 9Router → response to Antigravity/Copilot": "Αίτημα Antigravity/Copilot IDE → Ανακατεύθυνση DNS στο localhost:443 → Ο διακομιστής μεσολάβησης MITM παρεμβαίνει → OpenProxy → απάντηση στο Antigravity/Copilot",
  "sk_9router (default)": "sk_openproxy (προεπιλεγμένο)",
- "⚠️ MITM intercepts HTTPS traffic of IDE tools (Antigravity, GitHub Copilot, Kiro) via local CA to redirect requests to your providers. May violate ToS → account ban. Use at your own risk.": "⚠️ Το MITM υποκλέπτει την κίνηση HTTPS των εργαλείων IDE (Antigravity, GitHub Copilot, Kiro) μέσω τοπικού CA για ανακατεύθυνση αιτημάτων στους παρόχους σας. Μπορεί να παραβιάσει τους ToS → κίνδυνος αποκλεισμού λογαριασμού. Χρήση με δική σας ευθύνη."
+ "⚠️ MITM intercepts HTTPS traffic of IDE tools (Antigravity, GitHub Copilot, Kiro) via local CA to redirect requests to your providers. May violate ToS → account ban. Use at your own risk.": "⚠️ Το MITM υποκλέπτει την κίνηση HTTPS των εργαλείων IDE (Antigravity, GitHub Copilot, Kiro) μέσω τοπικού CA για ανακατεύθυνση αιτημάτων στους παρόχους σας. Μπορεί να παραβιάσει τους ToS → κίνδυνος αποκλεισμού λογαριασμού. Χρήση με δική σας ευθύνη.",
+ "Done": "Τέλος",
+ "Login via Browser": "Σύνδεση μέσω προγράμματος περιήγησης",
+ "Browser profile": "Προφίλ προγράμματος περιήγησης",
+ "New profile": "Νέο προφίλ",
+ "Connection saved": "Η σύνδεση αποθηκεύτηκε",
+ "Login failed": "Η σύνδεση απέτυχε",
+ "Failed to start login": "Δεν ήταν δυνατή η έναρξη σύνδεσης",
+ "Signed in as": "Συνδεδεμένος ως",
+ "Open Browser & Login": "Άνοιγμα προγράμματος περιήγησης και σύνδεση",
+ "New browser profile name (e.g. work, personal):": "Όνομα νέου προφίλ προγράμματος περιήγησης (π.χ. work, personal):",
+ "Open a browser window, log in by hand — the cookie is captured automatically": "Ανοίξτε ένα παράθυρο προγράμματος περιήγησης και συνδεθείτε χειροκίνητα — το cookie καταγράφεται αυτόματα",
+ "A browser window has opened — log in there, this page updates itself.": "Άνοιξε ένα παράθυρο προγράμματος περιήγησης — συνδεθείτε εκεί, αυτή η σελίδα ενημερώνεται μόνη της.",
+ "A Chrome window opens on a shared browser profile. Log in there — the session is captured automatically. One Google login in a profile makes every other provider a single “Continue with Google” click.": "Ένα παράθυρο Chrome ανοίγει σε κοινόχρηστο προφίλ προγράμματος περιήγησης. Συνδεθείτε εκεί — η περίοδος σύνδεσης καταγράφεται αυτόματα. Μία σύνδεση Google σε ένα προφίλ κάνει κάθε άλλον πάροχο ένα μόνο κλικ στο «Continue with Google».",
+ "Opening browser window": "Άνοιγμα παραθύρου προγράμματος περιήγησης",
+ "Waiting for you to log in": "Αναμονή για τη σύνδεσή σας",
+ "Saving connection": "Αποθήκευση σύνδεσης"
 }

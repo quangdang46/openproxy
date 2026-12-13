@@ -196,5 +196,21 @@
  "Use Antigravity IDE & GitHub Copilot → with ANY provider/model from 9Router": "השתמש ב-Antigravity IDE ו-GitHub Copilot → עם כל ספק/מודל מ-OpenProxy",
  "Antigravity/Copilot IDE request → DNS redirect to localhost:443 → MITM proxy intercepts → 9Router → response to Antigravity/Copilot": "בקשת Antigravity/Copilot IDE → הפניה DNS ל-localhost:443 → פרוקסי MITM חוטף → OpenProxy → תגובה ל-Antigravity/Copilot",
  "sk_9router (default)": "sk_openproxy (ברירת מחדל)",
- "⚠️ MITM intercepts HTTPS traffic of IDE tools (Antigravity, GitHub Copilot, Kiro) via local CA to redirect requests to your providers. May violate ToS → account ban. Use at your own risk.": "⚠️ MITM יירוט תעבורת HTTPS של כלי IDE (Antigravity, GitHub Copilot, Kiro) באמצעות CA מקומי כדי להפנות בקשות לספקים שלך. עלול להפר את תנאי השירות → סיכון חסימת חשבון. השימוש על אחריותך."
+ "⚠️ MITM intercepts HTTPS traffic of IDE tools (Antigravity, GitHub Copilot, Kiro) via local CA to redirect requests to your providers. May violate ToS → account ban. Use at your own risk.": "⚠️ MITM יירוט תעבורת HTTPS של כלי IDE (Antigravity, GitHub Copilot, Kiro) באמצעות CA מקומי כדי להפנות בקשות לספקים שלך. עלול להפר את תנאי השירות → סיכון חסימת חשבון. השימוש על אחריותך.",
+ "Done": "סיום",
+ "Login via Browser": "התחברות דרך הדפדפן",
+ "Browser profile": "פרופיל דפדפן",
+ "New profile": "פרופיל חדש",
+ "Connection saved": "החיבור נשמר",
+ "Login failed": "ההתחברות נכשלה",
+ "Failed to start login": "לא ניתן להתחיל התחברות",
+ "Signed in as": "מחובר כ־",
+ "Open Browser & Login": "פתיחת דפדפן והתחברות",
+ "New browser profile name (e.g. work, personal):": "שם פרופיל דפדפן חדש (למשל work, personal):",
+ "Open a browser window, log in by hand — the cookie is captured automatically": "פתחו חלון דפדפן והתחברו ידנית — קובץ ה-cookie נתפס אוטומטית",
+ "A browser window has opened — log in there, this page updates itself.": "נפתח חלון דפדפן — התחברו שם, הדף הזה יתעדכן בעצמו.",
+ "A Chrome window opens on a shared browser profile. Log in there — the session is captured automatically. One Google login in a profile makes every other provider a single “Continue with Google” click.": "חלון Chrome נפתח בפרופיל דפדפן משותף. התחברו שם — ההפעלה נתפסת אוטומטית. התחברות אחת ל-Google בפרופיל הופכת כל ספק אחר ללחיצה אחת על ״Continue with Google״.",
+ "Opening browser window": "פתיחת חלון דפדפן",
+ "Waiting for you to log in": "ממתין להתחברות שלך",
+ "Saving connection": "שמירת חיבור"
 }

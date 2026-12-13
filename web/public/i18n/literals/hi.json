@@ -196,5 +196,21 @@
  "Use Antigravity IDE & GitHub Copilot → with ANY provider/model from 9Router": "Antigravity IDE और GitHub Copilot का उपयोग करें → OpenProxy से किसी भी प्रदाता/मॉडल के साथ",
  "Antigravity/Copilot IDE request → DNS redirect to localhost:443 → MITM proxy intercepts → 9Router → response to Antigravity/Copilot": "Antigravity/Copilot IDE अनुरोध → DNS को localhost:443 में पुनर्निर्देशित करें → MITM प्रॉक्सी इंटरसेप्ट करता है → OpenProxy → Antigravity/Copilot को प्रतिक्रिया",
  "sk_9router (default)": "sk_openproxy (डिफ़ॉल्ट)",
- "⚠️ MITM intercepts HTTPS traffic of IDE tools (Antigravity, GitHub Copilot, Kiro) via local CA to redirect requests to your providers. May violate ToS → account ban. Use at your own risk.": "⚠️ MITM स्थानीय CA के माध्यम से IDE टूल्स (Antigravity, GitHub Copilot, Kiro) के HTTPS ट्रैफिक को इंटरसेप्ट करता है ताकि अनुरोधों को आपके प्रदाताओं पर पुनर्निर्देशित किया जा सके। ToS का उल्लंघन हो सकता है → खाता बैन का जोखिम। अपने जोखिम पर उपयोग करें।"
+ "⚠️ MITM intercepts HTTPS traffic of IDE tools (Antigravity, GitHub Copilot, Kiro) via local CA to redirect requests to your providers. May violate ToS → account ban. Use at your own risk.": "⚠️ MITM स्थानीय CA के माध्यम से IDE टूल्स (Antigravity, GitHub Copilot, Kiro) के HTTPS ट्रैफिक को इंटरसेप्ट करता है ताकि अनुरोधों को आपके प्रदाताओं पर पुनर्निर्देशित किया जा सके। ToS का उल्लंघन हो सकता है → खाता बैन का जोखिम। अपने जोखिम पर उपयोग करें।",
+ "Done": "हो गया",
+ "Login via Browser": "ब्राउज़र से लॉगिन करें",
+ "Browser profile": "ब्राउज़र प्रोफ़ाइल",
+ "New profile": "नई प्रोफ़ाइल",
+ "Connection saved": "कनेक्शन सहेजा गया",
+ "Login failed": "लॉगिन विफल रहा",
+ "Failed to start login": "लॉगिन शुरू नहीं हो सका",
+ "Signed in as": "इस रूप में लॉगिन किया गया:",
+ "Open Browser & Login": "ब्राउज़र खोलें और लॉगिन करें",
+ "New browser profile name (e.g. work, personal):": "नई ब्राउज़र प्रोफ़ाइल का नाम (जैसे work, personal):",
+ "Open a browser window, log in by hand — the cookie is captured automatically": "ब्राउज़र विंडो खोलें और स्वयं लॉगिन करें — कुकी स्वचालित रूप से कैप्चर हो जाती है",
+ "A browser window has opened — log in there, this page updates itself.": "एक ब्राउज़र विंडो खुल गई है — वहाँ लॉगिन करें, यह पेज स्वयं अपडेट हो जाएगा।",
+ "A Chrome window opens on a shared browser profile. Log in there — the session is captured automatically. One Google login in a profile makes every other provider a single “Continue with Google” click.": "साझा ब्राउज़र प्रोफ़ाइल पर Chrome विंडो खुलती है। वहाँ लॉगिन करें — सत्र स्वचालित रूप से कैप्चर हो जाता है। प्रोफ़ाइल में एक Google लॉगिन हर अन्य प्रदाता को “Continue with Google” के एक क्लिक में बदल देता है।",
+ "Opening browser window": "ब्राउज़र विंडो खोली जा रही है",
+ "Waiting for you to log in": "आपके लॉगिन की प्रतीक्षा है",
+ "Saving connection": "कनेक्शन सहेजा जा रहा है"
 }

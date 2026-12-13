@@ -196,5 +196,21 @@
  "Use Antigravity IDE & GitHub Copilot → with ANY provider/model from 9Router": "Käytä Antigravity IDE:tä ja GitHub Copilot:ia → minkä tahansa palveluntarjoajan/mallin kanssa OpenProxyista",
  "Antigravity/Copilot IDE request → DNS redirect to localhost:443 → MITM proxy intercepts → 9Router → response to Antigravity/Copilot": "Antigravity/Copilot IDE-pyyntö → DNS-uudelleenohjaus localhost:443:iin → MITM-välityspalvelin sieppaa → OpenProxy → vastaus Antigravity/Copilot:ille",
  "sk_9router (default)": "sk_openproxy (oletus)",
- "⚠️ MITM intercepts HTTPS traffic of IDE tools (Antigravity, GitHub Copilot, Kiro) via local CA to redirect requests to your providers. May violate ToS → account ban. Use at your own risk.": "⚠️ MITM sieppaa IDE-työkalujen (Antigravity, GitHub Copilot, Kiro) HTTPS-liikennettä paikallisen CA:n kautta uudelleenohjatakseen pyyntöjä palveluntarjoajillesi. Voi rikkoa ToS:ää → tilin estoriski. Käyttö omalla vastuulla."
+ "⚠️ MITM intercepts HTTPS traffic of IDE tools (Antigravity, GitHub Copilot, Kiro) via local CA to redirect requests to your providers. May violate ToS → account ban. Use at your own risk.": "⚠️ MITM sieppaa IDE-työkalujen (Antigravity, GitHub Copilot, Kiro) HTTPS-liikennettä paikallisen CA:n kautta uudelleenohjatakseen pyyntöjä palveluntarjoajillesi. Voi rikkoa ToS:ää → tilin estoriski. Käyttö omalla vastuulla.",
+ "Done": "Valmis",
+ "Login via Browser": "Kirjaudu selaimen kautta",
+ "Browser profile": "Selainprofiili",
+ "New profile": "Uusi profiili",
+ "Connection saved": "Yhteys tallennettu",
+ "Login failed": "Kirjautuminen epäonnistui",
+ "Failed to start login": "Kirjautumista ei voitu aloittaa",
+ "Signed in as": "Kirjautunut nimellä",
+ "Open Browser & Login": "Avaa selain ja kirjaudu",
+ "New browser profile name (e.g. work, personal):": "Uuden selainprofiilin nimi (esim. work, personal):",
+ "Open a browser window, log in by hand — the cookie is captured automatically": "Avaa selainikkuna ja kirjaudu manuaalisesti — eväste tallennetaan automaattisesti",
+ "A browser window has opened — log in there, this page updates itself.": "Selainikkuna on avautunut — kirjaudu siellä, tämä sivu päivittyy itsestään.",
+ "A Chrome window opens on a shared browser profile. Log in there — the session is captured automatically. One Google login in a profile makes every other provider a single “Continue with Google” click.": "Chrome-ikkuna avautuu jaettuun selainprofiiliin. Kirjaudu siellä — istunto tallennetaan automaattisesti. Yksi Google-kirjautuminen profiilissa tekee jokaisesta muusta palveluntarjoajasta yhden ”Continue with Google” -klikkauksen.",
+ "Opening browser window": "Avataan selainikkunaa",
+ "Waiting for you to log in": "Odotetaan kirjautumistasi",
+ "Saving connection": "Tallennetaan yhteyttä"
 }

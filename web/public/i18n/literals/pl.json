@@ -196,5 +196,21 @@
  "Use Antigravity IDE & GitHub Copilot → with ANY provider/model from 9Router": "Użyj Antigravity IDE i GitHub Copilot → z DOWOLNYM dostawcą/modelem z OpenProxy",
  "Antigravity/Copilot IDE request → DNS redirect to localhost:443 → MITM proxy intercepts → 9Router → response to Antigravity/Copilot": "Żądanie Antigravity/Copilot IDE → Przekierowanie DNS na localhost:443 → Serwer proxy MITM przechwytuje → OpenProxy → odpowiedź do Antigravity/Copilot",
  "sk_9router (default)": "sk_openproxy (domyślnie)",
- "⚠️ MITM intercepts HTTPS traffic of IDE tools (Antigravity, GitHub Copilot, Kiro) via local CA to redirect requests to your providers. May violate ToS → account ban. Use at your own risk.": "⚠️ MITM przechwytuje ruch HTTPS narzędzi IDE (Antigravity, GitHub Copilot, Kiro) przez lokalne CA, aby przekierować żądania do twoich dostawców. Może naruszyć ToS → ryzyko zbanowania konta. Używaj na własne ryzyko."
+ "⚠️ MITM intercepts HTTPS traffic of IDE tools (Antigravity, GitHub Copilot, Kiro) via local CA to redirect requests to your providers. May violate ToS → account ban. Use at your own risk.": "⚠️ MITM przechwytuje ruch HTTPS narzędzi IDE (Antigravity, GitHub Copilot, Kiro) przez lokalne CA, aby przekierować żądania do twoich dostawców. Może naruszyć ToS → ryzyko zbanowania konta. Używaj na własne ryzyko.",
+ "Done": "Gotowe",
+ "Login via Browser": "Zaloguj się przez przeglądarkę",
+ "Browser profile": "Profil przeglądarki",
+ "New profile": "Nowy profil",
+ "Connection saved": "Połączenie zapisane",
+ "Login failed": "Logowanie nie powiodło się",
+ "Failed to start login": "Nie udało się rozpocząć logowania",
+ "Signed in as": "Zalogowano jako",
+ "Open Browser & Login": "Otwórz przeglądarkę i zaloguj się",
+ "New browser profile name (e.g. work, personal):": "Nazwa nowego profilu przeglądarki (np. work, personal):",
+ "Open a browser window, log in by hand — the cookie is captured automatically": "Otwórz okno przeglądarki i zaloguj się ręcznie — plik cookie zostanie przechwycony automatycznie",
+ "A browser window has opened — log in there, this page updates itself.": "Otwarto okno przeglądarki — zaloguj się tam, ta strona zaktualizuje się sama.",
+ "A Chrome window opens on a shared browser profile. Log in there — the session is captured automatically. One Google login in a profile makes every other provider a single “Continue with Google” click.": "Okno Chrome otwiera się na wspólnym profilu przeglądarki. Zaloguj się tam — sesja zostanie przechwycona automatycznie. Jedno logowanie Google w profilu sprawia, że każdy inny dostawca to jedno kliknięcie „Continue with Google”.",
+ "Opening browser window": "Otwieranie okna przeglądarki",
+ "Waiting for you to log in": "Oczekiwanie na zalogowanie",
+ "Saving connection": "Zapisywanie połączenia"
 }

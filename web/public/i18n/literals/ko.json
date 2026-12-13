@@ -196,5 +196,21 @@
  "Use Antigravity IDE & GitHub Copilot → with ANY provider/model from 9Router": "Antigravity IDE 및 GitHub Copilot 사용 → OpenProxy의 모든 제공자/모델과 함께",
  "Antigravity/Copilot IDE request → DNS redirect to localhost:443 → MITM proxy intercepts → 9Router → response to Antigravity/Copilot": "Antigravity/Copilot IDE 요청 → localhost:443로 DNS 리디렉션 → MITM 프록시가 가로챔 → OpenProxy → Antigravity/Copilot으로 응답",
  "sk_9router (default)": "sk_openproxy (기본값)",
- "⚠️ MITM intercepts HTTPS traffic of IDE tools (Antigravity, GitHub Copilot, Kiro) via local CA to redirect requests to your providers. May violate ToS → account ban. Use at your own risk.": "⚠️ MITM은 로컬 CA를 통해 IDE 도구(Antigravity, GitHub Copilot, Kiro)의 HTTPS 트래픽을 가로채 요청을 공급자로 리다이렉트합니다. ToS 위반 가능성 → 계정 차단 위험. 사용에 대한 책임은 본인에게 있습니다."
+ "⚠️ MITM intercepts HTTPS traffic of IDE tools (Antigravity, GitHub Copilot, Kiro) via local CA to redirect requests to your providers. May violate ToS → account ban. Use at your own risk.": "⚠️ MITM은 로컬 CA를 통해 IDE 도구(Antigravity, GitHub Copilot, Kiro)의 HTTPS 트래픽을 가로채 요청을 공급자로 리다이렉트합니다. ToS 위반 가능성 → 계정 차단 위험. 사용에 대한 책임은 본인에게 있습니다.",
+ "Done": "완료",
+ "Login via Browser": "브라우저로 로그인",
+ "Browser profile": "브라우저 프로필",
+ "New profile": "새 프로필",
+ "Connection saved": "연결이 저장되었습니다",
+ "Login failed": "로그인에 실패했습니다",
+ "Failed to start login": "로그인을 시작하지 못했습니다",
+ "Signed in as": "로그인 계정:",
+ "Open Browser & Login": "브라우저 열고 로그인",
+ "New browser profile name (e.g. work, personal):": "새 브라우저 프로필 이름(예: work, personal):",
+ "Open a browser window, log in by hand — the cookie is captured automatically": "브라우저 창을 열고 직접 로그인하세요 — 쿠키는 자동으로 캡처됩니다",
+ "A browser window has opened — log in there, this page updates itself.": "브라우저 창이 열렸습니다 — 거기서 로그인하면 이 페이지가 자동으로 업데이트됩니다.",
+ "A Chrome window opens on a shared browser profile. Log in there — the session is captured automatically. One Google login in a profile makes every other provider a single “Continue with Google” click.": "공유 브라우저 프로필에서 Chrome 창이 열립니다. 거기서 로그인하세요 — 세션이 자동으로 캡처됩니다. 프로필에서 Google에 한 번 로그인하면 다른 모든 제공업체는 “Continue with Google” 한 번 클릭으로 이용할 수 있습니다.",
+ "Opening browser window": "브라우저 창 여는 중",
+ "Waiting for you to log in": "로그인 대기 중",
+ "Saving connection": "연결 저장 중"
 }

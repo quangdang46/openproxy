@@ -196,5 +196,21 @@
  "Use Antigravity IDE & GitHub Copilot → with ANY provider/model from 9Router": "Antigravity IDE এবং GitHub Copilot ব্যবহার করুন → OpenProxy থেকে যেকোনো সরবরাহকারী/মডেলের সাথে",
  "Antigravity/Copilot IDE request → DNS redirect to localhost:443 → MITM proxy intercepts → 9Router → response to Antigravity/Copilot": "Antigravity/Copilot IDE অনুরোধ → DNS কে localhost:443 তে রিডিরেক্ট করুন → MITM প্রক্সি ইন্টারসেপ্ট করে → OpenProxy → Antigravity/Copilot এ প্রতিক্রিয়া",
  "sk_9router (default)": "sk_openproxy (ডিফল্ট)",
- "⚠️ MITM intercepts HTTPS traffic of IDE tools (Antigravity, GitHub Copilot, Kiro) via local CA to redirect requests to your providers. May violate ToS → account ban. Use at your own risk.": "⚠️ MITM স্থানীয় CA এর মাধ্যমে IDE টুলগুলির (Antigravity, GitHub Copilot, Kiro) HTTPS ট্রাফিক ইন্টারসেপ্ট করে আপনার প্রদানকারীদের কাছে অনুরোধ পুনঃনির্দেশ করতে। ToS লঙ্ঘন করতে পারে → অ্যাকাউন্ট নিষিদ্ধ ঝুঁকি। নিজের ঝুঁকিতে ব্যবহার করুন।"
+ "⚠️ MITM intercepts HTTPS traffic of IDE tools (Antigravity, GitHub Copilot, Kiro) via local CA to redirect requests to your providers. May violate ToS → account ban. Use at your own risk.": "⚠️ MITM স্থানীয় CA এর মাধ্যমে IDE টুলগুলির (Antigravity, GitHub Copilot, Kiro) HTTPS ট্রাফিক ইন্টারসেপ্ট করে আপনার প্রদানকারীদের কাছে অনুরোধ পুনঃনির্দেশ করতে। ToS লঙ্ঘন করতে পারে → অ্যাকাউন্ট নিষিদ্ধ ঝুঁকি। নিজের ঝুঁকিতে ব্যবহার করুন।",
+ "Done": "সম্পন্ন",
+ "Login via Browser": "ব্রাউজারের মাধ্যমে লগইন",
+ "Browser profile": "ব্রাউজার প্রোফাইল",
+ "New profile": "নতুন প্রোফাইল",
+ "Connection saved": "সংযোগ সংরক্ষিত হয়েছে",
+ "Login failed": "লগইন ব্যর্থ হয়েছে",
+ "Failed to start login": "লগইন শুরু করা যায়নি",
+ "Signed in as": "লগইন করা হয়েছে এই হিসেবে:",
+ "Open Browser & Login": "ব্রাউজার খুলুন এবং লগইন করুন",
+ "New browser profile name (e.g. work, personal):": "নতুন ব্রাউজার প্রোফাইলের নাম (যেমন work, personal):",
+ "Open a browser window, log in by hand — the cookie is captured automatically": "একটি ব্রাউজার উইন্ডো খুলুন এবং নিজে লগইন করুন — কুকি স্বয়ংক্রিয়ভাবে ধরা হয়",
+ "A browser window has opened — log in there, this page updates itself.": "একটি ব্রাউজার উইন্ডো খুলেছে — সেখানে লগইন করুন, এই পৃষ্ঠাটি নিজে থেকে আপডেট হবে।",
+ "A Chrome window opens on a shared browser profile. Log in there — the session is captured automatically. One Google login in a profile makes every other provider a single “Continue with Google” click.": "একটি শেয়ার করা ব্রাউজার প্রোফাইলে Chrome উইন্ডো খোলে। সেখানে লগইন করুন — সেশন স্বয়ংক্রিয়ভাবে ধরা হয়। প্রোফাইলে একবার Google লগইন করলে অন্য প্রতিটি প্রদানকারী “Continue with Google”-এ এক ক্লিকেই হয়ে যায়।",
+ "Opening browser window": "ব্রাউজার উইন্ডো খোলা হচ্ছে",
+ "Waiting for you to log in": "আপনার লগইনের অপেক্ষায়",
+ "Saving connection": "সংযোগ সংরক্ষণ করা হচ্ছে"
 }

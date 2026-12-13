@@ -196,5 +196,21 @@
  "Use Antigravity IDE & GitHub Copilot → with ANY provider/model from 9Router": "Antigravity IDE & GitHub Copilot kullanın → OpenProxy'dan HERHANGİ bir sağlayıcı/model ile",
  "Antigravity/Copilot IDE request → DNS redirect to localhost:443 → MITM proxy intercepts → 9Router → response to Antigravity/Copilot": "Antigravity/Copilot IDE isteği → DNS'i localhost:443'e yönlendir → MITM proxy yakalar → OpenProxy → Antigravity/Copilot'a yanıt",
  "sk_9router (default)": "sk_openproxy (varsayılan)",
- "⚠️ MITM intercepts HTTPS traffic of IDE tools (Antigravity, GitHub Copilot, Kiro) via local CA to redirect requests to your providers. May violate ToS → account ban. Use at your own risk.": "⚠️ MITM, isteklerinizi sağlayıcılarınıza yönlendirmek için yerel CA aracılığıyla IDE araçlarının (Antigravity, GitHub Copilot, Kiro) HTTPS trafiğini engeller. ToS'u ihlal edebilir → hesap yasaklama riski. Kendi sorumluluğunuzda kullanın."
+ "⚠️ MITM intercepts HTTPS traffic of IDE tools (Antigravity, GitHub Copilot, Kiro) via local CA to redirect requests to your providers. May violate ToS → account ban. Use at your own risk.": "⚠️ MITM, isteklerinizi sağlayıcılarınıza yönlendirmek için yerel CA aracılığıyla IDE araçlarının (Antigravity, GitHub Copilot, Kiro) HTTPS trafiğini engeller. ToS'u ihlal edebilir → hesap yasaklama riski. Kendi sorumluluğunuzda kullanın.",
+ "Done": "Bitti",
+ "Login via Browser": "Tarayıcıyla giriş yap",
+ "Browser profile": "Tarayıcı profili",
+ "New profile": "Yeni profil",
+ "Connection saved": "Bağlantı kaydedildi",
+ "Login failed": "Giriş başarısız",
+ "Failed to start login": "Giriş başlatılamadı",
+ "Signed in as": "Giriş yapılan hesap:",
+ "Open Browser & Login": "Tarayıcıyı aç ve giriş yap",
+ "New browser profile name (e.g. work, personal):": "Yeni tarayıcı profili adı (örn. work, personal):",
+ "Open a browser window, log in by hand — the cookie is captured automatically": "Bir tarayıcı penceresi açın ve elle giriş yapın — çerez otomatik olarak yakalanır",
+ "A browser window has opened — log in there, this page updates itself.": "Bir tarayıcı penceresi açıldı — orada giriş yapın, bu sayfa kendini günceller.",
+ "A Chrome window opens on a shared browser profile. Log in there — the session is captured automatically. One Google login in a profile makes every other provider a single “Continue with Google” click.": "Paylaşılan bir tarayıcı profilinde Chrome penceresi açılır. Orada giriş yapın — oturum otomatik olarak yakalanır. Bir profilde tek Google girişi, diğer her sağlayıcıyı tek bir “Continue with Google” tıklamasına dönüştürür.",
+ "Opening browser window": "Tarayıcı penceresi açılıyor",
+ "Waiting for you to log in": "Giriş yapmanız bekleniyor",
+ "Saving connection": "Bağlantı kaydediliyor"
 }

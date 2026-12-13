@@ -196,5 +196,21 @@
  "Use Antigravity IDE & GitHub Copilot → with ANY provider/model from 9Router": "Gebruik Antigravity IDE en GitHub Copilot → met ELKE provider/model van OpenProxy",
  "Antigravity/Copilot IDE request → DNS redirect to localhost:443 → MITM proxy intercepts → 9Router → response to Antigravity/Copilot": "Antigravity/Copilot IDE-aanvraag → DNS-omleiding naar localhost:443 → MITM-proxy onderschept → OpenProxy → antwoord naar Antigravity/Copilot",
  "sk_9router (default)": "sk_openproxy (standaard)",
- "⚠️ MITM intercepts HTTPS traffic of IDE tools (Antigravity, GitHub Copilot, Kiro) via local CA to redirect requests to your providers. May violate ToS → account ban. Use at your own risk.": "⚠️ MITM onderschept HTTPS-verkeer van IDE-tools (Antigravity, GitHub Copilot, Kiro) via lokale CA om verzoeken om te leiden naar uw providers. Kan ToS schenden → risico op accountban. Gebruik op eigen risico."
+ "⚠️ MITM intercepts HTTPS traffic of IDE tools (Antigravity, GitHub Copilot, Kiro) via local CA to redirect requests to your providers. May violate ToS → account ban. Use at your own risk.": "⚠️ MITM onderschept HTTPS-verkeer van IDE-tools (Antigravity, GitHub Copilot, Kiro) via lokale CA om verzoeken om te leiden naar uw providers. Kan ToS schenden → risico op accountban. Gebruik op eigen risico.",
+ "Done": "Klaar",
+ "Login via Browser": "Inloggen via browser",
+ "Browser profile": "Browserprofiel",
+ "New profile": "Nieuw profiel",
+ "Connection saved": "Verbinding opgeslagen",
+ "Login failed": "Inloggen mislukt",
+ "Failed to start login": "Kan inloggen niet starten",
+ "Signed in as": "Ingelogd als",
+ "Open Browser & Login": "Browser openen en inloggen",
+ "New browser profile name (e.g. work, personal):": "Naam van nieuw browserprofiel (bijv. work, personal):",
+ "Open a browser window, log in by hand — the cookie is captured automatically": "Open een browservenster en log handmatig in — de cookie wordt automatisch vastgelegd",
+ "A browser window has opened — log in there, this page updates itself.": "Er is een browservenster geopend — log daar in, deze pagina werkt zichzelf bij.",
+ "A Chrome window opens on a shared browser profile. Log in there — the session is captured automatically. One Google login in a profile makes every other provider a single “Continue with Google” click.": "Er opent een Chrome-venster in een gedeeld browserprofiel. Log daar in — de sessie wordt automatisch vastgelegd. Eén Google-login in een profiel maakt elke andere provider één klik op “Continue with Google”.",
+ "Opening browser window": "Browservenster openen",
+ "Waiting for you to log in": "Wachten tot je inlogt",
+ "Saving connection": "Verbinding opslaan"
 }

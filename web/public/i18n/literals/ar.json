@@ -196,5 +196,21 @@
  "Use Antigravity IDE & GitHub Copilot → with ANY provider/model from 9Router": "استخدم Antigravity IDE و GitHub Copilot → مع أي موفر/نموذج من OpenProxy",
  "Antigravity/Copilot IDE request → DNS redirect to localhost:443 → MITM proxy intercepts → 9Router → response to Antigravity/Copilot": "طلب Antigravity/Copilot IDE → إعادة توجيه DNS إلى localhost:443 → يعترض وكيل MITM → OpenProxy → الرد إلى Antigravity/Copilot",
  "sk_9router (default)": "sk_openproxy (افتراضي)",
- "⚠️ MITM intercepts HTTPS traffic of IDE tools (Antigravity, GitHub Copilot, Kiro) via local CA to redirect requests to your providers. May violate ToS → account ban. Use at your own risk.": "⚠️ يعترض MITM حركة مرور HTTPS لأدوات IDE (Antigravity، GitHub Copilot، Kiro) عبر CA محلية لإعادة توجيه الطلبات إلى مزوديك. قد ينتهك شروط الخدمة → خطر حظر الحساب. الاستخدام على مسؤوليتك الخاصة."
+ "⚠️ MITM intercepts HTTPS traffic of IDE tools (Antigravity, GitHub Copilot, Kiro) via local CA to redirect requests to your providers. May violate ToS → account ban. Use at your own risk.": "⚠️ يعترض MITM حركة مرور HTTPS لأدوات IDE (Antigravity، GitHub Copilot، Kiro) عبر CA محلية لإعادة توجيه الطلبات إلى مزوديك. قد ينتهك شروط الخدمة → خطر حظر الحساب. الاستخدام على مسؤوليتك الخاصة.",
+ "Done": "تم",
+ "Login via Browser": "تسجيل الدخول عبر المتصفح",
+ "Browser profile": "ملف تعريف المتصفح",
+ "New profile": "ملف تعريف جديد",
+ "Connection saved": "تم حفظ الاتصال",
+ "Login failed": "فشل تسجيل الدخول",
+ "Failed to start login": "تعذّر بدء تسجيل الدخول",
+ "Signed in as": "تم تسجيل الدخول باسم",
+ "Open Browser & Login": "فتح المتصفح وتسجيل الدخول",
+ "New browser profile name (e.g. work, personal):": "اسم ملف تعريف المتصفح الجديد (مثال: work، personal):",
+ "Open a browser window, log in by hand — the cookie is captured automatically": "افتح نافذة متصفح وسجّل الدخول يدويًا — يتم التقاط ملف تعريف الارتباط تلقائيًا",
+ "A browser window has opened — log in there, this page updates itself.": "فُتحت نافذة متصفح — سجّل الدخول هناك، وستحدّث هذه الصفحة نفسها.",
+ "A Chrome window opens on a shared browser profile. Log in there — the session is captured automatically. One Google login in a profile makes every other provider a single “Continue with Google” click.": "تُفتح نافذة Chrome على ملف تعريف متصفح مشترك. سجّل الدخول هناك — يتم التقاط الجلسة تلقائيًا. تسجيل دخول واحد إلى Google في ملف تعريف يجعل كل مزوّد آخر نقرة واحدة على «Continue with Google».",
+ "Opening browser window": "جارٍ فتح نافذة المتصفح",
+ "Waiting for you to log in": "في انتظار تسجيل دخولك",
+ "Saving connection": "جارٍ حفظ الاتصال"
 }

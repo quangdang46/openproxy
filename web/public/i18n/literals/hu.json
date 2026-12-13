@@ -196,5 +196,21 @@
  "Use Antigravity IDE & GitHub Copilot → with ANY provider/model from 9Router": "Antigravity IDE és GitHub Copilot használata → az OpenProxy bármelyik szolgáltatójával/modelljével",
  "Antigravity/Copilot IDE request → DNS redirect to localhost:443 → MITM proxy intercepts → 9Router → response to Antigravity/Copilot": "Antigravity/Copilot IDE kérés → DNS átirányítás a localhost:443-ra → MITM proxy elfogja → OpenProxy → válasz Antigravity/Copilot-nak",
  "sk_9router (default)": "sk_openproxy (alapértelmezett)",
- "⚠️ MITM intercepts HTTPS traffic of IDE tools (Antigravity, GitHub Copilot, Kiro) via local CA to redirect requests to your providers. May violate ToS → account ban. Use at your own risk.": "⚠️ A MITM elfogja az IDE eszközök (Antigravity, GitHub Copilot, Kiro) HTTPS forgalmát helyi CA-n keresztül, hogy átirányítsa a kéréseket a szolgáltatóidhoz. Megsértheti a ToS-t → fiók letiltási kockázat. Saját felelősségre használja."
+ "⚠️ MITM intercepts HTTPS traffic of IDE tools (Antigravity, GitHub Copilot, Kiro) via local CA to redirect requests to your providers. May violate ToS → account ban. Use at your own risk.": "⚠️ A MITM elfogja az IDE eszközök (Antigravity, GitHub Copilot, Kiro) HTTPS forgalmát helyi CA-n keresztül, hogy átirányítsa a kéréseket a szolgáltatóidhoz. Megsértheti a ToS-t → fiók letiltási kockázat. Saját felelősségre használja.",
+ "Done": "Kész",
+ "Login via Browser": "Bejelentkezés böngészőn keresztül",
+ "Browser profile": "Böngészőprofil",
+ "New profile": "Új profil",
+ "Connection saved": "Kapcsolat mentve",
+ "Login failed": "A bejelentkezés sikertelen",
+ "Failed to start login": "Nem sikerült elindítani a bejelentkezést",
+ "Signed in as": "Bejelentkezve mint",
+ "Open Browser & Login": "Böngésző megnyitása és bejelentkezés",
+ "New browser profile name (e.g. work, personal):": "Az új böngészőprofil neve (pl. work, personal):",
+ "Open a browser window, log in by hand — the cookie is captured automatically": "Nyisson meg egy böngészőablakot, és jelentkezzen be kézzel — a cookie automatikusan rögzül",
+ "A browser window has opened — log in there, this page updates itself.": "Megnyílt egy böngészőablak — jelentkezzen be ott, ez az oldal magától frissül.",
+ "A Chrome window opens on a shared browser profile. Log in there — the session is captured automatically. One Google login in a profile makes every other provider a single “Continue with Google” click.": "Chrome-ablak nyílik egy megosztott böngészőprofilon. Jelentkezzen be ott — a munkamenet automatikusan rögzül. Egy Google-bejelentkezés a profilban minden más szolgáltatót egyetlen „Continue with Google” kattintássá tesz.",
+ "Opening browser window": "Böngészőablak megnyitása",
+ "Waiting for you to log in": "Várakozás a bejelentkezésére",
+ "Saving connection": "Kapcsolat mentése"
 }

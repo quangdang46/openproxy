@@ -196,5 +196,21 @@
  "Use Antigravity IDE & GitHub Copilot → with ANY provider/model from 9Router": "Použijte Antigravity IDE a GitHub Copilot → s JAKÝMKOLIV poskytovatelem/modelem z OpenProxy",
  "Antigravity/Copilot IDE request → DNS redirect to localhost:443 → MITM proxy intercepts → 9Router → response to Antigravity/Copilot": "Požadavek Antigravity/Copilot IDE → Přesměrování DNS na localhost:443 → Proxy MITM zachycuje → OpenProxy → odpověď na Antigravity/Copilot",
  "sk_9router (default)": "sk_openproxy (výchozí)",
- "⚠️ MITM intercepts HTTPS traffic of IDE tools (Antigravity, GitHub Copilot, Kiro) via local CA to redirect requests to your providers. May violate ToS → account ban. Use at your own risk.": "⚠️ MITM zachytává HTTPS provoz IDE nástrojů (Antigravity, GitHub Copilot, Kiro) přes místní CA pro přesměrování požadavků na vaše poskytovatele. Může porušit ToS → riziko zákazu účtu. Používejte na vlastní riziko."
+ "⚠️ MITM intercepts HTTPS traffic of IDE tools (Antigravity, GitHub Copilot, Kiro) via local CA to redirect requests to your providers. May violate ToS → account ban. Use at your own risk.": "⚠️ MITM zachytává HTTPS provoz IDE nástrojů (Antigravity, GitHub Copilot, Kiro) přes místní CA pro přesměrování požadavků na vaše poskytovatele. Může porušit ToS → riziko zákazu účtu. Používejte na vlastní riziko.",
+ "Done": "Hotovo",
+ "Login via Browser": "Přihlásit se přes prohlížeč",
+ "Browser profile": "Profil prohlížeče",
+ "New profile": "Nový profil",
+ "Connection saved": "Připojení uloženo",
+ "Login failed": "Přihlášení se nezdařilo",
+ "Failed to start login": "Přihlášení se nepodařilo spustit",
+ "Signed in as": "Přihlášeno jako",
+ "Open Browser & Login": "Otevřít prohlížeč a přihlásit se",
+ "New browser profile name (e.g. work, personal):": "Název nového profilu prohlížeče (např. work, personal):",
+ "Open a browser window, log in by hand — the cookie is captured automatically": "Otevřete okno prohlížeče a přihlaste se ručně — cookie se zachytí automaticky",
+ "A browser window has opened — log in there, this page updates itself.": "Otevřelo se okno prohlížeče — přihlaste se tam, tato stránka se aktualizuje sama.",
+ "A Chrome window opens on a shared browser profile. Log in there — the session is captured automatically. One Google login in a profile makes every other provider a single “Continue with Google” click.": "Okno Chrome se otevře ve sdíleném profilu prohlížeče. Přihlaste se tam — relace se zachytí automaticky. Jedno přihlášení Google v profilu znamená, že každý další poskytovatel je jedno kliknutí na „Continue with Google“.",
+ "Opening browser window": "Otevírání okna prohlížeče",
+ "Waiting for you to log in": "Čekání na vaše přihlášení",
+ "Saving connection": "Ukládání připojení"
 }
