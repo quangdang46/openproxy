@@ -17,19 +17,19 @@ const rustEnv = {
   DASHBOARD_SIDECAR_URL: process.env.DASHBOARD_SIDECAR_URL || 'http://127.0.0.1:4624',
 };
 
-// Environment variables for Next.js
-const nextEnv = {
+// Environment variables for Astro dashboard
+const webEnv = {
   ...process.env,
   NEXT_PUBLIC_BASE_URL: process.env.NEXT_PUBLIC_BASE_URL || 'http://127.0.0.1:4623',
 };
 
 console.log('🚀 Starting OpenProxy development stack...');
 console.log('📦 Rust backend: http://127.0.0.1:4623');
-console.log('🎨 Next.js dashboard: http://127.0.0.1:4624');
+console.log('🎨 Astro dashboard: http://127.0.0.1:4624');
 console.log('');
 
-// Start Rust backend
-const rustProcess = spawn('cargo', ['run', '--', '--port', '4623'], {
+// Start Rust backend (workspace root is virtual; select the server package)
+const rustProcess = spawn('cargo', ['run', '-p', 'openproxy-server', '--', '--port', '4623'], {
   cwd: rootDir,
   env: rustEnv,
   stdio: 'inherit',
@@ -40,18 +40,18 @@ rustProcess.on('error', (err) => {
   process.exit(1);
 });
 
-// Wait a bit for Rust to start, then start Next.js
+// Wait a bit for Rust to start, then start Astro
 setTimeout(() => {
-  console.log('🎨 Starting Next.js dashboard...\n');
+  console.log('🎨 Starting Astro dashboard...\n');
   
-  const nextProcess = spawn('pnpm', ['run', 'dev'], {
+  const webProcess = spawn('pnpm', ['run', 'dev'], {
     cwd: path.join(rootDir, 'web'),
-    env: nextEnv,
+    env: webEnv,
     stdio: 'inherit',
   });
 
-  nextProcess.on('error', (err) => {
-    console.error('❌ Failed to start Next.js dashboard:', err.message);
+  webProcess.on('error', (err) => {
+    console.error('❌ Failed to start Astro dashboard:', err.message);
     rustProcess.kill();
     process.exit(1);
   });
@@ -59,7 +59,7 @@ setTimeout(() => {
   // Handle shutdown
   const cleanup = () => {
     console.log('\n🛑 Shutting down...');
-    nextProcess.kill();
+    webProcess.kill();
     rustProcess.kill();
     process.exit(0);
   };
@@ -67,8 +67,8 @@ setTimeout(() => {
   process.on('SIGINT', cleanup);
   process.on('SIGTERM', cleanup);
 
-  nextProcess.on('exit', (code) => {
-    console.log(`Next.js exited with code ${code}`);
+  webProcess.on('exit', (code) => {
+    console.log(`Astro dashboard exited with code ${code}`);
     rustProcess.kill();
     process.exit(code);
   });

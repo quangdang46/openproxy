@@ -244,7 +244,7 @@ function ModelItem({
 
       {/* Reorder */}
       <div className="flex shrink-0 items-center gap-0.5">
-        <button
+        <button aria-label="Move up"
           onClick={onMoveUp}
           disabled={isFirst}
           className={`p-0.5 rounded ${isFirst ? "text-text-muted/20 cursor-not-allowed" : "text-text-muted hover:text-primary hover:bg-black/5 dark:hover:bg-white/5"}`}
@@ -252,7 +252,7 @@ function ModelItem({
         >
           <span className="material-symbols-outlined text-[12px]">arrow_upward</span>
         </button>
-        <button
+        <button aria-label="Move down"
           onClick={onMoveDown}
           disabled={isLast}
           className={`p-0.5 rounded ${isLast ? "text-text-muted/20 cursor-not-allowed" : "text-text-muted hover:text-primary hover:bg-black/5 dark:hover:bg-white/5"}`}
@@ -304,7 +304,7 @@ function ModelItem({
       </button>
 
       {/* Remove */}
-      <button
+      <button aria-label="Remove"
         onClick={onRemove}
         className="p-0.5 hover:bg-red-500/10 rounded text-text-muted hover:text-red-500 transition-all"
         title="Remove"

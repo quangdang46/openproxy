@@ -1,9 +1,0 @@
----
-source: src/core/translator/tests.rs
-expression: b
----
-{
-  "model": "test-model",
-  "messages": [],
-  "stream": false
-}

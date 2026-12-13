@@ -1,0 +1,20 @@
+[package]
+name = "openproxy-http-api"
+version.workspace = true
+edition = "2024"
+rust-version = "1.97"
+publish = false
+description = "HTTP route handler pure cores: CORS, validation, request parsing, response shaping, status mapping"
+
+[lib]
+crate-type = ["rlib"]
+
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip", "unbounded_depth"] }
+js-values = { path = "../js-values" }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["rt", "macros", "time"] }

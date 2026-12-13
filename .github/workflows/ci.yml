@@ -1,151 +1,411 @@
 name: CI
 
+# Cross-platform verification for the Rust workspace (incl. the
+# BoringSSL-backed grok TLS client, crates/providers), the Astro web
+# dashboard, the real-HTTP E2E harness, and the Docker image.
+#
+# BoringSSL build prerequisites (btls-sys 0.5.6 compiles BoringSSL via
+# CMake; see docs/build-and-release.md):
+#   - all OSes: CMake + Perl + a C/C++ compiler
+#   - Windows x86_64 only: NASM (BoringSSL's CMakeLists enables
+#     ASM_NASM only on x86/x86_64 Windows). Installed on Linux too so
+#     the toolchain is uniform; not required there or on macOS arm64.
+# Windows/macOS were unverified before this workflow existed (round 5
+# proved Linux only) — this matrix is what proves them. Do not mark a
+# platform supported in docs until its job here is green.
+
 on:
   push:
-    branches: [main, dev]
-  pull_request:
     branches: [main]
+  pull_request:
+  workflow_dispatch:
 
-# Cancel any in-flight CI run on the same ref when a new push lands.
-# Spares ~30 minutes of runner time per stacked push to a branch.
+permissions:
+  contents: read
+
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: "1"
 
 jobs:
-  # ──────────────────────────────────────────────────────────────────────
-  # Web: lint + typecheck + build the Astro dashboard.
-  #
-  # Runs unconditionally — the resulting web/dist/ is required by build.rs
-  # before any Rust compile step in this workflow.
-  # ──────────────────────────────────────────────────────────────────────
-  web:
-    name: Web (Astro)
+  # Version single source of truth: root Cargo.toml
+  # [workspace.package] == web/package.json == every crate
+  # (version.workspace = true). Fails fast on drift.
+  version:
+    name: version consistency
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v7
-
-      - name: Install pnpm
-        uses: pnpm/action-setup@v6
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
-          version: 10.33.2
+          node-version: 24
+      - run: node .github/scripts/check-version.mjs
 
-      - name: Install Node.js
-        uses: actions/setup-node@v7
+  # Workflow/Dockerfile lint: actionlint (with shellcheck on run:
+  # scripts, preinstalled on the runner) + hadolint.
+  lint:
+    name: workflow + dockerfile lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: actionlint
+        run: |
+          bash <(curl -fsSL https://raw.githubusercontent.com/rhysd/actionlint/main/scripts/download-actionlint.bash) 1.7.12
+          ./actionlint -color
+      - name: hadolint
+        uses: hadolint/hadolint-action@v3.1.0
         with:
-          node-version: 20
-          cache: pnpm
-          cache-dependency-path: web/pnpm-lock.yaml
+          dockerfile: Dockerfile
 
-      - name: Install deps
-        working-directory: web
-        run: pnpm install --frozen-lockfile
-
-      # `astro check` runs the TypeScript compiler against .astro/.ts/.tsx
-      # files and surfaces type errors that `pnpm run build` only catches
-      # for content collections. Advisory until the web side is clean —
-      # tighten by removing `|| true` once green.
-      - name: astro check (advisory)
-        working-directory: web
-        run: pnpm exec astro check || true
-
-      - name: Build dashboard
-        working-directory: web
-        run: pnpm run build
-
-      - name: Upload dashboard artifact
-        uses: actions/upload-artifact@v7
-        with:
-          name: web-dist
-          path: web/dist
-          if-no-files-found: error
-          retention-days: 1
-
-  # ──────────────────────────────────────────────────────────────────────
-  # NOTE: tests/unit/ previously held 17 legacy JS test files imported
-  # from upstream decolua/9router.  The JS source (open-sse/) has been
-  # rewritten in Rust and all test files have been removed.  Translator
-  # coverage is now provided by Rust golden-snapshot tests in
-  # src/core/translator/tests.rs.  Provider-model regression coverage is
-  # in tests/provider_baseline.json + tests/verify_no_regression.mjs.
-  # ──────────────────────────────────────────────────────────────────────
-
-  # ──────────────────────────────────────────────────────────────────────
-  # Rust: fmt + clippy + tests on Linux and macOS only.
-  #
-  # We previously matrixed Windows too, but the release workflow does not
-  # ship a Windows binary, and the Rust crate doesn't have Windows-specific
-  # code paths beyond what cargo/rustc already validates per-target. Once
-  # release.yml gains a Windows target, re-add `windows-latest` here.
-  # ──────────────────────────────────────────────────────────────────────
   rust:
-    name: Rust (${{ matrix.os }})
+    name: rust (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    needs: [web]
+    env:
+      # GitHub's Ubuntu image restricts unprivileged user
+      # namespaces (AppArmor), so the preinstalled Chrome's sandbox
+      # aborts on launch (SIGABRT in browser_pool's real-headless
+      # test) even though the runner user is not root. The runner
+      # is ephemeral/single-tenant and the test browser only loads
+      # about:blank, so disabling the sandbox here is the standard
+      # CI/container setting. browser_pool also auto-detects CI;
+      # this makes the intent explicit in the workflow.
+      OPENPROXY_BROWSER_NO_SANDBOX: "1"
+      # Disk (run 48999148696 post-step ENOSPC): no [profile] in
+      # Cargo.toml, so dev/test default to full debuginfo +
+      # incremental -- the dominant share of target/ size for
+      # clippy --all-targets followed by the full test build.
+      # debug=0 drops debuginfo only: same code, same tests,
+      # symbol table kept so RUST_BACKTRACE still names frames
+      # (no line info). Incremental artifacts are pure overhead
+      # on a single-shot CI build. Release profile untouched.
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+    # Cold BoringSSL + full workspace clippy/test is slow; round 5
+    # measured ~13 min for BoringSSL alone on a 1.5-CPU VM.
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest, macos-latest]
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v4
 
-      - name: Download dashboard artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: web-dist
-          path: web/dist
+      # CI run 48999148696: every ubuntu test passed, then the
+      # Swatinem/rust-cache post step died with 32 MB free. The
+      # clippy --all-targets + full test target dir (incl.
+      # BoringSSL) plus cache packing does not fit alongside the
+      # runner image's preinstalled toolchains. Remove the large
+      # ones this workflow never uses, before apt/cache restore.
+      # Explicit rm of known dirs instead of a third-party
+      # free-disk-space action (supply chain). Deliberately NOT
+      # removed: Chrome/Chromium (browser_pool headless test) and
+      # /opt/hostedtoolcache wholesale (setup-node / python3 may
+      # live there) -- only its unused multi-GB CodeQL subtree.
+      # Keep this step in sync across jobs/workflows (Actions has
+      # no YAML anchors).
+      - name: Free disk space (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          df -h /
+          sudo rm -rf \
+            /usr/share/dotnet \
+            /usr/local/lib/android \
+            /opt/ghc \
+            /usr/local/.ghcup \
+            /opt/hostedtoolcache/CodeQL \
+            /usr/share/swift \
+            /usr/local/share/powershell || true
+          docker image prune --all --force || true
+          df -h /
 
-      - name: Install Rust toolchain
+      - name: Install BoringSSL prerequisites (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential clang cmake perl nasm pkg-config
+
+      - name: Install BoringSSL prerequisites (macOS)
+        if: runner.os == 'macOS'
+        # Xcode CLT provides clang + Perl; CMake is the missing piece.
+        # NASM is not needed on macOS (arm64 uses the system assembler).
+        run: brew install cmake
+
+      - name: Install NASM (Windows, required by BoringSSL x86_64 asm)
+        if: runner.os == 'Windows'
+        uses: ilammy/setup-nasm@v1
+
+      - name: Verify BoringSSL prerequisites
+        shell: bash
+        run: |
+          cmake --version
+          perl --version | head -n 2
+          if [ "${{ runner.os }}" = "Windows" ]; then nasm -v; fi
+
+      - name: Install Rust (stable, fmt + clippy)
         uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
 
-      - name: Cache cargo
-        uses: Swatinem/rust-cache@v2
+      # cache-targets stays true: rebuilding BoringSSL from
+      # scratch every run is the expensive part; with debug=0
+      # above + freed runner space the target cache fits.
+      # shared-key: (a) busts the pre-debug0 cache -- rust-cache's
+      # env hash covers CARGO_INCREMENTAL but not
+      # CARGO_PROFILE_*_DEBUG, so without this the huge old
+      # target would be restored and orphaned artifacts kept;
+      # (b) separates this job from e2e/release, which previously
+      # shared the default key and overwrote each other's cache.
+      # OS/arch are already in the key, so one shared-key serves
+      # the whole matrix. cache-on-failure false (the default,
+      # made explicit): a red run must not spend its post step
+      # packing a broken target; the last green cache remains
+      # for the rerun. save-if left at its default (true) so PR
+      # pushes are not cold until merge.
+      - uses: Swatinem/rust-cache@v2
         with:
-          # Per-OS key so PRs on different runners don't collide.
-          key: ${{ matrix.os }}
+          shared-key: ci-rust-debug0
+          cache-targets: "true"
+          cache-on-failure: "false"
 
       - name: cargo fmt
         run: cargo fmt --all -- --check
 
-      - name: cargo clippy
-        # All true warnings eliminated across `--all-targets`. Clippy
-        # exits non-zero on clippy lints by default; the redundant
-        # `-- -D warnings` is omitted because it also catches harmless
-        # cargo future-incompat warnings (proc-macro-error2).
-        run: cargo clippy --all-targets --all-features
+      - name: cargo clippy (workspace, -D warnings)
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
-      - name: cargo test (Linux only)
-        # 3 integration tests (bearer_takes_precedence_over_x_api_key,
-        # cli_token_machine_id_mismatch_is_unauthorized,
-        # missing_invalid_and_inactive_keys_return_unauthorized) fail
-        # because the test helper sets requireLogin=false but the tests
-        # expect 401. This is a test-helper gap, not a production bug.
-        # Run lib tests + remaining integration tests.
+      # Linux runs the full suite (unit + integration tests under
+      # crates/*/tests). Windows/macOS run --lib --bins: that still
+      # compiles every crate incl. BoringSSL and runs all in-crate
+      # tests (incl. the grok Chrome-146 JA4 ClientHello test in
+      # crates/providers), but skips integration tests that assume
+      # Unix paths, sudo/MITM, or a local Chromium. Promote win/mac
+      # to the full suite once this subset is green and the
+      # integration tests are audited per-OS.
+      - name: cargo test (Linux, full workspace)
         if: runner.os == 'Linux'
-        run: cargo test --lib --all-features
+        run: cargo test --workspace --locked --no-fail-fast
 
-      - name: cargo test (default features — simulation gate closed)
-        # The run above enables every feature, which compiles the simulation
-        # engine *in* — so `the_default_build_cannot_simulate` is skipped by
-        # construction and the gate is never actually asserted. This run uses
-        # the default feature set, which is what `cargo build`, `cargo install`
-        # and every release binary use, and is the only one that can catch
-        # `simulation` being added to `default` by accident.
-        if: runner.os == 'Linux'
-        run: cargo test --lib
+      - name: cargo test (Windows/macOS, lib+bins subset)
+        if: runner.os != 'Linux'
+        run: cargo test --workspace --locked --lib --bins --no-fail-fast
 
-      - name: cargo test — SAML live round-trip (Linux only)
-        # Explicitly wired in (issue #461 follow-up): this integration test
-        # is not covered by `--lib` above and would otherwise never run in
-        # CI, silently losing regression coverage for the SAML ACS crypto
-        # path (real RSA-signed assertion → Axum handler → session cookie).
-        # Not folded into a blanket `--tests` run because other files under
-        # tests/ include the 3 known-failing cases noted above plus
-        # env/network-dependent suites that aren't CI-ready yet.
+  web:
+    name: web (ubuntu)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: web/package.json
+
+      - uses: actions/setup-node@v4
+        with:
+          # web/tests/*.test.ts run via `node --test` (type stripping);
+          # Node 24 is the locally verified runtime. engines: >=20.3.
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+
+      - name: Install web dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Web unit tests
+        run: node --test tests/*.test.ts
+
+      - name: Provider catalog drift check
+        run: pnpm check:providers
+
+      - name: Web build (Astro static -> web/dist)
+        run: pnpm build
+
+  e2e:
+    name: e2e (ubuntu, no browser)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      # Same disk measures as the rust job (see there): the
+      # harness cargo-builds the server (BoringSSL incl.) in the
+      # dev profile. debug=0/incremental=0 change no behavior.
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@v4
+
+      # CI run 48999148696: every ubuntu test passed, then the
+      # Swatinem/rust-cache post step died with 32 MB free. The
+      # clippy --all-targets + full test target dir (incl.
+      # BoringSSL) plus cache packing does not fit alongside the
+      # runner image's preinstalled toolchains. Remove the large
+      # ones this workflow never uses, before apt/cache restore.
+      # Explicit rm of known dirs instead of a third-party
+      # free-disk-space action (supply chain). Deliberately NOT
+      # removed: Chrome/Chromium (browser_pool headless test) and
+      # /opt/hostedtoolcache wholesale (setup-node / python3 may
+      # live there) -- only its unused multi-GB CodeQL subtree.
+      # Keep this step in sync across jobs/workflows (Actions has
+      # no YAML anchors).
+      - name: Free disk space (Linux)
         if: runner.os == 'Linux'
-        run: cargo test --test saml_live_roundtrip --all-features
+        run: |
+          df -h /
+          sudo rm -rf \
+            /usr/share/dotnet \
+            /usr/local/lib/android \
+            /opt/ghc \
+            /usr/local/.ghcup \
+            /opt/hostedtoolcache/CodeQL \
+            /usr/share/swift \
+            /usr/local/share/powershell || true
+          docker image prune --all --force || true
+          df -h /
+
+      - name: Install BoringSSL prerequisites (Linux)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential clang cmake perl nasm pkg-config
+
+      - name: Install Rust (stable)
+        uses: dtolnay/rust-toolchain@stable
+
+      # See rust job for rationale; distinct shared-key so e2e's
+      # server-only target does not overwrite the rust job's
+      # clippy+test target cache (and vice versa).
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: ci-e2e-debug0
+          cache-targets: "true"
+          cache-on-failure: "false"
+
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: web/package.json
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+
+      - name: Build web dashboard
+        working-directory: web
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+
+      # Fetch exactly the locked dependencies up front: a fresh
+      # runner has no cargo registry cache, and the harness builds
+      # with --locked (online by default; --offline only via
+      # OPENPROXY_E2E_OFFLINE=1). Fetching as its own step makes a
+      # network/registry failure distinct from an E2E failure.
+      - name: cargo fetch (locked)
+        run: cargo fetch --locked
+
+      # Real server + built web/dist + in-process mock upstreams.
+      # --no-browser: the headless-Chromium check needs playwright-core
+      # + a Chromium binary kept outside the repo (tests/e2e/README.md);
+      # it is run locally, not in CI, until that is provisioned here.
+      - name: E2E harness
+        run: node tests/e2e/run.mjs --no-browser
+
+  docker:
+    name: docker image (ubuntu)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      # Also builds Rust/BoringSSL (inside buildkit) and exports
+      # a mode=max gha cache, which duplicates layers on disk;
+      # it fit in run 48999148696 but with the same runner image
+      # that ENOSPC'd the rust job, so free space here too.
+      # CI run 48999148696: every ubuntu test passed, then the
+      # Swatinem/rust-cache post step died with 32 MB free. The
+      # clippy --all-targets + full test target dir (incl.
+      # BoringSSL) plus cache packing does not fit alongside the
+      # runner image's preinstalled toolchains. Remove the large
+      # ones this workflow never uses, before apt/cache restore.
+      # Explicit rm of known dirs instead of a third-party
+      # free-disk-space action (supply chain). Deliberately NOT
+      # removed: Chrome/Chromium (browser_pool headless test) and
+      # /opt/hostedtoolcache wholesale (setup-node / python3 may
+      # live there) -- only its unused multi-GB CodeQL subtree.
+      # Keep this step in sync across jobs/workflows (Actions has
+      # no YAML anchors).
+      - name: Free disk space (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          df -h /
+          sudo rm -rf \
+            /usr/share/dotnet \
+            /usr/local/lib/android \
+            /opt/ghc \
+            /usr/local/.ghcup \
+            /opt/hostedtoolcache/CodeQL \
+            /usr/share/swift \
+            /usr/local/share/powershell || true
+          docker image prune --all --force || true
+          df -h /
+
+      - name: Resolve product version
+        id: version
+        run: node .github/scripts/check-version.mjs
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          tags: openproxy:ci
+          build-args: |
+            OPENPROXY_VERSION=${{ steps.version.outputs.version }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Smoke test container (/api/health, /api/version, non-root)
+        env:
+          EXPECTED_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          docker run -d --name openproxy-ci \
+            -p 127.0.0.1:4623:4623 \
+            -e INITIAL_PASSWORD=ci-smoke-password \
+            openproxy:ci
+          for _ in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:4623/api/health; then break; fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:4623/api/health
+          echo
+          # /api/version must report the workspace product version
+          # (latestVersion may be null offline / pre-first-release).
+          curl -fsS http://127.0.0.1:4623/api/version | tee /tmp/version.json
+          echo
+          grep -q "\"currentVersion\":\"$EXPECTED_VERSION\"" /tmp/version.json
+          # Image must run as the non-root openproxy user (uid 10001).
+          test "$(docker exec openproxy-ci id -u)" = "10001"
+          # OCI version label stamped from the build arg.
+          test "$(docker image inspect openproxy:ci --format '{{ index .Config.Labels "org.opencontainers.image.version" }}')" = "$EXPECTED_VERSION"
+
+      - name: Container logs on failure
+        if: failure()
+        run: docker logs openproxy-ci || true
+
+      - name: Remove container
+        if: always()
+        run: docker rm -f openproxy-ci || true

@@ -105,14 +105,14 @@ export function EmbeddingExampleCard({ providerId, customAlias }: { providerId: 
       <div className="flex flex-col gap-2.5">
         <Row label="Model">
           {isCustom ? (
-            <input
+            <input aria-label="Model"
               value={selectedModel}
               onChange={(e) => setSelectedModel(e.target.value)}
               placeholder="e.g. voyage-3, embed-english-v3.0, text-embedding-3-small"
               className="w-full px-3 py-1.5 text-sm border border-hairline rounded-mini-md bg-canvas focus:outline-none focus:border-brand-coral font-mono"
             />
           ) : (
-            <select
+            <select aria-label="Model"
               value={selectedModel}
               onChange={(e) => setSelectedModel(e.target.value)}
               className="w-full px-3 py-1.5 text-sm border border-hairline rounded-mini-md bg-canvas focus:outline-none focus:border-brand-coral"
@@ -165,7 +165,7 @@ export function EmbeddingExampleCard({ providerId, customAlias }: { providerId: 
               className="w-full px-3 py-1.5 pr-7 text-sm border border-hairline rounded-mini-md bg-canvas focus:outline-none focus:border-brand-coral"
             />
             {input && (
-              <button
+              <button aria-label="Clear input"
                 type="button"
                 onClick={() => setInput("")}
                 className="absolute right-2 top-1/2 -translate-y-1/2 text-text-muted hover:text-brand-coral transition-colors"

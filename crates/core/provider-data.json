@@ -1,0 +1,1169 @@
+[
+ {
+  "id": "gemini-cli",
+  "alias": "gc",
+  "priority": 20
+ },
+ {
+  "id": "kiro",
+  "alias": "kr",
+  "priority": 10
+ },
+ {
+  "id": "mimo-free",
+  "alias": "mmf",
+  "hidden": true,
+  "priority": 50,
+  "passthroughModels": true
+ },
+ {
+  "id": "opencode",
+  "alias": "oc",
+  "serviceKinds": [
+   "llm",
+   "systemone"
+  ],
+  "priority": 40,
+  "passthroughModels": true
+ },
+ {
+  "id": "byteplus",
+  "alias": "bpm",
+  "serviceKinds": [
+   "llm"
+  ],
+  "priority": 70
+ },
+ {
+  "id": "cloudflare-ai",
+  "alias": "cf",
+  "serviceKinds": [
+   "llm",
+   "image",
+   "systemone"
+  ],
+  "priority": 60
+ },
+ {
+  "id": "coqui",
+  "alias": "coqui",
+  "serviceKinds": [
+   "tts"
+  ],
+  "hidden": true
+ },
+ {
+  "id": "edge-tts",
+  "alias": "edge-tts",
+  "serviceKinds": [
+   "tts"
+  ],
+  "mediaPriority": 5
+ },
+ {
+  "id": "gemini",
+  "alias": "gemini",
+  "serviceKinds": [
+   "llm",
+   "embedding",
+   "image",
+   "imageToText",
+   "webSearch",
+   "tts",
+   "stt"
+  ],
+  "priority": 50,
+  "mediaPriority": 1
+ },
+ {
+  "id": "google-tts",
+  "alias": "google-tts",
+  "serviceKinds": [
+   "tts"
+  ],
+  "mediaPriority": 5
+ },
+ {
+  "id": "kimchi",
+  "alias": "kimchi",
+  "serviceKinds": [
+   "llm",
+   "imageToText"
+  ],
+  "priority": 95,
+  "passthroughModels": true
+ },
+ {
+  "id": "local-device",
+  "alias": "local-device",
+  "serviceKinds": [
+   "tts"
+  ],
+  "mediaPriority": 5
+ },
+ {
+  "id": "nvidia",
+  "alias": "nvidia",
+  "serviceKinds": [
+   "llm",
+   "tts",
+   "embedding"
+  ],
+  "priority": 20
+ },
+ {
+  "id": "ollama",
+  "alias": "ollama",
+  "serviceKinds": [
+   "llm",
+   "webFetch",
+   "systemone"
+  ],
+  "priority": 30
+ },
+ {
+  "id": "openrouter",
+  "alias": "openrouter",
+  "serviceKinds": [
+   "llm",
+   "embedding",
+   "tts",
+   "imageToText",
+   "video",
+   "systemone"
+  ],
+  "priority": 10,
+  "passthroughModels": true
+ },
+ {
+  "id": "searxng",
+  "alias": "searxng",
+  "serviceKinds": [
+   "webSearch"
+  ]
+ },
+ {
+  "id": "tortoise",
+  "alias": "tortoise",
+  "serviceKinds": [
+   "tts"
+  ],
+  "hidden": true
+ },
+ {
+  "id": "vertex",
+  "alias": "vx",
+  "serviceKinds": [
+   "llm",
+   "imageToText",
+   "video"
+  ],
+  "priority": 40
+ },
+ {
+  "id": "api-airforce",
+  "alias": "af",
+  "passthroughModels": true
+ },
+ {
+  "id": "bazaarlink",
+  "alias": "bzl"
+ },
+ {
+  "id": "kilo-gateway",
+  "alias": "kgw"
+ },
+ {
+  "id": "poolside",
+  "alias": "ps",
+  "priority": 60
+ },
+ {
+  "id": "agnes",
+  "alias": "agnes",
+  "priority": 120,
+  "passthroughModels": true
+ },
+ {
+  "id": "nous",
+  "alias": "nous",
+  "serviceKinds": [
+   "llm",
+   "imageToText"
+  ],
+  "priority": 65,
+  "passthroughModels": true
+ },
+ {
+  "id": "antigravity",
+  "alias": "ag",
+  "serviceKinds": [
+   "llm",
+   "image",
+   "webSearch"
+  ],
+  "priority": 20
+ },
+ {
+  "id": "claude",
+  "alias": "cc",
+  "priority": 10
+ },
+ {
+  "id": "cline",
+  "alias": "cl",
+  "priority": 80
+ },
+ {
+  "id": "clinepass",
+  "alias": "clinepass",
+  "priority": 85
+ },
+ {
+  "id": "codebuddy-cn",
+  "alias": "cbcn",
+  "priority": 90
+ },
+ {
+  "id": "codex",
+  "alias": "cx",
+  "serviceKinds": [
+   "llm",
+   "image",
+   "stt"
+  ],
+  "priority": 30
+ },
+ {
+  "id": "cursor",
+  "alias": "cu",
+  "priority": 50
+ },
+ {
+  "id": "github",
+  "alias": "gh",
+  "serviceKinds": [
+   "llm",
+   "embedding"
+  ],
+  "priority": 40
+ },
+ {
+  "id": "gitlab",
+  "alias": "gitlab",
+  "hidden": true,
+  "priority": 100
+ },
+ {
+  "id": "glm",
+  "alias": "glm",
+  "serviceKinds": [
+   "llm",
+   "webSearch"
+  ],
+  "priority": 140
+ },
+ {
+  "id": "grok-cli",
+  "alias": "gcli",
+  "priority": 275
+ },
+ {
+  "id": "iflow",
+  "alias": "if",
+  "hidden": true,
+  "priority": 110
+ },
+ {
+  "id": "kilocode",
+  "alias": "kc",
+  "priority": 70,
+  "passthroughModels": true
+ },
+ {
+  "id": "kimi",
+  "alias": "kimi",
+  "serviceKinds": [
+   "llm",
+   "webSearch"
+  ],
+  "priority": 170
+ },
+ {
+  "id": "qoder-cn",
+  "alias": "qdcn",
+  "priority": 30
+ },
+ {
+  "id": "qoder",
+  "alias": "qd",
+  "priority": 30
+ },
+ {
+  "id": "xai",
+  "alias": "xai",
+  "serviceKinds": [
+   "llm",
+   "imageToText",
+   "webSearch",
+   "image",
+   "video"
+  ],
+  "priority": 280
+ },
+ {
+  "id": "xiaomi-mimo",
+  "alias": "mimo",
+  "serviceKinds": [
+   "llm",
+   "tts"
+  ],
+  "priority": 290
+ },
+ {
+  "id": "codebuddy-intl",
+  "alias": "cbai",
+  "priority": 90
+ },
+ {
+  "id": "zed",
+  "alias": "zd",
+  "priority": 999,
+  "passthroughModels": true
+ },
+ {
+  "id": "muse",
+  "alias": "muse",
+  "priority": 120,
+  "passthroughModels": true
+ },
+ {
+  "id": "minimax-code",
+  "alias": "mm",
+  "priority": 80
+ },
+ {
+  "id": "minimax-code-global",
+  "alias": "mmg",
+  "priority": 80
+ },
+ {
+  "id": "alicode-intl",
+  "alias": "alicode-intl",
+  "priority": 10
+ },
+ {
+  "id": "alicode",
+  "alias": "alicode",
+  "priority": 20
+ },
+ {
+  "id": "anthropic",
+  "alias": "anthropic",
+  "serviceKinds": [
+   "llm",
+   "imageToText"
+  ],
+  "priority": 30
+ },
+ {
+  "id": "assemblyai",
+  "alias": "aai",
+  "serviceKinds": [
+   "stt"
+  ],
+  "priority": 30
+ },
+ {
+  "id": "aws-polly",
+  "alias": "polly",
+  "serviceKinds": [
+   "tts"
+  ]
+ },
+ {
+  "id": "azure",
+  "alias": "azure",
+  "priority": 40
+ },
+ {
+  "id": "black-forest-labs",
+  "alias": "bfl",
+  "serviceKinds": [
+   "image"
+  ],
+  "priority": 50
+ },
+ {
+  "id": "blackbox",
+  "alias": "bb",
+  "serviceKinds": [
+   "llm"
+  ],
+  "priority": 50
+ },
+ {
+  "id": "brave-search",
+  "alias": "brave",
+  "serviceKinds": [
+   "webSearch"
+  ]
+ },
+ {
+  "id": "cartesia",
+  "alias": "cartesia",
+  "serviceKinds": [
+   "tts"
+  ],
+  "hidden": true
+ },
+ {
+  "id": "cerebras",
+  "alias": "cerebras",
+  "priority": 60
+ },
+ {
+  "id": "chutes",
+  "alias": "ch",
+  "priority": 70
+ },
+ {
+  "id": "cohere",
+  "alias": "cohere",
+  "priority": 90
+ },
+ {
+  "id": "comfyui",
+  "alias": "comfyui",
+  "serviceKinds": [
+   "image"
+  ],
+  "priority": 120
+ },
+ {
+  "id": "commandcode",
+  "alias": "cmc",
+  "priority": 100,
+  "passthroughModels": true
+ },
+ {
+  "id": "deepgram",
+  "alias": "dg",
+  "serviceKinds": [
+   "stt"
+  ],
+  "priority": 20
+ },
+ {
+  "id": "deepseek",
+  "alias": "ds",
+  "priority": 110
+ },
+ {
+  "id": "elevenlabs",
+  "alias": "el",
+  "serviceKinds": [
+   "tts",
+   "stt"
+  ]
+ },
+ {
+  "id": "exa",
+  "alias": "exa",
+  "serviceKinds": [
+   "webSearch",
+   "webFetch"
+  ]
+ },
+ {
+  "id": "fal-ai",
+  "alias": "fal",
+  "serviceKinds": [
+   "image"
+  ],
+  "priority": 90
+ },
+ {
+  "id": "featherless",
+  "alias": "fl",
+  "priority": 65
+ },
+ {
+  "id": "firecrawl",
+  "alias": "firecrawl",
+  "serviceKinds": [
+   "webFetch"
+  ]
+ },
+ {
+  "id": "fireworks",
+  "alias": "fireworks",
+  "serviceKinds": [
+   "llm",
+   "embedding"
+  ],
+  "priority": 50
+ },
+ {
+  "id": "glm-cn",
+  "alias": "glm-cn",
+  "priority": 130
+ },
+ {
+  "id": "google-pse",
+  "alias": "gpse",
+  "serviceKinds": [
+   "webSearch"
+  ]
+ },
+ {
+  "id": "groq",
+  "alias": "groq",
+  "serviceKinds": [
+   "llm",
+   "imageToText",
+   "stt"
+  ],
+  "priority": 60
+ },
+ {
+  "id": "huggingface",
+  "alias": "hf",
+  "serviceKinds": [
+   "image",
+   "stt"
+  ],
+  "priority": 70,
+  "hiddenKinds": [
+   "tts"
+  ]
+ },
+ {
+  "id": "hyperbolic",
+  "alias": "hyp",
+  "priority": 160
+ },
+ {
+  "id": "inworld",
+  "alias": "inworld",
+  "serviceKinds": [
+   "tts"
+  ]
+ },
+ {
+  "id": "jina-ai",
+  "alias": "jina",
+  "serviceKinds": [
+   "embedding"
+  ]
+ },
+ {
+  "id": "jina-reader",
+  "alias": "jina-reader",
+  "serviceKinds": [
+   "webFetch"
+  ]
+ },
+ {
+  "id": "linkup",
+  "alias": "linkup",
+  "serviceKinds": [
+   "webSearch"
+  ]
+ },
+ {
+  "id": "minimax-cn",
+  "alias": "minimax-cn",
+  "serviceKinds": [
+   "llm",
+   "tts"
+  ],
+  "priority": 190
+ },
+ {
+  "id": "minimax",
+  "alias": "minimax",
+  "serviceKinds": [
+   "llm",
+   "image",
+   "imageToText",
+   "webSearch",
+   "tts"
+  ],
+  "priority": 90
+ },
+ {
+  "id": "mistral",
+  "alias": "mistral",
+  "serviceKinds": [
+   "llm",
+   "imageToText",
+   "embedding"
+  ],
+  "priority": 80
+ },
+ {
+  "id": "mmf",
+  "alias": "mmf",
+  "hidden": true,
+  "priority": 200
+ },
+ {
+  "id": "nanobanana",
+  "alias": "nb",
+  "serviceKinds": [
+   "image"
+  ],
+  "priority": 80
+ },
+ {
+  "id": "nebius",
+  "alias": "nebius",
+  "serviceKinds": [
+   "llm",
+   "embedding"
+  ],
+  "priority": 70
+ },
+ {
+  "id": "ollama-local",
+  "alias": "ollama-local",
+  "serviceKinds": [
+   "llm",
+   "systemone",
+   "tts",
+   "embedding"
+  ],
+  "priority": 50
+ },
+ {
+  "id": "ollama-search",
+  "alias": "ollama-search",
+  "serviceKinds": [
+   "webSearch"
+  ]
+ },
+ {
+  "id": "openai",
+  "alias": "openai",
+  "serviceKinds": [
+   "llm",
+   "embedding",
+   "tts",
+   "stt",
+   "image",
+   "imageToText",
+   "webSearch"
+  ],
+  "priority": 30
+ },
+ {
+  "id": "opencode-go",
+  "alias": "ocg",
+  "priority": 210,
+  "passthroughModels": true
+ },
+ {
+  "id": "opencode-zen",
+  "alias": "ocz",
+  "serviceKinds": [
+   "llm",
+   "systemone"
+  ],
+  "priority": 205,
+  "passthroughModels": true
+ },
+ {
+  "id": "perplexity",
+  "alias": "pplx",
+  "serviceKinds": [
+   "llm",
+   "webSearch"
+  ],
+  "priority": 180
+ },
+ {
+  "id": "perplexity-agent",
+  "alias": "pa",
+  "serviceKinds": [
+   "llm",
+   "webSearch"
+  ],
+  "priority": 181,
+  "passthroughModels": true
+ },
+ {
+  "id": "playht",
+  "alias": "playht",
+  "serviceKinds": [
+   "tts"
+  ],
+  "hidden": true
+ },
+ {
+  "id": "recraft",
+  "alias": "recraft",
+  "serviceKinds": [
+   "image"
+  ],
+  "priority": 70
+ },
+ {
+  "id": "runwayml",
+  "alias": "runway",
+  "serviceKinds": [
+   "image"
+  ],
+  "priority": 80
+ },
+ {
+  "id": "sdwebui",
+  "alias": "sdwebui",
+  "serviceKinds": [
+   "image"
+  ],
+  "priority": 110
+ },
+ {
+  "id": "searchapi",
+  "alias": "searchapi",
+  "serviceKinds": [
+   "webSearch"
+  ]
+ },
+ {
+  "id": "serper",
+  "alias": "serper",
+  "serviceKinds": [
+   "webSearch"
+  ]
+ },
+ {
+  "id": "siliconflow",
+  "alias": "siliconflow",
+  "priority": 250
+ },
+ {
+  "id": "sensenova",
+  "alias": "sensenova",
+  "serviceKinds": [
+   "llm",
+   "image",
+   "imageToText"
+  ]
+ },
+ {
+  "id": "stability-ai",
+  "alias": "stability",
+  "serviceKinds": [
+   "image"
+  ],
+  "priority": 60
+ },
+ {
+  "id": "tavily",
+  "alias": "tavily",
+  "serviceKinds": [
+   "webSearch",
+   "webFetch"
+  ]
+ },
+ {
+  "id": "together",
+  "alias": "together",
+  "serviceKinds": [
+   "llm",
+   "embedding"
+  ],
+  "priority": 60
+ },
+ {
+  "id": "topaz",
+  "alias": "topaz",
+  "serviceKinds": [
+   "image"
+  ]
+ },
+ {
+  "id": "venice",
+  "alias": "venice",
+  "serviceKinds": [
+   "llm",
+   "embedding",
+   "image"
+  ],
+  "priority": 115,
+  "passthroughModels": true
+ },
+ {
+  "id": "vercel-ai-gateway",
+  "alias": "vercel",
+  "serviceKinds": [
+   "llm",
+   "embedding",
+   "image",
+   "imageToText",
+   "webSearch"
+  ],
+  "priority": 160,
+  "passthroughModels": true
+ },
+ {
+  "id": "vertex-partner",
+  "alias": "vxp",
+  "priority": 260
+ },
+ {
+  "id": "volcengine-ark",
+  "alias": "ark",
+  "priority": 270
+ },
+ {
+  "id": "voyage-ai",
+  "alias": "voyage",
+  "serviceKinds": [
+   "embedding"
+  ],
+  "priority": 40
+ },
+ {
+  "id": "xiaomi-tokenplan",
+  "alias": "xmtp",
+  "priority": 300
+ },
+ {
+  "id": "youcom",
+  "alias": "youcom",
+  "serviceKinds": [
+   "webSearch"
+  ]
+ },
+ {
+  "id": "alims-intl",
+  "alias": "alims-intl",
+  "priority": 11
+ },
+ {
+  "id": "baidu",
+  "alias": "qianfan"
+ },
+ {
+  "id": "bluesminds",
+  "alias": "bm",
+  "hidden": true
+ },
+ {
+  "id": "llm7",
+  "alias": "llm7",
+  "passthroughModels": true
+ },
+ {
+  "id": "sambanova",
+  "alias": "samba",
+  "hidden": true
+ },
+ {
+  "id": "tencent",
+  "alias": "hunyuan"
+ },
+ {
+  "id": "morph",
+  "alias": "morph"
+ },
+ {
+  "id": "tokenrouter",
+  "alias": "tokenrouter",
+  "serviceKinds": [
+   "llm",
+   "embedding",
+   "image"
+  ],
+  "passthroughModels": true
+ },
+ {
+  "id": "selfhosted-stt",
+  "alias": "selfhosted-stt",
+  "serviceKinds": [
+   "stt"
+  ],
+  "priority": 50
+ },
+ {
+  "id": "selfhosted-tts",
+  "alias": "selfhosted-tts",
+  "serviceKinds": [
+   "tts"
+  ],
+  "priority": 50
+ },
+ {
+  "id": "selfhosted-embedding",
+  "alias": "selfhosted-embedding",
+  "serviceKinds": [
+   "embedding"
+  ],
+  "priority": 50
+ },
+ {
+  "id": "fish-audio",
+  "alias": "fish",
+  "serviceKinds": [
+   "tts"
+  ]
+ },
+ {
+  "id": "alitp-intl",
+  "alias": "alitp-intl",
+  "priority": 11
+ },
+ {
+  "id": "xquik",
+  "alias": "xquik",
+  "serviceKinds": [
+   "webSearch"
+  ]
+ },
+ {
+  "id": "tokenharbor",
+  "alias": "tokenharbor",
+  "priority": 120,
+  "passthroughModels": true
+ },
+ {
+  "id": "dahl",
+  "alias": "dahl",
+  "priority": 120,
+  "passthroughModels": true
+ },
+ {
+  "id": "atria",
+  "alias": "atria",
+  "priority": 120,
+  "passthroughModels": true
+ },
+ {
+  "id": "bai",
+  "alias": "bai",
+  "priority": 120,
+  "passthroughModels": true
+ },
+ {
+  "id": "tinyfish",
+  "alias": "tinyfish",
+  "serviceKinds": [
+   "webSearch",
+   "webFetch"
+  ]
+ },
+ {
+  "id": "v1m",
+  "alias": "v1m",
+  "serviceKinds": [
+   "systemone"
+  ],
+  "priority": 45
+ },
+ {
+  "id": "bedrock",
+  "alias": "br",
+  "passthroughModels": true
+ },
+ {
+  "id": "bedrock-xai",
+  "alias": "brx",
+  "passthroughModels": true
+ },
+ {
+  "id": "veoaifree-web",
+  "alias": "veo-free",
+  "serviceKinds": [
+   "image",
+   "video"
+  ],
+  "priority": 160
+ },
+ {
+  "id": "runcrate",
+  "alias": "rc",
+  "priority": 65
+ },
+ {
+  "id": "nace",
+  "alias": "nace",
+  "serviceKinds": [
+   "systemone"
+  ],
+  "priority": 48
+ },
+ {
+  "id": "sensenova-intl",
+  "alias": "sensenova-intl",
+  "serviceKinds": [
+   "llm",
+   "image",
+   "imageToText"
+  ]
+ },
+ {
+  "id": "synthetic",
+  "alias": "syn",
+  "passthroughModels": true
+ },
+ {
+  "id": "grok-web",
+  "alias": "gw",
+  "serviceKinds": [
+   "image",
+   "video"
+  ],
+  "priority": 150,
+  "passthroughModels": true
+ },
+ {
+  "id": "perplexity-web",
+  "alias": "pw",
+  "serviceKinds": [],
+  "priority": 220
+ },
+ {
+  "id": "deepseek-web",
+  "alias": "deepseek-web",
+  "priority": 220
+ },
+ {
+  "id": "gemini-web",
+  "alias": "gemini-web",
+  "serviceKinds": [
+   "image"
+  ],
+  "priority": 220
+ },
+ {
+  "id": "muse-web",
+  "alias": "muse-web",
+  "serviceKinds": [
+   "image",
+   "video"
+  ],
+  "priority": 220
+ },
+ {
+  "id": "chatgpt-web",
+  "alias": "chatgpt-web",
+  "serviceKinds": [
+   "image"
+  ],
+  "priority": 220
+ },
+ {
+  "id": "uc-web",
+  "alias": "uc",
+  "serviceKinds": [
+   "image",
+   "video"
+  ],
+  "priority": 180,
+  "passthroughModels": true
+ },
+ {
+  "id": "agentrouter",
+  "alias": "ar",
+  "passthroughModels": true
+ },
+ {
+  "id": "ai21",
+  "alias": "ai21",
+  "passthroughModels": true
+ },
+ {
+  "id": "aimlapi",
+  "alias": "aiml",
+  "passthroughModels": true
+ },
+ {
+  "id": "aion",
+  "alias": "aion",
+  "passthroughModels": true
+ },
+ {
+  "id": "baseten",
+  "alias": "bt",
+  "passthroughModels": true
+ },
+ {
+  "id": "bytez",
+  "alias": "btz",
+  "passthroughModels": true
+ },
+ {
+  "id": "devin-cli",
+  "alias": "dv",
+  "passthroughModels": true,
+  "hidden": true
+ },
+ {
+  "id": "freetheai",
+  "alias": "fta",
+  "passthroughModels": true
+ },
+ {
+  "id": "kluster",
+  "alias": "kl",
+  "passthroughModels": true
+ },
+ {
+  "id": "longcat",
+  "alias": "lc",
+  "passthroughModels": true
+ },
+ {
+  "id": "modelscope",
+  "alias": "ms",
+  "passthroughModels": true
+ },
+ {
+  "id": "nscale",
+  "alias": "ns",
+  "passthroughModels": true
+ },
+ {
+  "id": "ovhcloud",
+  "alias": "ovh",
+  "passthroughModels": true
+ },
+ {
+  "id": "publicai",
+  "alias": "pai",
+  "passthroughModels": true
+ },
+ {
+  "id": "puter",
+  "alias": "puter",
+  "passthroughModels": true
+ },
+ {
+  "id": "reka",
+  "alias": "reka",
+  "passthroughModels": true
+ },
+ {
+  "id": "scaleway",
+  "alias": "scw",
+  "passthroughModels": true
+ },
+ {
+  "id": "trae",
+  "alias": "trae",
+  "passthroughModels": true
+ },
+ {
+  "id": "uncloseai",
+  "alias": "uca",
+  "passthroughModels": true
+ },
+ {
+  "id": "windsurf",
+  "alias": "ws",
+  "passthroughModels": true
+ }
+]

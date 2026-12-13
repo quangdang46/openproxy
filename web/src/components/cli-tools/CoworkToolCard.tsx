@@ -506,7 +506,7 @@ export default function CoworkToolCard({
                   <span className="material-symbols-outlined hidden text-text-muted text-[14px] sm:inline">
                     arrow_forward
                   </span>
-                  <select
+                  <select aria-label="Endpoint mode"
                     value={endpointMode}
                     onChange={(e: ChangeEvent<HTMLSelectElement>) =>
                       handleEndpointModeChange(e.target.value)
@@ -547,7 +547,7 @@ export default function CoworkToolCard({
                     arrow_forward
                   </span>
                   {apiKeys.length > 0 || selectedApiKey ? (
-                    <select
+                    <select aria-label="API key"
                       value={selectedApiKey}
                       onChange={(e: ChangeEvent<HTMLSelectElement>) =>
                         setSelectedApiKey(e.target.value)
@@ -590,7 +590,7 @@ export default function CoworkToolCard({
                             className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs bg-black/5 dark:bg-white/5 text-text-muted border border-transparent hover:border-border"
                           >
                             {m}
-                            <button
+                            <button aria-label="Remove model"
                               type="button"
                               onClick={() =>
                                 setSelectedModels((prev) => prev.filter((x) => x !== m))
@@ -659,7 +659,7 @@ export default function CoworkToolCard({
                               </span>
                             )}
                           </div>
-                          <button
+                          <button aria-label="Remove plugin"
                             type="button"
                             onClick={() => removePlugin(p.name)}
                             className="shrink-0 hover:text-red-500 ml-auto"
@@ -682,7 +682,7 @@ export default function CoworkToolCard({
                         <span className="flex-1 text-[9px] text-text-muted truncate">
                           {p.url}
                         </span>
-                        <button
+                        <button aria-label="Remove plugin"
                           type="button"
                           onClick={() =>
                             setCustomPlugins(customPlugins.filter((x) => x.name !== p.name))
@@ -793,8 +793,8 @@ export default function CoworkToolCard({
                               Browser Control (Browser MCP)
                             </div>
                             <p className="text-[10px] text-text-muted leading-snug">
-                              Controls your running Chrome. Auto-strips Cowork&apos;s built-in
-                              browser tools.{" "}
+                              Controls a pooled Chromium browser natively. Auto-strips
+                              Cowork&apos;s built-in browser tools.{" "}
                               {browserDef.extensionUrl && (
                                 <a
                                   href={browserDef.extensionUrl}
@@ -869,9 +869,7 @@ export default function CoworkToolCard({
                           })}
                       </div>
                       <p className="text-[10px] text-text-muted leading-snug">
-                        Local plugins run as subprocess via{" "}
-                        <code className="px-1 py-0.5 rounded bg-black/5 dark:bg-white/5">npx</code>
-                        . Requires Node.js installed.
+                        Local plugins run natively in-process. No Node.js required.
                       </p>
                     </div>
                   </div>
@@ -969,7 +967,7 @@ export default function CoworkToolCard({
           >
             <div className="flex items-center justify-between">
               <h3 className="font-semibold text-sm">Add Custom MCP</h3>
-              <button
+              <button aria-label="Close"
                 type="button"
                 onClick={() => setAddMcpOpen(false)}
                 className="text-text-muted hover:text-text-main"

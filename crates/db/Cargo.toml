@@ -1,0 +1,22 @@
+[package]
+name = "openproxy-db"
+version.workspace = true
+edition = "2024"
+rust-version = "1.97"
+publish = false
+description = "Persistence pure cores: schema DDL shaping, settings defaults/merge, CLI-token header parsing. SQLite/fs IO stays JS-side"
+
+[lib]
+crate-type = ["rlib"]
+
+
+[dependencies]
+serde = "1"
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip", "unbounded_depth"] }
+js-values = { path = "../js-values" }
+rusqlite = { version = "0.41", features = ["bundled"] }
+sha2 = "0.10"
+hmac = "0.12"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }

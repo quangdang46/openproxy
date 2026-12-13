@@ -231,7 +231,7 @@ export function GenericExampleCard({ providerId, kind }: { providerId: string; k
       <div className="flex flex-col gap-2.5">
         {kindModels.length > 0 ? (
           <Row label="Model">
-            <select
+            <select aria-label="Model"
               value={selectedModel}
               onChange={(e) => setSelectedModel(e.target.value)}
               className="w-full px-3 py-1.5 text-sm border border-hairline rounded-mini-md bg-canvas focus:outline-none focus:border-brand-coral"
@@ -243,7 +243,7 @@ export function GenericExampleCard({ providerId, kind }: { providerId: string; k
           </Row>
         ) : allowManualModel ? (
           <Row label="Model">
-            <input
+            <input aria-label="Model"
               value={selectedModel}
               onChange={(e) => setSelectedModel(e.target.value)}
               placeholder="Enter model id (provider-specific)"
@@ -280,7 +280,7 @@ export function GenericExampleCard({ providerId, kind }: { providerId: string; k
 
         {connections.length > 0 && (
           <Row label="Connection">
-            <select
+            <select aria-label="Connection"
               value={pinnedConnectionId}
               onChange={(e) => setPinnedConnectionId(e.target.value)}
               className="w-full px-3 py-1.5 text-sm border border-hairline rounded-mini-md bg-canvas focus:outline-none focus:border-brand-coral"
@@ -308,7 +308,7 @@ export function GenericExampleCard({ providerId, kind }: { providerId: string; k
               className="w-full px-3 py-1.5 pr-7 text-sm border border-hairline rounded-mini-md bg-canvas focus:outline-none focus:border-brand-coral"
             />
             {input && (
-              <button
+              <button aria-label="Clear input"
                 type="button"
                 onClick={() => setInput("")}
                 className="absolute right-2 top-1/2 -translate-y-1/2 text-text-muted hover:text-brand-coral transition-colors"
@@ -330,7 +330,7 @@ export function GenericExampleCard({ providerId, kind }: { providerId: string; k
                   className="w-full px-3 py-1.5 pr-7 text-sm border border-hairline rounded-mini-md bg-canvas focus:outline-none focus:border-brand-coral"
                 />
                 {refImage && (
-                  <button
+                  <button aria-label="Clear reference image"
                     type="button"
                     onClick={() => setRefImage("")}
                     className="absolute right-2 top-1/2 -translate-y-1/2 text-text-muted hover:text-brand-coral transition-colors"
@@ -363,7 +363,7 @@ export function GenericExampleCard({ providerId, kind }: { providerId: string; k
                   className="w-full px-3 py-1.5 pr-7 text-sm border border-hairline rounded-mini-md bg-canvas focus:outline-none focus:border-brand-coral"
                 />
                 {maskImage && (
-                  <button
+                  <button aria-label="Clear mask image"
                     type="button"
                     onClick={() => setMaskImage("")}
                     className="absolute right-2 top-1/2 -translate-y-1/2 text-text-muted hover:text-brand-coral transition-colors"
@@ -390,7 +390,7 @@ export function GenericExampleCard({ providerId, kind }: { providerId: string; k
           .map((f: any) => (
           <Row key={f.key} label={f.label}>
             {f.type === "select" ? (
-              <select
+              <select aria-label={f.label}
                 value={effectiveExtraValues[f.key] ?? ""}
                 onChange={(e) => setExtraValues((s) => ({ ...s, [f.key]: e.target.value }))}
                 className="w-full px-3 py-1.5 text-sm border border-hairline rounded-mini-md bg-canvas focus:outline-none focus:border-brand-coral"
@@ -400,7 +400,7 @@ export function GenericExampleCard({ providerId, kind }: { providerId: string; k
                 ))}
               </select>
             ) : f.type === "text" ? (
-              <input
+              <input aria-label={f.label}
                 type="text"
                 value={extraValues[f.key] ?? ""}
                 placeholder={f.placeholder}
@@ -408,7 +408,7 @@ export function GenericExampleCard({ providerId, kind }: { providerId: string; k
                 className="w-full px-3 py-1.5 text-sm border border-hairline rounded-mini-md bg-canvas focus:outline-none focus:border-brand-coral"
               />
             ) : (
-              <input
+              <input aria-label={f.label}
                 type="number"
                 value={extraValues[f.key] ?? ""}
                 min={f.min}
@@ -422,7 +422,7 @@ export function GenericExampleCard({ providerId, kind }: { providerId: string; k
 
         {kind === "image" && (
           <Row label="Output Format">
-            <select
+            <select aria-label="Output format"
               value={imageOutputFormat}
               onChange={(e) => setImageOutputFormat(e.target.value)}
               className="w-full px-3 py-1.5 text-sm border border-hairline rounded-mini-md bg-canvas focus:outline-none focus:border-brand-coral"

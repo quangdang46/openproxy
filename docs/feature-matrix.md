@@ -1,0 +1,298 @@
+# Feature Matrix — OpenProxy UI ↔ 9Router capabilities ↔ Rust backend ↔ CLI
+
+Verified against source on this checkout. The earlier `openproxy-ui-audit.md`
+and `missing-features.md` are **stale**: all four "confirmed gaps" they listed
+(WebLogin, Netlify deploy, CommandCode auto-import, TTS config) have since
+landed, and the dead cloud-sync client files were removed. This document
+supersedes their gap lists; the audit's structural notes remain valid.
+
+Sources (this repo; the frozen `reference/openproxy` tree is absent
+from this checkout and older revisions of this file cited it):
+
+- OpenProxy UI: `web/src` (Astro + React + TS)
+- 9Router reference: the 9Router reference tree (not in this repo) (Next.js dashboard + `src/app/api/**`),
+  the 9Router reference tree (not in this repo)
+- OpenProxy backend: `crates/` (Rust/axum; routes assembled in
+  `crates/server/src/lib.rs`, handlers in `crates/server/src/*_routes.rs`)
+- OpenProxy CLI: `crates/cli/src`
+
+Current-status authority is this matrix plus `docs/feature-test-matrix.md`;
+rows below that predate the Rust rebuild are historical claims to
+re-verify, not proof. File citations in §3 predate the server-crate
+rename to `crates/server/src/*_routes.rs` (e.g. `oauth.rs` →
+`oauth_routes.rs`/`generic_oauth_routes.rs`, `mitm_config.rs` →
+`crates/gateway/src/mitm*.rs` + `missing_api_routes.rs`); treat the
+capability/status columns as the claim and the filenames as
+historical pointers. Refreshed 2026-12-12 (rounds 11–12) and
+2026-12-13 (round 13 live evidence, next paragraph); the
+unimported JS config copies formerly in `web/open-sse/config/`
+were removed 2026-12-12 (nothing imported them; the oracle
+originals remain under the 9Router reference tree (not in this repo)). Current numbers
+at `main` @ `9e4e353d`: workspace tests 1850/0/7, web 40/40 +
+249-page build, E2E strict 72/72, catalog 171/173 (allowlist 2),
+dispatch 129/129, `UNKNOWN` markers 0, TODO/FIXME 0,
+`/v1/models` ~1.7 ms/call cached.
+
+Live evidence (2026-12-13, round 13): one real OpenAI-compatible
+provider (`https://api-providers.ultrabuilders.xyz/v1`, model
+`xxx` as `ultra/xxx`; key supplied by the owner, not recorded)
+passed 21/21 end-to-end checks — node/connection/combo/API-key
+setup via backend, connection test `valid: true`, models test,
+`/v1/models`, chat non-stream + stream + combo, tool calling,
+`/v1/responses`, `/v1/messages`, dashboard chat stream, usage
+(14 requests), and a browser pass (login + 6 pages, providers
+page shows the Ultra connection, no bad `/api` responses, no
+key leak). Caveats: sandbox egress forced a local Node relay
+(direct Rust TLS egress unproven in this sandbox, not a product
+finding); the model is slow/variable and reasoning-heavy
+(`max_tokens: 200` -> empty, `finish_reason: length`); FE
+console errors were sandbox tunnel failures on external
+resources. Rows below marked fixture/mock-proven or
+live-unverified (OAuth/IdPs, web-login/DOM-cookie providers,
+MITM, tunnel, PXPIPE/headroom installs) are unchanged by this
+run — one provider live is not catalog-wide live proof. Full
+record: `docs/feature-test-matrix.md`.
+
+Status legend: `covered` · `ui-only` (UI exists, backend missing) ·
+`backend-only` (backend/CLI exists, no UI) · `missing-both` ·
+`intentional-diff`.
+
+---
+
+## 1. OpenProxy UI inventory
+
+Every dashboard page and the backend endpoints it calls. All calls are
+same-origin `/api/*` or `/v1/*` against the Rust server
+(`crates/server/src/lib.rs` `build_router_with_state_and_dir`
+assembles the API router; the dashboard guard middleware wraps it).
+
+| Page (route) | Component | Backend endpoints called |
+|---|---|---|
+| `/` landing | `src/pages/index.astro`, `landing.astro`, `components/landing/*` | none (static) |
+| `/login` | `LoginPageClient.tsx` | `POST /api/auth/login`, `GET /api/auth/status`, `POST /api/auth/password`, `GET /api/settings`, OIDC `GET /api/auth/oidc/login`, SAML `GET /api/auth/saml/start` |
+| `/callback` | `pages/callback.astro` | OAuth postMessage relay (no direct API) |
+| `/dashboard` (root) | `pages/dashboard.astro` → `EndpointPageClient.tsx` | `/api/keys` CRUD, `/api/settings`, `/api/tunnel/{enable,disable,status}`, `/api/tunnel/tailscale-{check,install,enable,disable}`, `/api/auth/password`, `/api/auth/sessions` (via shared utils) |
+| `/dashboard/providers` | `providers/ProvidersPageClient.tsx`, `ConnectionsCard.tsx`, `ModelsCard.tsx` | `GET/POST /api/providers`, `GET/PUT/DELETE /api/providers/{id}`, `/api/providers/validate`, `/api/providers/test-batch`, `/api/provider-nodes`, `/api/provider-nodes/validate`, `/api/proxy-pools?isActive=true`, `/api/settings`, `/api/models/{alias,custom,test}`, `/api/mock/status`, OAuth start/poll via `/api/oauth/{provider}/...`, `GET/POST /api/providers/web-login` (WebLoginButton) |
+| `/dashboard/providers/new` | `ProvidersNewPageClient.tsx` | `POST /api/providers`, `GET /api/oauth/{provider}/start` |
+| `/dashboard/providers/[id]` | `providers/ProviderDetailPageClient.tsx` + `AddApiKeyModal`, `AddCompatibleModal`, `AddCustomModelModal`, `BulkImport{Codex,GrokCli}Modal`, `CompatibleModelsSection`, `ConnectionRow`, `CooldownTimer`, `CustomHeadersCard`, `EditCompatibleNodeModal`, `MinimaxLeaseButton`, `ModelRow`, `ModelsCard`, `PassthroughModelsSection`, `SimulationModeToggle`, `WebLoginButton`, `AutoPingScheduleModal` | `/api/providers` CRUD + `/{id}/models`, `/{id}/test`, `/api/models/{alias,custom,disabled,favorites}`, `/api/provider-nodes`, `/api/providers/{id}/overrides` (CustomHeadersCard), `/api/oauth/**` incl. cursor/kiro/zed/xiaomi-mimo auto-import, codex+grok-cli bulk-import, commandcode auto-import (`AddApiKeyModal.tsx:85`), kiro social-authorize/exchange, `{provider}/lease-connect` (minimax), `/api/quota/auto-ping/tick`, web-login GET/POST, `/api/proxy-pools?isActive=true` |
+| `/dashboard/combos` | `CombosPageClient.tsx`, `ComboFormModal` | `/api/combos` CRUD, `/api/combos/{id}`, `/api/combos/{id}/health`, `/api/combos/presets` (GET/POST), `/api/combos/test-model`, `/api/providers`, `/api/settings` |
+| `/dashboard/usage` | `usage/UsagePageClient.tsx` + `OverviewCards`, `UsageChart(Inner)`, `UsageTable`, `ProviderBarChart`, `TopModelsChart`, `ProviderTopology`, `ProviderLimits/*` (incl. `AutoPingScheduleModal`, `QuotaProgressBar`, `QuotaTable`), `RequestDetailsTab`, `CompressionStats` | `/api/usage/{stats,summary,chart,daily,history,providers,logs,request-logs,request-details,stream}`, `/api/usage/{connectionId}`, `/api/usage/{connectionId}/claude-reset`, `/api/usage/{connectionId}/codex-reset-credits`, `/api/compression/stats`, `/api/quota/auto-ping/tick`, `/api/settings` (auto-ping schedule keys) |
+| `/dashboard/quota` | `QuotaPageClient.tsx` → `ProviderLimits` | same `/api/usage/*` + quota endpoints as usage page |
+| `/dashboard/token-saver` | `TokenSaverPageClient.tsx` | `/api/settings` (rtk/headroom keys), `/api/headroom/{status,start,stop,restart,extras,proxy/*}` |
+| `/dashboard/compression` | `compression/CompressionPageClient.tsx` | `/api/compression/stats?period=` |
+| `/dashboard/payload-rules` | `PayloadRulesPageClient.tsx` | `/api/settings/payload-rules`, `/api/settings/system-prompt` |
+| `/dashboard/translator` | `TranslatorPageClient.tsx`, `ConsoleLogClient.tsx` | `/api/translator/{load,save,translate,send,formats}`, `/api/translator/console-logs`, `/api/translator/console-logs/stream` |
+| `/dashboard/cli-tools` + `/[toolId]` | `CLIToolsPageClient.tsx`, `cli-tools/*ToolCard.tsx` (28 tools), `ToolDetailClient.tsx`, `MitmToolCard.tsx` | `/api/cli-tools/all-statuses`, per-tool `{tool}-settings` GET/PUT (claude, cline, codewhale, codex(+profiles), continue, cowork, crush, cursor, deepseek-tui, devin, droid, forge, grok-build, hermes(+profiles), jcode, kilo, omp, openclaw, opencode, pi, roo, smelt, copilot), `/api/cli-tools/cowork-mcp-{registry,tools}`, `/api/cli-tools/antigravity-mitm{,/alias}`, `/api/keys`, `/api/providers`, `/api/tunnel/status` |
+| `/dashboard/console-log` | `ConsoleLogClient.tsx` | `/api/translator/console-logs{,/stream}`, `/api/observability/*` (via `backendApi.ts`) |
+| `/dashboard/mitm` | `MitmPageClient.tsx` | `/api/mitm/{start,stop}`, `/api/mitm-config`, `/api/mitm/cert/generate`, `/api/keys`, `/api/models/alias`, `/api/providers` |
+| `/dashboard/pxpipe` | `PxpipePageClient.tsx` | `/api/pxpipe/{status,health,stats,logs}` |
+| `/dashboard/proxy-pools` | `ProxyPoolsPageClient.tsx` | `/api/proxy-pools` CRUD, `/{id}/test`, `/{vercel,cloudflare,deno,netlify}-deploy`, `?includeUsage=true` |
+| `/dashboard/media-providers/[kind]` | `MediaProvidersKindPageClient.tsx` | `/api/providers`, `/api/provider-nodes`, `/api/combos`, `/api/providers/{id}` |
+| `/dashboard/media-providers/[kind]/[id]` | `MediaProvidersKindIdPageClient.tsx` + `TtsExampleCard`, `SttExampleCard`, `EmbeddingExampleCard`, `GenericExampleCard` | `/api/provider-nodes`, `/api/providers/{id}`, TTS voices: `/api/media-providers/tts/voices?provider=` + per-provider `/api/media-providers/tts/{deepgram,elevenlabs,inworld,minimax}/voices`, `/v1/audio/speech`, `/v1/audio/transcriptions`, `/v1/embeddings` (example cards) |
+| `/dashboard/media-providers/combo/[id]` | `MediaProvidersComboIdPageClient.tsx` | `/api/combos/{id}`, `/api/providers`, `/api/models/alias`, `/api/keys`, `/api/settings`, `/api/usage/logs`, `/v1/{audio/speech,images/generations,search,web/fetch}` |
+| `/dashboard/media-providers/web` | `MediaProvidersWebPageClient.tsx` | `/api/providers`, `/api/combos` |
+| `/dashboard/skills` | `SkillsPageClient.tsx` | none — static catalog linking to skills repo (`shared/constants/skills.ts`) |
+| `/dashboard/profile` | `ProfilePageClient.tsx` | `/api/auth/{password,logout,status,sessions}`, OIDC/SAML test+metadata, `/api/settings`, `/api/settings/database`, `/api/settings/proxy-test`, `/api/dashboard/shutdown` |
+| `/dashboard/db-backups` | `DbBackupsPageClient.tsx` | `/api/db-backups` CRUD, `/export`, `/import`, `/restore` |
+| `/dashboard/basic-chat` | `BasicChatPageClient.tsx` (hidden) | `/api/dashboard/chat/completions`, `/api/providers`, `/api/providers/{id}/models` |
+| `/dashboard/settings/pricing` | `settings/pricing.astro` → `PricingPageClient.tsx` | `/api/pricing` |
+| Sidebar (global) | `shared/components/Sidebar.tsx` | `/api/version`, `/api/version/update`, `/api/settings` (enableTranslator), `/api/auth/logout`; `NineRemotePromoModal` (promo only) |
+| Shared | `backendApi.ts`, `api.ts`, `initializeApp.ts`, `quotaPingSchedule.ts`, stores | `/api/settings`, `/api/keys`, `/api/mitm*`, `/api/observability/*`, `/api/quota/auto-ping/tick`, `/api/tunnel/*`, `/api/locale`, `/api/init` (no `/api/cloud/*` call exists in `web/src` — verified round 12) |
+
+Backend route evidence: `crates/server/src/lib.rs` (route assembly)
+plus the per-family handler modules in `crates/server/src/`
+(`auth_routes.rs`, `auth_extra_routes.rs`, `provider_extras_routes.rs`,
+`cli_tools_extra_routes.rs`, `pxpipe_routes.rs`, `mcp_routes.rs`,
+`missing_api_routes.rs`, `v1_extra_routes.rs`, …). Route/web endpoint
+inventories are re-run by `scripts/audit-round6.mjs` (dispatch
+parser fixed round 11; re-run round 12: oracle 175 routes, method
+gaps 0, web 190 endpoints / 2 known non-routes, dispatch 129/129).
+
+---
+
+## 2. 9Router capability checklist (behavioral reference only)
+
+From the 9Router reference tree (not in this repo) (Next.js dashboard `src/app/(dashboard)/dashboard/**`,
+~175 `src/app/api/**/route.js` handlers, `open-sse/` engine). Grouped as
+capabilities, not UI to copy.
+
+- [x] Password + OIDC + SAML SSO login (`api/auth/{login,logout,status,password,oidc/*,saml/*}`, `login/page.js`)
+- [x] API-key management incl. per-key model allow/deny (`api/keys`, KeyAccessControls on endpoint page)
+- [x] Provider CRUD: connections, OAuth flows, device-code, polling, token refresh, per-provider special routes
+- [x] Credential auto-imports: cursor, kiro, zed, xiaomi-mimo, **commandcode**, iFlow cookie, GitLab PAT
+- [x] Bulk imports: codex (`~/.codex`), grok-cli
+- [x] **Web-login browser cookie capture** for web-cookie providers (`api/providers/web-login`, `open-sse/services/webLogin*.js`, `webIdentity.js`, `browserPool.js`, `virtualDisplay.js`)
+- [x] Provider nodes / compatible models / passthrough models / custom headers (overrides) / suggested models / per-model & batch tests
+- [x] Model registry controls: custom models, aliases, disabled, availability, favorites, catalog-sync, test/ping
+- [x] Combos + vision adapter: CRUD, reorder, strategy, presets, test-model, per-combo health
+- [x] Usage dashboard: stats/chart/history/daily/summary/providers/logs/request-logs/request-details/stream + per-connection quota resets (claude-reset, codex-reset-credits)
+- [x] Quota tracker (ProviderLimits) + auto-ping schedule (`quotaAutoPing`, `quotaPingSchedule`)
+- [x] Token saver / RTK (`open-sse/rtk/*`: filters, caveman, ponytail, pxpipe, headroom, autodetect, systemInject) + `/v1/compress`-style stats + Headroom proxy management
+- [x] Translator playground (`api/translator/*` incl. console-logs stream, formats)
+- [x] CLI-tools integration: ~28 tool config cards, per-tool settings endpoints, cowork MCP registry/tools, antigravity MITM alias, execute/run/help
+- [x] Media providers: TTS/STT/embeddings/image/video kinds, per-kind combos, per-provider TTS voice catalogs, `/v1` media endpoints (speech, transcriptions, embeddings, images, videos, search, systemone, web/fetch, rerank, moderations)
+- [x] MITM proxy config + cert generation
+- [x] Proxy pools CRUD + relay deploy to **Vercel, Cloudflare, Deno, Netlify** (`api/proxy-pools/*-deploy`, `lib/network/netlifyRelay.js`)
+- [x] Tunnel enable/disable + Tailscale install/enable/disable/check
+- [x] PXPIPE status/health/stats/logs **plus install/start/stop/restart lifecycle** (`api/pxpipe/{install,restart,start,stop}`)
+- [x] Headroom proxy lifecycle + extras + catch-all proxy (`api/headroom/*`)
+- [x] Skills catalog page (static), console-log viewer, basic-chat (hidden), endpoint/key page, profile (password, machine ID, shutdown), pricing page, locale, tags, init, health, version(+update/shutdown)
+- [x] In-app self-update UX (Sidebar update modal + `/api/version/update`; in-process Rust updater, no external updater daemon)
+- [x] MCP marketplace modal + `/api/mcp/[plugin]/{sse,message}` plugin bridge (`browsermcp` native in-process since round 8, no `npx`)
+- [x] Cloud sync / NineRemote (vestigial in this snapshot: `NineRemoteButton/PromoModal` + `dashboardGuard` lists `/api/cloud`, `/api/sts`, `/api/relay` but no `src/app/api/cloud` route dir exists)
+- [x] Xiaomi MiMo **two** login surfaces: ECDH `authorize/poll-status/exchange` AND cookie-session `login/start`+`login/status` (`api/oauth/xiaomi-mimo/login/*`, `lib/mimoLoginSession.js`, `src/proxy.js` relay) — the modal uses the session flow
+- [x] Simulation/mock mode: **not present** in this 9router snapshot (OpenProxy extra)
+- [x] A2A agent protocol, observability streams, DB backups, payload rules, compression page, catalog-sync card, simulation mode: **OpenProxy extras** (no 9router counterpart found)
+
+---
+
+## 3. Capability matrix
+
+| Capability | in-9router? | in-openproxy-UI? | backend-API-exists? | CLI-exists? | status |
+|---|---|---|---|---|---|
+| Password login / logout / status / sessions | yes | yes (`LoginPageClient`, Endpoint/Profile) | yes `auth.rs` | yes `cli/auth.rs` | covered |
+| OIDC SSO | yes | yes | yes `auth/oidc` routes | partial (`auth` cmds; OIDC is server-side) | covered |
+| SAML SSO | yes | yes | yes `auth/saml` routes | same | covered |
+| Password reset | ops-only route | no UI (by design) | `auth.rs:142` hint + CLI | yes `auth reset-password` (`cli/mod.rs:841`) | intentional-diff |
+| API keys CRUD + per-key model ACL | yes | yes (Endpoint page, `KeyAccessControls`) | yes `mod.rs:349-352`, `admin_items.rs` | yes `key` cmds | covered |
+| Provider CRUD + connection test | yes | yes | yes `providers.rs`, `provider_validate.rs` | yes `provider` cmds | covered |
+| OAuth start/callback/poll/device-code/refresh/status | yes | yes (`OAuthModal` + provider modals) | yes `oauth.rs:7759+` generic + specific | yes `provider oauth {start,poll,status,refresh}` (`cli/provider_oauth.rs`) | covered |
+| Credential auto-imports (cursor/kiro/zed/xiaomi-mimo/commandcode/iflow/gitlab) | yes | yes | yes `oauth.rs` (commandcode `:7222-7293`, route `:7774`; kiro social `:7798-7802`) | partial (kiro/iflow/gitlab in `provider_oauth.rs`; cursor/zed/xiaomi/commandcode auto-import **no dedicated CLI cmd found** — UNKNOWN) | covered (CLI partial) |
+| Bulk imports codex/grok-cli | yes | yes (`BulkImport*Modal`) | yes `oauth.rs` routes | UNKNOWN | covered |
+| Web-login browser cookie capture | yes | **yes** — `WebLoginButton.tsx`, `WEB_LOGIN_PROVIDERS` (6 providers), wired in `ConnectionsCard.tsx:485,513`, `ProviderDetailPageClient.tsx:1774,1862`, `MediaProvidersKindIdPageClient.tsx:8` | yes `crates/server/src/web_login_routes.rs` (`/api/providers/web-login`) + `crates/auth/src/browser_capture.rs` (CDP capture) + browser pool in `crates/providers` | **no CLI cmd found** | covered (CLI gap — interactive by nature; flag for agent-first review) |
+| Provider nodes / compatible / passthrough models | yes | yes | yes `provider_nodes.rs`, `models_custom.rs`, `provider_overrides.rs` | yes `provider node`, `models` cmds | covered |
+| Custom headers (overrides) | yes | yes `CustomHeadersCard.tsx` | yes `provider_overrides.rs` → `/api/providers/{id}/overrides` | via `provider`/`settings` cmds (UNKNOWN exact) | covered |
+| Model controls: custom/alias/disabled/availability/favorites/catalog-sync/test | yes | yes | yes `models_*.rs`, `catalog_sync.rs`, `providers.rs:/api/models/test` | yes `models` cmds, `sync` cmd | covered |
+| Combos + presets + health + test-model | yes | yes | yes `admin_items.rs`, `mod.rs:383-392` | yes `combo` cmds | covered |
+| Usage dashboard (all tabs/charts/logs) | yes | yes | yes `usage.rs:147-174` incl. claude/codex reset | yes `usage`, `logs`, `quota` cmds | covered |
+| Quota tracker + auto-ping schedule | yes | yes (`ProviderLimits`, `AutoPingScheduleModal`) | yes quota routes + `crates/usage/src/quota_schedule.rs`; IANA/DST resolution uses system TZif with embedded `tzdb` fallback + `iana-time-zone` local-zone detection (round 10 — Windows has no system zoneinfo, scheduling previously fell back there) | yes `quota` cmds | covered |
+| Token saver / RTK / caveman / ponytail | yes | yes (`TokenSaverPageClient`) | yes `core/rtk/*`, settings keys | yes via `settings set --key rtkEnabled` + chat path uses headroom (`cli/mod.rs:1739+`) | covered |
+| Headroom proxy lifecycle | yes | yes | yes `headroom.rs` (admin_local_only) | partial (used inside `chat`; no dedicated `headroom` CLI cmd found — UNKNOWN) | covered |
+| PXPIPE stats/health/logs | yes | yes | yes `crates/server/src/pxpipe_routes.rs` | yes `pxpipe` cmd | covered |
+| PXPIPE install/start/stop/restart lifecycle | yes (`api/pxpipe/{install,start,stop,restart}`) | page exists but hidden-equivalent | yes — native `pxpipe` binary lifecycle (`pxpipe_routes.rs` + `openproxy_gateway::pxpipe_status::sidecar`: discover `PXPIPE_BIN`/`{data}/pxpipe/bin/pxpipe`/PATH, download, spawn, health, stop; **not** a Node sidecar) | partial | covered (live install unverified — see goal-dod-audit) |
+| Compression stats page | n/a (extra) | yes | yes `usage.rs:/api/compression/stats` | via `usage`/`pxpipe` cmds (partial) | covered (OpenProxy extra) |
+| Payload rules + system prompt | n/a (extra) | yes | yes `settings_payload_rules.rs` | via `settings` cmds | covered (extra) |
+| Translator playground | yes | yes | yes `translator.rs` (load/save/translate/send/formats/console-logs{,/stream}) | yes `translator` cmd | covered |
+| CLI-tools config (all ~28) | yes | yes (28/28 tool cards) | yes `cli_tools.rs` + 22 per-tool modules incl. cowork-mcp-registry/tools, execute/run/help | yes `tool`, `connect`, `show` cmds | covered |
+| Media providers UI (kinds, combos, detail, example cards) | yes | yes | yes `media_providers.rs` + per-provider TTS voice routes `:1347-1360` | yes `media` cmd | covered |
+| TTS provider config completeness (selfhosted/gemini/xiaomi-mimo/ollama-local format) | yes | **yes** — `ttsProviders.ts:80,86-97,179,189` all present | yes `core/media/tts/*` | yes `media tts` | covered (was G4 — landed) |
+| `/v1` media endpoints (speech/transcriptions/embeddings/images/videos/search/rerank/moderations/systemone/web-fetch/voices) | yes | n/a (API surface) + used by example cards | yes `mod.rs:184-315`, `media.rs`, `stt.rs`, `web_fetch.rs`, `chat_search.rs` | yes `media`, `chat` cmds | covered |
+| Gemini Live STT | yes (v0.5.104+) | via STT example card | yes `stt_gemini_live.rs` | via `media stt` | covered |
+| MITM proxy | yes | yes | yes `mitm_config.rs` | yes `mitm` cmd | covered |
+| Proxy pools CRUD + per-pool test | yes | yes | yes `mod.rs:393-396`, `mitm_config.rs` test route | yes `pool` cmds | covered |
+| Proxy-pool relay deploy: Vercel/Cloudflare/Deno | yes | yes | yes `mitm_config.rs` routes | UNKNOWN (no deploy CLI cmd seen) | covered |
+| Proxy-pool relay deploy: **Netlify** | yes | **yes** — `ProxyPoolsPageClient.tsx:466` + form `:1068` | yes `mitm_config.rs:1501+` `/api/proxy-pools/netlify-deploy` | UNKNOWN | covered (was G2 — landed) |
+| Tunnel + Tailscale lifecycle | yes | yes (Endpoint page) | yes `tunnel.rs` (loopback-guarded) | yes `tunnel` cmds | covered |
+| Console log + observability streams | yes | yes | yes `translator.rs` console-logs, `observability.rs` | yes `logs` cmd | covered |
+| Skills catalog | yes | yes (static, same approach) | n/a static | n/a | covered |
+| Basic chat (hidden page) | yes | yes | yes `/api/dashboard/chat/completions` | yes `chat` cmd | covered |
+| Pricing page | yes | yes | yes `pricing.rs:/api/pricing` | via `settings`/`usage` (partial) | covered |
+| Tags | yes | via shared utils | yes `tags.rs` | UNKNOWN | covered |
+| Locale | yes | yes (i18n runtime) | yes `locale.rs` | yes `settings locale` | covered |
+| DB export/import/settings-database | yes (`settings/database`) | yes (Profile) + dedicated `/dashboard/db-backups` | yes `db_backups.rs`, `mod.rs:408-410` | yes `db` cmds | covered (OpenProxy UI richer) |
+| Cloud sync / NineRemote | vestigial | promo modal only; dead client files **removed** (`web/src/shared/services/` now only `initializeApp.ts`, `quotaPingSchedule.ts`) | yes `cloud_sync.rs:/api/init`, `cloud_credentials.rs:/api/cloud/{auth,model/resolve}` | yes `sync`, `db` cloud helpers | covered / intentional-diff (server-side model) |
+| MCP marketplace + plugin bridge | yes | yes (`McpMarketplaceModal` in CoworkToolCard) | yes `crates/server/src/mcp_routes.rs` + `crates/mcp/`; `browsermcp` is a **native in-process** MCP server (`crates/mcp/src/browsermcp.rs`, all 10 oracle tools over pooled Chromium CDP, round 8) — no `npx`/Node in the product path; parity gap: pooled isolated profile, not the user's running Chrome tabs/logins | UNKNOWN (no `mcp` CLI cmd seen) | covered |
+| MCP server (openproxy as MCP server) | no | n/a | yes `crates/mcp/src/lib.rs` | UNKNOWN | covered (OpenProxy extra) |
+| A2A agent protocol | no | n/a | yes `a2a.rs`, `core/a2a.rs` | UNKNOWN | covered (OpenProxy extra) |
+| Simulation/mock mode (`/api/mock/status`, SimulationModeToggle) | no | yes | yes `providers.rs:/api/mock/status`, `core/simulation/*` | UNKNOWN | covered (OpenProxy extra) |
+| Guardrails | no | n/a | yes `core/guardrails` | UNKNOWN | covered (OpenProxy extra) |
+| In-app self-update UX | yes (Sidebar modal + updater status port) | yes — informational modal (CLI `settings update --check/--apply` + release notes); dead updater polling removed 2026-12-12 | `/api/version/update` handled by the in-process Rust updater (`misc_routes::apply_update`); dead Node-spawn updater path deleted round 7; version unified at 0.3.0 (`Cargo.toml`, `web/package.json`) with a GitHub-releases update feed; no Node updater daemon | yes `settings update --check/--apply` | covered (see gap U2) |
+| Xiaomi MiMo session login (`login/start` + `login/status`) | yes — used by 9router `XiaomiMimoAuthModal.js` | yes — region-picker Browser Login branch in `XiaomiMimoAuthModal.tsx` (2026-12-12) | yes `crates/server/src/xiaomi_mimo_routes.rs` login/start+status + cookie-relay middleware | no | covered (live login unverified; see gap U1) |
+| Password/session management UI extras | yes | yes | yes `/api/auth/sessions`, `/api/user` | yes `auth list/whoami` | covered |
+| Web-cookie DOM chat (gemini-web / muse-web) | yes (Playwright DOM automation) | via provider connection (web-login) | yes — DOM automation on a pooled browser lease (`crates/server/src/precise_dispatch.rs` `dom_lease`, `crates/providers/src/dom_web.rs`); chat dispatch 129/129 transport providers (round 7) | via `chat` cmd | covered (fixture-proven; live sites unverified) |
+| ChatGPT-web Turnstile challenge | yes (browser turn) | via provider connection | yes — oracle browser-turn fallback via pooled CDP, enforcement token minted and used in-page, never leaves the page (`crates/providers/src/dom_web.rs`, round 8); no browser/cookie keeps precise 501; attachment browser turns implemented round 11 (fixture-proven) | via `chat` cmd | covered (fixture-proven; live chatgpt.com unclaimed) |
+| Cursor AgentService bidi / devin MCP bridge | yes | n/a (API surface) | yes `crates/providers/src/cursor_agent.rs`, `crates/providers/src/devin_mcp_bridge.rs` (round 7, mock-proven) | via `chat` cmd | covered |
+| `/v1/models` capabilities + per-key filtering | yes | yes (key-access controls) | yes `crates/server/src/key_access.rs` + models routes; disallowed model → 403 (round 4) | yes `models`/`key` cmds | covered |
+
+---
+
+## 4. Updated gap list (supersedes `missing-features.md`)
+
+### Resolved since the stale docs — do NOT re-add
+
+| Old gap | Verified landed at |
+|---|---|
+| G1 Web-login | `web/src/components/providers/WebLoginButton.tsx` (full port, `WEB_LOGIN_PROVIDERS` 6 providers); backend `crates/server/src/web_login_routes.rs` + browser pool in `crates/providers`; wired in `ConnectionsCard.tsx`, `ProviderDetailPageClient.tsx`, `MediaProvidersKindIdPageClient.tsx` |
+| G2 Netlify deploy | UI `ProxyPoolsPageClient.tsx:46,378,463-469,775,1054-1069`; backend `crates/server/src/proxy_pools_routes.rs` (`/api/proxy-pools/netlify-deploy`) |
+| G3 CommandCode auto-import | UI `AddApiKeyModal.tsx:79-90,379-389`; backend `crates/server/src/oauth_routes.rs` / `generic_oauth_routes.rs` |
+| G4 TTS config | `ttsProviders.ts`: `selfhosted-tts`:80, `ollama-local` `defaultFormat/formatOptions`:86-97, `gemini`:179-187, `xiaomi-mimo`:189-199 |
+| Dead cloud-sync client code | `web/src/shared/services/` contains only `initializeApp.ts` + `quotaPingSchedule.ts`; `NineRemoteButton` removed, only `NineRemotePromoModal` remains (`Sidebar.tsx:404`) |
+| `ollama-local` TTS format fields | restored — `ttsProviders.ts:96-97` |
+
+### Remaining / new gaps
+
+**U1. Xiaomi MiMo session login (`login/start` + `login/status`) — IMPLEMENTED 2026-12-12 (parity)**
+- 9router: `api/oauth/xiaomi-mimo/login/{start,status}/route.js`,
+  `src/lib/mimoLoginSession.js`, `src/proxy.js` (cookie-relay), used by
+  `XiaomiMimoAuthModal.js:131-172` ("Browser Login — No Desktop required",
+  region cluster picker, weekly-quota credential via `mimoPassToken`).
+- OpenProxy (pre-fix state, historical): `XiaomiMimoAuthModal.tsx` called
+  only the ECDH platform flow; there were no `login/*` handlers and no
+  `mimoLoginSession`/proxy-relay equivalent.
+- Resolved by parity requirement (owner correction 2026-12-12, no
+  intentional-diff): Rust `xiaomi_mimo_routes.rs` login/start+status +
+  cookie-relay middleware, region-picker Browser Login branch in
+  `XiaomiMimoAuthModal.tsx`, passToken persisted via api-key import.
+  Mocked E2E verified; live Xiaomi login untested (no real credentials).
+
+**U2. In-app update UX — FIXED 2026-12-12**
+- `Sidebar.tsx:114-164`: on `hasUpdate` it POSTs `/api/version/update`
+  (Rust returns HTTP 200 `{success:false, message:"…handled by the Rust
+  binary"}`, `mod.rs:537-546`), then treats `res.ok` as success →
+  `setIsDisconnected(true)` and polls a dead updater status port
+  (`UPDATER_CONFIG.statusPort`, `config.ts:22`). No Rust updater daemon
+  exists; CLI has `settings update --check/--apply` instead.
+- Fixed: Sidebar modal is informational (CLI `settings update
+  --check/--apply`, implemented in server binary, + release notes); dead
+  updater polling/disconnected overlay removed. Web tests 39/39.
+
+**U3. PXPIPE lifecycle management — IMPLEMENTED 2026-12-12 (native binary)**
+- Rust PXPIPE routes manage install/start/stop/restart/health via the
+  native `pxpipe` binary (`openproxy_gateway::pxpipe_status::sidecar`
+  discovery/download/spawn; supersedes the earlier Node-sidecar
+  description in this file). Remaining: live install/health against
+  a real pxpipe binary is unverified (goal-dod-audit clause 8).
+
+**U4. Static provider catalog drift risk — GUARDED 2026-12-12**
+- `web/src/shared/constants/providers.ts` is hand-maintained while the Rust
+  catalogs (`crates/providers/providers.json`: 129 transport providers +
+  `crates/providers/service-providers.json`: 42 service providers = 171)
+  are the source of truth; 9router derives UI metadata from its registry
+  at runtime. The build-time guard now exists:
+  `web/scripts/check-provider-catalog.mjs` (`pnpm check:providers`)
+  fails on drift either way, with a 2-entry UI-only allowlist
+  (qwen deprecated-upstream, topaz media-no-config) that itself fails
+  if it goes stale. UI catalog: 173 entries.
+
+**U5. CLI coverage UNKNOWNs for agent-first parity — RESOLVED round 5, re-verified round 12**
+- The round-5 CLI command layer (`crates/cli/src/commands.rs`,
+  dispatched from `crates/server/src/main.rs`, listed in `--help`)
+  covers exactly these: `web-login status|start|cancel`,
+  `pool deploy <vercel|cloudflare|deno|netlify>`,
+  `media tts-voices [provider]`, `pxpipe
+  status|health|stats|logs|start|stop|restart|install`,
+  `mcp registry|tools`, plus provider auto/bulk-import + lease,
+  headroom, pricing, tags. Each maps to one existing backend route;
+  no invented endpoints.
+
+### Verified NOT missing (spot-checks against source)
+
+- Every `/api/*` path literal extracted from `web/src` resolves to a Rust
+  route (full fetch-inventory diffed against `mod.rs` + module `routes()`).
+- All 9router dashboard pages have OpenProxy counterparts; OpenProxy adds
+  `db-backups`, `compression`, `payload-rules`.
+- OAuth surface is a superset of 9router's (adds lease-status/connect,
+  start/stop-proxy, register-session, poll-status generics).
+
+---
+
+## 5. Recommendations (ordered by user impact)
+
+1. **U1 — Xiaomi MiMo session login**: DONE 2026-12-12 (parity;
+   live login still needs a real-credential browser run).
+2. **U2 — Update UX**: DONE 2026-12-12 (informational modal + CLI).
+3. **U5 — CLI parity audit**: DONE round 5 (command layer above);
+   re-verified round 12 against `crates/cli/src/commands.rs`.
+4. **U4 — Catalog drift guard**: DONE — `web/scripts/check-provider-catalog.mjs`
+   (`pnpm check:providers`), 171 Rust / 173 UI, allowlist 2.
+5. **U3 — PXPIPE lifecycle**: DONE 2026-12-12 via native-binary lifecycle.

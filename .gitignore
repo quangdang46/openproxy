@@ -1,109 +1,28 @@
-# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
+# Dependencies
+node_modules/
 
-# dependencies
-/node_modules
-/.pnp
-.pnp.*
-.yarn/*
-!.yarn/patches
-!.yarn/plugins
-!.yarn/releases
-!.yarn/versions
+# Rust
+target/
+**/*.rs.bk
+Cargo.lock.bak
 
-# testing
-/coverage
+# Native addons
+*.node
 
-# next.js
-/.next/
-/out/
-/dist/
-.playwright-mcp/
-.sisyphus/
-product
-# production
-/build
-.idea/
+# Build output
+dist/
+build/
+.next/
+out/
 
-# misc
-.DS_Store
-*.pem
 
-# debug
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-.pnpm-debug.log*
-excalidraw.log
-
-# env files (can opt-in for committing if needed)
-.env*
+# Env & secrets
+.env
+.env.*
 !.env.example
 
-# vercel
-.vercel
+# OS / editor
+.DS_Store
+Thumbs.db
+*.log
 
-# local agent/user config — never commit (see AGENTS.md)
-opencode.json
-opencode.jsonc
-.openproxy/
-admin.key
-
-# typescript
-*.tsbuildinfo
-next-env.d.ts
-
-.bin/*
-# Top-level `data/` is the Next.js side-app's scratch directory. Anchor with
-# a leading slash so we don't sweep up Rust-side data dirs like
-# `src/core/config/data/` that ship include_str! payloads.
-/data/
-logs/*
-source/*
-.cursor/*
-docs/*
-!docs/ARCHITECTURE.md
-!docs/git-conventions.md
-!docs/integrations/
-!docs/parity-9router.md
-!docs/mock-mode.md
-test/*
-bin/*
-open-sse/test/*
-RM.vn.md
-RM.md
-cursor/*
-PUBLIC.md
-Thanks.md
-PUBLIC.en.md
-PR/*
-
-#Ignore vscode AI rules
-.github/instructions/codacy.instructions.md
-README1.md
-deploy*.sh
-ecosystem.config.*
-
-scripts/agSniffer/*
-gitbooks/*
-
-
-# Added by cargo
-
-/target
-
-# bv (beads viewer) local config and caches
-.bv/
-
-.ms/
-HANDOFF.md
-.ntm/
-
-# Rust compiler ICE logs
-rustc-ice-*.txt
-
-# omo (session/loop artifacts)
-.omo/
-.claude.json
-.omo/run-continuation/
-.opencode/
-.tmp/

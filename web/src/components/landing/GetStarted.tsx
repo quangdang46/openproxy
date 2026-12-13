@@ -23,7 +23,7 @@ export default function GetStarted() {
               <div className="flex gap-4">
                 <div className="flex-none w-8 h-8 rounded-full bg-[#f97815]/20 text-[#f97815] flex items-center justify-center font-bold">1</div>
                 <div>
-                  <h4 className="font-bold text-lg">Start OpenProxy</h4>
+                  <h3 className="font-bold text-lg">Start OpenProxy</h3>
                   <p className="text-sm text-gray-500 mt-1">Run the Rust entrypoint on the new backend port</p>
                 </div>
               </div>
@@ -31,7 +31,7 @@ export default function GetStarted() {
               <div className="flex gap-4">
                 <div className="flex-none w-8 h-8 rounded-full bg-[#f97815]/20 text-[#f97815] flex items-center justify-center font-bold">2</div>
                 <div>
-                  <h4 className="font-bold text-lg">Open Dashboard</h4>
+                  <h3 className="font-bold text-lg">Open Dashboard</h3>
                   <p className="text-sm text-gray-500 mt-1">Configure providers and API keys via web interface</p>
                 </div>
               </div>
@@ -39,7 +39,7 @@ export default function GetStarted() {
               <div className="flex gap-4">
                 <div className="flex-none w-8 h-8 rounded-full bg-[#f97815]/20 text-[#f97815] flex items-center justify-center font-bold">3</div>
                 <div>
-                  <h4 className="font-bold text-lg">Route Requests</h4>
+                  <h3 className="font-bold text-lg">Route Requests</h3>
                   <p className="text-sm text-gray-500 mt-1">Point your CLI tools to http://localhost:4623</p>
                 </div>
               </div>

@@ -101,7 +101,7 @@ export default function BulkImportCodexModal({ isOpen, onClose, onSuccess }: Bul
           Paste an array of codex account JSON objects. Each must include accessToken (and ideally refreshToken, idToken).
         </p>
 
-        <textarea
+        <textarea aria-label="Codex accounts to import"
           className="w-full rounded border border-accent/30 bg-sidebar p-2 text-sm font-mono resize-y min-h-[240px] focus:outline-none focus:ring-1 focus:ring-primary"
           placeholder={PLACEHOLDER}
           value={jsonText}

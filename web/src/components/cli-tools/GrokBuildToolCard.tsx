@@ -444,7 +444,7 @@ api_key = "${keyToUse}"
                     arrow_forward
                   </span>
                   <div className="relative w-full min-w-0">
-                    <input
+                    <input aria-label="Model"
                       type="text"
                       value={selectedModel}
                       onChange={(e: ChangeEvent<HTMLInputElement>) =>
@@ -454,7 +454,7 @@ api_key = "${keyToUse}"
                       className="w-full min-w-0 pl-2 pr-7 py-2 bg-surface rounded border border-border text-xs focus:outline-none focus:ring-1 focus:ring-primary/50 sm:py-1.5"
                     />
                     {selectedModel && (
-                      <button
+                      <button aria-label="Clear"
                         onClick={() => setSelectedModel("")}
                         className="absolute right-1 top-1/2 -translate-y-1/2 p-0.5 text-text-muted hover:text-red-500 rounded transition-colors"
                         title="Clear"

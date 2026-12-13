@@ -161,7 +161,7 @@ export default function CursorAuthModal({ isOpen, onSuccess, onClose }: CursorAu
               <label className="block text-sm font-medium mb-2">
                 Access Token <span className="text-red-500">*</span>
               </label>
-              <textarea
+              <textarea aria-label="Access token"
                 value={accessToken}
                 onChange={(e) => setAccessToken(e.target.value)}
                 placeholder="Access token will be auto-filled..."

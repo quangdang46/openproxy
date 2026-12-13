@@ -1,0 +1,32 @@
+[package]
+name = "openproxy-gateway"
+version.workspace = true
+edition = "2024"
+rust-version = "1.97"
+publish = false
+description = "9Router gateway pure cores (sse/chat/stream shaping, mitm/tunnel/tailscale, pxpipe/headroom/rtk/deploy, v1 model routes)"
+
+[lib]
+crate-type = ["rlib"]
+
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip", "unbounded_depth"] }
+js-values = { path = "../js-values" }
+regex = "1"
+url = "2"
+sha1 = "0.10"
+chrono = { version = "0.4", default-features = false, features = ["std", "alloc", "clock"] }
+openproxy-translate = { path = "../translate" }
+openproxy-auth = { path = "../auth" }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
+tokio = { version = "1", features = ["rt", "macros", "time", "sync"] }
+openproxy-db = { path = "../db" }
+openproxy-usage = { path = "../usage" }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["rt", "macros", "time"] }
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }

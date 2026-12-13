@@ -107,7 +107,7 @@ export default function EndpointPresetControl({
     <div className="flex items-center gap-2">
       <span className="w-32 shrink-0 text-sm font-semibold text-text-main text-right">Preset</span>
       <span className="material-symbols-outlined text-text-muted text-[14px]">arrow_forward</span>
-      <select
+      <select aria-label="Endpoint preset"
         value={selectedName}
         onChange={(event: ChangeEvent<HTMLSelectElement>) => handleSelect(event.target.value)}
         className="flex-1 px-2 py-1.5 bg-surface rounded text-xs border border-border focus:outline-none focus:ring-1 focus:ring-primary/50"
@@ -129,7 +129,7 @@ export default function EndpointPresetControl({
         Save
       </button>
       {selectedPreset && (
-        <button
+        <button aria-label="Delete"
           type="button"
           onClick={handleDelete}
           className="p-1 text-text-muted hover:text-red-500 rounded transition-colors"

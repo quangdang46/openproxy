@@ -1,0 +1,22 @@
+[package]
+name = "openproxy-settings"
+version.workspace = true
+edition = "2024"
+rust-version = "1.97"
+publish = false
+description = "9Router per-tool settings pure cores (cline/copilot/cowork/crush/hermes/kilo/openclaw/pi/deepseek-tui shape helpers)"
+
+[lib]
+crate-type = ["rlib"]
+
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip", "unbounded_depth"] }
+js-values = { path = "../js-values" }
+regex = "1"
+openproxy-core = { path = "../core" }
+openproxy-db = { path = "../db" }
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }

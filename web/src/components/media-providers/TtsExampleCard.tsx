@@ -450,7 +450,7 @@ export function TtsExampleCard({ providerId }: { providerId: string }) {
 
           {providerId === "selfhosted-tts" && (
             <Row label="Model">
-              <input
+              <input aria-label="Model"
                 value={selectedModel}
                 onChange={(e) => setSelectedModel(e.target.value)}
                 placeholder="e.g. kokoro or Qwen3-TTS-12Hz-1.7B-CustomVoice-bf16"
@@ -461,7 +461,7 @@ export function TtsExampleCard({ providerId }: { providerId: string }) {
 
           {providerId !== "selfhosted-tts" && hasModelSelector && ttsModels.length > 0 && (
             <Row label="Model">
-              <select
+              <select aria-label="Model"
                 value={selectedModel}
                 onChange={(e) => setSelectedModel(e.target.value)}
                 className="w-full px-3 py-1.5 text-sm border border-hairline rounded-mini-md bg-canvas focus:outline-none focus:border-brand-coral"
@@ -479,7 +479,7 @@ export function TtsExampleCard({ providerId }: { providerId: string }) {
               to guide pronunciation without affecting voice selection. */}
           {config.hasLanguageHint && (
             <Row label="Language">
-              <select
+              <select aria-label="Language"
                 value={languageHint}
                 onChange={(e) => setLanguageHint(e.target.value)}
                 className="w-full px-3 py-1.5 text-sm border border-hairline rounded-mini-md bg-canvas focus:outline-none focus:border-brand-coral"
@@ -573,7 +573,7 @@ export function TtsExampleCard({ providerId }: { providerId: string }) {
                   className="w-full px-3 py-1.5 pr-7 text-sm border border-hairline rounded-mini-md bg-canvas focus:outline-none focus:border-brand-coral font-mono"
                 />
                 {voiceId && (
-                  <button
+                  <button aria-label="Clear voice"
                     type="button"
                     onClick={() => {
                       setVoiceId("");
@@ -591,7 +591,7 @@ export function TtsExampleCard({ providerId }: { providerId: string }) {
           {/* Google TTS: Language dropdown */}
           {config.hasLanguageDropdown && (
             <Row label="Language">
-              <select
+              <select aria-label="Voice"
                 value={selectedVoice}
                 onChange={(e) => {
                   const m = getModelsByProviderId(providerId)
@@ -621,7 +621,7 @@ export function TtsExampleCard({ providerId }: { providerId: string }) {
                 className="w-full px-3 py-1.5 pr-7 text-sm border border-hairline rounded-mini-md bg-canvas focus:outline-none focus:border-brand-coral"
               />
               {input && (
-                <button
+                <button aria-label="Clear input"
                   type="button"
                   onClick={() => setInput("")}
                   className="absolute right-2 top-1/2 -translate-y-1/2 text-text-muted hover:text-brand-coral transition-colors"
@@ -636,7 +636,7 @@ export function TtsExampleCard({ providerId }: { providerId: string }) {
           {config.hasStyleInput && (
             <Row label="Style">
               <div className="relative">
-                <textarea
+                <textarea aria-label="Voice style"
                   value={style}
                   onChange={(e) => setStyle(e.target.value)}
                   placeholder="e.g. a warm, gentle voice, speaking slowly with a British accent"
@@ -644,7 +644,7 @@ export function TtsExampleCard({ providerId }: { providerId: string }) {
                   className="w-full px-3 py-1.5 pr-7 text-sm border border-hairline rounded-mini-md bg-canvas focus:outline-none focus:border-brand-coral resize-none"
                 />
                 {style && (
-                  <button
+                  <button aria-label="Clear style"
                     type="button"
                     onClick={() => setStyle("")}
                     className="absolute right-2 top-1/2 -translate-y-1/2 text-text-muted hover:text-brand-coral transition-colors"
@@ -657,7 +657,7 @@ export function TtsExampleCard({ providerId }: { providerId: string }) {
           )}
 
           <Row label="Output Format">
-            <select
+            <select aria-label="Response format"
               value={responseFormat}
               onChange={(e) => setResponseFormat(e.target.value)}
               className="w-full px-3 py-1.5 text-sm border border-hairline rounded-mini-md bg-canvas focus:outline-none focus:border-brand-coral"
@@ -777,7 +777,7 @@ export function TtsExampleCard({ providerId }: { providerId: string }) {
           >
             <div className="flex items-center justify-between px-4 py-3 border-b border-hairline shrink-0 rounded-t-mini-lg">
               <h3 className="text-sm font-semibold">Select Language</h3>
-              <button
+              <button aria-label="Close"
                 onClick={() => setModalOpen(false)}
                 className="text-text-muted hover:text-brand-coral transition-colors"
               >
@@ -786,7 +786,7 @@ export function TtsExampleCard({ providerId }: { providerId: string }) {
             </div>
 
             <div className="px-4 py-2.5 border-b border-hairline shrink-0">
-              <input
+              <input aria-label="Search language"
                 autoFocus
                 value={modalSearch}
                 onChange={(e) => setModalSearch(e.target.value)}

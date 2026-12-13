@@ -1,49 +1,38 @@
-# Build outputs
-target/
-web/dist/
-web/node_modules/
-**/node_modules/
+# VCS / editor
+.git
+**/.git
+.vscode
+.idea
 
-# Git / CI internals
-.git/
-.github/
-.gitignore
-.gitattributes
+# Rust build output (rebuilt in the image)
+target
+**/*.rs.bk
 
-# Editor / IDE
-.idea/
-.vscode/
-.cursor/
-.devin/
-.agents/
+# Web dependencies / build output (rebuilt in the image)
+web/node_modules
+web/dist
+web/.astro
+node_modules
+dist
 
-# Distribution-only artifacts (not needed in image)
-scripts/
-install.sh
-shell-completions/
+# Oracle / reference trees are not part of the product image
+js
+reference
+docs
+tests
 
-# Docs & internal planning (binary embeds nothing from these)
+# Repo tooling / docs not needed by either build stage
+.github
+scripts
 *.md
-PLAN.md
-plan.txt
-CHANGELOG.md
-LICENSE
-images/
+scaffold.txt
 
-# Runtime artifacts
+# Runtime data and local env (inject at runtime, never bake in)
+.env
+.env.*
+!.env.example
+data
 *.log
-logs/
-data/
-.openproxy/
+**/*.log
 
-# Test artifacts
-coverage/
-tests/
-
-# OS
 .DS_Store
-Thumbs.db
-
-# Self-reference
-Dockerfile
-.dockerignore

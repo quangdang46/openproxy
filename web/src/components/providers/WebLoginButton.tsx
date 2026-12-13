@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button, Modal } from "@/shared/components";
 import { translate } from "@/i18n/runtime";
+import { backendErrorMessage, isBackendFailure } from "@/shared/utils/backendError";
 
 // Client mirror of the backend's web-login config keys
 // (src/web_login/config.rs `list_web_login_providers`) — the server list
@@ -130,7 +131,14 @@ export default function WebLoginButton({
     timerRef.current = setInterval(async () => {
       try {
         const res = await fetch(`/api/providers/web-login?provider=${encodeURIComponent(providerId)}`, { cache: "no-store" });
-        const data: WebLoginSession = await res.json();
+        const data: WebLoginSession = await res.json().catch(() => ({}));
+        if (isBackendFailure(res, data)) {
+          // e.g. 404 "No login session" — stop instead of polling forever.
+          stopPolling();
+          setPhase("error");
+          setMessage(backendErrorMessage(data, translate("Login failed")));
+          return;
+        }
         if (data.status === "success") {
           stopPolling();
           setPhase("success");
@@ -164,10 +172,13 @@ export default function WebLoginButton({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ provider: providerId, profile }),
       });
-      const data: { error?: string } = await res.json();
-      if (!res.ok) {
+      const data: { error?: string; message?: string; success?: boolean } =
+        await res.json().catch(() => ({}));
+      if (isBackendFailure(res, data)) {
+        // Honest failure (e.g. 501 when no browser binary exists on
+        // the server host): surface the backend's precise message.
         setPhase("error");
-        setMessage(data.error || translate("Failed to start login"));
+        setMessage(backendErrorMessage(data, translate("Failed to start login")));
         return;
       }
       setPhase("waiting");

@@ -1,0 +1,34 @@
+[package]
+name = "openproxy-core"
+version.workspace = true
+edition = "2024"
+rust-version = "1.97"
+publish = false
+description = "Shared foundations: errors, models/catalog, network/proxy, AWS signing, constants, metadata"
+
+[lib]
+crate-type = ["rlib"]
+
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip", "unbounded_depth"] }
+js-values = { path = "../js-values" }
+regex = "1"
+sha2 = { version = "0.10", features = ["oid"] }
+hmac = "0.12"
+chrono = { version = "0.4", default-features = false, features = ["std", "alloc", "clock"] }
+url = "2"
+rand = "0.9"
+unicode-normalization = "0.1"
+base64 = "0.22"
+openproxy-db = { path = "../db" }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "socks"] }
+rsa = "0.9"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["rt", "macros", "time"] }
+rand_core = "0.6"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }

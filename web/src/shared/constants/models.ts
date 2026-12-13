@@ -119,9 +119,10 @@ export const AI_MODELS: AIModelEntry[] = (() => {
 
 // ── Capacity badges ─────────────────────────────────────────────
 // Metadata for UI badges — icon + label + color per capability.
-// Keep in sync with 9router CAPACITY_META (search hidden until wired).
+// Keep in sync with 9router CAPACITY_META; search is shown now that
+// /v1/search is wired server-side (oracle still hides it).
 
-export type CapacityKey = "vision" | "reasoning";
+export type CapacityKey = "vision" | "search" | "reasoning";
 
 export interface ModelCaps {
   vision?: boolean;
@@ -144,7 +145,12 @@ export const CAPACITY_META: Record<CapacityKey, CapacityMetaEntry> = {
     desc: "Supports image input",
     color: "text-blue-500",
   },
-  // search: temporarily hidden (feature not wired yet)
+  search: {
+    icon: "search",
+    label: "Search",
+    desc: "Supports web search",
+    color: "text-emerald-500",
+  },
   reasoning: {
     icon: "neurology",
     label: "Reasoning",

@@ -560,7 +560,7 @@ export default function KiroAuthModal({ isOpen, onMethodSelect, onClose }: KiroA
               <label className="block text-sm font-medium mb-2">
                 CLIProxyAPI Auth JSON <span className="text-red-500">*</span>
               </label>
-              <textarea
+              <textarea aria-label="CLI proxy JSON"
                 value={cliProxyJson}
                 onChange={(e) => setCliProxyJson(e.target.value)}
                 placeholder={'{"auth_method":"external_idp","access_token":"...","refresh_token":"...","client_id":"...","token_endpoint":"https://login.microsoftonline.com/.../oauth2/v2.0/token","profile_arn":"...","scopes":"..."}'}

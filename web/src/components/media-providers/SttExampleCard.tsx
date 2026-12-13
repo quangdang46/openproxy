@@ -111,7 +111,7 @@ export function SttExampleCard({ providerId }: { providerId: string }) {
       <div className="flex flex-col gap-2.5">
         {sttModels.length > 0 ? (
           <Row label="Model">
-            <select
+            <select aria-label="Model"
               value={selectedModel}
               onChange={(e) => setSelectedModel(e.target.value)}
               className="w-full px-3 py-1.5 text-sm border border-hairline rounded-mini-md bg-canvas focus:outline-none focus:border-brand-coral"
@@ -123,7 +123,7 @@ export function SttExampleCard({ providerId }: { providerId: string }) {
           </Row>
         ) : (
           <Row label="Model">
-            <input
+            <input aria-label="Model"
               value={selectedModel}
               onChange={(e) => setSelectedModel(e.target.value)}
               placeholder="Enter model id"
@@ -213,7 +213,7 @@ export function SttExampleCard({ providerId }: { providerId: string }) {
 
         {allowedParams.includes("response_format") && (
           <Row label="Response Format">
-            <select
+            <select aria-label="Response format"
               value={responseFormat}
               onChange={(e) => setResponseFormat(e.target.value)}
               className="w-full px-3 py-1.5 text-sm border border-hairline rounded-mini-md bg-canvas focus:outline-none focus:border-brand-coral"

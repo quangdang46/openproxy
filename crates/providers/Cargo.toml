@@ -1,0 +1,59 @@
+[package]
+name = "openproxy-providers"
+version.workspace = true
+edition = "2024"
+rust-version = "1.97"
+publish = false
+description = "Provider domain pure cores: registry/models, per-provider executors and web/CLI provider helpers (auth shaping, model maps, request/response shaping, quota classification). Fetch/stream/process IO stays JS-side as documented stubs."
+
+[lib]
+crate-type = ["rlib"]
+
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip", "unbounded_depth"] }
+js-values = { path = "../js-values" }
+openproxy-db = { path = "../db" }
+regex = "1"
+sha2 = "0.10"
+base64 = "0.22"
+aes = "0.8"
+md-5 = "0.10"
+rsa = { version = "0.9", features = ["getrandom"] }
+url = "2"
+uuid = { version = "1", features = ["v5"] }
+rusqlite = { version = "0.41", features = ["bundled"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
+# BoringSSL-backed Chrome impersonation for grok_tls_client (oracle
+# wreq-js {browser: chrome_146, os: macos}). wreq = reqwest-shaped
+# client on btls (BoringSSL) + http2 fork; wreq-util carries the
+# chrome_146/macOS TLS+HTTP/2 emulation profile. Decompression
+# features mirror wreq-js Response decoding (gzip/deflate/br/zstd).
+# Build prerequisite: btls-sys compiles BoringSSL with cmake and
+# needs perl + a C/C++ compiler on the build machine.
+wreq = { version = "0.16.5", features = ["gzip", "brotli", "deflate", "zstd"] }
+wreq-util = "0.2.1"
+# Connect/gRPC-web gzip frame decompression (cursor/windsurf); already in Cargo.lock transitively.
+flate2 = "1"
+# Poll sleeps in precise_* transports (already a dev-dependency).
+# net/sync: cursor_agent HTTP/2 bidi transport (TcpStream + driver task).
+tokio = { version = "1", features = ["rt", "time", "net", "sync"] }
+# Cursor AgentService bidirectional HTTP/2 (cursor_agent): the
+# http2 crate is already in the workspace lock via wreq; rustls +
+# webpki roots + tokio-rustls likewise via reqwest. Direct edges
+# only, no new packages.
+http2 = "0.5"
+http = "1"
+bytes = "1"
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+rustls-pki-types = "1"
+webpki-roots = "1"
+
+[dev-dependencies]
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip", "unbounded_depth"] }
+tokio = { version = "1", features = ["rt", "macros", "time"] }
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }

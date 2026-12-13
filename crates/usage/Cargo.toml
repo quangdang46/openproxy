@@ -1,0 +1,30 @@
+[package]
+name = "openproxy-usage"
+version.workspace = true
+edition = "2024"
+rust-version = "1.97"
+publish = false
+description = "Usage/quota/pricing pure cores: stats & history shaping, quota/reset verdicts, provider pricing, token counting/tracking"
+
+[lib]
+crate-type = ["rlib"]
+
+
+[dependencies]
+serde = "1"
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip", "unbounded_depth"] }
+js-values = { path = "../js-values" }
+openproxy-core = { path = "../core" }
+regex = "1"
+chrono = { version = "0.4", default-features = false, features = ["std", "alloc", "clock"] }
+# Embedded IANA tz database (raw TZif bytes via `raw_tz_by_name`) so
+# IANA resolution works where no system zoneinfo exists (Windows).
+# `default-features = false`: only the static data, no now/local
+# helpers. Local-zone *name* detection is `iana-time-zone` (already a
+# transitive dep via chrono's clock; supports Windows via WinRT
+# `Calendar::GetTimeZone`, which returns an IANA name).
+tzdb = { version = "0.7", default-features = false }
+iana-time-zone = "0.1"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }

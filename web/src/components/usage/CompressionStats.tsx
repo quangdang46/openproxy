@@ -43,6 +43,7 @@ function KpiCard({
 
 export default function CompressionStats({ period = "30d" }: { period?: string }) {
   const [stats, setStats] = useState<any>(null);
+  const [compression, setCompression] = useState<any>(null);
   const [daily, setDaily] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [localPeriod, setLocalPeriod] = useState(period);
@@ -57,11 +58,17 @@ export default function CompressionStats({ period = "30d" }: { period?: string }
         r.ok ? r.json() : null
       ),
       fetch(`/api/usage/daily`).then((r) => (r.ok ? r.json() : null)),
+      // Receipt-level compression metrics from the server aggregate
+      // (period values today/7d/30d/all are accepted as-is).
+      fetch(`/api/compression/stats?period=${localPeriod}`).then((r) =>
+        r.ok ? r.json() : null
+      ),
     ])
-      .then(([s, d]) => {
+      .then(([s, d, c]) => {
         if (cancelled) return;
         if (s) setStats(s);
         if (Array.isArray(d)) setDaily(d);
+        if (c) setCompression(c);
       })
       .catch(() => {})
       .finally(() => {
@@ -72,22 +79,38 @@ export default function CompressionStats({ period = "30d" }: { period?: string }
     };
   }, [localPeriod]);
 
-  // OpenProxy records prompt-cache reads but not RTK receipt-level savings yet.
-  // We surface cache-read tokens as the available "tokens saved" proxy and mark
-  // the page clearly as partial until receipt-level compression tracking lands.
+  // Receipt-level metrics come from /api/compression/stats (aggregated
+  // from recorded usage rows: one receipt per row, tokensSaved from
+  // cache-read tokens, avgDurationMs over rows carrying a duration).
+  // Usage-stats totals remain the fallback when that endpoint is absent.
   const derived = useMemo(() => {
-    const prompt = stats?.totalPromptTokens || 0;
-    const completion = stats?.totalCompletionTokens || 0;
-    const cacheRead = stats?.totalCacheReadInputTokens || 0;
-    const requests = stats?.totalRequests || 0;
-    const tokensSaved = cacheRead;
+    const prompt = compression?.realUsage?.promptTokens ?? stats?.totalPromptTokens ?? 0;
+    const completion =
+      compression?.realUsage?.completionTokens ?? stats?.totalCompletionTokens ?? 0;
+    const cacheRead =
+      compression?.realUsage?.cacheTokens ?? stats?.totalCacheReadInputTokens ?? 0;
+    const requests = compression?.totalRequests ?? stats?.totalRequests ?? 0;
+    const tokensSaved = compression?.tokensSaved ?? cacheRead;
     const realTokens = prompt + completion + cacheRead;
-    const avgSavings = realTokens > 0 ? (tokensSaved / realTokens) * 100 : 0;
-    const receipts = daily.filter(
-      (d: any) => (d.promptTokens || 0) + (d.completionTokens || 0) > 0
-    ).length;
-    return { prompt, completion, cacheRead, requests, tokensSaved, realTokens, avgSavings, receipts };
-  }, [stats, daily]);
+    const avgSavings =
+      compression?.avgSavingsPct ??
+      (realTokens > 0 ? (tokensSaved / realTokens) * 100 : 0);
+    const receipts =
+      compression?.receipts ??
+      daily.filter((d: any) => (d.promptTokens || 0) + (d.completionTokens || 0) > 0)
+        .length;
+    const avgDurationMs = compression?.avgDurationMs || 0;
+    const streamSources = compression?.realUsage?.sources?.stream ?? 0;
+    const providerSources = compression?.realUsage?.sources?.provider ?? requests;
+    const modes: { mode: string; requests: number; tokensSaved: number }[] =
+      Array.isArray(compression?.modeBreakdown) && compression.modeBreakdown.length
+        ? compression.modeBreakdown
+        : [{ mode: "Standard", requests, tokensSaved }];
+    return {
+      prompt, completion, cacheRead, requests, tokensSaved, realTokens,
+      avgSavings, receipts, avgDurationMs, streamSources, providerSources, modes,
+    };
+  }, [stats, daily, compression]);
 
   return (
     <div className="flex min-w-0 flex-col gap-6">
@@ -130,9 +153,9 @@ export default function CompressionStats({ period = "30d" }: { period?: string }
       </div>
 
       <div className="rounded-mini-md border border-border bg-surface-base/60 px-3 py-2 text-xs text-text-muted">
-        Compression tracking is partial — <span className="text-text">Tokens Saved</span> is
-        derived from prompt-cache reads. RTK receipt-level metrics (duration, per-receipt
-        savings) are coming soon.
+        Receipt metrics are aggregated from recorded usage rows —{" "}
+        <span className="text-text">Tokens Saved</span> counts prompt-cache read
+        tokens; Avg Duration covers rows that recorded a duration.
       </div>
 
       {loading ? (
@@ -146,7 +169,17 @@ export default function CompressionStats({ period = "30d" }: { period?: string }
             <KpiCard label="Total Requests" value={formatNumber(derived.requests)} icon="send" />
             <KpiCard label="Tokens Saved" value={formatTokens(derived.tokensSaved)} icon="compress" />
             <KpiCard label="Avg Savings" value={formatPercent(derived.avgSavings)} icon="trending_down" />
-            <KpiCard label="Avg Duration" value="—" icon="timer" />
+            <KpiCard
+              label="Avg Duration"
+              value={
+                derived.avgDurationMs > 0
+                  ? derived.avgDurationMs >= 1000
+                    ? `${(derived.avgDurationMs / 1000).toFixed(2)}s`
+                    : `${Math.round(derived.avgDurationMs)}ms`
+                  : "—"
+              }
+              icon="timer"
+            />
             <KpiCard
               label="Receipts"
               value={formatNumber(derived.receipts)}
@@ -175,11 +208,11 @@ export default function CompressionStats({ period = "30d" }: { period?: string }
               </div>
               <div className="flex flex-col gap-1">
                 <span className="text-[11px] uppercase tracking-wider text-text-muted">Sources · Provider</span>
-                <span className="text-lg font-semibold text-text">{formatNumber(derived.requests)}</span>
+                <span className="text-lg font-semibold text-text">{formatNumber(derived.providerSources)}</span>
               </div>
               <div className="flex flex-col gap-1">
                 <span className="text-[11px] uppercase tracking-wider text-text-muted">Sources · Stream</span>
-                <span className="text-lg font-semibold text-text">0</span>
+                <span className="text-lg font-semibold text-text">{formatNumber(derived.streamSources)}</span>
               </div>
             </div>
           </div>
@@ -190,23 +223,28 @@ export default function CompressionStats({ period = "30d" }: { period?: string }
               Mode Breakdown
             </h3>
             <div className="flex flex-col gap-3">
-              <div>
-                <div className="mb-1.5 flex items-center justify-between text-sm">
-                  <span className="font-medium text-text">Standard</span>
-                  <span className="text-text-muted">
-                    {formatNumber(derived.requests)} requests · {formatTokens(derived.tokensSaved)} tokens saved
-                  </span>
+              {derived.modes.map((m) => (
+                <div key={m.mode}>
+                  <div className="mb-1.5 flex items-center justify-between text-sm">
+                    <span className="font-medium text-text">{m.mode}</span>
+                    <span className="text-text-muted">
+                      {formatNumber(m.requests)} requests · {formatTokens(m.tokensSaved)} tokens saved
+                    </span>
+                  </div>
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-border">
+                    <div
+                      className="h-full rounded-full"
+                      style={{
+                        width:
+                          derived.requests > 0
+                            ? `${Math.min(100, (m.requests / derived.requests) * 100)}%`
+                            : "0%",
+                        backgroundColor: USAGE_COLORS.active,
+                      }}
+                    />
+                  </div>
                 </div>
-                <div className="h-2 w-full overflow-hidden rounded-full bg-border">
-                  <div
-                    className="h-full rounded-full"
-                    style={{
-                      width: derived.requests > 0 ? "100%" : "0%",
-                      backgroundColor: USAGE_COLORS.active,
-                    }}
-                  />
-                </div>
-              </div>
+              ))}
             </div>
           </div>
         </>

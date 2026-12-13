@@ -1,0 +1,22 @@
+[package]
+name = "openproxy-cli"
+version.workspace = true
+edition = "2024"
+rust-version = "1.97"
+publish = false
+description = "9Router CLI pure cores (api client shaping, connect/show/menus/terminal, utils, hooks, xai video)"
+
+[lib]
+crate-type = ["rlib"]
+
+
+[dependencies]
+serde = "1"
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip", "unbounded_depth"] }
+js-values = { path = "../js-values" }
+# OS CSPRNG on every platform (cli-secret generation); already in
+# the workspace lockfile via other crates.
+getrandom = "0.3"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "@/shared/utils/cn";
-import React from "react";
+import React, { useId } from "react";
 import type { InputProps } from "@/types";
 
 /**
@@ -24,10 +24,14 @@ export default function Input({
   inputClassName,
   ...props
 }: InputProps) {
+  const autoId = useId();
+  const inputId = props.id ?? autoId;
+  const errorId = error ? `${inputId}-error` : undefined;
+  const hintId = hint && !error ? `${inputId}-hint` : undefined;
   return (
     <div className={cn("flex flex-col gap-1.5", className)}>
       {label && (
-        <label className="type-body-sm-medium text-ink">
+        <label htmlFor={inputId} className="type-body-sm-medium text-ink">
           {label}
           {required && <span className="text-[color:var(--color-danger)] ml-1">*</span>}
         </label>
@@ -35,11 +39,16 @@ export default function Input({
       <div className="relative">
         {icon && (
           <div className="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-steel">
-            <span className="material-symbols-outlined text-[20px]">{icon}</span>
+            <span aria-hidden="true" className="material-symbols-outlined text-[20px]">{icon}</span>
           </div>
         )}
         <input
+          {...props}
+          id={inputId}
           type={type}
+          required={required}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={props["aria-describedby"] ?? errorId ?? hintId}
           placeholder={placeholder}
           value={value}
           onChange={onChange}
@@ -55,17 +64,16 @@ export default function Input({
             error && "ring-1 ring-red-500 focus:ring-2 focus:ring-red-500/40 border-red-500/40",
             inputClassName
           )}
-          {...props}
         />
       </div>
       {error && (
-        <p className="text-xs text-[color:var(--color-danger)] flex items-center gap-1">
-          <span className="material-symbols-outlined text-[14px]">error</span>
+        <p id={errorId} role="alert" className="text-xs text-[color:var(--color-danger)] flex items-center gap-1">
+          <span aria-hidden="true" className="material-symbols-outlined text-[14px]">error</span>
           {error}
         </p>
       )}
       {hint && !error && (
-        <p className="text-xs text-slate">{hint}</p>
+        <p id={hintId} className="text-xs text-slate">{hint}</p>
       )}
     </div>
   );

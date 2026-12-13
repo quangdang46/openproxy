@@ -236,7 +236,7 @@ export default function BulkImportGrokCliModal({ isOpen, onClose, onSuccess }: B
               : "border-accent/30 bg-sidebar"
           }`}
         >
-          <textarea
+          <textarea aria-label="Grok CLI accounts to import"
             className="w-full rounded bg-transparent p-2.5 text-sm font-mono resize-y min-h-[240px] focus:outline-none focus:ring-1 focus:ring-primary"
             placeholder={PLACEHOLDER}
             value={jsonText}

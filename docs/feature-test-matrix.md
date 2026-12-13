@@ -1,0 +1,152 @@
+# Feature test matrix (round 14, 2026-12-13)
+
+Owner priority: test **all** features. This matrix inventories every
+product feature area, maps it to existing evidence with exact counts,
+and records what round 14 added to the E2E harness
+(`tests/e2e/run.mjs`, `tests/e2e/live.mjs`) versus what still needs a
+real credential, hardware, privilege, or external network. Nothing
+below is faked: checks that need a real account/key/device are marked
+`needs-credential` with the reason, and only their validation/status
+surface is exercised locally.
+
+Base: `main` 77e5a51f plus parallel round-14 workers' uncommitted
+changes in tree (auth/db/translator crates, web a11y, dep audit) —
+preserved untouched; this round only edited `tests/e2e/*` and this
+file. Local only, mocks/fixtures only, no credentials, CI/CD ignored.
+
+## Evidence inventory (exact counts, 2026-12-13 working tree)
+
+- **Registered routes:** 238 unique `.route(...)` registrations in
+  `crates/server/src/lib.rs` (grep count; matches the round-6 audit's
+  238 unique / 272 literals in `docs/feature-test-matrix.md`).
+- **Rust unit tests:** 1,862 `#[test]`/`#[tokio::test]` in `crates/**`
+  (grep count in the dirty tree; committed baseline was 1,850 —
+  parallel workers added tests). Per crate: auth 130, cli 56, core
+  348, db 30, gateway 204, http-api 134, js-values 3, mcp 21, media
+  26, providers 238, server 459, settings 41, translate 103, usage 69.
+  Server route modules: oauth family 56 (`oauth_routes.rs` 8 +
+  `oauth_extra_routes.rs` 23 + `generic_oauth_routes.rs` 14 +
+  `xiaomi_mimo_routes.rs` 2 + `web_login_routes.rs` 9), cli-tools 20,
+  usage routes 27, v1/models 47, misc/mitm/tunnel/pxpipe/proxy-pools/
+  mock/mcp 63, combos/db-backups/settings-extra 27, auth routes +
+  guard + key-access 30, lib/main/precise-dispatch/providers 22.
+- **Web unit tests:** 40 in `web/tests/*.test.ts` (6 files).
+- **E2E `run.mjs`:** 72 checks before this round → **111 checks**
+  (`--skip-build`; 112 with the cargo build check). Round 14 added
+  21 checks (all regular; the xAI check started as known-fail, bug fixed same round) and expanded static web-page
+  checks from 8 to 27 pages.
+- **E2E `live.mjs`:** 19 checks → **21 checks** (2 added).
+- **Live evidence 2026-12-13:** one real OpenAI-compatible provider,
+  21/21 (setup, connection test, models, chat/stream/combo,
+  tool-calling, responses, messages, dashboard chat, usage, FE).
+  That verifies one provider live — not all providers/IdPs/MITM/
+  tunnel. Provider catalog 171/173 (allowlist qwen, topaz) per
+  `docs/feature-test-matrix.md`.
+
+## Matrix
+
+Status: `covered` = pre-existing evidence; `gap-filled` = new E2E
+check this round; `needs-credential` = only validation/status
+exercised, real flow needs the named thing; `known-fail` = product
+bug reproduced by a guarded check.
+
+| # | Feature | Evidence (type · count · where) | Status |
+|---|---------|----------------------------------|--------|
+| 1 | Password auth: login/status/wrong-password/logout/change | unit auth 130 + server auth 30 · E2E login, status, unauth 401, wrong-pw 401, short-pw 400, change+logout+relogin (last 3 new) | gap-filled |
+| 2 | Password reset (`/api/auth/reset-password`) | unit only; no E2E (needs reset-token flow fixture) | needs-credential |
+| 3 | OIDC SSO (discovery/PKCE/callback/session) | E2E vs mock IdP, 2 checks | covered (real IdP: needs-credential) |
+| 4 | SAML SSO (config/test/metadata/start/ACS) | E2E 2 checks; unsigned ACS rejected | covered partial — signed ACS needs XML-DSig fixture/real IdP |
+| 5 | Provider nodes + connections CRUD/test/validate/overrides/filters/suggested | unit providers 238 · E2E seed 4 node types + new list/validate-400/connection-test/overrides/filters/suggested | gap-filled (real keys: live 1 provider) |
+| 6 | Combos CRUD/presets/health/test-model | unit combos-extra 7 · E2E create/list + new presets, temp-combo get/health/delete, test-model validation | gap-filled |
+| 7 | API keys CRUD + deleted/unknown key enforcement | unit key-access 7 · E2E new list/create/get/rename/delete + chat 401 for deleted/unknown (note: `/v1/models` serves unknown keys by oracle design) | gap-filled |
+| 8 | Per-key model restrictions (allowed-models filtering) | unit `key_access.rs`, `models_routes.rs`; no restricted-key E2E scenario yet | covered (unit only) |
+| 9 | `/v1/chat/completions` non-stream/SSE/combo/prefix/anthropic-node/no-key | E2E 7 checks vs mock | covered |
+| 10 | Chat tool-calling | live 1 check (real) + new E2E mock `tool_calls` round-trip (mock upstream extended) | gap-filled |
+| 11 | `/v1/responses` non-stream/SSE/429 account rotation/compact | E2E 3 checks + new compact route check | gap-filled |
+| 12 | `/v1/messages` + `count_tokens` | E2E 3 checks | covered |
+| 13 | `/v1/embeddings` (custom-embedding node) | E2E 1 check | covered |
+| 14 | `/v1/images/generations` | E2E 1 check (mock-or-honest-error, weak) | covered weak — real image provider needs key |
+| 15 | `/v1/audio/speech`, `transcriptions`, `voices` | E2E 3 checks (speech/transcription mock-or-error weak; voices validation strong) | covered weak — real TTS/STT needs key |
+| 16 | `/v1/search` | E2E SearXNG mock 1 check | covered (other search providers need keys) |
+| 17 | `/v1/web/fetch` | E2E SSRF loopback rejection only | needs-credential (success needs external URL/provider) |
+| 18 | `/v1/models` list/kind/info/subroutes/per-key filter | E2E list + kind/info + new all-kinds sweep + unknown-id error | gap-filled |
+| 19 | `/v1/videos/*`, `/v1/systemone` | new E2E validation/registered check | gap-filled (real generation needs provider key) |
+| 20 | `/v1beta/models`, `generateContent`, `streamGenerateContent` | E2E 3 checks | covered |
+| 21 | Ollama `/v1/api/chat` NDJSON | E2E 1 check | covered |
+| 22 | Dashboard chat (`/api/dashboard/chat/completions`) | E2E stream + live stream | covered |
+| 23 | Translator steps 1/2/3, load, console-logs | unit translate 103 · E2E step1/2/logs + new step-3 (400 provider/model required) + load | gap-filled (step-3 send with connection: not E2E) |
+| 24 | Usage stats/history/chart/logs/providers/daily/request-logs/request-details/stream | unit usage 69 + routes 27 · E2E 6 endpoints + new request-logs/details/stream-headers | gap-filled |
+| 25 | Quota auto-ping tick; per-connection quota/reset | E2E tick 1 check | covered partial — claude/codex reset needs real OAuth connection |
+| 26 | CLI tools: 20 `*-settings` GETs, codex/hermes profiles, antigravity-mitm alias, cowork registry | unit cli-tools 20 · new E2E read-only sweep (cowork registry proxies live Anthropic registry: offline 500, asserted registered only) | gap-filled (applying settings writes real CLI config dirs — not E2E) |
+| 27 | MITM config/status | unit gateway mitm modules · new E2E `/api/mitm-config` | gap-filled (start needs privilege, CA trust, real client traffic) |
+| 28 | Tunnel + Tailscale status | unit gateway tunnel/tailscale · new E2E status shape | gap-filled (enable needs cloudflared/tailscale + network) |
+| 29 | pxpipe status/stats/logs | unit gateway pxpipe · new E2E status surfaces | gap-filled (install/start downloads sidecar binary) |
+| 30 | Headroom/compression/cache/observability status | new E2E 4 status endpoints | gap-filled (headroom start/stop sidecar not E2E) |
+| 31 | Proxy pools CRUD | unit proxy-pools routes 8 · new E2E list/create/delete temp pool | gap-filled (deploy needs Vercel/Cloudflare/Deno/Netlify tokens; pool test needs real proxy) |
+| 32 | DB backups list/create/export/restore/import + settings/database export | unit db-backups 11 · E2E 4 checks + new database export password re-auth (401 without, 200 with `x-op-password`) | gap-filled |
+| 33 | Settings/pricing/payload-rules/system-prompt/require-login/locale/tags/init/catalog | unit settings 41 · E2E settings round-trip + new 10-endpoint sweep | gap-filled |
+| 34 | Media providers TTS voices (deepgram/elevenlabs/inworld/minimax) | unit media 26 · new E2E validation + registered routes | gap-filled (real voice lists need provider keys; edge-tts needs network) |
+| 35 | MCP / browsermcp initialize, unknown plugin, bad JSON | unit mcp 21 + routes 10 · new E2E 202/404/400 | gap-filled (browser tools need Chromium profile + target site) |
+| 36 | Generic OAuth authorize/device-code/poll/lease-status | E2E claude PKCE + github device vs mock + lease | covered (real provider OAuth needs account) |
+| 37 | Provider-specific OAuth/import (cursor, kiro, iflow, gitlab, codex, mimo, zed, trae, windsurf) | unit oauth family 56 · new E2E 11-route validation sweep | gap-filled (real import needs tokens/IDE session) |
+| 38 | xAI manual-code without session | new check: **400** session-not-found (was 500, fixed this round; deliberate deviation from oracle 500, INTENTIONAL_CHANGE) | gap-filled |
+| 39 | Xiaomi MiMo cookie-session login | E2E vs mock account SSO, 2 checks | covered (real account needs credential) |
+| 40 | Web-login capture | unit web-login 9 · new E2E unsupported-provider 400 + no-session 404 | gap-filled (real capture needs logged-in Chromium profile) |
+| 41 | Simulation/mock mode (`/api/mock/status`, per-provider mode, simulated chat) | unit mock routes 8 + gateway simulation · new E2E status + mock-mode chat with no connection + restore real | gap-filled |
+| 42 | Web pages (27 static routes) + assets + embedded `/api` literals | new E2E 27 page checks (was 8) + assets + 139 literal `/api` paths probed, none 404 | gap-filled (dynamic `[id]` pages not covered) |
+| 43 | Browser login + dashboard navigation (headless Chromium) | E2E browser check, 6 pages | **failing** — provider logo 404s (product bug, see below) |
+| 44 | Fresh-run: data-dir/db creation, version/update seam, health | E2E 3 checks | covered |
+| 45 | DOM providers (gemini-web, muse-web, chatgpt-web) | unit providers 238 incl. browser adapters | needs-credential (real Chromium + logged-in cookies) |
+| 46 | Shutdown endpoints (`/api/shutdown`, dashboard/version shutdown) | unit only; deliberately not E2E (kills the harness server) | covered (unit only) |
+| 47 | Live provider flow (`live.mjs`) | 21 checks; mock smoke 21/21 this round; real provider 21/21 on 2026-12-13 | covered (1 provider; others need keys) |
+
+## Summary counts
+
+- **Feature areas inventoried:** 47
+- **Covered by pre-existing evidence:** 16
+- **Gaps filled this round (new E2E checks):** 21 areas
+  (21 new `run.mjs` checks incl. 1 known-fail + 19 new web-page
+  checks + 2 new `live.mjs` checks)
+- **Needs-credential / partial (validation or unit only):** 8 areas
+  (#2 reset, #4 signed SAML, #8 restricted keys unit-only, #17 fetch
+  success, #25 quota reset, #45 DOM providers, #46 shutdown, plus
+  the real-flow halves of #3/#5/#14–16/#19/#26–31/#34/#35/#37/#39/#40)
+- **Known-fail / failing:** 0 (both round-14 findings fixed same round, see below)
+
+## Product bugs found and fixed this round
+
+1. **`POST /api/oauth/xai/manual-code` with no session returned 500**
+   — fixed to 400 with the same message, matching sibling routes
+   (oracle also 500s; recorded as INTENTIONAL_CHANGE in code).
+   Enforced by check `oauth xai: manual-code without session is
+   4xx, not 500` + unit test `xai_manual_code_without_session_is_400`.
+2. **Providers page requested missing logo assets** — enumeration
+   found **57** provider IDs with no `/providers/<id>.png` (of 173).
+   Fixed: 12 copied from same-brand siblings, 45 generated branded
+   placeholders (catalog color + textIcon) in `web/public/providers/`
+   (194 files); missing = 0. Browser check passes strict.
+3. Observed, **not** a bug: `GET /v1/models` serves the full list
+   for unknown/deleted keys (oracle `filterModelsListForKey`
+   parity, documented in `crates/server/src/lib.rs` `v1_models_get`);
+   unknown-model chat returns the precise-501 not-wired envelope.
+   E2E asserts key enforcement on chat instead.
+
+## Run results (2026-12-13, this sandbox)
+
+- Full build run: `cargo build -p openproxy-server --locked` PASS
+  (includes parallel workers' in-tree changes), then 103/111 before
+  assertion fixes.
+- Intermediate `--skip-build` run: 109 passed, 1 failed (logo 404s),
+  1 skipped (xAI known-fail) — both bugs then fixed (above).
+- Coordinator final verification (full build + headless Chromium):
+  **E2E 112 passed, 0 failed, 0 skipped, 112 total** (111 checks +
+  cargo build check); workspace tests **1859 passed / 0 failed /
+  7 ignored**; clippy `-D warnings` clean; fmt clean; web tests
+  40/40; astro build 249 pages; `live.mjs` mock 21/21 direct +
+  21/21 relay.
+- One intermediate run also showed a SAML-check 20s timeout under
+  heavy parallel-worker CPU contention; it passed in the runs
+  before and after — flake, not a product finding.
+- `live.mjs` mock-mode smoke (local mock upstream, dummy key):
+  **21/21 passed** (browser off). Real-key live run remains the
+  2026-12-13 evidence above; no real credential was used this round.

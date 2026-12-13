@@ -252,7 +252,7 @@ export default function Header({ onMenuClick, showMenuButton = true }: HeaderPro
       {/* Mobile menu button */}
       <div className="flex items-center gap-3 lg:hidden shrink-0">
         {showMenuButton && (
-          <button
+          <button aria-label="Open menu"
             onClick={onMenuClick}
             className="text-ink hover:opacity-70 transition-opacity"
           >

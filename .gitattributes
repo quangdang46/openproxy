@@ -1,0 +1,8 @@
+# Normalize line endings for text files; keep binary assets intact.
+* text=auto
+*.webp binary
+*.png binary
+*.jpg binary
+*.ico binary
+*.woff binary
+*.woff2 binary

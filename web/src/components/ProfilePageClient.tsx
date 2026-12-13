@@ -471,11 +471,9 @@ export default function ProfilePageClient() {
         setSamlStatus({
           type: "success",
           message:
-            mode === "sso" || mode === "saml"
-              ? "SAML SSO login enabled"
-              : mode === "both"
-                ? "Password and SAML SSO login enabled"
-                : "SAML 2.0 settings saved",
+            mode === "sso" || mode === "saml" || mode === "both"
+              ? `SAML 2.0 settings saved (auth mode: ${mode}). Sign-in still depends on the server completing SAML assertion validation.`
+              : "SAML 2.0 settings saved",
         });
       }
     } catch (err) {
@@ -572,11 +570,9 @@ export default function ProfilePageClient() {
         setOidcStatus({
           type: "success",
           message:
-            authMode === "oidc"
-              ? "OIDC login enabled"
-              : authMode === "both"
-                ? "Password and OIDC login enabled"
-                : "OIDC settings saved",
+            authMode === "oidc" || authMode === "both"
+              ? `OIDC settings saved (auth mode: ${authMode}). Sign-in still depends on the server completing ID-token verification.`
+              : "OIDC settings saved",
         });
       }
     } catch (err) {
@@ -867,6 +863,7 @@ export default function ProfilePageClient() {
                   key={option}
                   type="button"
                   onClick={() => setTheme(option)}
+                  aria-pressed={theme === option}
                   className={cn(
                     "flex items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 rounded-md font-medium transition-all flex-1 sm:flex-initial text-[13px]",
                     theme === option
@@ -1218,7 +1215,7 @@ export default function ProfilePageClient() {
 
                   <div className="flex flex-col gap-2">
                     <label className="font-medium text-sm">IdP X.509 Certificate</label>
-                    <textarea
+                    <textarea aria-label="Certificate (PEM or base64)"
                       className="w-full rounded-lg border border-hairline bg-surface-card p-3 font-mono text-xs min-h-28"
                       placeholder="Paste PEM or base64 certificate…"
                       value={samlForm.samlCert}

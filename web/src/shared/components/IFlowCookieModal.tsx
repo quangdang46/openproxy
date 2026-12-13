@@ -99,7 +99,7 @@ export default function IFlowCookieModal({ isOpen, onSuccess, onClose }: IFlowCo
               <label className="block text-sm font-medium text-text-primary">
                 Cookie String
               </label>
-              <textarea
+              <textarea aria-label="Cookie"
                 value={cookie}
                 onChange={(e) => setCookie(e.target.value)}
                 placeholder="BXAuth=xxx; ..."

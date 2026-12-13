@@ -1,7 +1,18 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Card, Button, Input, Select } from "@/shared/components";
+import {
+  Card,
+  Button,
+  Input,
+  Select,
+  OAuthModal,
+  KiroOAuthWrapper,
+  CursorAuthModal,
+  ZedAuthModal,
+  GitLabAuthModal,
+  XiaomiMimoAuthModal,
+} from "@/shared/components";
 import ProviderIcon from "@/shared/components/ProviderIcon";
 import {
   OAUTH_PROVIDERS,
@@ -93,6 +104,10 @@ export default function ProvidersNewPageClient() {
   const [apiKey, setApiKey] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [saving, setSaving] = useState(false);
+  const [oauthProvider, setOauthProvider] = useState<{
+    id: string;
+    name: string;
+  } | null>(null);
 
   const selectables = useMemo<Selectable[]>(() => {
     return [
@@ -161,8 +176,11 @@ export default function ProvidersNewPageClient() {
     (selected.group === "oauth" ||
       (selected.group === "free" && !selected.provider.noAuth));
 
-  const startOAuth = (providerId: string) => {
-    window.location.href = `/api/oauth/${encodeURIComponent(providerId)}/start`;
+  // OAuth runs in the same modal as the provider detail page (there is
+  // no oauth start route; the modal drives
+  // authorize/device-code/exchange/poll itself).
+  const startOAuth = (providerId: string, providerName: string) => {
+    setOauthProvider({ id: providerId, name: providerName });
   };
 
   const goToListAdd = (providerId: string) => {
@@ -197,7 +215,7 @@ export default function ProvidersNewPageClient() {
     const { id, provider, group } = selected;
 
     if (group === "oauth" || (group === "free" && !provider.noAuth)) {
-      startOAuth(id);
+      startOAuth(id, provider.name);
       return;
     }
 
@@ -342,7 +360,7 @@ export default function ProvidersNewPageClient() {
 
           {isOAuthLike && selected?.kind === "provider" && (
             <div className="rounded-xl border border-border bg-primary/5 p-3 text-sm text-text-muted">
-              You will be redirected to complete OAuth for{" "}
+              OAuth sign-in opens in a dialog for{" "}
               <span className="font-medium text-text-main">
                 {selected.provider.name}
               </span>
@@ -419,6 +437,50 @@ export default function ProvidersNewPageClient() {
           </div>
         </form>
       </Card>
+
+      {oauthProvider &&
+        (oauthProvider.id === "kiro" ? (
+          <KiroOAuthWrapper
+            isOpen
+            providerInfo={{ name: oauthProvider.name }}
+            onSuccess={() => goToDetail(oauthProvider.id)}
+            onClose={() => setOauthProvider(null)}
+          />
+        ) : oauthProvider.id === "cursor" ? (
+          <CursorAuthModal
+            isOpen
+            onSuccess={() => goToDetail(oauthProvider.id)}
+            onClose={() => setOauthProvider(null)}
+          />
+        ) : oauthProvider.id === "zed" ? (
+          <ZedAuthModal
+            isOpen
+            providerInfo={{ name: oauthProvider.name }}
+            onSuccess={() => goToDetail(oauthProvider.id)}
+            onClose={() => setOauthProvider(null)}
+          />
+        ) : oauthProvider.id === "gitlab" ? (
+          <GitLabAuthModal
+            isOpen
+            providerInfo={{ name: oauthProvider.name }}
+            onSuccess={() => goToDetail(oauthProvider.id)}
+            onClose={() => setOauthProvider(null)}
+          />
+        ) : oauthProvider.id === "xiaomi-mimo" ? (
+          <XiaomiMimoAuthModal
+            isOpen
+            onSuccess={() => goToDetail(oauthProvider.id)}
+            onClose={() => setOauthProvider(null)}
+          />
+        ) : (
+          <OAuthModal
+            isOpen
+            provider={oauthProvider.id}
+            providerInfo={{ name: oauthProvider.name }}
+            onSuccess={() => goToDetail(oauthProvider.id)}
+            onClose={() => setOauthProvider(null)}
+          />
+        ))}
     </div>
   );
 }

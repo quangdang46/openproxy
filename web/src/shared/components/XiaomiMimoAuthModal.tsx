@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Modal, Button } from "@/shared/components";
 
 interface XiaomiMimoAuthModalProps {
@@ -24,24 +24,60 @@ interface DetectResult {
 /**
  * Xiaomi MiMo Auth Modal
  *
- * Auto-imports credentials from the local Xiaomi MiMo Desktop auth.json (~/.local/share/mimocode/auth.json).
- * If auto-import fails, offers a one-click browser OAuth fallback.
+ * Desktop Plan = Xiaomi account weekly quota. Three ways in:
+ *   1. Import local MiMo Desktop credentials (~/.local/share/mimocode/auth.json)
+ *   2. Browser Login — server-side cookie-session login, no Desktop required;
+ *      pick a MiMo account cluster (cn / sgp / ams / ru / in), sign in on the
+ *      real account.xiaomi.com page relayed same-origin, and the captured
+ *      passToken is stored per connection (weekly-quota credential).
+ *   3. Browser OAuth (ECDH authorize/poll-status/exchange) fallback.
  * Reached only via the "Connect with OAuth" button — the API-key path uses the
  * standard Add API Key modal, since Xiaomi MiMo supports both auth modes.
  *
- * Ported from 9router `src/shared/components/XiaomiMimoAuthModal.js`.
- * Backend: `GET /api/oauth/xiaomi-mimo/auto-import` + `POST /api/oauth/xiaomi-mimo/api-key`
- * (Rust `src/server/api/oauth.rs`). The browser-OAuth fallback calls
- * `/api/oauth/xiaomi-mimo/authorize|poll-status|exchange`, which the Rust
- * backend does not implement — those buttons surface the backend error
- * instead of a dead link.
+ * Ported from 9router `src/shared/components/XiaomiMimoAuthModal.js`
+ * (cluster picker + session login at :20-26,130-225,345-389).
+ * Backend: `GET /api/oauth/xiaomi-mimo/auto-import`,
+ * `POST /api/oauth/xiaomi-mimo/api-key` (session-only import persists
+ * mimoPassToken/mimoUserId/mimoCUserId/region),
+ * `POST /api/oauth/xiaomi-mimo/login/start` +
+ * `GET /api/oauth/xiaomi-mimo/login/status`, and the ECDH
+ * `authorize|poll-status|exchange` routes.
  */
+
+// Account clusters (9router XiaomiMimoAuthModal.js:20-26).
+const CLUSTERS = [
+  { id: "cn", name: "China (Mainland)", host: "mimo-server-cn" },
+  { id: "sgp", name: "Singapore", host: "mimo-server-sgp" },
+  { id: "ams", name: "Europe · Amsterdam", host: "mimo-server-ams" },
+  { id: "ru", name: "Russia", host: "mimo-server-ru" },
+  { id: "in", name: "India", host: "mimo-server-in" },
+] as const;
+
+type MimoRegion = (typeof CLUSTERS)[number]["id"];
 export default function XiaomiMimoAuthModal({ isOpen, onSuccess, onClose }: XiaomiMimoAuthModalProps): React.ReactNode {
   const [phase, setPhase] = useState("detecting"); // detecting | found | not-found | importing | error
   const [detectResult, setDetectResult] = useState<DetectResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [oauthUrl, setOauthUrl] = useState<string | null>(null);
   const [oauthState, setOauthState] = useState<string | null>(null);
+
+  // Server-side session login (Browser Login)
+  const [showClusterModal, setShowClusterModal] = useState(false);
+  const [sessBusy, setSessBusy] = useState(false);
+  const [sessPolling, setSessPolling] = useState(false);
+  const [sessError, setSessError] = useState<string | null>(null);
+  const [sessPageUrl, setSessPageUrl] = useState<string | null>(null);
+  const sessTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  const stopSessionPoll = (): void => {
+    if (sessTimerRef.current) {
+      clearInterval(sessTimerRef.current);
+      sessTimerRef.current = null;
+    }
+    setSessPolling(false);
+  };
+
+  useEffect(() => () => stopSessionPoll(), []);
 
   // Auto-detect local credentials when modal opens
   useEffect(() => {
@@ -161,6 +197,106 @@ export default function XiaomiMimoAuthModal({ isOpen, onSuccess, onClose }: Xiao
     }
   };
 
+  // Server-side login (account.xiaomi.com) for the chosen cluster.
+  // Port of 9router XiaomiMimoAuthModal.js:131-189: start -> open the
+  // same-origin login page -> poll login/status every 2.5s (14min cap) ->
+  // persist the captured passToken via the session-only api-key import.
+  const startSessionLogin = async (region: MimoRegion): Promise<void> => {
+    setSessBusy(true);
+    setSessError(null);
+    setShowClusterModal(false);
+    try {
+      const res = await fetch("/api/oauth/xiaomi-mimo/login/start", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ region }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.pageUrl) throw new Error(data.error || "Failed to start login");
+      setSessPageUrl(data.pageUrl);
+      window.open(data.pageUrl, "mimo-session-login", "width=500,height=760");
+      setSessPolling(true);
+      const startedAt = Date.now();
+      sessTimerRef.current = setInterval(async () => {
+        if (Date.now() - startedAt > 14 * 60 * 1000) {
+          stopSessionPoll();
+          setSessError("Login timed out. Please retry.");
+          return;
+        }
+        try {
+          const sres = await fetch(`/api/oauth/xiaomi-mimo/login/status?state=${data.state}`);
+          const sd = await sres.json();
+          if (sd.status === "pending") return;
+          stopSessionPoll();
+          if (sd.status !== "done") {
+            setSessError(sd.error || "Login session expired — please retry.");
+            return;
+          }
+          const save = await fetch("/api/oauth/xiaomi-mimo/api-key", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              apiKey: "",
+              uid: sd.userId || null,
+              mimoPassToken: sd.passToken,
+              mimoUserId: sd.userId || null,
+              mimoCUserId: sd.cUserId || null,
+              region: sd.region || region,
+            }),
+          });
+          const saved = await save.json();
+          if (!save.ok || !saved.success) throw new Error(saved.error || "Failed to save credentials");
+          onSuccess?.(saved.connection);
+          onClose();
+        } catch (err) {
+          stopSessionPoll();
+          setSessError((err as Error).message);
+        }
+      }, 2500);
+    } catch (err) {
+      setSessError((err as Error).message);
+    } finally {
+      setSessBusy(false);
+    }
+  };
+
+  // The Browser Login card, shown in both the found and not-found states
+  // (9router XiaomiMimoAuthModal.js:192-225).
+  const renderServerLogin = (): React.ReactNode => (
+    <div className="bg-card p-3 rounded-lg border border-border flex flex-col gap-2">
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-1.5">
+          <span className="material-symbols-outlined text-primary text-base">login</span>
+          <span className="text-xs sm:text-sm font-semibold">Browser Login</span>
+          <span className="text-[11px] text-text-muted">No Desktop required</span>
+        </div>
+        <span className="text-[11px] text-text-muted">Weekly quota</span>
+      </div>
+      {sessPolling ? (
+        <div className="flex flex-col gap-1.5">
+          <Button variant="outline" size="sm" fullWidth disabled>
+            Waiting for login...
+          </Button>
+          {sessPageUrl && (
+            <Button
+              onClick={() => window.open(sessPageUrl, "mimo-session-login", "width=500,height=760")}
+              variant="ghost"
+              size="sm"
+              fullWidth
+            >
+              Reopen login window
+            </Button>
+          )}
+        </div>
+      ) : (
+        <Button onClick={() => setShowClusterModal(true)} variant="outline" size="sm" fullWidth disabled={sessBusy}>
+          {sessBusy ? "Starting..." : "Choose cluster & sign in"}
+        </Button>
+      )}
+      {sessError && <p className="text-[11px] text-red-500">{sessError}</p>}
+    </div>
+  );
+
   return (
     <Modal isOpen={isOpen} title="Connect Xiaomi MiMo" onClose={onClose}>
       <div className="flex flex-col gap-4">
@@ -208,6 +344,17 @@ export default function XiaomiMimoAuthModal({ isOpen, onSuccess, onClose }: Xiao
                 Cancel
               </Button>
             </div>
+
+            <div className="relative my-1">
+              <div className="absolute inset-0 flex items-center">
+                <div className="w-full border-t border-border" />
+              </div>
+              <div className="relative flex justify-center text-xs text-text-muted">
+                <span className="bg-card px-2">or</span>
+              </div>
+            </div>
+
+            {renderServerLogin()}
           </>
         )}
 
@@ -286,9 +433,57 @@ export default function XiaomiMimoAuthModal({ isOpen, onSuccess, onClose }: Xiao
                 </div>
               </div>
             )}
+
+            {renderServerLogin()}
           </>
         )}
       </div>
+
+      {/* Cluster selection sub-modal (9router XiaomiMimoAuthModal.js:345-389) */}
+      {showClusterModal && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150">
+          <div className="relative w-full max-w-sm bg-card border border-border rounded-[14px] shadow-2xl p-5 flex flex-col gap-3.5 animate-in zoom-in-95 duration-150">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <span className="material-symbols-outlined text-primary text-lg">public</span>
+                <h3 className="text-sm font-semibold">Select account cluster</h3>
+              </div>
+              <button aria-label="Close"
+                type="button"
+                onClick={() => setShowClusterModal(false)}
+                className="text-text-muted hover:text-text-primary p-1 rounded-md transition-colors cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-lg">close</span>
+              </button>
+            </div>
+
+            <p className="text-xs text-text-muted">Choose the region cluster of your Xiaomi account:</p>
+
+            <div className="flex flex-col gap-2">
+              {CLUSTERS.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => startSessionLogin(c.id)}
+                  className="p-3 rounded-lg border border-border hover:border-primary hover:bg-primary/5 transition-all text-left flex items-start gap-3 group cursor-pointer"
+                >
+                  <span className="material-symbols-outlined text-primary mt-0.5">public</span>
+                  <div className="flex-1 min-w-0">
+                    <div className="text-sm font-semibold group-hover:text-primary transition-colors">
+                      {c.name}
+                    </div>
+                    <div className="text-xs text-text-muted mt-0.5">{c.host}</div>
+                  </div>
+                </button>
+              ))}
+            </div>
+
+            <Button onClick={() => setShowClusterModal(false)} variant="ghost" size="sm" fullWidth>
+              Cancel
+            </Button>
+          </div>
+        </div>
+      )}
     </Modal>
   );
 }

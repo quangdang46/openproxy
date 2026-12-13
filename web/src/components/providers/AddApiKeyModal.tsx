@@ -322,7 +322,7 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
                 : <>One key per line. Format: <code>name|apiKey</code> or just <code>apiKey</code> (auto-named by index).</>
               }
             </p>
-            <textarea
+            <textarea aria-label="API keys"
               className="w-full rounded border border-accent/30 bg-sidebar p-2 text-sm font-mono resize-y min-h-[140px] focus:outline-none focus:ring-1 focus:ring-primary"
               placeholder={bulkPlaceholder}
               value={bulkText}

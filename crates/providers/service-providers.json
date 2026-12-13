@@ -1,0 +1,851 @@
+{
+  "aws-polly": {
+    "serviceKinds": [
+      "tts"
+    ],
+    "ttsConfig": {
+      "baseUrl": "https://polly.{region}.amazonaws.com/v1/speech",
+      "authType": "apikey",
+      "authHeader": "aws-sigv4",
+      "format": "aws-polly",
+      "models": [
+        {
+          "id": "standard",
+          "name": "Standard"
+        },
+        {
+          "id": "neural",
+          "name": "Neural"
+        },
+        {
+          "id": "long-form",
+          "name": "Long-form"
+        },
+        {
+          "id": "generative",
+          "name": "Generative"
+        }
+      ]
+    },
+    "authType": "apikey",
+    "hasProviderSpecificData": true
+  },
+  "black-forest-labs": {
+    "serviceKinds": [
+      "image"
+    ],
+    "imageConfig": {
+      "baseUrl": "https://api.bfl.ai/v1"
+    },
+    "authType": "apikey"
+  },
+  "cartesia": {
+    "serviceKinds": [
+      "tts"
+    ],
+    "ttsConfig": {
+      "baseUrl": "https://api.cartesia.ai/tts/bytes",
+      "authType": "apikey",
+      "authHeader": "x-api-key",
+      "format": "cartesia",
+      "models": [
+        {
+          "id": "sonic-2",
+          "name": "Sonic 2"
+        },
+        {
+          "id": "sonic-3",
+          "name": "Sonic 3"
+        }
+      ]
+    },
+    "authType": "apikey"
+  },
+  "comfyui": {
+    "serviceKinds": [
+      "image"
+    ],
+    "imageConfig": {
+      "baseUrl": "http://localhost:8188"
+    }
+  },
+  "coqui": {
+    "serviceKinds": [
+      "tts"
+    ],
+    "ttsConfig": {
+      "baseUrl": "http://localhost:5002/api/tts",
+      "authType": "none",
+      "authHeader": "none",
+      "format": "coqui",
+      "models": [
+        {
+          "id": "tts_models/en/ljspeech/tacotron2-DDC",
+          "name": "Tacotron2 DDC (LJSpeech)"
+        }
+      ]
+    },
+    "authType": "none",
+    "noAuth": true
+  },
+  "edge-tts": {
+    "serviceKinds": [
+      "tts"
+    ],
+    "ttsConfig": {
+      "baseUrl": "edge-tts",
+      "authType": "none",
+      "authHeader": "none",
+      "format": "edge-tts",
+      "models": []
+    },
+    "mediaPriority": 5,
+    "authType": "none",
+    "noAuth": true
+  },
+  "elevenlabs": {
+    "serviceKinds": [
+      "tts",
+      "stt"
+    ],
+    "ttsConfig": {
+      "baseUrl": "https://api.elevenlabs.io/v1/text-to-speech",
+      "authType": "apikey",
+      "authHeader": "xi-api-key",
+      "format": "elevenlabs",
+      "models": [
+        {
+          "id": "eleven_multilingual_v2",
+          "name": "Eleven Multilingual v2"
+        },
+        {
+          "id": "eleven_turbo_v2_5",
+          "name": "Eleven Turbo v2.5"
+        }
+      ]
+    },
+    "sttConfig": {
+      "baseUrl": "https://api.elevenlabs.io/v1/speech-to-text",
+      "authType": "apikey",
+      "authHeader": "xi-api-key",
+      "format": "elevenlabs-stt",
+      "responseFormats": {
+        "segments": "seg_json",
+        "subtitles": "srt",
+        "captions": "vtt"
+      }
+    },
+    "authType": "apikey"
+  },
+  "fal-ai": {
+    "serviceKinds": [
+      "image"
+    ],
+    "imageConfig": {
+      "baseUrl": "https://queue.fal.run"
+    },
+    "authType": "apikey"
+  },
+  "fish-audio": {
+    "serviceKinds": [
+      "tts"
+    ],
+    "ttsConfig": {
+      "baseUrl": "https://api.fish.audio/v1/tts",
+      "authType": "apikey",
+      "authHeader": "bearer",
+      "format": "fish-audio",
+      "models": [
+        {
+          "id": "s2.1-pro-free",
+          "name": "S2.1 Pro Free"
+        },
+        {
+          "id": "s2.1-pro",
+          "name": "S2.1 Pro"
+        },
+        {
+          "id": "s2-pro",
+          "name": "S2 Pro"
+        },
+        {
+          "id": "s1",
+          "name": "S1"
+        }
+      ]
+    },
+    "authType": "apikey"
+  },
+  "google-tts": {
+    "serviceKinds": [
+      "tts"
+    ],
+    "ttsConfig": {
+      "baseUrl": "google-tts",
+      "authType": "none",
+      "authHeader": "none",
+      "format": "google-tts",
+      "models": []
+    },
+    "mediaPriority": 5,
+    "authType": "none",
+    "noAuth": true
+  },
+  "huggingface": {
+    "serviceKinds": [
+      "image",
+      "stt"
+    ],
+    "sttConfig": {
+      "baseUrl": "https://router.huggingface.co/hf-inference/models",
+      "authType": "apikey",
+      "authHeader": "bearer",
+      "format": "huggingface-asr"
+    },
+    "imageConfig": {
+      "baseUrl": "https://router.huggingface.co",
+      "modelMap": {
+        "black-forest-labs/FLUX.1-schnell": "fal-ai/fal-ai/flux/schnell",
+        "black-forest-labs/FLUX.1-dev": "fal-ai/fal-ai/flux/dev",
+        "black-forest-labs/FLUX.1-Krea-dev": "fal-ai/fal-ai/flux/krea",
+        "black-forest-labs/FLUX.1-Kontext-dev": {
+          "path": "fal-ai/fal-ai/flux-kontext/dev",
+          "task": "image-to-image"
+        },
+        "black-forest-labs/FLUX.2-dev": {
+          "path": "fal-ai/fal-ai/flux-2/edit",
+          "task": "image-to-image"
+        },
+        "black-forest-labs/FLUX.2-klein-9B": {
+          "path": "fal-ai/fal-ai/flux-2/klein/9b/edit",
+          "task": "image-to-image"
+        },
+        "black-forest-labs/FLUX.2-klein-4B": {
+          "path": "fal-ai/fal-ai/flux-2/klein/4b/distilled/edit",
+          "task": "image-to-image"
+        },
+        "black-forest-labs/FLUX.2-klein-base-9B": {
+          "path": "fal-ai/fal-ai/flux-2/klein/9b/base/edit",
+          "task": "image-to-image"
+        },
+        "black-forest-labs/FLUX.2-klein-base-4B": {
+          "path": "fal-ai/fal-ai/flux-2/klein/4b/base/edit",
+          "task": "image-to-image"
+        },
+        "stabilityai/stable-diffusion-xl-base-1.0": "fal-ai/fal-ai/fast-sdxl",
+        "stabilityai/stable-diffusion-3.5-large": "fal-ai/fal-ai/stable-diffusion-v35-large",
+        "stabilityai/stable-diffusion-3.5-large-turbo": "fal-ai/fal-ai/stable-diffusion-v35-large/turbo",
+        "Qwen/Qwen-Image": "fal-ai/fal-ai/qwen-image",
+        "Qwen/Qwen-Image-2512": "fal-ai/fal-ai/qwen-image-2512",
+        "Qwen/Qwen-Image-Edit": {
+          "path": "fal-ai/fal-ai/qwen-image-edit",
+          "task": "image-to-image"
+        },
+        "Qwen/Qwen-Image-Edit-2509": {
+          "path": "fal-ai/fal-ai/qwen-image-edit-2509",
+          "task": "image-to-image"
+        },
+        "Qwen/Qwen-Image-Edit-2511": {
+          "path": "fal-ai/fal-ai/qwen-image-edit-plus",
+          "task": "image-to-image"
+        },
+        "ideogram-ai/ideogram-4-fp8": "fal-ai/ideogram/v4",
+        "tencent/HunyuanImage-3.0": "fal-ai/fal-ai/hunyuan-image/v3/text-to-image",
+        "Tongyi-MAI/Z-Image-Turbo": "fal-ai/fal-ai/z-image/turbo",
+        "krea/Krea-2-Turbo": "fal-ai/fal-ai/krea-2/turbo",
+        "HiDream-ai/HiDream-I1-Fast": "fal-ai/fal-ai/hidream-i1-fast",
+        "playgroundai/playground-v2.5-1024px-aesthetic": "fal-ai/fal-ai/playground-v25"
+      }
+    },
+    "hiddenKinds": [
+      "tts"
+    ],
+    "authType": "apikey"
+  },
+  "inworld": {
+    "serviceKinds": [
+      "tts"
+    ],
+    "ttsConfig": {
+      "baseUrl": "https://api.inworld.ai/tts/v1/voice",
+      "authType": "apikey",
+      "authHeader": "basic",
+      "format": "inworld",
+      "models": [
+        {
+          "id": "inworld-tts-1.5-mini",
+          "name": "Inworld TTS 1.5 Mini ($0.01/min)"
+        },
+        {
+          "id": "inworld-tts-1.5-max",
+          "name": "Inworld TTS 1.5 Max ($0.025/min)"
+        }
+      ]
+    },
+    "authType": "apikey"
+  },
+  "jina-ai": {
+    "serviceKinds": [
+      "embedding"
+    ],
+    "embeddingConfig": {
+      "baseUrl": "https://api.jina.ai/v1/embeddings",
+      "authType": "apikey",
+      "authHeader": "bearer",
+      "models": [
+        {
+          "id": "jina-embeddings-v3",
+          "name": "Jina Embeddings v3",
+          "dimensions": 1024
+        },
+        {
+          "id": "jina-embeddings-v2-base-en",
+          "name": "Jina Embeddings v2 Base EN",
+          "dimensions": 768
+        },
+        {
+          "id": "jina-embeddings-v2-base-code",
+          "name": "Jina Embeddings v2 Base Code",
+          "dimensions": 768
+        }
+      ]
+    },
+    "authType": "apikey"
+  },
+  "local-device": {
+    "serviceKinds": [
+      "tts"
+    ],
+    "ttsConfig": {
+      "baseUrl": "local-device",
+      "authType": "none",
+      "authHeader": "none",
+      "format": "local-device",
+      "models": []
+    },
+    "mediaPriority": 5,
+    "authType": "none",
+    "noAuth": true
+  },
+  "playht": {
+    "serviceKinds": [
+      "tts"
+    ],
+    "ttsConfig": {
+      "baseUrl": "https://api.play.ht/api/v2/tts/stream",
+      "authType": "apikey",
+      "authHeader": "playht",
+      "format": "playht",
+      "models": [
+        {
+          "id": "PlayDialog",
+          "name": "PlayDialog"
+        },
+        {
+          "id": "Play3.0-mini",
+          "name": "Play 3.0 Mini"
+        }
+      ]
+    },
+    "authType": "apikey"
+  },
+  "recraft": {
+    "serviceKinds": [
+      "image"
+    ],
+    "imageConfig": {
+      "baseUrl": "https://external.api.recraft.ai/v1/images/generations"
+    },
+    "authType": "apikey"
+  },
+  "runwayml": {
+    "serviceKinds": [
+      "image"
+    ],
+    "imageConfig": {
+      "baseUrl": "https://api.dev.runwayml.com/v1"
+    },
+    "authType": "apikey"
+  },
+  "sdwebui": {
+    "serviceKinds": [
+      "image"
+    ],
+    "imageConfig": {
+      "baseUrl": "http://localhost:7860/sdapi/v1/txt2img"
+    }
+  },
+  "selfhosted-embedding": {
+    "serviceKinds": [
+      "embedding"
+    ],
+    "embeddingConfig": {
+      "baseUrl": "http://localhost:8080/v1/embeddings",
+      "authType": "apikey",
+      "authHeader": "bearer"
+    }
+  },
+  "selfhosted-stt": {
+    "serviceKinds": [
+      "stt"
+    ],
+    "sttConfig": {
+      "baseUrl": "http://localhost:8080/v1/audio/transcriptions",
+      "authType": "apikey",
+      "authHeader": "bearer",
+      "format": "openai"
+    }
+  },
+  "selfhosted-tts": {
+    "serviceKinds": [
+      "tts"
+    ],
+    "ttsConfig": {
+      "baseUrl": "http://localhost:8880",
+      "defaultModel": "kokoro",
+      "authType": "apikey",
+      "format": "openai-speech"
+    }
+  },
+  "stability-ai": {
+    "serviceKinds": [
+      "image"
+    ],
+    "imageConfig": {
+      "baseUrl": "https://api.stability.ai/v2beta/stable-image/generate"
+    },
+    "authType": "apikey"
+  },
+  "tortoise": {
+    "serviceKinds": [
+      "tts"
+    ],
+    "ttsConfig": {
+      "baseUrl": "http://localhost:5000/api/tts",
+      "authType": "none",
+      "authHeader": "none",
+      "format": "tortoise",
+      "models": [
+        {
+          "id": "tortoise-v2",
+          "name": "Tortoise v2"
+        }
+      ]
+    },
+    "authType": "none",
+    "noAuth": true
+  },
+  "veoaifree-web": {
+    "serviceKinds": [
+      "image",
+      "video"
+    ],
+    "videoConfig": {
+      "executorDriven": true
+    },
+    "authType": "none"
+  },
+  "voyage-ai": {
+    "serviceKinds": [
+      "embedding"
+    ],
+    "embeddingConfig": {
+      "baseUrl": "https://api.voyageai.com/v1/embeddings"
+    },
+    "authType": "apikey"
+  },
+  "brave-search": {
+    "serviceKinds": [
+      "webSearch"
+    ],
+    "searchConfig": {
+      "baseUrl": "https://api.search.brave.com/res/v1",
+      "method": "GET",
+      "authType": "apikey",
+      "authHeader": "x-subscription-token",
+      "costPerQuery": 0.005,
+      "freeMonthlyQuota": 1000,
+      "searchTypes": [
+        "web",
+        "news"
+      ],
+      "defaultMaxResults": 5,
+      "maxMaxResults": 20,
+      "timeoutMs": 10000,
+      "cacheTTLMs": 300000
+    },
+    "authType": "apikey"
+  },
+  "exa": {
+    "serviceKinds": [
+      "webSearch",
+      "webFetch"
+    ],
+    "searchConfig": {
+      "baseUrl": "https://api.exa.ai/search",
+      "method": "POST",
+      "authType": "apikey",
+      "authHeader": "x-api-key",
+      "costPerQuery": 0.007,
+      "freeMonthlyQuota": 1000,
+      "searchTypes": [
+        "web",
+        "news"
+      ],
+      "defaultMaxResults": 5,
+      "maxMaxResults": 100,
+      "timeoutMs": 10000,
+      "cacheTTLMs": 300000
+    },
+    "fetchConfig": {
+      "baseUrl": "https://api.exa.ai/contents",
+      "method": "POST",
+      "authType": "apikey",
+      "authHeader": "x-api-key",
+      "costPerQuery": 0.001,
+      "freeMonthlyQuota": 1000,
+      "formats": [
+        "text",
+        "markdown"
+      ],
+      "maxCharacters": 100000,
+      "timeoutMs": 15000
+    },
+    "authType": "apikey"
+  },
+  "firecrawl": {
+    "serviceKinds": [
+      "webFetch"
+    ],
+    "fetchConfig": {
+      "baseUrl": "https://api.firecrawl.dev/v1/scrape",
+      "method": "POST",
+      "authType": "apikey",
+      "authHeader": "bearer",
+      "costPerQuery": 0.002,
+      "freeMonthlyQuota": 500,
+      "formats": [
+        "markdown",
+        "html",
+        "text"
+      ],
+      "maxCharacters": 200000,
+      "timeoutMs": 30000
+    },
+    "authType": "apikey"
+  },
+  "google-pse": {
+    "serviceKinds": [
+      "webSearch"
+    ],
+    "searchConfig": {
+      "baseUrl": "https://www.googleapis.com/customsearch/v1",
+      "method": "GET",
+      "authType": "apikey",
+      "authHeader": "key",
+      "costPerQuery": 0.005,
+      "freeMonthlyQuota": 3000,
+      "searchTypes": [
+        "web",
+        "news"
+      ],
+      "defaultMaxResults": 5,
+      "maxMaxResults": 10,
+      "timeoutMs": 10000,
+      "cacheTTLMs": 300000
+    },
+    "authType": "apikey"
+  },
+  "jina-reader": {
+    "serviceKinds": [
+      "webFetch"
+    ],
+    "fetchConfig": {
+      "baseUrl": "https://r.jina.ai",
+      "method": "GET",
+      "authType": "apikey",
+      "authHeader": "bearer",
+      "costPerQuery": 0,
+      "freeMonthlyQuota": 1000000,
+      "formats": [
+        "markdown",
+        "text",
+        "html"
+      ],
+      "maxCharacters": 200000,
+      "timeoutMs": 30000
+    },
+    "authType": "apikey"
+  },
+  "linkup": {
+    "serviceKinds": [
+      "webSearch"
+    ],
+    "searchConfig": {
+      "baseUrl": "https://api.linkup.so/v1/search",
+      "method": "POST",
+      "authType": "apikey",
+      "authHeader": "bearer",
+      "costPerQuery": 0.005,
+      "freeMonthlyQuota": 1000,
+      "searchTypes": [
+        "web"
+      ],
+      "defaultMaxResults": 5,
+      "maxMaxResults": 50,
+      "timeoutMs": 10000,
+      "cacheTTLMs": 300000
+    },
+    "authType": "apikey"
+  },
+  "ollama-search": {
+    "serviceKinds": [
+      "webSearch"
+    ],
+    "searchConfig": {
+      "baseUrl": "https://ollama.com/api/web_search",
+      "method": "POST",
+      "authType": "apikey",
+      "authHeader": "bearer",
+      "costPerQuery": 0,
+      "freeMonthlyQuota": 1000,
+      "searchTypes": [
+        "web"
+      ],
+      "defaultMaxResults": 5,
+      "maxMaxResults": 10,
+      "timeoutMs": 10000,
+      "cacheTTLMs": 300000
+    },
+    "authType": "apikey"
+  },
+  "searchapi": {
+    "serviceKinds": [
+      "webSearch"
+    ],
+    "searchConfig": {
+      "baseUrl": "https://www.searchapi.io/api/v1/search",
+      "method": "GET",
+      "authType": "apikey",
+      "authHeader": "api_key",
+      "costPerQuery": 0.004,
+      "freeMonthlyQuota": 100,
+      "searchTypes": [
+        "web",
+        "news"
+      ],
+      "defaultMaxResults": 5,
+      "maxMaxResults": 100,
+      "timeoutMs": 10000,
+      "cacheTTLMs": 300000
+    },
+    "authType": "apikey"
+  },
+  "searxng": {
+    "serviceKinds": [
+      "webSearch"
+    ],
+    "searchConfig": {
+      "baseUrl": "http://localhost:8888/search",
+      "method": "GET",
+      "authType": "none",
+      "authHeader": "none",
+      "costPerQuery": 0,
+      "freeMonthlyQuota": 999999,
+      "searchTypes": [
+        "web",
+        "news"
+      ],
+      "defaultMaxResults": 5,
+      "maxMaxResults": 50,
+      "timeoutMs": 10000,
+      "cacheTTLMs": 180000
+    },
+    "authType": "none",
+    "noAuth": true
+  },
+  "serper": {
+    "serviceKinds": [
+      "webSearch"
+    ],
+    "searchConfig": {
+      "baseUrl": "https://google.serper.dev",
+      "method": "POST",
+      "authType": "apikey",
+      "authHeader": "x-api-key",
+      "costPerQuery": 0.001,
+      "freeMonthlyQuota": 2500,
+      "searchTypes": [
+        "web",
+        "news"
+      ],
+      "defaultMaxResults": 5,
+      "maxMaxResults": 100,
+      "timeoutMs": 10000,
+      "cacheTTLMs": 300000
+    },
+    "authType": "apikey"
+  },
+  "serpingapi": {
+    "serviceKinds": [
+      "webSearch"
+    ],
+    "searchConfig": {
+      "baseUrl": "https://api.serpingapi.com/v1/search",
+      "path": "/v1/search",
+      "method": "POST",
+      "authType": "apikey",
+      "authHeader": "x-api-key",
+      "costPerQuery": 0.00245,
+      "freeMonthlyQuota": 1000,
+      "searchTypes": [
+        "web"
+      ],
+      "defaultMaxResults": 5,
+      "maxMaxResults": 100,
+      "timeoutMs": 10000,
+      "cacheTTLMs": 300000
+    },
+    "authType": "apikey"
+  },
+  "tavily": {
+    "serviceKinds": [
+      "webSearch",
+      "webFetch"
+    ],
+    "searchConfig": {
+      "baseUrl": "https://api.tavily.com/search",
+      "method": "POST",
+      "authType": "apikey",
+      "authHeader": "bearer",
+      "costPerQuery": 0.008,
+      "freeMonthlyQuota": 1000,
+      "searchTypes": [
+        "web",
+        "news"
+      ],
+      "defaultMaxResults": 5,
+      "maxMaxResults": 20,
+      "timeoutMs": 10000,
+      "cacheTTLMs": 300000
+    },
+    "fetchConfig": {
+      "baseUrl": "https://api.tavily.com/extract",
+      "method": "POST",
+      "authType": "apikey",
+      "authHeader": "bearer",
+      "costPerQuery": 0.008,
+      "freeMonthlyQuota": 1000,
+      "formats": [
+        "markdown",
+        "text"
+      ],
+      "maxCharacters": 100000,
+      "timeoutMs": 15000
+    },
+    "authType": "apikey"
+  },
+  "tinyfish": {
+    "serviceKinds": [
+      "webSearch",
+      "webFetch"
+    ],
+    "searchConfig": {
+      "baseUrl": "https://api.search.tinyfish.ai",
+      "validateUrl": "https://api.search.tinyfish.ai/usage?limit=1",
+      "method": "GET",
+      "authType": "apikey",
+      "authHeader": "x-api-key",
+      "costPerQuery": 0,
+      "searchTypes": [
+        "web",
+        "news",
+        "research_paper"
+      ],
+      "defaultMaxResults": 5,
+      "maxMaxResults": 10,
+      "timeoutMs": 10000
+    },
+    "fetchConfig": {
+      "baseUrl": "https://api.fetch.tinyfish.ai",
+      "method": "POST",
+      "authType": "apikey",
+      "authHeader": "x-api-key",
+      "costPerQuery": 0,
+      "formats": [
+        "markdown",
+        "html"
+      ],
+      "maxCharacters": 100000,
+      "timeoutMs": 150000
+    },
+    "authType": "apikey"
+  },
+  "xquik": {
+    "serviceKinds": [
+      "webSearch"
+    ],
+    "searchConfig": {
+      "baseUrl": "https://xquik.com/api/v1/x/tweets/search",
+      "validateUrl": "https://xquik.com/api/v1/credits",
+      "method": "GET",
+      "authType": "apikey",
+      "authHeader": "x-api-key",
+      "searchTypes": [
+        "x"
+      ],
+      "defaultMaxResults": 5,
+      "maxMaxResults": 100,
+      "timeoutMs": 10000,
+      "cacheTTLMs": 60000,
+      "creditsPerResult": 1
+    },
+    "authType": "apikey"
+  },
+  "youcom": {
+    "serviceKinds": [
+      "webSearch"
+    ],
+    "searchConfig": {
+      "baseUrl": "https://ydc-index.io/v1/search",
+      "method": "GET",
+      "authType": "apikey",
+      "authHeader": "x-api-key",
+      "costPerQuery": 0.005,
+      "freeMonthlyQuota": 0,
+      "searchTypes": [
+        "web",
+        "news"
+      ],
+      "defaultMaxResults": 5,
+      "maxMaxResults": 100,
+      "timeoutMs": 10000,
+      "cacheTTLMs": 300000
+    },
+    "authType": "apikey"
+  },
+  "nace": {
+    "serviceKinds": [
+      "systemone"
+    ],
+    "systemoneConfig": {
+      "baseUrl": "https://console.nace.ai/v1/systemone",
+      "path": "/v1/systemone",
+      "authType": "apikey",
+      "authHeader": "bearer"
+    },
+    "authType": "apikey"
+  },
+  "v1m": {
+    "serviceKinds": [
+      "systemone"
+    ],
+    "systemoneConfig": {
+      "baseUrl": "https://v1m.ir/v1/systemone",
+      "authType": "apikey",
+      "authHeader": "bearer"
+    },
+    "authType": "apikey",
+    "hasProviderSpecificData": true
+  }
+}

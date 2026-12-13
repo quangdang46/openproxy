@@ -5,6 +5,8 @@ import type { ChangeEvent, KeyboardEvent } from "react";
 import { Button, Modal, Toggle } from "@/shared/components";
 import { CAPACITY_META, type CapacityKey } from "@/shared/constants/models";
 
+// All CAPACITY_META keys persist server-side (CAPACITY_KEYS in
+// crates/providers models_custom includes "search").
 const CAPABILITY_KEYS = Object.keys(CAPACITY_META) as CapacityKey[];
 
 const defaultCaps = (): Record<string, boolean> =>

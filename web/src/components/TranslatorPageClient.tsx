@@ -4,7 +4,7 @@ import { useState, lazy, Suspense } from "react";
 import { Card, Button } from "@/shared/components";
 import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
 
-const Editor = lazy(() => import("@monaco-editor/react"));
+const Editor = lazy(() => import("./MonacoEditor"));
 
 const STEPS = [
   { id: 1, label: "Client Request",         file: "1_req_client.json",  lang: "json", desc: "Raw request from client" },

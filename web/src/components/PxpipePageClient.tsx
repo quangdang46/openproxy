@@ -11,6 +11,7 @@ import {
   ResponsiveContainer,
 } from "recharts";
 import { Card, Button } from "@/shared/components";
+import { backendErrorMessage, isBackendFailure } from "@/shared/utils/backendError";
 
 // 9router PxpipeClient.js REASON_LABELS — reason keys shown in the History table.
 const REASON_LABELS: Record<string, string> = {
@@ -112,12 +113,28 @@ export default function PxpipePageClient() {
         fetch("/api/pxpipe/stats"),
         fetch("/api/pxpipe/logs?limit=50"),
       ]);
-      setStatus(await statusRes.json());
-      setStats(await statsRes.json());
-      setLogs(await logsRes.json());
+      const [statusBody, statsBody, logsBody] = await Promise.all([
+        statusRes.json().catch(() => ({})),
+        statsRes.json().catch(() => ({})),
+        logsRes.json().catch(() => ({})),
+      ]);
+      setStatus(statusBody);
+      setStats(statsBody);
+      setLogs(logsBody);
       const healthRes = await fetch("/api/pxpipe/health", { method: "POST" });
-      setHealth(await healthRes.json());
-      setError(null);
+      // Health may be an honest 501 with {healthy:false, checks, error} —
+      // keep the body so the Health card shows the backend reason.
+      setHealth(await healthRes.json().catch(() => ({})));
+      const failures = [
+        [statusRes, statusBody, "PXPIPE status"],
+        [statsRes, statsBody, "PXPIPE stats"],
+        [logsRes, logsBody, "PXPIPE logs"],
+      ]
+        .filter(([res, body]) => isBackendFailure(res as Response, body))
+        .map(([res, body, label]) =>
+          `${label}: ${backendErrorMessage(body, `request failed (${(res as Response).status})`)}`,
+        );
+      setError(failures.length ? failures.join(" · ") : null);
     } catch (e) {
       setError(String(e));
     } finally {
@@ -187,6 +204,9 @@ export default function PxpipePageClient() {
                 {health.healthy ? "Healthy" : "Not healthy"}
               </span>
             </div>
+            {health.error && (
+              <p className="mt-2 text-sm text-red-500">{health.error}</p>
+            )}
             <ul className="mt-2 space-y-1 text-sm">
               {(health.checks ?? []).map((c: any) => (
                 <li key={c.id} className="flex items-center gap-2">

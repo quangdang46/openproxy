@@ -215,7 +215,7 @@ export default function MitmServerCard({ apiKeys, cloudEnabled, onStatusChange }
               <div className="grid gap-1 sm:grid-cols-[8rem_auto_1fr] sm:items-center sm:gap-2">
                 <span className="text-xs font-semibold text-text-main sm:text-right sm:text-sm">API Key</span>
                 <span className="material-symbols-outlined hidden text-text-muted text-[14px] sm:inline">arrow_forward</span>
-                <input
+                <input aria-label="API key"
                   type="text"
                   list="mitm-api-keys"
                   value={selectedApiKey}

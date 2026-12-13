@@ -184,14 +184,14 @@ export default function McpMarketplaceModal({
     <Modal isOpen={isOpen} onClose={onClose} title="Browse MCP Marketplace" size="lg">
       <div className="flex flex-col gap-3">
         <div className="flex items-center gap-2">
-          <input
+          <input aria-label="Search by name or description"
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search by name or description..."
             className="flex-1 px-2 py-1.5 bg-surface rounded text-xs border border-border focus:outline-none focus:ring-1 focus:ring-primary/50"
           />
-          <select
+          <select aria-label="Filter"
             value={filter}
             onChange={(e) => setFilter(e.target.value as "all" | "authless" | "oauth")}
             className="px-2 py-1.5 bg-surface rounded text-xs border border-border focus:outline-none focus:ring-1 focus:ring-primary/50"

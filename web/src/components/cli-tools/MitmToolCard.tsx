@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from "react";
 import type { ChangeEvent, KeyboardEvent } from "react";
 import { Card, Button, Badge, Input, ModelSelectModal } from "@/shared/components";
 import { TOOL_HOSTS } from "@/shared/constants/mitmToolHosts";
+import { backendErrorMessage, isBackendFailure } from "@/shared/utils/backendError";
 // import Image from "next/image";
 
 interface Tool {
@@ -81,12 +82,18 @@ export default function MitmToolCard({
 
   const saveMappings = useCallback(async (mappings: Record<string, string>): Promise<void> => {
     try {
-      await fetch("/api/cli-tools/antigravity-mitm/alias", {
+      const res = await fetch("/api/cli-tools/antigravity-mitm/alias", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ tool: tool.id, mappings }),
       });
-    } catch { /* ignore */ }
+      const data = await res.json().catch(() => ({}));
+      if (isBackendFailure(res, data)) {
+        setWarning(backendErrorMessage(data, "Failed to save model mappings"));
+      }
+    } catch (e) {
+      setWarning(e instanceof Error ? e.message : "Failed to save model mappings");
+    }
   }, [tool.id]);
 
   const handleMappingBlur = (alias: string, value: string): void => {
@@ -130,8 +137,10 @@ export default function MitmToolCard({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ tool: tool.id, action, sudoPassword: password }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Failed to toggle DNS");
+      const data = await res.json().catch(() => ({}));
+      if (isBackendFailure(res, data)) {
+        throw new Error(backendErrorMessage(data, "Failed to toggle DNS"));
+      }
 
       if (action === "enable") {
         setWarning(`Restart ${tool.name} to apply changes`);
@@ -140,7 +149,11 @@ export default function MitmToolCard({
       setShowPasswordModal(false);
       setSudoPassword("");
       onDnsChange?.(data);
-    } catch { /* ignore */ } finally {
+    } catch (e) {
+      // Surface honest-501 DNS/cert errors instead of silently doing nothing.
+      setWarning(e instanceof Error ? e.message : "Failed to toggle DNS");
+      setShowPasswordModal(false);
+    } finally {
       setLoading(false);
       setPendingDnsAction(null);
     }
@@ -232,7 +245,7 @@ export default function MitmToolCard({
                         className={`w-full min-w-0 pl-2 pr-7 py-2 bg-surface rounded border border-border text-xs focus:outline-none focus:ring-1 focus:ring-primary/50 sm:py-1.5 ${!dnsActive ? "opacity-50 cursor-not-allowed" : ""}`}
                       />
                       {modelMappings[model.alias] && (
-                        <button
+                        <button aria-label="Clear"
                           onClick={() => {
                             handleModelMappingChange(model.alias, "");
                             saveMappings({ ...modelMappings, [model.alias]: "" });

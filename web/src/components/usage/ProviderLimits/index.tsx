@@ -925,9 +925,14 @@ export default function ProviderLimits() {
       } catch (error) {
         console.error("Error saving auto-ping config:", error);
         setAutoPingConfigs(previous);
+        notify.error(
+          error instanceof Error
+            ? `Failed to save auto-ping setting: ${error.message}`
+            : "Failed to save auto-ping setting.",
+        );
       }
     },
-    [autoPingConfigs],
+    [autoPingConfigs, notify],
   );
 
   const handleDisableDepleted = () => {

@@ -1,211 +1,484 @@
 name: Release
 
+# Tag-driven release, adapted from the 9Router oracle's
+# the 9Router docker-publish workflow (validate tag ==
+# package versions, native-runner multi-arch image build by digest,
+# manifest merge, latest promotion only for non-prerelease tag
+# pushes), extended with the artifacts this product's updater
+# consumes: per-platform raw `openproxy-server-<os>-<arch>` binaries
+# on the GitHub release (crates/server/src/misc_routes.rs
+# `update_asset_name` + asset `digest` sha256), plus the static
+# dashboard tarball. GHCR only — no Docker Hub image/credentials
+# exist for this product yet.
+#
+# Release procedure: bump root Cargo.toml [workspace.package] and
+# web/package.json in one commit, merge with CI green, then tag
+# `v<version>` and push the tag. See docs/build-and-release.md
+# "Versioning and release tagging".
+
 on:
   push:
     tags:
-      - "v*.*.*"
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Existing vX.Y.Z tag to (re)publish"
+        required: true
+        type: string
+      promote_latest:
+        description: "Promote this republish to the Docker latest tag"
+        required: false
+        default: false
+        type: boolean
+
+# One release at a time (oracle uses a FIFO queue; actionlint does
+# not yet accept `queue: max`, so this uses the classic form: a
+# second queued release replaces a still-pending one, never a
+# running one).
+concurrency:
+  group: release-${{ github.repository }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
 
 env:
   CARGO_TERM_COLOR: always
-  # Force colored cargo output even when stdout isn't a TTY.
-
-permissions:
-  contents: write   # required by softprops/action-gh-release
+  RUST_BACKTRACE: "1"
 
 jobs:
-  # ──────────────────────────────────────────────────────────────────────
-  # 1) Build platform binaries.
-  #
-  # Each job builds the dashboard with pnpm, then cross-compiles (Linux
-  # targets) or natively builds (macOS targets) the Rust binary with the
-  # embedded `web/dist/`. Output is a `<asset>.tar.gz` + `<asset>.tar.gz.sha256`
-  # uploaded as a workflow artifact.
-  # ──────────────────────────────────────────────────────────────────────
-  build:
-    name: Build ${{ matrix.target }}
-    runs-on: ${{ matrix.runner }}
+  prepare:
+    name: Validate release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+      version: ${{ steps.release.outputs.version }}
+      commit: ${{ steps.release.outputs.commit }}
+      promote_latest: ${{ steps.release.outputs.promote_latest }}
+      ghcr_image: ${{ steps.release.outputs.ghcr_image }}
+    steps:
+      - name: Check out release tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.release_tag || github.ref_name }}
+          fetch-depth: 1
+
+      # Fails unless tag == root Cargo.toml [workspace.package]
+      # == web/package.json and every crate inherits the version.
+      # Also writes version= to GITHUB_OUTPUT.
+      - name: Validate tag and package versions
+        id: release
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
+          EVENT_NAME: ${{ github.event_name }}
+          PROMOTE_LATEST_INPUT: ${{ inputs.promote_latest && 'true' || 'false' }}
+        run: |
+          set -euo pipefail
+          node .github/scripts/check-version.mjs "$RELEASE_TAG"
+          version="${RELEASE_TAG#v}"
+          commit="$(git rev-parse HEAD)"
+          promote_latest=false
+          if [ "$PROMOTE_LATEST_INPUT" = "true" ]; then
+            promote_latest=true
+          elif [ "$EVENT_NAME" = "push" ]; then
+            case "$version" in
+              *-*) promote_latest=false ;;
+              *) promote_latest=true ;;
+            esac
+          fi
+          {
+            echo "tag=$RELEASE_TAG"
+            echo "commit=$commit"
+            echo "promote_latest=$promote_latest"
+            echo "ghcr_image=ghcr.io/$(echo "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')"
+          } >> "$GITHUB_OUTPUT"
+          echo "Validated $RELEASE_TAG at $commit (promote_latest=$promote_latest)"
+
+  binaries:
+    name: Binary ${{ matrix.asset }}
+    needs: prepare
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
         include:
-          - target: x86_64-unknown-linux-musl
-            runner: ubuntu-latest
-            use_cross: true
-            suffix: linux-x86_64
-          - target: aarch64-unknown-linux-musl
-            runner: ubuntu-latest
-            use_cross: true
-            suffix: linux-aarch64
-          - target: x86_64-apple-darwin
-            runner: macos-latest
-            use_cross: false
-            suffix: macos-x86_64
-          - target: aarch64-apple-darwin
-            runner: macos-latest
-            use_cross: false
-            suffix: macos-aarch64
-          - target: x86_64-pc-windows-msvc
-            runner: windows-latest
-            use_cross: false
-            suffix: windows-x86_64
+          - os: ubuntu-latest
+            asset: openproxy-server-linux-x86_64
+            bin: target/release/openproxy-server
+          - os: ubuntu-24.04-arm
+            asset: openproxy-server-linux-aarch64
+            bin: target/release/openproxy-server
+          - os: macos-latest
+            asset: openproxy-server-macos-aarch64
+            bin: target/release/openproxy-server
+          - os: windows-latest
+            asset: openproxy-server-windows-x86_64.exe
+            bin: target/release/openproxy-server.exe
     steps:
-      - uses: actions/checkout@v7
-
-      - name: Install pnpm
-        uses: pnpm/action-setup@v6
+      - uses: actions/checkout@v4
         with:
-          version: 10.33.2
+          ref: ${{ needs.prepare.outputs.commit }}
 
-      - name: Install Node.js
-        uses: actions/setup-node@v7
+      # CI run 48999148696: every ubuntu test passed, then the
+      # Swatinem/rust-cache post step died with 32 MB free. The
+      # clippy --all-targets + full test target dir (incl.
+      # BoringSSL) plus cache packing does not fit alongside the
+      # runner image's preinstalled toolchains. Remove the large
+      # ones this workflow never uses, before apt/cache restore.
+      # Explicit rm of known dirs instead of a third-party
+      # free-disk-space action (supply chain). Deliberately NOT
+      # removed: Chrome/Chromium (browser_pool headless test) and
+      # /opt/hostedtoolcache wholesale (setup-node / python3 may
+      # live there) -- only its unused multi-GB CodeQL subtree.
+      # Keep this step in sync across jobs/workflows (Actions has
+      # no YAML anchors).
+      - name: Free disk space (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          df -h /
+          sudo rm -rf \
+            /usr/share/dotnet \
+            /usr/local/lib/android \
+            /opt/ghc \
+            /usr/local/.ghcup \
+            /opt/hostedtoolcache/CodeQL \
+            /usr/share/swift \
+            /usr/local/share/powershell || true
+          docker image prune --all --force || true
+          df -h /
+
+      - name: Install BoringSSL prerequisites (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential clang cmake perl nasm pkg-config
+
+      - name: Install BoringSSL prerequisites (macOS)
+        if: runner.os == 'macOS'
+        run: brew install cmake
+
+      - name: Install NASM (Windows, required by BoringSSL x86_64 asm)
+        if: runner.os == 'Windows'
+        uses: ilammy/setup-nasm@v1
+
+      - name: Install Rust (stable)
+        uses: dtolnay/rust-toolchain@stable
+
+      # Release profile already defaults to debug=0/incremental
+      # off, so no CARGO_PROFILE_* env here -- the shipped binary
+      # must stay exactly as before. Distinct shared-key so this
+      # job neither restores CI's clippy+test target nor
+      # overwrites it. cache-on-failure false: see ci.yml.
+      - uses: Swatinem/rust-cache@v2
         with:
-          node-version: 20
+          shared-key: release-bin
+          cache-targets: "true"
+          cache-on-failure: "false"
+
+      - name: Build release binary
+        run: cargo build --release --locked -p openproxy-server
+
+      - name: Smoke test --version and stage asset
+        shell: bash
+        env:
+          ASSET: ${{ matrix.asset }}
+          BIN: ${{ matrix.bin }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -euo pipefail
+          "./$BIN" --version | tee /tmp/version.txt
+          grep -qx "openproxy-server $VERSION" /tmp/version.txt
+          mkdir -p dist
+          cp "$BIN" "dist/$ASSET"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: binary-${{ matrix.asset }}
+          path: dist/${{ matrix.asset }}
+          if-no-files-found: error
+
+  web-dist:
+    name: Dashboard tarball
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.commit }}
+
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: web/package.json
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
           cache: pnpm
           cache-dependency-path: web/pnpm-lock.yaml
 
-      - name: Build dashboard
-        working-directory: web
+      - name: Build dashboard and tarball
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
         run: |
+          set -euo pipefail
+          cd web
           pnpm install --frozen-lockfile
-          pnpm run build
+          pnpm build
+          cd ..
+          mkdir -p dist
+          tar -czf "dist/openproxy-web-dist-$VERSION.tar.gz" -C web dist
 
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+      - uses: actions/upload-artifact@v4
         with:
-          targets: ${{ matrix.target }}
-
-      - name: Cache cargo
-        uses: Swatinem/rust-cache@v2
-        with:
-          key: ${{ matrix.target }}
-
-      - name: Install cross
-        if: matrix.use_cross
-        uses: taiki-e/install-action@v2
-        with:
-          tool: cross
-
-      - name: Generate lockfile
-        run: cargo generate-lockfile
-
-      - name: Build (cross)
-        if: matrix.use_cross
-        run: cross build --release --locked --target ${{ matrix.target }}
-
-      - name: Build (native)
-        if: ${{ !matrix.use_cross }}
-        run: cargo build --release --locked --target ${{ matrix.target }}
-
-      - name: Strip binary
-        if: runner.os != 'Windows'
-        shell: bash
-        run: |
-          set -euo pipefail
-          BIN="target/${{ matrix.target }}/release/openproxy"
-          if [ "${{ runner.os }}" = "Linux" ]; then
-            # cross images already include strip; skip if missing.
-            command -v strip >/dev/null && strip "$BIN" || true
-          else
-            strip -x "$BIN" || true
-          fi
-          ls -lh "$BIN"
-
-      # Linux + macOS: tar.gz with the binary + LICENSE + README at the top level.
-      - name: Package (tar.gz)
-        if: runner.os != 'Windows'
-        shell: bash
-        run: |
-          set -euo pipefail
-          VERSION="${GITHUB_REF_NAME}"  # e.g. v0.1.0
-          STAGE="$(mktemp -d)"
-          cp "target/${{ matrix.target }}/release/openproxy" "$STAGE/openproxy"
-          # Optional ride-alongs that explain what the user just downloaded.
-          [ -f LICENSE ] && cp LICENSE "$STAGE/LICENSE" || true
-          [ -f README.md ] && cp README.md "$STAGE/README.md" || true
-
-          ARCHIVE="openproxy-${VERSION}-${{ matrix.suffix }}.tar.gz"
-          tar -czf "$ARCHIVE" -C "$STAGE" .
-
-          # Sidecar checksum file. Use sha256sum where available; macOS uses shasum.
-          if command -v sha256sum >/dev/null; then
-            sha256sum "$ARCHIVE" > "$ARCHIVE.sha256"
-          else
-            shasum -a 256 "$ARCHIVE" > "$ARCHIVE.sha256"
-          fi
-          ls -lh "$ARCHIVE" "$ARCHIVE.sha256"
-
-      # Windows: .zip with openproxy.exe + LICENSE + README at the top level.
-      # install.ps1 expects this exact layout (`Expand-Archive` + walk to find
-      # openproxy.exe).
-      - name: Package (zip)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $Version = $env:GITHUB_REF_NAME
-          $Stage   = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP "stage-$Version") -Force
-          Copy-Item "target/${{ matrix.target }}/release/openproxy.exe" (Join-Path $Stage "openproxy.exe")
-          if (Test-Path LICENSE)   { Copy-Item LICENSE   (Join-Path $Stage "LICENSE") }
-          if (Test-Path README.md) { Copy-Item README.md (Join-Path $Stage "README.md") }
-
-          $Archive = "openproxy-$Version-${{ matrix.suffix }}.zip"
-          # Compress-Archive across the staged contents, not the dir itself,
-          # so the archive root matches the tar.gz layout on the other targets.
-          Compress-Archive -Path (Join-Path $Stage '*') -DestinationPath $Archive -Force
-          $hash = (Get-FileHash -LiteralPath $Archive -Algorithm SHA256).Hash.ToLower()
-          # Match the GNU sha256sum output format: "<hash>  <filename>"
-          "$hash  $Archive" | Out-File -FilePath "$Archive.sha256" -Encoding ascii -NoNewline
-          Get-Item $Archive, "$Archive.sha256" | Format-Table Name, Length
-
-      - name: Upload artifact
-        uses: actions/upload-artifact@v7
-        with:
-          name: openproxy-${{ matrix.suffix }}
-          path: |
-            openproxy-*.tar.gz
-            openproxy-*.tar.gz.sha256
-            openproxy-*.zip
-            openproxy-*.zip.sha256
+          name: web-dist
+          path: dist/openproxy-web-dist-${{ needs.prepare.outputs.version }}.tar.gz
           if-no-files-found: error
-          retention-days: 7
 
-  # ──────────────────────────────────────────────────────────────────────
-  # 2) Aggregate artifacts and create the GitHub Release.
-  # ──────────────────────────────────────────────────────────────────────
-  release:
-    name: Publish GitHub Release
-    needs: [build]
+  docker:
+    name: Docker ${{ matrix.platform }}
+    needs: prepare
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux/amd64
+            suffix: amd64
+            runner: ubuntu-latest
+          - platform: linux/arm64
+            suffix: arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.commit }}
+
+      # Buildkit Rust/BoringSSL build + mode=max cache export:
+      # same disk exposure as the CI docker job (see ci.yml).
+      # CI run 48999148696: every ubuntu test passed, then the
+      # Swatinem/rust-cache post step died with 32 MB free. The
+      # clippy --all-targets + full test target dir (incl.
+      # BoringSSL) plus cache packing does not fit alongside the
+      # runner image's preinstalled toolchains. Remove the large
+      # ones this workflow never uses, before apt/cache restore.
+      # Explicit rm of known dirs instead of a third-party
+      # free-disk-space action (supply chain). Deliberately NOT
+      # removed: Chrome/Chromium (browser_pool headless test) and
+      # /opt/hostedtoolcache wholesale (setup-node / python3 may
+      # live there) -- only its unused multi-GB CodeQL subtree.
+      # Keep this step in sync across jobs/workflows (Actions has
+      # no YAML anchors).
+      - name: Free disk space (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          df -h /
+          sudo rm -rf \
+            /usr/share/dotnet \
+            /usr/local/lib/android \
+            /opt/ghc \
+            /usr/local/.ghcup \
+            /opt/hostedtoolcache/CodeQL \
+            /usr/share/swift \
+            /usr/local/share/powershell || true
+          docker image prune --all --force || true
+          df -h /
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push platform image by digest
+        id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: ${{ matrix.platform }}
+          outputs: type=image,name=${{ needs.prepare.outputs.ghcr_image }},push-by-digest=true,name-canonical=true,push=true
+          build-args: |
+            OPENPROXY_VERSION=${{ needs.prepare.outputs.version }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ needs.prepare.outputs.commit }}
+            org.opencontainers.image.version=${{ needs.prepare.outputs.version }}
+          cache-from: type=gha,scope=openproxy-${{ matrix.suffix }}
+          cache-to: type=gha,mode=max,scope=openproxy-${{ matrix.suffix }}
+          provenance: false
+          sbom: false
+
+      - name: Smoke-test platform image
+        env:
+          GHCR_IMAGE: ${{ needs.prepare.outputs.ghcr_image }}
+          IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
+          PLATFORM: ${{ matrix.platform }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -Eeuo pipefail
+          [[ "$IMAGE_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          container="openproxy-release-smoke-${GITHUB_RUN_ID}-${{ matrix.suffix }}"
+          trap 'docker rm -f "$container" >/dev/null 2>&1 || true' EXIT
+          docker run --detach \
+            --name "$container" \
+            --platform "$PLATFORM" \
+            --publish 127.0.0.1:4623:4623 \
+            -e INITIAL_PASSWORD=release-smoke-password \
+            "${GHCR_IMAGE}@${IMAGE_DIGEST}"
+          for _ in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:4623/api/health; then break; fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:4623/api/health
+          echo
+          curl -fsS http://127.0.0.1:4623/api/version | tee /tmp/version.json
+          echo
+          grep -q "\"currentVersion\":\"$VERSION\"" /tmp/version.json
+
+      - name: Save image digest
+        env:
+          IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          set -euo pipefail
+          test -n "$IMAGE_DIGEST"
+          mkdir -p "$RUNNER_TEMP/digests"
+          printf '%s\n' "$IMAGE_DIGEST" > "$RUNNER_TEMP/digests/${{ matrix.suffix }}.txt"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: digests-${{ matrix.suffix }}
+          path: ${{ runner.temp }}/digests/${{ matrix.suffix }}.txt
+          if-no-files-found: error
+
+  docker-manifest:
+    name: Publish Docker manifest
+    needs:
+      - prepare
+      - docker
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
     steps:
       - uses: actions/download-artifact@v4
         with:
+          pattern: digests-*
+          path: ${{ runner.temp }}/digests
+          merge-multiple: true
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Create and verify version manifest
+        env:
+          GHCR_IMAGE: ${{ needs.prepare.outputs.ghcr_image }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          digest_files=("$RUNNER_TEMP"/digests/*.txt)
+          if [[ "${#digest_files[@]}" -ne 2 ]]; then
+            echo "Expected two platform digests, found ${#digest_files[@]}" >&2
+            exit 1
+          fi
+          sources=()
+          for digest_file in "${digest_files[@]}"; do
+            digest="$(tr -d '\n' < "$digest_file")"
+            if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+              echo "Invalid image digest in $digest_file: $digest" >&2
+              exit 1
+            fi
+            sources+=("${GHCR_IMAGE}@${digest}")
+          done
+          docker buildx imagetools create \
+            --tag "${GHCR_IMAGE}:${VERSION}" \
+            "${sources[@]}"
+          docker buildx imagetools inspect "${GHCR_IMAGE}:${VERSION}"
+
+      - name: Promote verified version to latest
+        if: needs.prepare.outputs.promote_latest == 'true'
+        env:
+          GHCR_IMAGE: ${{ needs.prepare.outputs.ghcr_image }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -euo pipefail
+          docker buildx imagetools create \
+            --tag "${GHCR_IMAGE}:latest" \
+            "${GHCR_IMAGE}:${VERSION}"
+          docker buildx imagetools inspect "${GHCR_IMAGE}:latest"
+
+  github-release:
+    name: GitHub release
+    needs:
+      - prepare
+      - binaries
+      - web-dist
+      - docker-manifest
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: binary-*
           path: dist
           merge-multiple: true
 
-      - name: Show what we'll attach
-        run: ls -lh dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-dist
+          path: dist
 
-      - name: Generate combined SHA256SUMS
+      # The updater verifies the GitHub API asset digest; SHA256SUMS
+      # is the human/manual-download equivalent.
+      - name: Checksums and release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          GHCR_IMAGE: ${{ needs.prepare.outputs.ghcr_image }}
         run: |
           set -euo pipefail
           cd dist
-          # One canonical sums file in addition to the per-archive sidecars.
-          # Globs that match nothing are pruned by shopt -s nullglob; without
-          # that, sha256sum would error if a target type wasn't built.
-          shopt -s nullglob
-          archives=( openproxy-*.tar.gz openproxy-*.zip )
-          sha256sum "${archives[@]}" > SHA256SUMS
+          sha256sum openproxy-server-* openproxy-web-dist-*.tar.gz > SHA256SUMS
           cat SHA256SUMS
+          notes="OpenProxy $VERSION
 
-      - name: Create GitHub Release
-        uses: softprops/action-gh-release@v3
-        with:
-          files: |
-            dist/openproxy-*.tar.gz
-            dist/openproxy-*.tar.gz.sha256
-            dist/openproxy-*.zip
-            dist/openproxy-*.zip.sha256
-            dist/SHA256SUMS
-          generate_release_notes: true
-          draft: false
-          prerelease: false
+          Docker: \`docker pull ${GHCR_IMAGE}:${VERSION}\`
+          Binaries: openproxy-server-<os>-<arch> below (verify against SHA256SUMS);
+          the dashboard is openproxy-web-dist-${VERSION}.tar.gz.
+          The in-app/CLI updater consumes this release via the GitHub
+          releases/latest API and verifies the asset sha256 digest."
+          prerelease_args=()
+          case "$VERSION" in
+            *-*) prerelease_args=(--prerelease) ;;
+          esac
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber \
+              openproxy-server-* openproxy-web-dist-*.tar.gz SHA256SUMS
+          else
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" \
+              --title "OpenProxy $TAG" \
+              --notes "$notes" \
+              "${prerelease_args[@]}" \
+              openproxy-server-* openproxy-web-dist-*.tar.gz SHA256SUMS
+          fi

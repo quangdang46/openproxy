@@ -998,7 +998,7 @@ function ComboCard({
                   </span>
                 </button>
                 {judge && (
-                  <button
+                  <button aria-label="Clear"
                     type="button"
                     onClick={() => onSetStrategy({ judgeModel: "" })}
                     className="p-0.5 rounded text-text-muted hover:text-red-500 hover:bg-red-500/10 transition-colors"
@@ -1052,7 +1052,7 @@ function ComboCard({
                     <span className="font-medium">{policyLabel}</span>
                   </button>
                   {routerModel && (
-                    <button
+                    <button aria-label="Clear"
                       type="button"
                       onClick={() => onSetStrategy({ routerModel: "" })}
                       className="p-0.5 rounded text-text-muted hover:text-red-500 hover:bg-red-500/10 transition-colors"
@@ -1080,7 +1080,7 @@ function ComboCard({
           </div>
 
           <div className="grid grid-cols-3 gap-1 sm:flex">
-            <button
+            <button aria-label="Copy"
               onClick={(e) => { e.stopPropagation(); onCopy(combo.name, `combo-${combo.id}`); }}
               className="flex flex-col items-center rounded px-2 py-1 text-text-muted transition-colors hover:bg-black/5 hover:text-primary dark:hover:bg-white/5"
               title="Copy combo name"
@@ -1361,7 +1361,7 @@ function CapacityAdapterCap({
                     </div>
                   </td>
                   <td className="px-3 py-2 text-right">
-                    <button
+                    <button aria-label="Remove"
                       type="button"
                       onClick={() => handleRemove(index)}
                       disabled={!enabled}

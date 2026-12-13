@@ -1,0 +1,176 @@
+# E2E harness (web + backend, real HTTP)
+
+`run.mjs` exercises the actual product: it builds the Rust server
+(`cargo build -p openproxy-server`), serves the built `web/dist` from it
+exactly as production does (`--web-dist web/dist --data-dir <tmp>`), seeds
+state through the real `/api` (default-password login `123456`, API key,
+openai-/anthropic-compatible + custom-embedding provider nodes and
+connections, combo, settings), and drives `/v1/*`, `/v1beta/*`, dashboard
+APIs and web pages over HTTP against **in-process mock upstreams** only
+(OpenAI chat/responses/embeddings/images/audio, Anthropic messages,
+Gemini generateContent, SearXNG search, Xiaomi MiMo account SSO via the
+`OPENPROXY_MIMO_LOGIN_*_BASE` env seams, and a mock OIDC IdP with a
+per-run RSA key/JWKS). No real keys, no external network: `/v1/web/fetch`
+is asserted to reject the loopback fixture URL via the SSRF guard, and
+SAML is covered up to config-test/metadata/start-redirect plus unsigned
+ACS rejection (a signed-assertion ACS fixture needs an XML-DSig signer).
+
+Node built-ins only. If `web/dist` is missing it runs `pnpm build` in
+`web/` first.
+
+## Run
+
+```sh
+node tests/e2e/run.mjs                 # build server (+ web if needed), run all
+node tests/e2e/run.mjs --skip-build    # reuse target/debug/openproxy-server
+node tests/e2e/run.mjs --no-browser    # skip headless-browser check
+OPENPROXY_E2E_OFFLINE=1 node tests/e2e/run.mjs
+                                       # cargo build --locked --offline
+                                       # (warm cargo cache only)
+```
+
+The server build is `cargo build -p openproxy-server --locked` and is
+**online by default**: a fresh CI runner has no cargo registry cache,
+so an unconditional `--offline` fails dependency resolution
+(`no matching package named ... found`) before compiling anything.
+`--locked` still pins the build to the committed `Cargo.lock`. Set
+`OPENPROXY_E2E_OFFLINE=1` for a fully offline local run once the
+registry cache is warm (CI additionally runs `cargo fetch --locked`
+before the harness so a fetch failure is reported as its own step).
+
+Exit code 0 = all checks pass, 1 = failures (each printed `FAIL` with
+expected vs actual; the run continues past failures). If the cargo build
+fails but a previous binary exists, the build check FAILs and the rest
+runs against that binary with a stale-binary warning — never silently.
+
+## Fresh-run smoke + known-fail checks
+
+The `--data-dir` passed to the server does not exist before spawn, so
+every run also smoke-tests first-run behavior: the server must create
+the data dir and `openproxy.db` inside it. Further fresh-run checks
+cover `GET /api/version/update` (via the `OPENPROXY_UPDATE_CHECK_URL`
+env seam pointed at the mock — plain `GET /api/version` hardcodes the
+npm registry with no seam, so it is deliberately not called offline)
+and the `/api/db-backups*` family (list, `PUT` create, export,
+restore validation 400/404, restore of the just-created backup, and
+import of the exported snapshot, each followed by settings/providers/
+chat re-verification).
+
+The `/v1/responses` account-rotation check (two connections on one
+responses node, first mock 429, second succeeds; asserts reply +
+per-account mock hit counts/order) was a documented known-fail while
+native `/v1/responses` was single-attempt; since the round-6 rotation
+driver landed it is a regular enforced check.
+
+## Feature-matrix coverage (round 14)
+
+`docs/feature-test-matrix.md` maps every feature area to
+its evidence. Round 14 grew `run.mjs` from 72 to 111 checks
+(`--skip-build`; +1 cargo build check otherwise): wrong-password /
+password-change / logout cycle, API-key + combo + proxy-pool CRUD,
+provider validate/test/overrides, models-admin sweep, usage
+request-logs/details/stream, translator step 3, all 20 cli-tools
+`*-settings` GETs, mitm/tunnel/pxpipe/headroom status (never start —
+privilege/sidecar), settings extras incl. database-export password
+re-auth, media TTS-voices validation, MCP browsermcp initialize,
+provider-specific OAuth validation sweep, web-login validation,
+simulation mode end-to-end (mock-mode chat with no connection), chat
+tool-calling via an extended mock upstream, v1 error shapes +
+models-kind sweep, and 27 static web pages (was 8). One known-fail
+check guards a product bug (`POST /api/oauth/xai/manual-code` without
+a session returns 500 instead of 4xx;
+`OPENPROXY_E2E_XAI_MANUAL_CODE=strict` enforces it). The browser
+check currently fails on missing provider-logo PNGs
+(`/providers/codebuddy-intl.png` etc. 404) — a web asset bug, kept
+strict on purpose. Note the password-change check runs last and the
+browser login uses the new password (`ctx.password`); the default
+`123456` cannot be restored (new passwords need >= 8 chars).
+
+## Headless browser (optional but recommended)
+
+The browser check logs in through the real `/login` UI and navigates
+dashboard/providers/combos/usage/cli-tools/translator, failing on console
+errors or >=400 `/api`/`/v1` responses. It needs `playwright-core` plus a
+Chromium binary, kept **outside** the repo, e.g.:
+
+```sh
+mkdir -p ~/workspace/openproxy-work/browser-cache
+cd ~/workspace/openproxy-work/browser-cache
+npm init -y && npm i playwright-core@1.57.0
+PLAYWRIGHT_BROWSERS_PATH=$PWD/browsers npx -y playwright@1.57.0 install chromium
+
+cd <repo>
+OPENPROXY_E2E_PLAYWRIGHT_CORE=$HOME/workspace/openproxy-work/browser-cache/node_modules/playwright-core \
+OPENPROXY_E2E_CHROMIUM=$HOME/workspace/openproxy-work/browser-cache/browsers/chromium-1200/chrome-linux64/chrome \
+node tests/e2e/run.mjs
+```
+
+Without playwright-core the browser check FAILs with that explanation
+(use `--no-browser` to opt out explicitly). `OPENPROXY_E2E_KEEP=1` keeps
+the temp `DATA_DIR` for inspection.
+
+## Live provider E2E (`live.mjs`, opt-in, real key)
+
+`live.mjs` is the counterpart to `run.mjs` for a **real**
+OpenAI-compatible upstream: same product flow (spawn
+`target/debug/openproxy-server` with `--web-dist web/dist` and a fresh
+temp `--data-dir`, default-password login, API key, provider node +
+connection, combo), then connection test, `/api/models/test`,
+`/v1/models`, chat non-stream/stream/combo, tool-calling
+(`get_weather(Hanoi)`), `/v1/responses`, `/v1/messages`, dashboard
+chat stream, usage stats, providers list and FE pages — asserting the
+model replies with a sentinel and that the upstream key never appears
+in any API response or harness output (it is redacted everywhere,
+including the server-log tail). It spends real upstream tokens, so it
+is never part of the default/CI run; build the server and web first
+(`cargo build -p openproxy-server`, `web/dist` present).
+
+```sh
+OPENPROXY_LIVE_BASE_URL=https://provider.example/v1 \
+OPENPROXY_LIVE_API_KEY=... \
+OPENPROXY_LIVE_MODEL=<upstream-model-id> \
+node tests/e2e/live.mjs
+```
+
+Required env: `OPENPROXY_LIVE_BASE_URL`, `OPENPROXY_LIVE_API_KEY`,
+`OPENPROXY_LIVE_MODEL`. If any is missing the harness prints a SKIP
+message and exits **2** — deliberately not 0, so a keyless run can
+never be mistaken for a passing live verification. Exit 0 = all checks
+pass, 1 = failures (run continues past failures, summary printed).
+
+Optional env:
+
+- `OPENPROXY_LIVE_PREFIX` — provider-node prefix, default `live`
+  (models addressed `<prefix>/<model>`).
+- `OPENPROXY_LIVE_RELAY=1` — point the provider node at a local
+  127.0.0.1 relay that forwards to the upstream via Node `fetch`. For
+  sandboxes whose egress proxy breaks Rust/Chrome `CONNECT` while Node
+  fetch works. A relay pass proves the product flow end-to-end but
+  **not** direct Rust TLS egress to the upstream; say so when
+  reporting results.
+- `OPENPROXY_LIVE_BROWSER=1` — also run the headless-browser check
+  (login + dashboard navigation + live provider visible on
+  `/dashboard/providers`), using `OPENPROXY_E2E_PLAYWRIGHT_CORE` /
+  `OPENPROXY_E2E_CHROMIUM` exactly as `run.mjs` above. Off by default
+  (printed as SKIP, not counted).
+- `OPENPROXY_LIVE_MAX_TOKENS` — default `4000`. Reasoning-heavy models
+  can return empty content with `finish_reason=length` at small values
+  (observed at 200); raise it before blaming the product.
+- `OPENPROXY_LIVE_TIMEOUT_MS` — per-request timeout, default `300000`
+  (slow reasoning models have taken ~70s for a single call).
+- `OPENPROXY_LIVE_EXPECT` — sentinel the model is asked to reply with,
+  default `OPENPROXY_E2E_OK`.
+- `OPENPROXY_LIVE_SERVER_BIN` / `OPENPROXY_LIVE_WEB_DIST` — override
+  binary/dist locations. `OPENPROXY_LIVE_KEEP=1` keeps the temp
+  `DATA_DIR` for inspection.
+
+Mock-mode smoke (no real key): point `OPENPROXY_LIVE_BASE_URL` at any
+local mock implementing `GET /v1/models` and
+`POST /v1/chat/completions` (non-stream, SSE stream, and `tool_calls`
+when `tools` are sent) with a dummy key/model — OpenProxy translates
+`/v1/responses` and `/v1/messages` to chat upstream, so the mock needs
+no other routes. Verified 2026-12-13: 19/19 checks pass in both direct
+and `OPENPROXY_LIVE_RELAY=1` modes against such a mock (browser off).
+Round 14 added 2 checks (unknown-key chat rejection, usage
+request-logs + keys list with no upstream-key leak) for 21 total;
+mock-mode smoke re-verified 21/21 on 2026-12-13.

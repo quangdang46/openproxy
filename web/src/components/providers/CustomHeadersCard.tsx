@@ -175,7 +175,7 @@ export default function CustomHeadersCard({ providerId }: { providerId: string }
                     <Badge variant="warning" size="sm">override</Badge>
                   )}
                   {isNew && <Badge variant="info" size="sm">new</Badge>}
-                  <button
+                  <button aria-label="Remove"
                     type="button"
                     onClick={() => removeRow(i)}
                     className="text-text-muted hover:text-danger"

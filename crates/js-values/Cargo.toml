@@ -1,0 +1,19 @@
+[package]
+name = "js-values"
+version.workspace = true
+edition = "2024"
+rust-version = "1.97"
+publish = false
+description = "JavaScript-value semantics (truthiness, coercion, UTF-16, wire transport) for the OpenProxy Rust backend"
+
+[lib]
+crate-type = ["rlib"]
+
+
+[dependencies]
+serde = "1"
+regex = "1"
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip", "unbounded_depth"] }
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }

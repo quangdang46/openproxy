@@ -1717,7 +1717,7 @@ export default function ProviderDetailPageClient() {
               {providerThinkingLevels && (
                 <div className="flex items-center gap-2">
                   <span className="text-xs text-text-muted font-medium">Thinking</span>
-                  <select
+                  <select aria-label="Thinking mode"
                     value={thinkingMode}
                     onChange={(e) => handleThinkingModeChange(e.target.value)}
                     title="Appends (level) suffix to copied model names"
@@ -1941,7 +1941,7 @@ export default function ProviderDetailPageClient() {
               {"Available Models"}
             </h2>
             {providerThinkingLevels && (
-              <select
+              <select aria-label="Thinking mode"
                 value={thinkingMode}
                 onChange={(e) => handleThinkingModeChange(e.target.value)}
                 title="Appends (level) suffix to copied model names"

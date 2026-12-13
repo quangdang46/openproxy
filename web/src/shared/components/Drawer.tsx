@@ -75,7 +75,7 @@ export default function Drawer({
               <h2 className="text-lg font-semibold text-text-main">{title}</h2>
             )}
           </div>
-          <button
+          <button aria-label="Close"
             type="button"
             onClick={onClose}
             className="p-1.5 rounded-[10px] text-text-muted hover:bg-surface-2 hover:text-text-main transition-colors"

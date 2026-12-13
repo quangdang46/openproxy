@@ -693,7 +693,7 @@ export default function ModelSelectModal({
           <span className="material-symbols-outlined absolute left-2.5 top-1/2 -translate-y-1/2 text-text-muted text-[16px]">
             search
           </span>
-          <input
+          <input aria-label="Search models (e.g. claude -haiku, !embed, /regex/)"
             type="text"
             placeholder="Search models (e.g. claude -haiku, !embed, /regex/)..."
             value={searchQuery}
@@ -712,7 +712,7 @@ export default function ModelSelectModal({
               </span>
             )}
             {searchQuery && (
-              <button
+              <button aria-label="Clear"
                 type="button"
                 onClick={() => setSearchQuery("")}
                 className="text-text-muted hover:text-text-main cursor-pointer p-0.5 rounded"

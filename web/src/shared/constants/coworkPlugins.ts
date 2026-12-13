@@ -52,16 +52,16 @@ export const DEFAULT_PLUGINS: CoworkPlugin[] = [
   },
 ];
 
-// Local stdio plugins bridged via inline SSE endpoint on the app's port.
+// Local plugins bridged via inline SSE endpoint on the app's port.
+// browsermcp is native in-process (pooled Chromium over CDP); no
+// Chrome extension, Node, or npx is required.
 export const LOCAL_STDIO_PLUGINS: LocalStdioPlugin[] = [
   {
     name: "browsermcp",
     title: "Browser MCP",
-    description: "Control your running Chrome (requires Chrome extension)",
-    extensionUrl:
-      "https://chromewebstore.google.com/detail/browser-mcp-automate-your/bjfgambnhccakkhmkepdoekmckoijdlc",
-    command: "npx",
-    args: ["-y", "@browsermcp/mcp@latest"],
+    description: "Control a pooled Chromium browser (native, no extension or Node required)",
+    command: "native",
+    args: [],
     toolNames: [
       "browser_navigate",
       "browser_snapshot",

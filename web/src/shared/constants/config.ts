@@ -1,6 +1,12 @@
 import pkg from "../../../package.json" with { type: "json" };
 
-// App configuration
+// App configuration. `version` is the dashboard build version from
+// web/package.json, which must equal the workspace product version
+// in the root Cargo.toml [workspace.package] (single source of
+// truth; CI enforces parity via .github/scripts/check-version.mjs).
+// It is only the pre-fetch fallback: the displayed version is
+// replaced at runtime by GET /api/version's currentVersion
+// (fetchRuntimeVersion below), i.e. the running server binary.
 export const APP_CONFIG = {
   name: "OpenProxy",
   description: "OpenProxy dashboard",

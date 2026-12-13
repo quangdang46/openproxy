@@ -1,0 +1,45 @@
+[package]
+name = "openproxy-server"
+version.workspace = true
+edition = "2021"
+publish = false
+description = "OpenProxy HTTP server binary: health/v1 OPTIONS routes + static web dist"
+
+[features]
+default = ["mitm-tls"]
+mitm-tls = ["dep:rustls", "dep:tokio-rustls"]
+
+[dependencies]
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"], optional = true }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"], optional = true }
+openproxy-http-api = { path = "../http-api" }
+openproxy-db = { path = "../db" }
+openproxy-core = { path = "../core" }
+openproxy-providers = { path = "../providers" }
+openproxy-auth = { path = "../auth" }
+openproxy-gateway = { path = "../gateway" }
+openproxy-translate = { path = "../translate" }
+openproxy-media = { path = "../media" }
+openproxy-mcp = { path = "../mcp" }
+openproxy-usage = { path = "../usage" }
+openproxy-cli = { path = "../cli" }
+js-values = { path = "../js-values" }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "socks", "multipart", "json", "stream"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+axum = "0.8"
+tokio = { version = "1", features = ["full"] }
+futures-util = "0.3"
+bytes = "1"
+rusqlite = { version = "0.41", features = ["bundled"] }
+sha2 = "0.10"
+base64 = "0.22"
+md-5 = "0.10"
+rsa = { version = "0.9", features = ["getrandom"] }
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }
+openproxy-auth = { path = "../auth", features = ["test-fixtures"] }
+rsa = { version = "0.9", features = ["getrandom"] }
+sha2 = "0.10"
+base64 = "0.22"

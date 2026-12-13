@@ -1,12 +1,15 @@
 /* Local Material Symbols (no Google Fonts) — vendored via `material-symbols` */
 @import url('material-symbols/outlined.css');
 /*
- * Claude.com warm-editorial type system:
- *   Display  — Instrument Serif (closest public match to Copernicus/Tiempos Headline)
- *   Body     — Inter (humanist sans, weight 400/500)
- *   Code     — JetBrains Mono (terminal + code blocks)
+ * Claude.com warm-editorial type system — NO remote font loading.
+ * The stacks below name Instrument Serif / Inter / JetBrains Mono first so a
+ * locally installed copy is used when present, then fall back to system
+ * serif/sans/mono. A Google Fonts @import here was the product's only
+ * external resource dependency: offline (or behind a blocking proxy) every
+ * page logged ERR_TUNNEL_CONNECTION_FAILED console errors for the CSS and
+ * each woff2 subset. Self-hosting the woff2 files would restore the exact
+ * faces; until then the system stacks keep the console clean offline.
  */
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:ital,wght@0,400;0,500;0,600;1,400&display=swap');
 
 @tailwind base;
 @tailwind components;
@@ -96,7 +99,7 @@
   --color-steel: #6C6A64;
   --color-stone: #6C6A64;
   --color-muted: #6C6A64;
-  --color-muted-soft: #8E8B82;
+  --color-muted-soft: #75726A; /* 4.56:1 on canvas (was #8E8B82, 3.23:1) */
   --color-on-primary: #FFFFFF;
   --color-on-dark: #FAF9F5;
   --color-on-dark-soft: #A09D96;
@@ -170,10 +173,10 @@
   /* ------------------------------------------------------------
      Typography — Claude editorial split
      ------------------------------------------------------------ */
-  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI',
-    Roboto, 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  --font-sans: 'Inter', system-ui, -apple-system, BlinkMacSystemFont,
+    'Segoe UI', Roboto, 'Helvetica Neue', Helvetica, Arial, sans-serif;
   --font-serif: 'Instrument Serif', 'Tiempos Headline', 'EB Garamond',
-    'Garamond', 'Times New Roman', serif;
+    Garamond, Georgia, 'Times New Roman', serif;
   --font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo,
     Consolas, monospace;
 
@@ -247,7 +250,7 @@
   --color-steel: #A09D96;
   --color-stone: #A09D96;
   --color-muted: #A09D96;
-  --color-muted-soft: #807D77;
+  --color-muted-soft: #8E8B82; /* 5.26:1 on dark canvas (was #807D77, 4.37:1) */
   --color-on-primary: #FFFFFF;
   --color-on-dark: #FAF9F5;
   --color-on-dark-soft: #A09D96;
@@ -455,6 +458,23 @@ code, pre, kbd, samp {
 .dark ::selection {
   background-color: rgba(216, 139, 112, 0.28);
   color: var(--color-ink);
+}
+
+/* Visible keyboard focus everywhere. Many icon buttons/links relied on the
+   browser default, which Tailwind preflight + outline-none utilities could
+   erase; :focus-visible keeps mouse interaction unchanged. */
+:where(a, button, [role="button"], [role="switch"], [tabindex]):focus-visible {
+  outline: 2px solid var(--color-brand-coral);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 /* iOS keyboard accent — uses coral (the brand voltage). */

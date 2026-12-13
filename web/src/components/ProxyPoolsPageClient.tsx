@@ -797,7 +797,7 @@ export default function ProxyPoolsPageClient() {
                     onChange={() => handleToggleActive(pool)}
                     title={pool.isActive ? "Disable" : "Enable"}
                   />
-                  <button
+                  <button aria-label="Test model"
                     onClick={() => handleTest(pool.id)}
                     className="p-2 rounded hover:bg-black/5 dark:hover:bg-white/5 text-text-muted hover:text-primary"
                     title="Test proxy"
@@ -817,7 +817,7 @@ export default function ProxyPoolsPageClient() {
                   >
                     <span className="material-symbols-outlined text-[18px]">edit</span>
                   </button>
-                  <button
+                  <button aria-label="Delete"
                     onClick={() => handleDelete(pool)}
                     className="p-2 rounded hover:bg-red-500/10 text-red-500"
                     title="Delete"
@@ -839,7 +839,7 @@ export default function ProxyPoolsPageClient() {
         <div className="flex flex-col gap-4">
           <div>
             <label className="text-sm font-medium text-text-main mb-1 block">Paste Proxy List (One per line)</label>
-            <textarea
+            <textarea aria-label="Proxy list to import"
               value={batchImportText}
               onChange={(e) => setBatchImportText(e.target.value)}
               placeholder={"http://user:pass@127.0.0.1:7897\n127.0.0.1:7897:user:pass"}

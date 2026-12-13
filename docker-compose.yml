@@ -1,70 +1,54 @@
-version: "3.8"
+# OpenProxy (Rust) compose stack.
+#
+# Adapted from the 9Router oracle compose (js/9router/docker-compose.yml:
+# named data volume, .env file, optional Headroom sidecar), with this
+# product's port (4623) and a locally built image. The oracle pulls a
+# published image; no OpenProxy image is published yet, so this builds
+# from ./Dockerfile. See docs/build-and-release.md.
+#
+# Usage:
+#   cp .env.example .env   # then set INITIAL_PASSWORD etc.
+#   docker compose up -d --build
+#   docker compose --profile headroom up -d   # + optional Headroom
+
 services:
   openproxy:
-    build: .
+    build:
+      context: .
+      args:
+        # Optional OCI version label; if set it must equal the
+        # Cargo.toml workspace version or the build fails.
+        # e.g. OPENPROXY_VERSION=0.3.0 docker compose up -d --build
+        OPENPROXY_VERSION: ${OPENPROXY_VERSION:-}
+    image: openproxy:latest
+    container_name: openproxy
+    restart: unless-stopped
     ports:
       - "4623:4623"
     volumes:
-      - ~/.config/openproxy:/root/.config/openproxy:ro
-      - ~/.local/share/openproxy:/root/.local/share/openproxy
+      - openproxy-data:/app/data
+    env_file:
+      - path: .env
+        required: false
     environment:
-      - PORT=4623
-      - HOST=0.0.0.0
-      - JWT_SECRET=${JWT_SECRET:-}
-      - ENCRYPTION_KEY=${ENCRYPTION_KEY:-}
-      # When deploying behind nginx/Caddy/Traefik, set TRUST_PROXY=true
-      # so the server reads X-Forwarded-For / X-Forwarded-Proto from the
-      # trusted proxy rather than stripping them.
-      - TRUST_PROXY=${TRUST_PROXY:-false}
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:4623/health"]
-      interval: 30s
-      timeout: 3s
-      retries: 3
-      start_period: 5s
+      HOST: "0.0.0.0"
+      PORT: "4623"
+      DATA_DIR: /app/data
+      NODE_ENV: production
+      # Only used when the headroom profile is enabled; harmless unset
+      # otherwise (dashboard setting can override the URL).
+      HEADROOM_URL: http://headroom:8787
 
-# ──────────────────────────────────────────────────────────────────────
-# Reverse-proxy deployment notes
-# ──────────────────────────────────────────────────────────────────────
-#
-# 1. Set TRUST_PROXY=true to preserve client IP from reverse-proxy
-#    forwarding headers (default false for security).
-#
-# 2. CORS: The embedded Axum server already sets:
-#      Access-Control-Allow-Origin: *
-#      Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS
-#      Access-Control-Allow-Headers: Content-Type, Authorization, ...
-#    When the dashboard and API are served from the same origin via a
-#    reverse proxy, no additional CORS configuration is needed.  For
-#    cross-origin setups, add CORS headers in the reverse proxy.
-#
-# Example docker-compose behind nginx:
-#
-#   services:
-#     nginx:
-#       image: nginx:alpine
-#       ports:
-#         - "80:80"
-#         - "443:443"
-#       volumes:
-#         - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
-#       depends_on:
-#         - openproxy
-#     openproxy:
-#       build: .
-#       environment:
-#         - TRUST_PROXY=true
-#         - JWT_SECRET=${JWT_SECRET:-}
-#         - ENCRYPTION_KEY=${ENCRYPTION_KEY:-}
-#       # No ports exposed — only nginx talks to openproxy internally
-#
-# For Traefik, label the openproxy service and omit the `ports` block:
-#
-#   services:
-#     openproxy:
-#       ...
-#       labels:
-#         - "traefik.enable=true"
-#         - "traefik.http.routers.openproxy.rule=Host(`proxy.example.com`)"
-#         - "traefik.http.services.openproxy.loadbalancer.server.port=4623"
-#       # No ports; Traefik reaches the container via the internal docker network
+  # Optional token-saver proxy (oracle parity). Not started unless the
+  # `headroom` profile is selected.
+  headroom:
+    image: ghcr.io/chopratejas/headroom:latest
+    container_name: openproxy-headroom
+    restart: unless-stopped
+    profiles: ["headroom"]
+    ports:
+      - "127.0.0.1:8787:8787"
+
+volumes:
+  openproxy-data:
+    name: openproxy-data

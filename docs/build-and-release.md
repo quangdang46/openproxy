@@ -1,0 +1,315 @@
+# Build, run, and release
+
+How to build OpenProxy (Rust backend in `crates/`, Astro dashboard in
+`web/`) from source, run it, back it up, and what CI proves per
+platform. Status claims here are evidence-based: Linux is proven
+locally (round 5, 2026-12-12); Windows/macOS and the Docker image are
+proven only once the corresponding `.github/workflows/ci.yml` jobs are
+green — they had never been built before that workflow was added.
+
+## Prerequisites
+
+| Tool | Why | Notes |
+|------|-----|-------|
+| Rust stable (≥ 1.97, the `rust-version` declared by most crates) | backend | `rustup` recommended; components `rustfmt`, `clippy` for the gates |
+| Node ≥ 20.3 (24 verified) + pnpm 10 (`web/package.json` `packageManager`) | dashboard build, E2E harness | runtime does **not** need Node; only building `web/dist` does |
+| CMake ≥ 3.22, Perl, C/C++ compiler | `btls-sys` compiles BoringSSL (grok TLS impersonation, `crates/providers`) | see per-OS table below |
+| NASM | BoringSSL assembly on **Windows x86_64 only** | BoringSSL's `CMakeLists.txt` enables `ASM_NASM` only on x86/x86_64 Windows; not required on Linux/macOS |
+| Chrome/Chromium (optional, runtime) | web-login capture, web providers | discovered via `OPENPROXY_BROWSER_BIN`/`CHROME_PATH`, `PATH`, well-known paths; absence is an honest error, not a silent fallback |
+
+Per-OS native prerequisites:
+
+- **Linux (Debian/Ubuntu):**
+  `sudo apt-get install -y build-essential clang cmake perl nasm pkg-config`
+  (nasm installed for toolchain uniformity; not strictly required).
+- **macOS:** Xcode Command Line Tools (clang + Perl) and
+  `brew install cmake`. NASM not needed (arm64/x86_64 use the system
+  assembler).
+- **Windows:** MSVC Build Tools (C++ workload), CMake, Strawberry
+  Perl, and NASM on `PATH` (e.g. `choco install nasm strawberryperl cmake`,
+  or the `ilammy/setup-nasm` action CI uses).
+
+Cold BoringSSL compilation is the slow step (measured ~13 min on a
+1.5-CPU VM under parallel load in round 5; seconds incremental).
+Everything else is pure Rust (`rusqlite` is `bundled`, TLS elsewhere
+is rustls/`ring`).
+
+## Build and run from source
+
+```sh
+# 1. Dashboard (static output -> web/dist)
+cd web && pnpm install --frozen-lockfile && pnpm build && cd ..
+
+# 2. Server binary
+cargo build --release --locked -p openproxy-server
+# -> target/release/openproxy-server
+
+# 3. Run (serves dashboard + /api + /v1 on one port)
+DATA_DIR="$HOME/.openproxy" ./target/release/openproxy-server \
+  --host 127.0.0.1 --port 4623 --web-dist web/dist
+```
+
+Open <http://127.0.0.1:4623>. First login: `INITIAL_PASSWORD` if set,
+otherwise the built-in default password — remote (non-local) login
+with the default is refused until the password is changed
+(`crates/server/src/auth_routes.rs`), so set `INITIAL_PASSWORD` (or
+change the password locally) before exposing the port.
+
+Server CLI flags (`crates/server/src/main.rs`): `--host`, `--port`,
+`--web-dist`, `--data-dir`; each overrides the matching env var.
+Defaults: host `127.0.0.1`, port `4623`, web-dist `web/dist`,
+data dir `$DATA_DIR`, else existing `~/.openproxy`, else existing
+`~/.9router` (oracle compat), else `~/.openproxy`. The SQLite file is
+`$DATA_DIR/openproxy.db`, or `$DATA_DIR/db/data.sqlite` if that
+JS-layout file already exists. Shutdown is graceful on Ctrl-C and
+(SIGTERM on Unix).
+
+Dev mode: `pnpm dev` in `web/` serves the dashboard on `:4624` and
+proxies `/api`, `/v1`, `/health`, `/oauth` to a Rust server on
+`:4623` (`web/astro.config.mjs`).
+
+### Health and version endpoints
+
+- `GET /api/health` → `{"ok": true}` (public; used by the Docker
+  `HEALTHCHECK` and CI smoke test).
+- `GET /api/version` → `{"currentVersion", "latestVersion",
+  "hasUpdate"}` (oracle response shape) where `currentVersion` is
+  the workspace product version (`CARGO_PKG_VERSION`, currently
+  `0.3.0` — see "Versioning and release tagging" below) and
+  `latestVersion` is from this product's own update feed: the
+  GitHub `releases/latest` API for
+  `quangdang46/openproxy`, cached 1 h and shared with
+  `GET /api/version/update`. `latestVersion` is `null` and
+  `hasUpdate` `false` when the lookup fails (offline, or no release
+  published yet → GitHub 404). It deliberately does **not** compare
+  against the oracle's npm `9router` package: that is a different
+  product's version line and would report a permanent false update.
+  The dashboard displays `currentVersion` at runtime (sidebar +
+  profile), falling back to the `web/package.json` build version
+  before the fetch resolves; both are the same version (CI-enforced).
+  `openproxy-server --version` prints the same version, and
+  `openproxy settings update --check|--apply` uses the same feed:
+  apply downloads the release asset matching this platform
+  (`openproxy-server-<os>-<arch>[.exe]`), verifies its GitHub
+  `digest` sha256, and atomically replaces the running binary
+  (keeping a `.bak`).
+
+## Configuration (environment variables)
+
+Only names actually read by the code are listed. `.env.example` is
+the copy-paste version for Docker/compose.
+
+Core:
+
+| Var | Default | Meaning |
+|-----|---------|---------|
+| `HOST` / `PORT` | `127.0.0.1` / `4623` | bind address/port (flags override) |
+| `DATA_DIR` | see above | state directory |
+| `INITIAL_PASSWORD` | built-in default | dashboard password until one is set |
+| `JWT_SECRET` | generated → `$DATA_DIR/jwt-secret` (0600 Unix) | dashboard session signing |
+| `API_KEY_SECRET` | oracle-compatible literal | API-key CRC; changing invalidates issued keys |
+| `MACHINE_ID_SALT` | oracle-compatible literal | machine-id derivation; changing changes new keys |
+| `AUTH_COOKIE_SECURE` | `false` | `true` → Secure auth cookie (also auto behind `X-Forwarded-Proto: https`) |
+| `TRUST_PROXY` | `false` | `true` → trust first `X-Forwarded-For` hop for client IP; only behind a trusted proxy |
+| `BASE_URL`, `NEXT_PUBLIC_BASE_URL` | request origin | public base URL for OAuth callbacks/cloud sync |
+| `NODE_ENV` | unset | `production` gates update/shutdown behavior |
+
+Optional integrations: `HEADROOM_URL` (default
+`http://localhost:8787`), `HEADROOM_BIN`, `SEARXNG_URL` (default
+`http://localhost:8888/search`), `MITM_PORT` (default `443`),
+`DISABLE_BACKGROUND_TOKEN_REFRESH`, `FETCH_CONNECT_TIMEOUT_MS`,
+`CLAUDE_CLI_VERSION`, `AWS_REGION`/`AWS_DEFAULT_REGION`.
+
+Browser automation: `OPENPROXY_BROWSER_BIN` / `CHROME_PATH`
+(authoritative when set — a nonexistent path errors instead of
+falling back), `OPENPROXY_BROWSER_HEADLESS` (`0`/`false`/`off` =
+headed pool), `OPENPROXY_WEB_LOGIN_HEADLESS`,
+`OPENPROXY_BROWSER_POOL_MAX_SESSIONS` (default 4),
+`OPENPROXY_BROWSER_PROFILE_ROOT`, `OPENPROXY_BROWSER_NO_SANDBOX=1`
+(root/container Chromium).
+
+Backups: `DB_BACKUP_MAX_FILES` (default 20),
+`DB_BACKUP_RETENTION_DAYS` (default 0 = no age pruning),
+`DISABLE_AUTO_BACKUP`.
+
+Update feed: `OPENPROXY_UPDATE_CHECK_URL` overrides the default
+GitHub `releases/latest` endpoint (custom feed serving
+`{version|tag_name, downloadUrl, sha256}` JSON, or a test mock);
+`OPENPROXY_UPDATE_DOWNLOAD_URL` / `OPENPROXY_UPDATE_SHA256` pin the
+updater artifact directly; `OPENPROXY_UPDATE_ALLOW=1` permits
+`POST /api/version/update` outside production. The legacy
+`OPENPROXY_NPM_REGISTRY_URL` is still honored as a check-URL
+override (deprecated). `OPENPROXY_UPDATE_DRY_RUN` /
+`OPENPROXY_SHUTDOWN_DRY_RUN` are test-only.
+
+Test/upstream seams (not for production): `OPENPROXY_OAUTH_UPSTREAM_BASE`,
+`OPENPROXY_MIMO_*_BASE`, `OPENPROXY_LIVE_MODELS_BASE_URL`,
+`OPENPROXY_SHUTDOWN_DRY_RUN`,
+`OPENPROXY_WEB_LOGIN_LOGIN_URL`, `OPENPROXY_E2E_*` (E2E harness only).
+These redirect upstream calls to mocks in tests; setting them in
+production redirects real traffic.
+
+## Backup and restore
+
+Implemented (`crates/server/src/db_backups_routes.rs`, dashboard UI
+included): JSON snapshots of the SQLite store under
+`$DATA_DIR/db_backups/db_<utc>_<reason>.json`.
+
+- `GET /api/db-backups` — list snapshots (+ retention settings)
+- `PUT /api/db-backups` — create a manual snapshot
+- `POST /api/db-backups/restore` `{"backupId": "<filename>"}` —
+  transactional restore; a `pre-restore` safety snapshot is written
+  first
+- `GET /api/db-backups/export` — download store dump (re-auth gated
+  when a dashboard password is set)
+- `POST /api/db-backups/import` — multipart `file` (or raw JSON);
+  `pre-import` safety snapshot first
+- `DELETE /api/db-backups` — prune by keep-latest/retention;
+  `DELETE /api/db-backups/{id}` — delete one
+
+For a full-machine backup, stop the server (or use export) and copy
+the whole `DATA_DIR` — it also holds `jwt-secret`, `machine-id`,
+`auth/cli-secret`, and browser profiles, which the JSON snapshot does
+not. Restore = put the directory back and start the server.
+
+## Docker
+
+`Dockerfile` (multi-stage: Node/pnpm web build → Rust release build
+with cmake/perl/nasm → slim Debian runtime, non-root uid 10001,
+`HEALTHCHECK` on `/api/health`, `STOPSIGNAL SIGTERM`) and
+`docker-compose.yml` (named volume `openproxy-data`, optional
+`headroom` profile) are adapted from the original 9Router packaging: same `DATA_DIR=/app/data` contract, this
+product's port `4623` instead of the oracle's `20128`. The build
+fails on web/workspace version drift, and on an
+`OPENPROXY_VERSION` build arg that disagrees with `Cargo.toml`
+(the arg stamps the `org.opencontainers.image.version` label;
+CI/release always pass it). `.dockerignore` keeps the oracle tree,
+docs, tests, and repo tooling out of the build context; runtime
+data and `.env` are never baked in. Compose builds locally by
+default; tagged releases also publish a multi-arch
+(linux/amd64 + linux/arm64) image to
+`ghcr.io/quangdang46/openproxy:<version>` (plus `latest`
+for non-prerelease tag pushes) — see the release workflow below.
+
+```sh
+cp .env.example .env   # set INITIAL_PASSWORD
+docker compose up -d --build
+curl http://127.0.0.1:4623/api/health
+docker compose --profile headroom up -d   # optional sidecar
+```
+
+Not in the image: Chromium (web-login/web providers need
+`OPENPROXY_BROWSER_BIN` pointing at a browser you provide),
+`cloudflared` (tunnel), Headroom/PXPIPE binaries — those features
+report honest unavailable errors without them, as on a bare host.
+The image build itself is verified by the CI `docker` job; it was
+not built on the round-6 authoring machine (no Docker there).
+
+## CI matrix (`.github/workflows/ci.yml`)
+
+| Job | OS | What |
+|-----|----|------|
+| `version` | ubuntu | `.github/scripts/check-version.mjs`: workspace version == `web/package.json`, every crate inherits |
+| `lint` | ubuntu | actionlint (+ shellcheck on `run:` scripts) over both workflows, hadolint over `Dockerfile` |
+| `rust` | ubuntu / windows / macos | BoringSSL prereqs per OS, `cargo fmt --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, tests (below) |
+| `web` | ubuntu | pnpm frozen install, `node --test tests/*.test.ts`, `pnpm check:providers`, `pnpm build` |
+| `e2e` | ubuntu | `node tests/e2e/run.mjs --no-browser` (real server + `web/dist` + mock upstreams; browser check needs playwright-core/Chromium outside the repo, see `tests/e2e/README.md`) |
+| `docker` | ubuntu | image build (version build-arg) + container smoke (`/api/health`, `/api/version` == workspace version, non-root uid, OCI version label) |
+
+Test scope per OS: Linux runs the full workspace suite
+(`cargo test --workspace`). Windows/macOS run
+`cargo test --workspace --lib --bins` — every crate still compiles
+(incl. BoringSSL) and all in-crate tests run, including the grok
+Chrome-146 JA4 ClientHello test, but integration tests under
+`crates/*/tests` are skipped because several assume Unix paths,
+sudo/MITM, or a local Chromium. Promote win/mac to the full suite
+once the subset is green and those tests are audited per-OS; until
+then do not claim full-suite parity on win/mac.
+
+## Grok TLS on non-Linux: fallback assessment
+
+Current state (round 5): `wreq` 0.16.5 + `wreq-util` 0.2.1 are
+**unconditional** dependencies of `crates/providers`
+(`grok_tls_client.rs`); there is no `cfg(target_os)` gate and no
+feature flag. The client impersonates Chrome 146/macOS at the TLS
+(JA4 `t13d1516h2_8daaf6152771_d8a2da3f94cd`, measured on Linux) and
+HTTP/2 layers regardless of host OS — the profile is data, not host
+behavior — so a Windows/macOS build that compiles should emit the
+same ClientHello. That is an expectation, not a measurement: the
+in-crate JA4 test running in the win/mac CI jobs is what turns it
+into evidence per platform.
+
+Failure mode today: if BoringSSL cannot build on a platform (missing
+cmake/perl/nasm, unsupported target), the **whole workspace** fails
+to compile — there is no degraded mode. That is deliberate (round-5
+decision, documented in `grok_tls_client.rs`): no silent rustls
+downgrade, because a non-impersonating client gets rejected by
+Cloudflare anyway and would fake parity. The oracle behaves the same
+way at runtime: absent `wreq-js` → `GrokTlsUnavailableError` → HTTP
+503 `TLS_CLIENT_UNAVAILABLE`.
+
+If a platform ever needs a build without BoringSSL, the honest
+change (not implemented; needs a `crates/` edit) is a default-on
+feature, e.g. `grok-tls` in `crates/providers/Cargo.toml` making
+`wreq`/`wreq-util` optional, with `grok_tls_fetch` returning
+`GrokTlsUnavailableError` (→ existing 503 path) when the feature is
+off — mirroring the oracle's absent-`wreq-js` behavior exactly.
+What must **not** be done: substituting reqwest/rustls and still
+claiming Chrome JA3/JA4 parity.
+
+## Versioning and release tagging
+
+Single source of truth: `[workspace.package].version` in the root
+`Cargo.toml` (currently `0.3.0`, aligned to the highest pre-existing
+product version, `web/package.json`; the crates were `0.1.0`).
+Every crate inherits it (`version.workspace = true`), so it is
+build-time injected as `CARGO_PKG_VERSION` and is what
+`GET /api/version`, `GET /api/version/update`, the updater,
+`openproxy-server --version`, and provider version headers report.
+`web/package.json` carries the same value for the dashboard build
+(displayed as the pre-fetch fallback, then replaced by the runtime
+`/api/version` value). `.github/scripts/check-version.mjs` enforces
+the parity — workspace == web == all crates inherit — in CI on
+every push/PR, in the Docker build, and against the release tag in
+the release workflow. There is no other version to bump: do not
+add per-crate versions.
+
+To release `X.Y.Z`:
+
+1. In one commit, set `[workspace.package].version` in `Cargo.toml`
+   and `version` in `web/package.json` to `X.Y.Z`
+   (`node .github/scripts/check-version.mjs` must pass; `Cargo.lock`
+   workspace entries update on the next cargo build — commit that).
+2. Merge to `main` with CI green (version, lint, rust 3 OSes, web,
+   e2e, docker).
+3. Tag and push: `git tag vX.Y.Z && git push origin vX.Y.Z`.
+   Prereleases use `vX.Y.Z-<suffix>` (no `+build` metadata; Docker
+   tags cannot carry it).
+4. `.github/workflows/release.yml` (adapted from the oracle's
+   `docker-publish.yml`) then: re-validates tag == workspace == web
+   versions; builds `openproxy-server-linux-x86_64`,
+   `openproxy-server-linux-aarch64`,
+   `openproxy-server-macos-aarch64`, and
+   `openproxy-server-windows-x86_64.exe` on native runners (each
+   smoke-tested with `--version`), plus
+   `openproxy-web-dist-X.Y.Z.tar.gz`; builds and smoke-tests the
+   Docker image per platform (linux/amd64 + linux/arm64, native
+   runners, pushed by digest) and merges the
+   `ghcr.io/quangdang46/openproxy:X.Y.Z` manifest,
+   promoting `latest` only for non-prerelease tag pushes; and
+   publishes the GitHub release with the binaries, dashboard
+   tarball, and `SHA256SUMS`. That release is the update feed:
+   `/api/version` compares against it and the updater downloads the
+   platform asset, verifying the GitHub asset `digest` sha256.
+   Re-publishing an existing tag: run the workflow manually with
+   `release_tag` (and `promote_latest` only if intended).
+5. Smoke the published artifacts: `/api/health`, `/api/version`
+   (reports `X.Y.Z`), dashboard login with `INITIAL_PASSWORD`, one
+   `/v1` call against a configured provider.
+6. Note in release notes what CI does not prove: live provider/IdP
+   credential verification, win/mac integration tests, headed
+   browser login, MITM trust-store install on each OS. The macOS
+   binary is unsigned (Gatekeeper quarantine on download); the
+   Windows binary is unsigned too. No Docker Hub image is
+   published (GHCR only) and no npm package — the oracle's npm
+   channel is not this product's.

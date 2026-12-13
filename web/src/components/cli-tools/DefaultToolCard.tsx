@@ -111,7 +111,7 @@ export default function DefaultToolCard({
       <div className="mt-2 flex flex-col sm:flex-row sm:items-center gap-2">
         {apiKeys && apiKeys.length > 0 ? (
           <>
-            <select
+            <select aria-label="API key"
               value={selectedApiKey}
               onChange={(e: ChangeEvent<HTMLSelectElement>) => setSelectedApiKey(e.target.value)}
               className="w-full sm:w-auto flex-1 px-3 py-2 bg-bg-secondary rounded-lg text-sm border border-border focus:outline-none focus:ring-1 focus:ring-primary/50"
@@ -120,7 +120,7 @@ export default function DefaultToolCard({
                 <option key={key.id} value={key.key}>{key.key}</option>
               ))}
             </select>
-            <button
+            <button aria-label="Copy"
               onClick={() => handleCopy(selectedApiKey, "apiKey")}
               className="shrink-0 px-3 py-2 bg-bg-secondary hover:bg-bg-tertiary rounded-lg border border-border transition-colors"
             >
@@ -161,7 +161,7 @@ export default function DefaultToolCard({
         </button>
         {modelValue && (
           <>
-            <button
+            <button aria-label="Copy"
               onClick={() => handleCopy(modelValue, "model")}
               className="shrink-0 px-3 py-2 bg-bg-secondary hover:bg-bg-tertiary rounded-lg border border-border transition-colors"
             >
@@ -169,7 +169,7 @@ export default function DefaultToolCard({
                 {copiedField === "model" ? "check" : "content_copy"}
               </span>
             </button>
-            <button
+            <button aria-label="Clear"
               onClick={() => setModelValue("")}
               className="p-2 text-text-muted hover:text-red-500 rounded transition-colors"
               title="Clear"
@@ -255,7 +255,7 @@ export default function DefaultToolCard({
                     {replaceVars(item.value)}
                   </code>
                   {item.copyable && (
-                    <button
+                    <button aria-label="Copy"
                       onClick={() => handleCopy(item.value, `${item.step}-${item.title}`)}
                       className="shrink-0 px-3 py-2 bg-bg-secondary hover:bg-bg-tertiary rounded-lg border border-border transition-colors"
                     >

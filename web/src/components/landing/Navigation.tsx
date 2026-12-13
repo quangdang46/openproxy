@@ -19,7 +19,7 @@ export default function Navigation() {
           <div className="size-8 rounded bg-linear-to-br from-[#f97815] to-orange-700 flex items-center justify-center text-white">
             <span className="material-symbols-outlined text-[20px]">hub</span>
           </div>
-          <h2 className="text-white text-xl font-bold tracking-tight">OpenProxy</h2>
+          <p className="text-white text-xl font-bold tracking-tight">OpenProxy</p>
         </button>
 
         {/* Desktop menu */}
@@ -40,7 +40,10 @@ export default function Navigation() {
           >
             Get Started
           </button>
-          <button 
+          <button
+            type="button"
+            aria-label={mobileMenuOpen ? "Close menu" : "Open menu"}
+            aria-expanded={mobileMenuOpen}
             className="md:hidden text-white"
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
           >

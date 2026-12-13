@@ -1,0 +1,26 @@
+[package]
+name = "openproxy-translate"
+version.workspace = true
+edition = "2024"
+rust-version = "1.97"
+publish = false
+description = "Format translators: OpenAI/Claude/Gemini/Kiro/Antigravity/Responses/Vertex request+response translation and shared translator concerns"
+
+[lib]
+crate-type = ["rlib"]
+
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip", "unbounded_depth"] }
+js-values = { path = "../js-values" }
+regex = "1"
+sha2 = "0.10"
+rand = "0.9"
+url = "2"
+openproxy-core = { path = "../core" }
+openproxy-db = { path = "../db" }
+openproxy-providers = { path = "../providers" }
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }

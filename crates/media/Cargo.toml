@@ -1,0 +1,17 @@
+[package]
+name = "openproxy-media"
+version.workspace = true
+edition = "2024"
+rust-version = "1.97"
+publish = false
+description = "TTS/audio/video pure cores: voice lists & grouping, request shaping, response handling, secret sanitization"
+
+[lib]
+crate-type = ["rlib"]
+
+
+[dependencies]
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip", "unbounded_depth"] }
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
