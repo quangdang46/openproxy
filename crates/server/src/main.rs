@@ -13,6 +13,28 @@ fn resolve_db_path(data_dir: &Path) -> PathBuf {
     preferred
 }
 
+/// `DATA_DIR` env value as a data dir: unset *or empty* means
+/// "not configured" (every other env reader in the workspace
+/// treats empty as unset; an empty path here would silently put
+/// the database in the process cwd).
+fn env_data_dir(value: Option<std::ffi::OsString>) -> Option<PathBuf> {
+    value.filter(|v| !v.is_empty()).map(PathBuf::from)
+}
+
+/// Publish the resolved data dir back into `DATA_DIR` before
+/// serving. Secret/state resolution across the workspace
+/// (jwt-secret, machine-id/cli-secret for the CLI token, MITM /
+/// tunnel state, catalog sync) reads the env var, not the
+/// `--data-dir` flag or the default-dir choice — without this, an
+/// instance started with `--data-dir A` kept its DB in A but
+/// shared the JWT secret and CLI token of whatever `~/.9router`
+/// (or a stale env value) held, so sessions/CLI tokens crossed
+/// between instances with different data dirs and deleting the
+/// data dir revoked nothing.
+fn propagate_data_dir(data_dir: &Path) {
+    std::env::set_var("DATA_DIR", data_dir);
+}
+
 fn default_data_dir() -> PathBuf {
     // Windows usually has no HOME; `std::env::home_dir` falls back
     // to USERPROFILE there (settings-crate pattern). Without this
@@ -62,9 +84,7 @@ fn parse_args(argv: &[String]) -> Result<(String, u16, PathBuf, PathBuf), String
     };
     let mut web_dist = PathBuf::from("web/dist");
     // DATA_DIR env, else existing ~/.openproxy / ~/.9router (compat), else ~/.openproxy.
-    let mut data_dir = std::env::var_os("DATA_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(default_data_dir);
+    let mut data_dir = env_data_dir(std::env::var_os("DATA_DIR")).unwrap_or_else(default_data_dir);
 
     let mut i = 0;
     while i < argv.len() {
@@ -200,6 +220,9 @@ async fn main() {
             std::process::exit(2);
         }
     };
+    // Env-based secret/state readers must agree with the flag /
+    // default resolution above (see `propagate_data_dir`).
+    propagate_data_dir(&data_dir);
     let addr = format!("{host}:{port}");
     let db_path = resolve_db_path(&data_dir);
     let store = match openproxy_db::sqlite_store::SqliteStore::open(&db_path) {
@@ -269,7 +292,7 @@ async fn shutdown_signal() {
 
 #[cfg(test)]
 mod tests {
-    use super::parse_args;
+    use super::{env_data_dir, parse_args, propagate_data_dir};
 
     fn argv(parts: &[&str]) -> Vec<String> {
         parts.iter().map(|s| s.to_string()).collect()
@@ -299,5 +322,34 @@ mod tests {
         assert!(parse_args(&argv(&["--port"])).is_err());
         assert!(parse_args(&argv(&["--port", "notanumber"])).is_err());
         assert!(parse_args(&argv(&["--port", "70000"])).is_err());
+    }
+
+    #[test]
+    fn empty_data_dir_env_is_unset_not_cwd() {
+        // `DATA_DIR=` must not resolve to the empty path (DB in cwd);
+        // it is "not configured", like every other env reader.
+        assert_eq!(env_data_dir(None), None);
+        assert_eq!(env_data_dir(Some(std::ffi::OsString::new())), None);
+        assert_eq!(
+            env_data_dir(Some(std::ffi::OsString::from("/tmp/data"))),
+            Some(std::path::PathBuf::from("/tmp/data"))
+        );
+    }
+
+    #[test]
+    fn propagate_data_dir_publishes_resolved_dir_to_env_readers() {
+        // jwt-secret / machine-id / cli-secret resolution reads
+        // DATA_DIR; after propagation it must see the resolved
+        // --data-dir, not a stale env value or ~/.9router.
+        let before = std::env::var_os("DATA_DIR");
+        propagate_data_dir(std::path::Path::new("/tmp/openproxy-propagate-test"));
+        assert_eq!(
+            std::env::var_os("DATA_DIR").as_deref(),
+            Some(std::ffi::OsStr::new("/tmp/openproxy-propagate-test"))
+        );
+        match before {
+            Some(v) => std::env::set_var("DATA_DIR", v),
+            None => std::env::remove_var("DATA_DIR"),
+        }
     }
 }

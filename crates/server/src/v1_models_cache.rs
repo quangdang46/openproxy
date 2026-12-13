@@ -244,6 +244,20 @@ pub(crate) type ModelsList = (Arc<Vec<Value>>, Vec<Value>, Value, Vec<Value>);
 /// last store wins — both results are identical for the same key.
 static CACHE: Mutex<Option<(Vec<u8>, ModelsList)>> = Mutex::new(None);
 
+fn lookup(key: &[u8]) -> Option<ModelsList> {
+    let guard = CACHE.lock().ok()?;
+    match guard.as_ref() {
+        Some((cached_key, cached)) if cached_key == key => Some(cached.clone()),
+        _ => None,
+    }
+}
+
+fn store(key: Vec<u8>, built: &ModelsList) {
+    if let Ok(mut guard) = CACHE.lock() {
+        *guard = Some((key, built.clone()));
+    }
+}
+
 /// Cached `build_v1_llm_models`: snapshot → exact-key lookup →
 /// rebuild from that same snapshot on a miss (or bypass when the
 /// build would hit the network).
@@ -256,18 +270,57 @@ pub(crate) async fn build_v1_llm_models_cached(
         return crate::build_v1_llm_models_uncached(&snapshot, skip_dynamic_fetch).await;
     }
     let key = snapshot.cache_key(skip_dynamic_fetch);
-    if let Ok(guard) = CACHE.lock() {
+    if let Some(cached) = lookup(&key) {
+        return cached;
+    }
+    let built = crate::build_v1_llm_models_uncached(&snapshot, skip_dynamic_fetch).await;
+    store(key, &built);
+    built
+}
+
+/// Serialized unrestricted `/v1/models` body, cached under the
+/// same exact key as the list. Re-serializing the ~1031-entry /
+/// ~512 KiB tree on every poll cost as much as the rest of the
+/// cached request combined; the bytes are a pure function of the
+/// list, so they share its invalidation exactly. `None` when the
+/// build would consult the network (caller falls back to the
+/// list path). Per-key restricted filtering must NOT use this —
+/// it serves the full list.
+type CachedBody = Option<(Vec<u8>, Arc<[u8]>)>;
+static BODY_CACHE: Mutex<CachedBody> = Mutex::new(None);
+
+pub(crate) async fn v1_models_body_cached(
+    state: &AppState,
+    skip_dynamic_fetch: bool,
+) -> Option<Arc<[u8]>> {
+    let snapshot = ModelsSnapshot::read(&state.store);
+    if !snapshot.cacheable(skip_dynamic_fetch) {
+        return None;
+    }
+    let key = snapshot.cache_key(skip_dynamic_fetch);
+    if let Ok(guard) = BODY_CACHE.lock() {
         if let Some((cached_key, cached)) = guard.as_ref() {
             if *cached_key == key {
-                return cached.clone();
+                return Some(Arc::clone(cached));
             }
         }
     }
-    let built = crate::build_v1_llm_models_uncached(&snapshot, skip_dynamic_fetch).await;
-    if let Ok(mut guard) = CACHE.lock() {
-        *guard = Some((key, built.clone()));
+    let list = match lookup(&key) {
+        Some(cached) => cached,
+        None => {
+            let built = crate::build_v1_llm_models_uncached(&snapshot, skip_dynamic_fetch).await;
+            store(key.clone(), &built);
+            built
+        }
+    };
+    let mut body = b"{\"object\":\"list\",\"data\":".to_vec();
+    body.extend_from_slice(&serde_json::to_vec(&*list.0).unwrap_or_else(|_| b"[]".to_vec()));
+    body.push(b'}');
+    let body: Arc<[u8]> = Arc::from(body);
+    if let Ok(mut guard) = BODY_CACHE.lock() {
+        *guard = Some((key, Arc::clone(&body)));
     }
-    built
+    Some(body)
 }
 
 #[cfg(test)]
@@ -316,6 +369,50 @@ mod tests {
         assert!(!first.0.is_empty());
         assert_eq!(first, second, "cache hit must return the same list");
         assert_eq!(first, uncached, "cached list must equal a fresh build");
+    }
+
+    #[tokio::test]
+    async fn cached_body_matches_list_and_invalidates() {
+        let (_db, state) = test_state("body");
+        let body = v1_models_body_cached(&state, false).await.unwrap();
+        let again = v1_models_body_cached(&state, false).await.unwrap();
+        assert!(Arc::ptr_eq(&body, &again), "hit serves the same bytes");
+        // Byte-identical to serializing the (cached) list.
+        let list = build_v1_llm_models_cached(&state, false).await;
+        let mut expected = b"{\"object\":\"list\",\"data\":".to_vec();
+        expected.extend_from_slice(&serde_json::to_vec(&*list.0).unwrap());
+        expected.push(b'}');
+        assert_eq!(&*body, expected.as_slice());
+        // A mutation changes the key, hence the body.
+        let combo = state
+            .store
+            .create_combo(
+                "combo-body",
+                "cache-body-combo",
+                None,
+                &json!(["openai/gpt-4o"]),
+                "2026-12-13T00:00:00Z",
+            )
+            .unwrap();
+        let after = v1_models_body_cached(&state, false).await.unwrap();
+        assert!(!Arc::ptr_eq(&body, &after));
+        assert!(
+            after
+                .windows(b"cache-body-combo".len())
+                .any(|w| w == b"cache-body-combo"),
+            "new combo in body"
+        );
+        state
+            .store
+            .delete_combo(combo["id"].as_str().unwrap())
+            .unwrap();
+        let after = v1_models_body_cached(&state, false).await.unwrap();
+        assert!(
+            !after
+                .windows(b"cache-body-combo".len())
+                .any(|w| w == b"cache-body-combo"),
+            "deleted combo out of body"
+        );
     }
 
     #[tokio::test]

@@ -732,19 +732,38 @@ pub async fn dashboard_guard(
         } else {
             MAX_API_JSON_BODY
         };
+        let too_large = |error_response_route: bool| {
+            if error_response_route {
+                error_response(StatusCode::PAYLOAD_TOO_LARGE, "Request body too large")
+            } else {
+                (
+                    StatusCode::PAYLOAD_TOO_LARGE,
+                    Json(json!({"error": "Request body too large"})),
+                )
+                    .into_response()
+            }
+        };
+        // Declared length over the cap: reject before buffering a
+        // single byte (a 128 MiB /v1 body otherwise sits in memory
+        // just to be refused).
+        if header_str(req.headers(), "content-length")
+            .and_then(|v| v.trim().parse::<usize>().ok())
+            .is_some_and(|len| len > cap)
+        {
+            return too_large(error_response_route);
+        }
         let (mut parts, body) = req.into_parts();
         let bytes = match axum::body::to_bytes(body, cap + 1).await {
             Ok(b) if b.len() <= cap => b,
-            Ok(_) => {
-                return if error_response_route {
-                    error_response(StatusCode::PAYLOAD_TOO_LARGE, "Request body too large")
-                } else {
-                    (
-                        StatusCode::PAYLOAD_TOO_LARGE,
-                        Json(json!({"error": "Request body too large"})),
-                    )
-                        .into_response()
-                };
+            Ok(_) => return too_large(error_response_route),
+            // `to_bytes` errors once the stream passes cap+1, so an
+            // undeclared (chunked) oversized body lands here, not
+            // in the Ok arm — it is a 413, not malformed JSON.
+            // axum boxes http-body-util's LengthLimitError; its
+            // Display is the stable discriminator available without
+            // a direct dependency on that crate.
+            Err(e) if e.to_string().contains("length limit") => {
+                return too_large(error_response_route);
             }
             Err(_) => {
                 return if error_response_route {
@@ -1002,6 +1021,58 @@ mod tests {
         );
         assert!(value["error"]["type"].is_string(), "{value}");
         assert!(value["error"]["code"].is_string(), "{value}");
+    }
+
+    #[tokio::test]
+    async fn oversized_api_json_body_is_413_not_400() {
+        // Regression: `to_bytes(body, cap + 1)` errors for bodies
+        // over cap+1, and that error used to map to 400 "Invalid
+        // JSON body" — only an exactly-cap+1 body got the 413.
+        // Both spellings (declared content-length, undeclared /
+        // chunked) must be 413.
+        use tower::ServiceExt as _;
+        let store =
+            std::sync::Arc::new(openproxy_db::sqlite_store::SqliteStore::open_in_memory().unwrap());
+        let app = crate::build_router_with_state(None, Some(store));
+        let body = json!({"password": "x".repeat(3 * 1024 * 1024)}).to_string();
+        for declared in [true, false] {
+            let mut builder = axum::http::Request::builder()
+                .method("POST")
+                .uri("/api/auth/login")
+                .header("content-type", "application/json");
+            if declared {
+                builder = builder.header("content-length", body.len().to_string());
+            }
+            let resp = app
+                .clone()
+                .oneshot(builder.body(Body::from(body.clone())).unwrap())
+                .await
+                .unwrap();
+            assert_eq!(
+                resp.status(),
+                StatusCode::PAYLOAD_TOO_LARGE,
+                "declared={declared}"
+            );
+            let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX)
+                .await
+                .unwrap();
+            let value: Value = serde_json::from_slice(&bytes).unwrap();
+            assert_eq!(value, json!({"error": "Request body too large"}));
+        }
+        // A malformed body under the cap is still the handler's
+        // 400-class rejection, not a 413.
+        let resp = app
+            .oneshot(
+                axum::http::Request::builder()
+                    .method("POST")
+                    .uri("/api/auth/login")
+                    .header("content-type", "application/json")
+                    .body(Body::from("{not json"))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_ne!(resp.status(), StatusCode::PAYLOAD_TOO_LARGE);
     }
 
     #[tokio::test]

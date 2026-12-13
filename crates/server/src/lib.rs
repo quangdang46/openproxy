@@ -7999,15 +7999,33 @@ async fn v1_models_get(
         .get("x-9r-internal-models-fetch")
         .and_then(|v| v.to_str().ok())
         == Some("1");
-    let (data, combos, model_aliases, nodes) =
-        build_v1_llm_models(&state, skip_dynamic_fetch).await;
     // Per-key filtering (oracle GET route.js:677-695 ->
     // filterModelsListForKey): unrestricted/no/unknown key = full list.
-    let data: std::borrow::Cow<'_, [Value]> = match models_routes::restricted_key_allow(
+    let restricted = models_routes::restricted_key_allow(
         &state.store,
         &headers,
         key_access::query_key_owned(&uri).as_deref(),
-    ) {
+    );
+    // Unrestricted polls serve the cached serialized body (same
+    // exact-key invalidation as the list cache); restricted keys
+    // and network-dependent builds take the list path below.
+    if restricted.is_none() {
+        if let Some(body) = v1_models_cache::v1_models_body_cached(&state, skip_dynamic_fetch).await
+        {
+            let mut resp = Response::new(axum::body::Body::from(bytes::Bytes::from_owner(body)));
+            resp.headers_mut().insert(
+                axum::http::header::CONTENT_TYPE,
+                HeaderValue::from_static("application/json"),
+            );
+            if let Some(map) = v1::cors_headers_chat().as_object() {
+                resp.headers_mut().extend(cors_headers(map));
+            }
+            return resp;
+        }
+    }
+    let (data, combos, model_aliases, nodes) =
+        build_v1_llm_models(&state, skip_dynamic_fetch).await;
+    let data: std::borrow::Cow<'_, [Value]> = match restricted {
         Some(allow) => std::borrow::Cow::Owned(models_routes::filter_v1_models_for_allow(
             &data,
             &allow,
