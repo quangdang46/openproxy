@@ -55,13 +55,15 @@ work on `main` toward that first Rust release line.
   icon font, slim Monaco, chunk split, round 22).
 - Dependencies: Rust vulnerabilities 16 -> 0 and web advisories
   154 -> 0 (Astro 7, monaco 0.58, rsa 0.10, x25519-dalek 3);
-  one unmaintained-crate warning remains (chrono, isolated
-  behind `core::time_compat` as migration step 1). See
+  chrono is out of the shipped Linux/macOS binary (internal
+  `core::time_compat`; Windows/dev remainder, so the
+  unmaintained-crate audit warning remains). See
   `docs/dependency-audit.md`.
-- Dashboard accessibility/i18n (round 23): AA contrast sweep
+- Dashboard accessibility/i18n (rounds 23–26): AA contrast sweep
   (all hues >=4.5:1 worst-case light/dark) and a pinned 214-key
   i18n core translated into all 34 locale files (214/214);
-  the extended i18n tier remains partial and ratcheted.
+  the extended tier (1,317-key union) is complete for fa, km,
+  pt-BR, th, and zh-CN (1,317/1,317) and core-only elsewhere.
 - Dead code removed across rounds (superseded web components,
   unused exports, `web/open-sse` JS copies, dead Node updater).
 
@@ -80,6 +82,9 @@ work on `main` toward that first Rust release line.
 ### Security
 
 - CSPRNG dashboard/session secrets, `requireApiKey` enforcement,
+  SSO test endpoints auth-gated (round 24), exact public-route
+  allowlist deny-by-default (rounds 25–26,
+  `docs/public-routes-audit.md`),
   SSRF guard with IP pinning, slowloris header timeout (30 s
   default) + connection cap (1024 default) on the main, MITM,
   and OAuth-callback listeners, bounded sidecar/CDP/MCP spawns

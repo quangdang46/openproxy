@@ -32,7 +32,7 @@ evidence inventory in `docs/feature-test-matrix.md`): workspace
 tests 1880/0/7, web 40/40 + 249-page build, E2E 111/111 checks
 (112 with the cargo build check), live-mock E2E 21/21, catalog
 171/173 (allowlist 2), dispatch 129/129, dependency audit
-0 vulnerabilities / 1 warning (chrono, unmaintained), `UNKNOWN`
+0 vulnerabilities / 0 warnings (chrono removed round 27), `UNKNOWN`
 markers 0, TODO/FIXME 0, `/v1/models` ~1.7 ms/call cached.
 Rounds 19–21 added tests and hardening after that record, so the
 1880 figure is a dated record, not a current count. Structural
@@ -51,7 +51,18 @@ script (238 routes, 171/173, 129/129, 20 sites, 13 skills,
 14 crates) and web tests re-run 44/44 with `check:i18n` and
 `check:icons` green, and `cargo test --workspace --offline`
 re-run 1980 passed / 0 failed / 7 ignored (superseding the
-round-18 figure above).
+round-18 figure above). Rounds 24–26 (SSO-test auth gate/SSRF
+pinning, catalog freshness/auto-sync, public-route allowlist,
+logo guards, i18n extended 1,317/1,317 for fa/km/pt-BR/th/zh-CN,
+chrono out of the shipped Linux/macOS binary) landed after that;
+RC sweep at `f2697fb` (2026-12-13): workspace tests
+2011/0/7 (round-26 record), web tests re-run 55/55,
+`check:i18n`/`check:icons`/`check:providers` green
+(171/173, allowlist 2), structural counts unchanged
+(238 routes / 352 handlers, 129/129, 20 sites, 13 skills,
+14 crates; docs-route script flags 9 wildcard mentions in
+`docs/public-routes-audit.md`), release binary 54,889,872 B,
+startup 37–212 ms to health, idle RSS ~40 MB.
 
 Live evidence (2026-12-13, round 13): one real OpenAI-compatible
 provider (`https://api-providers.ultrabuilders.xyz/v1`, model

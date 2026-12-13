@@ -149,6 +149,15 @@ const ALLOWLIST = new Map([
   ["/api/cloud/*", "negated claim: no such call exists in web/src"],
   ["/v1/rerank", "negated claim: no such route (feature-matrix §3)"],
   ["/v1/moderations", "negated claim: no such route (feature-matrix §3)"],
+  ["/api/settings.js", "negated claim: .js suffix stays guarded (public-routes-audit)"],
+  ["/api/v1", "dead public-LLM prefix, no handler (public-routes-audit R3)"],
+  ["/api/v1beta", "dead public-LLM prefix, no handler (public-routes-audit R3)"],
+  ["/api/v1/*", "dead public-LLM prefix wildcard (public-routes-audit R3)"],
+  ["/api/v1beta/*", "dead public-LLM prefix wildcard (public-routes-audit R3)"],
+  ["/api/{*path}", "the 404 catch-all itself (public-routes-audit)"],
+  ["/api/auth/oidc", "bare prefix mention, formerly-public (public-routes-audit F1)"],
+  ["/api/auth/saml", "bare prefix mention, formerly-public (public-routes-audit F1)"],
+  ["/api/v1*", "dead prefix spelling (public-routes-audit R3)"],
 ]);
 
 function expandBraces(s) {

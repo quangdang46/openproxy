@@ -45,8 +45,16 @@ structural counts re-verified at `e739044`
 129/129, 20 sites) and web tests re-run 44/44
 (`node --test tests/*.test.ts`, plus `check:i18n`/`check:icons`
 green), and `cargo test --workspace --offline` re-run
-1980 passed / 0 failed / 7 ignored. The evidence inventory
-below stays the round-14 record unless a line says otherwise.
+1980 passed / 0 failed / 7 ignored. Rounds 24–26 landed after
+that; RC sweep at `f2697fb` (2026-12-13): workspace tests
+2011/0/7 (round-26 record; shared-tree re-run exit 0),
+web tests re-run 55/55, catalog 171/173, structural counts
+unchanged (238/352, 129/129, 20 sites), E2E harness still
+111 checks (112 with cargo build) and `live.mjs` 21 (not
+re-run in the RC sweep), release binary 54,889,872 B,
+startup 37–212 ms to health, idle RSS ~40 MB. The evidence
+inventory below stays the round-14 record unless a line says
+otherwise.
 
 ## Evidence inventory (exact counts, 2026-12-13 working tree)
 
