@@ -1257,6 +1257,7 @@ async function browserChecks(ctx) {
     console.log(`FAIL ${name} — ${String(e.message).split("\n")[0].slice(0, 250)}`);
   }
   await keyboardChecks(browser, ctx);
+  await mobileChecks(browser, ctx);
   await browser.close();
 }
 
@@ -1587,6 +1588,198 @@ async function keyboardChecks(browser, ctx) {
     assert(draft.includes("hello keyboard") && draft.includes("second line"),
       `textarea draft after typing + Shift+Enter: ${JSON.stringify(draft)}`);
     return `${stops.length} stops full cycle; model + history menus Enter/Escape; message typing + Shift+Enter newline`;
+  });
+
+  await context.close();
+}
+
+// ------------------------------------------------- mobile viewport / aria-live
+// Key pages at a phone viewport (390x844, touch): no horizontal page
+// overflow, the primary action of each page is visible inside the
+// viewport width, the mobile nav drawer opens/closes (aria-expanded,
+// focus in on open, focus restored on Escape) and navigates, dialogs
+// fit the viewport, and deterministic live regions exist (chat
+// role=status announcer, login role=alert on a wrong password).
+// Elements inside an intentional overflow-x-auto scroller (wide
+// tables) are not page overflow and are excluded from the offender
+// scan; the document itself must never scroll sideways.
+async function mobileChecks(browser, ctx) {
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true,
+    reducedMotion: "reduce",
+  });
+  const page = await context.newPage();
+  const pageErrors = [];
+  await page.route("**/*", (route) => {
+    const u = new URL(route.request().url());
+    if (["127.0.0.1", "localhost", "::1"].includes(u.hostname) || u.protocol === "data:" || u.protocol === "blob:") return route.continue();
+    return route.abort();
+  });
+  page.on("pageerror", (e) => pageErrors.push(e.message));
+
+  async function mCheck(name, fn) {
+    const errorsBefore = pageErrors.length;
+    try {
+      const detail = (await fn()) || "";
+      assert(pageErrors.length === errorsBefore,
+        `pageerrors during check: ${pageErrors.slice(errorsBefore).join("; ")}`);
+      results.push({ name, status: "pass", detail });
+      console.log(`PASS ${name}${detail ? ` — ${detail.split("\n")[0].slice(0, 250)}` : ""}`);
+    } catch (e) {
+      results.push({ name, status: "fail", detail: `${e.message}\nurl: ${page.url()}` });
+      console.log(`FAIL ${name} — ${String(e.message).split("\n")[0].slice(0, 250)}`);
+    }
+  }
+  async function gotoMobile(p) {
+    await page.goto(BASE + p, { waitUntil: "networkidle", timeout: 30000 });
+    await sleep(400); // React hydration of the page island
+  }
+  // Horizontal-overflow probe: document scroll width plus visible
+  // elements sticking out of the viewport that no overflow-x
+  // scroller/clipper contains.
+  const overflowProbe = () => page.evaluate(() => {
+    const vw = window.innerWidth;
+    const offenders = [];
+    for (const el of document.querySelectorAll("body *")) {
+      const r = el.getBoundingClientRect();
+      if (!r.width || !r.height) continue;
+      if (r.right <= vw + 1 && r.left >= -1) continue;
+      const cs = getComputedStyle(el);
+      if (cs.visibility !== "visible" || cs.display === "none") continue;
+      let contained = false, node = el.parentElement;
+      while (node && node !== document.body) {
+        const ox = getComputedStyle(node).overflowX;
+        if (ox === "auto" || ox === "scroll" || ox === "hidden") { contained = true; break; }
+        node = node.parentElement;
+      }
+      if (contained) continue;
+      offenders.push(`${el.tagName.toLowerCase()} "${(el.getAttribute("aria-label") || el.textContent || "").trim().replace(/\s+/g, " ").slice(0, 40)}" left=${Math.round(r.left)} right=${Math.round(r.right)}`);
+      if (offenders.length >= 5) break;
+    }
+    return {
+      vw, docScrollWidth: document.documentElement.scrollWidth,
+      bodyScrollWidth: document.body.scrollWidth, offenders,
+    };
+  });
+  async function assertNoOverflow(what) {
+    const o = await overflowProbe();
+    assert(o.docScrollWidth <= o.vw + 1 && o.bodyScrollWidth <= o.vw + 1,
+      `${what}: horizontal page overflow at ${o.vw}px (doc=${o.docScrollWidth} body=${o.bodyScrollWidth})`);
+    assert(o.offenders.length === 0,
+      `${what}: elements outside ${o.vw}px viewport: ${o.offenders.join("; ")}`);
+    return o;
+  }
+  async function assertReachable(locator, what) {
+    await locator.first().waitFor({ state: "visible", timeout: 10000 });
+    await locator.first().scrollIntoViewIfNeeded();
+    const box = await locator.first().boundingBox();
+    assert(box, `${what}: no bounding box (not rendered)`);
+    assert(box.x >= -1 && box.x + box.width <= 391 && box.width > 0 && box.height > 0,
+      `${what}: outside 390px viewport width: x=${Math.round(box.x)} w=${Math.round(box.width)}`);
+    return box;
+  }
+
+  await mCheck("mobile: login fits 390px, password + submit reachable", async () => {
+    await gotoMobile("/login");
+    await assertNoOverflow("login");
+    await assertReachable(page.locator('input[type="password"]'), "login password");
+    await assertReachable(page.locator('button[type="submit"]'), "login submit");
+    await page.locator('input[type="password"]').first().fill(ctx.password || "123456");
+    await page.locator('button[type="submit"]').first().tap();
+    await page.waitForURL(/dashboard/, { timeout: 15000 });
+    return `logged in at 390x844 -> ${page.url()}`;
+  });
+
+  const keyPages = [
+    ["/dashboard/providers", () => page.locator('[aria-label="Search providers"]'), "provider search"],
+    ["/dashboard/combos", () => page.locator('button:has-text("Create Combo")'), "Create Combo"],
+    ["/dashboard/endpoint", () => page.locator('button:has-text("Create Key")'), "Create Key"],
+    ["/dashboard/usage", () => page.locator('[aria-label="Open menu"]'), "Open menu (usage header)"],
+    ["/dashboard/basic-chat", () => page.locator('textarea[aria-label="Message"]'), "chat Message"],
+  ];
+  for (const [p, primary, what] of keyPages) {
+    await mCheck(`mobile: ${p} no horizontal overflow, ${what} reachable`, async () => {
+      await gotoMobile(p);
+      const o = await assertNoOverflow(p);
+      const box = await assertReachable(primary(), what);
+      return `doc=${o.docScrollWidth}/${o.vw}px, ${what} x=${Math.round(box.x)} w=${Math.round(box.width)}`;
+    });
+  }
+
+  await mCheck("mobile: nav drawer aria-expanded, focus in/out, tap navigates", async () => {
+    await gotoMobile("/dashboard/providers");
+    const menu = page.locator('[aria-label="Open menu"]');
+    await assertReachable(menu, "Open menu");
+    eq(await menu.getAttribute("aria-expanded"), "false", "Open menu aria-expanded before tap");
+    await menu.tap();
+    await sleep(400); // drawer slide-in transition
+    eq(await menu.getAttribute("aria-expanded"), "true", "Open menu aria-expanded after tap");
+    const combos = page.locator('#mobile-sidebar a[href="/dashboard/combos"]');
+    await assertReachable(combos, "drawer Combos link");
+    const focusInDrawer = await page.evaluate(() =>
+      !!document.getElementById("mobile-sidebar")?.contains(document.activeElement));
+    assert(focusInDrawer, "opening the drawer did not move focus into it");
+    await page.keyboard.press("Escape");
+    await sleep(400);
+    eq(await menu.getAttribute("aria-expanded"), "false", "Open menu aria-expanded after Escape");
+    const focusRestored = await page.evaluate(() =>
+      document.activeElement?.getAttribute("aria-label") === "Open menu");
+    assert(focusRestored, "Escape close did not restore focus to Open menu");
+    await menu.tap();
+    await sleep(400);
+    await combos.tap();
+    await page.waitForURL(/\/dashboard\/combos/, { timeout: 15000 });
+    return "drawer opened (expanded, focus inside), Escape closed + restored, tap navigated to combos";
+  });
+
+  await mCheck("mobile: combos Create dialog fits viewport, aria-modal, Escape closes", async () => {
+    await gotoMobile("/dashboard/combos");
+    await page.locator('button:has-text("Create Combo")').first().tap();
+    const dialog = page.locator('[role="dialog"]').first();
+    await dialog.waitFor({ state: "visible", timeout: 10000 });
+    eq(await dialog.getAttribute("aria-modal"), "true", "dialog aria-modal");
+    const box = await dialog.boundingBox();
+    assert(box && box.x >= -1 && box.x + box.width <= 391,
+      `dialog outside 390px viewport: x=${box && Math.round(box.x)} w=${box && Math.round(box.width)}`);
+    await assertNoOverflow("combos with dialog open");
+    await page.keyboard.press("Escape");
+    await sleep(300);
+    eq(await page.locator('[role="dialog"]').count(), 0, "dialog count after Escape");
+    return `dialog w=${Math.round(box.width)}px inside viewport, Escape closed`;
+  });
+
+  await mCheck("aria-live: basic-chat has role=status announcer, message box usable on mobile", async () => {
+    await gotoMobile("/dashboard/basic-chat");
+    const status = page.locator('[role="status"].sr-only');
+    assert(await status.count() >= 1, "no sr-only role=status announcer on basic-chat");
+    await assertReachable(page.locator('button[aria-label="Send message"]'), "Send message");
+    return "chat streaming announcer present (empty while idle), Send reachable";
+  });
+
+  // Last: a wrong-password attempt (may count toward lockout) in a
+  // fresh context; nothing after this needs to log in.
+  await mCheck("aria-live: login wrong password announced via role=alert", async () => {
+    const anon = await browser.newContext({
+      viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true,
+    });
+    try {
+      const p2 = await anon.newPage();
+      await p2.route("**/*", (route) => {
+        const u = new URL(route.request().url());
+        if (["127.0.0.1", "localhost", "::1"].includes(u.hostname) || u.protocol === "data:" || u.protocol === "blob:") return route.continue();
+        return route.abort();
+      });
+      await p2.goto(`${BASE}/login`, { waitUntil: "networkidle", timeout: 30000 });
+      await p2.locator('input[type="password"]').first().fill("wrong-password-e2e");
+      await p2.locator('button[type="submit"]').first().tap();
+      const alert = p2.locator('[role="alert"]');
+      await alert.first().waitFor({ state: "visible", timeout: 10000 });
+      const text = (await alert.first().innerText()).trim();
+      assert(text.length > 0, "role=alert present but empty");
+      return `login error announced: "${text.slice(0, 80)}"`;
+    } finally {
+      await anon.close();
+    }
   });
 
   await context.close();

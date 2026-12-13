@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useNotificationStore } from "@/store/notificationStore";
 import Sidebar from "../Sidebar";
 import Header from "../Header";
@@ -59,13 +59,43 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
     };
   }, []);
 
+  const mobileSidebarRef = useRef<HTMLDivElement>(null);
+  const sidebarWasOpen = useRef(false);
   useEffect(() => {
-    if (!sidebarOpen) return;
+    if (!sidebarOpen) {
+      // Restore focus to the menu button when the drawer closes with
+      // focus inside it (Escape / overlay), like modal dialogs do.
+      if (sidebarWasOpen.current && mobileSidebarRef.current?.contains(document.activeElement)) {
+        document.querySelector<HTMLElement>('[aria-label="Open menu"]')?.focus({ preventScroll: true });
+      }
+      sidebarWasOpen.current = false;
+      return;
+    }
+    sidebarWasOpen.current = true;
+    // Move focus into the drawer so keyboard/SR users land on the nav
+    // they just opened instead of staying behind the overlay. Deferred
+    // a tick: the drawer's visibility transition still computes
+    // `hidden` in the opening frame, and focus() on a hidden element
+    // is a no-op.
+    // Retry across the slide-in: a tap's synthesized mouse focus can
+    // land on the menu button after the first attempt and steal it back.
+    const focusTimers = [60, 180, 320, 460].map((ms) =>
+      setTimeout(() => {
+        const drawer = mobileSidebarRef.current;
+        if (!drawer || drawer.contains(document.activeElement)) return;
+        drawer
+          .querySelector<HTMLElement>('a[href], button:not([disabled])')
+          ?.focus({ preventScroll: true });
+      }, ms),
+    );
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") setSidebarOpen(false);
     };
     document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
+    return () => {
+      focusTimers.forEach(clearTimeout);
+      document.removeEventListener("keydown", onKey);
+    };
   }, [sidebarOpen]);
 
   const notifications = useNotificationStore((state) => state.notifications);
@@ -79,13 +109,14 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
       >
         Skip to main content
       </a>
-      <div aria-live="polite" className="fixed top-4 right-4 z-[80] flex w-[min(92vw,380px)] flex-col gap-2">
+      <div className="fixed top-4 right-4 z-[80] flex w-[min(92vw,380px)] flex-col gap-2">
         {notifications.map((n) => {
           const style = getToastStyle(n.type);
           return (
             <div
               key={n.id}
               role={n.type === "error" ? "alert" : "status"}
+              aria-atomic="true"
               className={`rounded-lg border px-3 py-2 shadow-lg backdrop-blur-sm ${style.wrapper}`}
             >
               <div className="flex items-start gap-2">
@@ -124,6 +155,8 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
 
       {/* Sidebar - Mobile */}
       <div
+        ref={mobileSidebarRef}
+        id="mobile-sidebar"
         className={`fixed inset-y-0 left-0 z-50 transform lg:hidden transition-[transform,visibility] duration-300 ease-in-out ${
           sidebarOpen ? "translate-x-0 visible" : "-translate-x-full invisible"
         }`}
@@ -135,7 +168,7 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
       <main id="main-content" tabIndex={-1} className="flex flex-col flex-1 h-full min-w-0 relative transition-colors duration-300 isolate outline-none">
         {/* Faint grid background */}
         <div className="landing-grid absolute inset-0 pointer-events-none -z-10" aria-hidden="true" />
-        <Header key={pathname} onMenuClick={() => setSidebarOpen(true)} />
+        <Header key={pathname} onMenuClick={() => setSidebarOpen(true)} menuExpanded={sidebarOpen} />
         <div className={`flex-1 overflow-y-auto custom-scrollbar ${pathname === "/dashboard/basic-chat" ? "" : "p-6 lg:p-10"} ${pathname === "/dashboard/basic-chat" ? "flex flex-col overflow-hidden" : ""}`}>
           <div className={`${pathname === "/dashboard/basic-chat" ? "flex-1 w-full h-full flex flex-col" : "max-w-7xl mx-auto"}`}>{children}</div>
         </div>

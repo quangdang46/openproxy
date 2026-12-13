@@ -27,6 +27,7 @@ interface PageInfo {
 interface HeaderProps {
   onMenuClick?: () => void;
   showMenuButton?: boolean;
+  menuExpanded?: boolean;
 }
 
 const getPageInfo = (pathname: string): PageInfo => {
@@ -193,7 +194,7 @@ const getPageInfo = (pathname: string): PageInfo => {
   return { title: "", description: "", breadcrumbs: [] };
 };
 
-export default function Header({ onMenuClick, showMenuButton = true }: HeaderProps) {
+export default function Header({ onMenuClick, showMenuButton = true, menuExpanded = false }: HeaderProps) {
   const [pathname, setPathname] = useState(() =>
     typeof window !== "undefined" ? window.location.pathname : ""
   );
@@ -251,6 +252,8 @@ export default function Header({ onMenuClick, showMenuButton = true }: HeaderPro
       <div className="flex items-center gap-3 lg:hidden shrink-0">
         {showMenuButton && (
           <button aria-label="Open menu"
+            aria-expanded={menuExpanded}
+            aria-controls="mobile-sidebar"
             onClick={onMenuClick}
             className="text-ink hover:opacity-70 transition-opacity"
           >
@@ -357,16 +360,17 @@ function HeaderSearchInput() {
   const setQuery = useHeaderSearchStore((s) => s.setQuery);
   if (!visible) return null;
   return (
-    <div className="relative hidden sm:flex items-center mr-1">
+    <div className="relative flex items-center mr-1">
       <span aria-hidden="true" className="material-symbols-outlined absolute left-2 top-1/2 -translate-y-1/2 text-text-muted text-[16px] pointer-events-none">
         search
       </span>
       <input
         type="text"
+        aria-label={placeholder.replace(/\.\.\.$/, "")}
         placeholder={placeholder}
         value={query}
         onChange={(e) => setQuery(e.target.value)}
-        className="pl-7 pr-2.5 py-1.5 w-[180px] md:w-[220px] rounded-mini-md border border-hairline bg-canvas text-[12px] text-ink placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-brand-coral/30 focus:border-brand-coral/60"
+        className="pl-7 pr-2.5 py-1.5 w-[104px] sm:w-[180px] md:w-[220px] rounded-mini-md border border-hairline bg-canvas text-[12px] text-ink placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-brand-coral/30 focus:border-brand-coral/60"
       />
       {query && (
         <button

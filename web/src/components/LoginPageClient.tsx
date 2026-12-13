@@ -354,7 +354,7 @@ export default function LoginPageClient() {
               />
 
               {error && (
-                <p className="text-sm text-[color:var(--color-danger)] bg-[color:var(--color-danger)]/10 border border-[color:var(--color-danger)]/20 rounded-mini-md px-3 py-2">
+                <p role="alert" className="text-sm text-[color:var(--color-danger)] bg-[color:var(--color-danger)]/10 border border-[color:var(--color-danger)]/20 rounded-mini-md px-3 py-2">
                   {error}
                 </p>
               )}
@@ -421,7 +421,7 @@ export default function LoginPageClient() {
                   />
 
                   {error && (
-                    <p className="text-sm text-[color:var(--color-danger)] bg-[color:var(--color-danger)]/10 border border-[color:var(--color-danger)]/20 rounded-mini-md px-3 py-2">
+                    <p role="alert" className="text-sm text-[color:var(--color-danger)] bg-[color:var(--color-danger)]/10 border border-[color:var(--color-danger)]/20 rounded-mini-md px-3 py-2">
                       {error}
                     </p>
                   )}
@@ -462,7 +462,7 @@ export default function LoginPageClient() {
                 </form>
               ) : (
                 error && (
-                  <p className="text-sm text-[color:var(--color-danger)] bg-[color:var(--color-danger)]/10 border border-[color:var(--color-danger)]/20 rounded-mini-md px-3 py-2">
+                  <p role="alert" className="text-sm text-[color:var(--color-danger)] bg-[color:var(--color-danger)]/10 border border-[color:var(--color-danger)]/20 rounded-mini-md px-3 py-2">
                     {error}
                   </p>
                 )

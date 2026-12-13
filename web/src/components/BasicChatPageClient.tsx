@@ -1011,7 +1011,7 @@ export default function BasicChatPageClient() {
         ) : null}
 
         {storageError ? (
-          <div className="mt-4 rounded-[18px] border border-amber-500/20 bg-amber-500/10 px-4 py-3 text-amber-100">
+          <div role="alert" className="mt-4 rounded-[18px] border border-amber-500/20 bg-amber-500/10 px-4 py-3 text-amber-100">
             <div className="flex items-start gap-3">
               <span aria-hidden="true" className="material-symbols-outlined text-[20px]">warning</span>
               <p className="text-sm leading-6">{storageError}</p>
@@ -1020,7 +1020,8 @@ export default function BasicChatPageClient() {
         ) : null}
 
         <div className="flex flex-1 flex-col min-h-0">
-          <div className="flex-1 overflow-y-auto py-4 custom-scrollbar">
+          <p role="status" className="sr-only">{isSending ? "Assistant is responding…" : ""}</p>
+          <div aria-busy={isSending || undefined} className="flex-1 overflow-y-auto py-4 custom-scrollbar">
             {currentMessages.length === 0 ? (
               <div className="flex min-h-[50vh] items-center justify-center px-4 text-center">
                 <div className="max-w-xl space-y-4">
@@ -1063,7 +1064,7 @@ export default function BasicChatPageClient() {
 
                       <div className="whitespace-pre-wrap break-words text-[15px] leading-7">
                         {content}
-                        {isAssistant && isStreaming && !streamingText ? <span className="inline-block animate-pulse">▋</span> : null}
+                        {isAssistant && isStreaming && !streamingText ? <span aria-hidden="true" className="inline-block animate-pulse">▋</span> : null}
                       </div>
                     </div>
                   </div>

@@ -69,7 +69,7 @@ export default function RequestLogger() {
       <Card className="overflow-hidden bg-black/5 dark:bg-black/20">
         <div className="p-0 overflow-x-auto max-h-[600px] overflow-y-auto font-mono text-xs">
           {loading && logs.length === 0 ? (
-            <div className="p-8 text-center text-text-muted">Loading logs...</div>
+            <div role="status" className="p-8 text-center text-text-muted">Loading logs...</div>
           ) : logs.length === 0 ? (
             <div className="p-8 text-center text-text-muted">
               {loadError ? "Error" : "No logs recorded yet."}

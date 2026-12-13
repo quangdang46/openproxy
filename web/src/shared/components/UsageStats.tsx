@@ -478,7 +478,7 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
     );
 
   const spinner = (
-    <div className="flex items-center justify-center py-12 text-text-muted">
+    <div role="status" aria-label="Loading usage statistics" className="flex items-center justify-center py-12 text-text-muted">
       <span aria-hidden="true" className="material-symbols-outlined text-[32px] animate-spin">progress_activity</span>
     </div>
   );
