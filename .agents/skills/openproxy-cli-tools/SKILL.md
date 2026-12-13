@@ -69,9 +69,12 @@ The same pattern exists per tool, e.g. `codex-settings`,
 `forge-settings`, `grok-build-settings`, `hermes-settings`,
 `jcode-settings`, `omp-settings`, `pi-settings`,
 `deepseek-tui-settings`, `devin-settings`, `codewhale-settings`,
-`smelt-settings` — all under `/api/cli-tools/`. Request fields vary
-by tool; GET the current settings first and mirror their shape, or
-prefer the dashboard card.
+`smelt-settings` — all under `/api/cli-tools/`. Exceptions:
+`devin-settings` is GET-only (status, no apply/remove), and
+Cursor, Roo, Continue, Amp, Qwen, and OpenDesign are
+guide/manual dashboard cards with no `-settings` endpoint.
+Request fields vary by tool; GET the current settings first and
+mirror their shape, or prefer the dashboard card.
 
 ## Manual wiring (any OpenAI/Anthropic-compatible tool)
 

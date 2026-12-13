@@ -42,9 +42,11 @@ below, including interactive OAuth.
 - **OAuth** — subscription sign-in (e.g. Claude Code, Codex, Copilot,
   Cursor). Interactive: start from the dashboard, or via
   `GET /api/oauth/<provider>/authorize` and the related
-  `/api/oauth/<provider>/poll-status`, `/exchange`, and
-  `/device-code` endpoints. Some providers also support credential
-  auto-import from locally installed tools.
+  `GET /api/oauth/<provider>/poll-status`,
+  `POST /api/oauth/<provider>/exchange`, and
+  `GET /api/oauth/<provider>/device-code` endpoints. Some
+  providers also support credential auto-import from locally
+  installed tools.
 - **API key** — paste a provider key (OpenAI, Anthropic, Gemini, and
   many more).
 - **Free tiers** — e.g. Kiro AI / Vertex AI class providers.

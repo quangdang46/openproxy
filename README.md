@@ -107,6 +107,7 @@ cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
 cd web && node --test tests/*.test.ts && pnpm check:providers && pnpm build
 node tests/e2e/run.mjs --no-browser   # real server + web + mock upstreams
+node scripts/check-docs-routes.mjs    # docs/skills endpoints vs route table
 ```
 
 Live-provider E2E (your own key, never committed):
@@ -159,6 +160,7 @@ repo's GitHub releases) report. Release notes draft:
   feature/test matrices, dependency audit, release notes
 - `install.sh` — release installer (Linux/macOS, see above)
 - `.agents/skills/` — 13 agent skills for driving OpenProxy
+- `scripts/` — repo checks (docs/route accuracy)
 - `Dockerfile`, `docker-compose.yml`, `.env.example` — packaging
 
 Contributors and agents: see [AGENTS.md](AGENTS.md).

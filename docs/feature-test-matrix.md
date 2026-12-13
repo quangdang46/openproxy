@@ -15,21 +15,36 @@ CI/CD ignored. Counts below are the round-14 record; the grep-based
 counts (routes, test attributes, web tests) were re-verified against
 this tree on 2026-12-13.
 
-**Current status (round 18, 2026-12-13, supersedes the round-14
-counts below where they differ):** workspace tests 1880 passed /
-0 failed / 7 ignored; web tests 40/40, Astro build 249 pages;
-E2E 111/111 checks (112 with the cargo build check); live-mock
-E2E 21/21; catalog 171/173, dispatch 129/129; dependency audit
-0 vulnerabilities / 1 warning (chrono). Rounds 15–18 added
-dependency majors, `install.sh`, 13 `.agents/skills`, data-dir
-secret consistency, slowloris/connection-cap hardening, and
-logout session revocation. Still not tagged (v0.3.0 is an owner
-decision); live breadth remains one provider (below).
+**Last full verify recorded here (round 18, 2026-12-13,
+supersedes the round-14 counts below where they differ):**
+workspace tests 1880 passed / 0 failed / 7 ignored; web tests
+40/40, Astro build 249 pages; E2E 111/111 checks (112 with the
+cargo build check); live-mock E2E 21/21; catalog 171/173,
+dispatch 129/129; dependency audit 0 vulnerabilities / 1 warning
+(chrono). Rounds 15–18 added dependency majors, `install.sh`,
+13 `.agents/skills`, data-dir secret consistency,
+slowloris/connection-cap hardening, and logout session
+revocation. Rounds 19–21 (chrono isolation, bounded
+sidecar/CDP/MCP spawns, MITM/OAuth-listener hardening, pooled
+upstream client, fuzz/property fixes, WAL usage writes, JSON
+depth guard) added tests after that record — at `dee8d56` the
+tree carries 1,946 `#[test]`/`#[tokio::test]` attributes in
+`crates/**` (grep count, round-22 docs audit; attribute count is
+not a passed count). Structural counts re-verified at `dee8d56`
+by `node scripts/check-docs-routes.mjs`: 238 routes / 352 method
+handlers, catalog 171/173, dispatch 129/129, 20 server-crate 501
+sites; web tests re-run 40/40; E2E harness still defines
+111 checks (112 with cargo build) and `live.mjs` 21. Still not
+tagged (v0.3.0 is an owner decision); live breadth remains one
+provider (below).
 
 ## Evidence inventory (exact counts, 2026-12-13 working tree)
 
 - **Registered routes:** 238 `.route(...)` registrations in
-  `crates/server/src/lib.rs` (grep count).
+  `crates/server/src/lib.rs` (grep count; re-verified round 22 —
+  237 API routes plus the conditional `/` route registered only
+  when no web dist is served, 352 method handlers total;
+  `node scripts/check-docs-routes.mjs`).
 - **Rust unit tests:** 1,862 `#[test]`/`#[tokio::test]` in `crates/**`
   (grep count in the dirty tree; committed baseline was 1,850 —
   parallel workers added tests). Per crate: auth 130, cli 56, core
@@ -105,7 +120,7 @@ bug reproduced by a guarded check.
 | 40 | Web-login capture | unit web-login 9 · new E2E unsupported-provider 400 + no-session 404 | gap-filled (real capture needs logged-in Chromium profile) |
 | 41 | Simulation/mock mode (`/api/mock/status`, per-provider mode, simulated chat) | unit mock routes 8 + gateway simulation · new E2E status + mock-mode chat with no connection + restore real | gap-filled |
 | 42 | Web pages (27 static routes) + assets + embedded `/api` literals | new E2E 27 page checks (was 8) + assets + 139 literal `/api` paths probed, none 404 | gap-filled (dynamic `[id]` pages not covered) |
-| 43 | Browser login + dashboard navigation (headless Chromium) | E2E browser check, 6 pages | **failing** — provider logo 404s (product bug, see below) |
+| 43 | Browser login + dashboard navigation (headless Chromium) | E2E browser check, 6 pages | gap-filled (provider-logo 404s found by this check were fixed same round, see below; browser check passes strict) |
 | 44 | Fresh-run: data-dir/db creation, version/update seam, health | E2E 3 checks | covered |
 | 45 | DOM providers (gemini-web, muse-web, chatgpt-web) | unit providers 238 incl. browser adapters | needs-credential (real Chromium + logged-in cookies) |
 | 46 | Shutdown endpoints (`/api/shutdown`, dashboard/version shutdown) | unit only; deliberately not E2E (kills the harness server) | covered (unit only) |
