@@ -38,6 +38,32 @@ Feature-by-feature test evidence lives in
 [docs/feature-test-matrix.md](docs/feature-test-matrix.md) and
 [docs/feature-matrix.md](docs/feature-matrix.md).
 
+## Quick start (install script, Linux / macOS Apple Silicon)
+
+> **No GitHub release is published yet** (v0.3.0 is not tagged), so
+> this installer currently stops with a clear "no published
+> release" error. It becomes usable as soon as the first release
+> is cut; until then use Docker or build from source below.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/quangdang46/openproxy/main/install.sh | sh
+INITIAL_PASSWORD='<redacted>' openproxy-server --port 4623
+# dashboard + API: http://127.0.0.1:4623
+```
+
+The installer downloads the release binary for your platform
+(`openproxy-server-linux-x86_64`, `-linux-aarch64`, or
+`-macos-aarch64`) plus the dashboard tarball from this repo's
+GitHub releases, verifies both against the release `SHA256SUMS`,
+and installs without sudo into `~/.local/share/openproxy` with an
+`openproxy-server` command in `~/.local/bin` (override with
+`OPENPROXY_INSTALL_DIR` / `OPENPROXY_BIN_DIR`; pin a version with
+`--version X.Y.Z`, preview with `--dry-run`). Re-running it
+upgrades in place. Windows and macOS Intel have no installable
+asset — see
+[docs/build-and-release.md](docs/build-and-release.md#install-from-a-github-release-installsh)
+for the manual-download, Docker, and from-source options.
+
 ## Quick start (Docker)
 
 ```sh
@@ -132,6 +158,7 @@ repo's GitHub releases) report. Release notes draft:
 - `tests/e2e/` — real-HTTP end-to-end harnesses (mock + live)
 - `docs/` — [build & release](docs/build-and-release.md),
   feature/test matrices, dependency audit, release notes
+- `install.sh` — release installer (Linux/macOS, see above)
 - `Dockerfile`, `docker-compose.yml`, `.env.example` — packaging
 
 Contributors and agents: see [AGENTS.md](AGENTS.md).

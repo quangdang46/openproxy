@@ -94,6 +94,98 @@ proxies `/api`, `/v1`, `/health`, `/oauth` to a Rust server on
   `digest` sha256, and atomically replaces the running binary
   (keeping a `.bak`).
 
+## Install from a GitHub release (`install.sh`)
+
+`install.sh` at the repo root is the binary installer the
+dashboard's updater UI links to
+(`curl -fsSL https://raw.githubusercontent.com/quangdang46/openproxy/main/install.sh | bash`;
+it is POSIX `sh`, so `| sh` works too). It consumes exactly what
+`.github/workflows/release.yml` publishes on a `vX.Y.Z` tag — the
+raw per-platform binary, the dashboard tarball, and `SHA256SUMS` —
+and nothing else.
+
+> **Status:** no release is published yet (v0.3.0 is untagged; see
+> "Versioning and release tagging"). Until the first tag is cut,
+> the installer's latest-release lookup returns 404 and it exits
+> with an explicit "no published release" error rather than
+> installing anything. Pinning a nonexistent `--version` likewise
+> fails at download. Use Docker or the from-source build above
+> until then.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/quangdang46/openproxy/main/install.sh | sh
+# preview without downloading or writing anything:
+curl -fsSL https://raw.githubusercontent.com/quangdang46/openproxy/main/install.sh | sh -s -- --dry-run
+# pin a version / relocate the install:
+./install.sh --version 0.3.0 --install-dir /opt/openproxy --bin-dir /opt/openproxy/bin
+INITIAL_PASSWORD='<redacted>' openproxy-server --port 4623
+```
+
+What it does:
+
+1. Detects OS/arch (`uname`) and maps to a release asset.
+   Supported: `openproxy-server-linux-x86_64`,
+   `openproxy-server-linux-aarch64`, and
+   `openproxy-server-macos-aarch64` (Apple Silicon) — the release
+   workflow's matrix. Anything else (including macOS x86_64/Intel,
+   for which no asset is built, and Windows) exits with an error
+   naming the alternatives; it never downloads a wrong-arch
+   binary.
+2. Resolves the version: `--version X.Y.Z` /
+   `OPENPROXY_VERSION`, else the GitHub `releases/latest` API for
+   `quangdang46/openproxy` (the same feed `/api/version` uses).
+3. Downloads `openproxy-server-<os>-<arch>`,
+   `openproxy-web-dist-X.Y.Z.tar.gz`, and `SHA256SUMS` from
+   `https://github.com/quangdang46/openproxy/releases/download/vX.Y.Z/`
+   (curl, or wget if curl is absent) into a temp dir, and verifies
+   both artifacts' SHA-256 against `SHA256SUMS`
+   (`sha256sum`/`shasum -a 256`). A missing checksum entry, a
+   mismatch, or a missing hash tool aborts before anything is
+   installed. The dashboard tarball must contain only `dist/...`
+   paths (it is `tar -czf ... -C web dist`) or it is rejected.
+4. Installs without sudo (a system-wide location is the caller's
+   choice via the dir overrides, never a default):
+   - `$OPENPROXY_INSTALL_DIR` (default `~/.local/share/openproxy`):
+     `openproxy-server`, `web/dist/` (the extracted dashboard),
+     and a `VERSION` file.
+   - `$OPENPROXY_BIN_DIR/openproxy-server` (default
+     `~/.local/bin/openproxy-server`): a small wrapper, because the
+     binary's default `--web-dist web/dist` is cwd-relative. The
+     wrapper injects `--web-dist $OPENPROXY_INSTALL_DIR/web/dist`
+     only for plain server starts (no args, or only
+     `--host`/`--port`/`--data-dir`); `--help`, `--version`, an
+     explicit `--web-dist`, and subcommands pass through unchanged.
+     If bin dir == install dir the wrapper is skipped and the
+     installer prints the explicit `--web-dist` run command. It
+     also warns when the bin dir is not on `PATH`.
+   - On macOS it best-effort clears the quarantine attribute; the
+     binary is unsigned (see release notes below).
+
+Overrides: `--install-dir`/`OPENPROXY_INSTALL_DIR`,
+`--bin-dir`/`OPENPROXY_BIN_DIR`, `--version`/`OPENPROXY_VERSION`,
+plus `OPENPROXY_RELEASE_BASE_URL` (assets fetched from
+`<base>/vX.Y.Z/<asset>`, for mirrors) and
+`OPENPROXY_GITHUB_API_URL` (latest-release lookup endpoint);
+`./install.sh --help` is the full list. `--dry-run` prints the
+platform, download URLs (templated until a version is pinned or
+resolved), and destinations, and makes no network requests and no
+writes.
+
+Upgrade = re-run the installer (binary + dashboard are staged and
+renamed into place; `DATA_DIR`, default `~/.openproxy`, is never
+touched). Note the in-app/CLI self-updater
+(`openproxy-server settings update --apply`) replaces only the
+binary, not `web/dist`; re-run `install.sh` to refresh both.
+Uninstall = remove the install dir and the bin-dir wrapper.
+
+Windows: the release publishes
+`openproxy-server-windows-x86_64.exe`; `install.sh` deliberately
+does not install it. Manual equivalent: download the `.exe`,
+`openproxy-web-dist-X.Y.Z.tar.gz`, and `SHA256SUMS` from the
+release, verify the hashes, extract the tarball, and run
+`openproxy-server-windows-x86_64.exe --web-dist <extracted>\dist --port 4623`.
+The Windows binary is unsigned.
+
 ## Configuration (environment variables)
 
 Only names actually read by the code are listed. `.env.example` is
@@ -300,12 +392,20 @@ To release `X.Y.Z`:
    publishes the GitHub release with the binaries, dashboard
    tarball, and `SHA256SUMS`. That release is the update feed:
    `/api/version` compares against it and the updater downloads the
-   platform asset, verifying the GitHub asset `digest` sha256.
+   platform asset, verifying the GitHub asset `digest` sha256;
+   `install.sh` (see "Install from a GitHub release" above)
+   downloads the same assets and verifies them against
+   `SHA256SUMS`.
    Re-publishing an existing tag: run the workflow manually with
    `release_tag` (and `promote_latest` only if intended).
 5. Smoke the published artifacts: `/api/health`, `/api/version`
    (reports `X.Y.Z`), dashboard login with `INITIAL_PASSWORD`, one
-   `/v1` call against a configured provider.
+   `/v1` call against a configured provider, and `install.sh`
+   end-to-end on Linux and macOS (`--dry-run`, then a real install
+   into a scratch `--install-dir`/`--bin-dir`, then
+   `openproxy-server --version` and a dashboard load) — the
+   installer is only proven against a real release once one
+   exists.
 6. Note in release notes what CI does not prove: live provider/IdP
    credential verification, win/mac integration tests, headed
    browser login, MITM trust-store install on each OS. The macOS
