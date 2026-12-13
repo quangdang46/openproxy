@@ -4,7 +4,7 @@ version.workspace = true
 edition = "2024"
 rust-version = "1.97"
 publish = false
-description = "9Router CLI pure cores (api client shaping, connect/show/menus/terminal, utils, hooks, xai video)"
+description = "OpenProxy CLI pure cores (api client shaping, connect/show/menus/terminal, utils, hooks, xai video)"
 
 [lib]
 crate-type = ["rlib"]

@@ -130,13 +130,13 @@ pub fn start_terminal_ui_with_io(
     }
     let port_i = port as i64;
     let header = render_header(port_i, keys, tunnel);
-    let bc = vec!["9Router".to_string()];
+    let bc = vec!["OpenProxy".to_string()];
     let labels = ["Providers", "API Keys", "Combos", "CLI Tools", "Settings"];
     let mut actions: Vec<MenuActionBox> = vec![
         Box::new(|io| {
             let _ = crate::menus::show_providers_menu_with_io(
                 io,
-                Some(vec!["9Router".into(), "Providers".into()]),
+                Some(vec!["OpenProxy".into(), "Providers".into()]),
             );
             true
         }),
@@ -144,14 +144,14 @@ pub fn start_terminal_ui_with_io(
             let _ = crate::menus::show_api_keys_menu_with_io(
                 io,
                 port,
-                Some(vec!["9Router".into(), "API Keys".into()]),
+                Some(vec!["OpenProxy".into(), "API Keys".into()]),
             );
             true
         }),
         Box::new(|io| {
             let _ = crate::menus::show_combos_menu_with_io(
                 io,
-                Some(vec!["9Router".into(), "Combos".into()]),
+                Some(vec!["OpenProxy".into(), "Combos".into()]),
             );
             true
         }),
@@ -159,14 +159,14 @@ pub fn start_terminal_ui_with_io(
             let _ = crate::menus::show_cli_tools_menu_with_io(
                 io,
                 port,
-                Some(vec!["9Router".into(), "CLI Tools".into()]),
+                Some(vec!["OpenProxy".into(), "CLI Tools".into()]),
             );
             true
         }),
         Box::new(|io| {
             let _ = crate::menus::show_settings_menu_with_io(
                 io,
-                Some(vec!["9Router".into(), "Settings".into()]),
+                Some(vec!["OpenProxy".into(), "Settings".into()]),
             );
             true
         }),
@@ -183,7 +183,7 @@ pub fn start_terminal_ui_with_io(
         .collect();
     crate::menus::show_menu_with_back(
         io,
-        "\u{1f4e1} 9Router Terminal UI",
+        "\u{1f4e1} OpenProxy Terminal UI",
         &header,
         &bc,
         "\u{2190} Back to Interface Menu",

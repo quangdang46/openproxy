@@ -153,13 +153,13 @@ pub fn print_record(r: &Value) -> Vec<String> {
         .unwrap_or_default();
     if r.get("configured") != Some(&Value::Bool(true)) {
         return vec![format!(
-            "\u{2022} {name}: not configured for 9router ({})",
+            "\u{2022} {name}: not configured for OpenProxy ({})",
             files.first().cloned().unwrap_or_default()
         )];
     }
     let mut lines = Vec::new();
     let inactive = if r.get("active") == Some(&Value::Bool(false)) {
-        "  \u{1b}[33m(9router present but not the active provider)\u{1b}[0m"
+        "  \u{1b}[33m(OpenProxy present but not the active provider)\u{1b}[0m"
     } else {
         ""
     };
@@ -208,7 +208,7 @@ fn truthy_wrap(v: &Value) -> bool {
 /// HELP text (`show.js:14-27`), tool list interpolated.
 pub fn help_text() -> String {
     format!(
-        "\nUsage: 9router show [tool…] [options]\n\nShow the 9router settings each CLI tool on THIS machine is currently using.\nRead-only: reads local config files, contacts no server.\n\n  9router show                 # every supported tool\n  9router show claude          # one tool\n  9router show claude codex    # several (or: --tools claude,codex)\n\nTools: {}, all\n\nOptions:\n  --tools <list>   Comma-separated tools (same as positional names)\n  --json           Machine-readable output (API key still masked)\n  -h, --help       Show this help\n",
+        "\nUsage: openproxy show [tool…] [options]\n\nShow the OpenProxy settings each CLI tool on THIS machine is currently using.\nRead-only: reads local config files, contacts no server.\n\n  openproxy show                 # every supported tool\n  openproxy show claude          # one tool\n  openproxy show claude codex    # several (or: --tools claude,codex)\n\nTools: {}, all\n\nOptions:\n  --tools <list>   Comma-separated tools (same as positional names)\n  --json           Machine-readable output (API key still masked)\n  -h, --help       Show this help\n",
         crate::connect::TOOL_IDS.join(", ")
     )
 }

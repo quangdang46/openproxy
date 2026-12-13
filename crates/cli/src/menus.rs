@@ -1021,7 +1021,7 @@ pub fn show_api_keys_menu_with_api(
     if !io.is_tty() {
         return Ok(json!(-1));
     }
-    let bc = breadcrumb_or(breadcrumb, &["9Router", "API Keys"]);
+    let bc = breadcrumb_or(breadcrumb, &["OpenProxy", "API Keys"]);
     // Shared mutable API handle for the action closures.
     let api = std::rc::Rc::new(std::cell::RefCell::new(api));
     let fetch_keys = {
@@ -1129,7 +1129,7 @@ pub fn show_combos_menu_with_api(
     if !io.is_tty() {
         return Ok(json!(-1));
     }
-    let bc = breadcrumb_or(breadcrumb, &["9Router", "Combos"]);
+    let bc = breadcrumb_or(breadcrumb, &["OpenProxy", "Combos"]);
     let api = std::rc::Rc::new(std::cell::RefCell::new(api));
     let combos = {
         let result = api.borrow_mut().call(crate::api::get_combos());
@@ -1238,7 +1238,7 @@ pub fn show_settings_menu_with_api(
     if !io.is_tty() {
         return Ok(json!(-1));
     }
-    let bc = breadcrumb_or(breadcrumb, &["9Router", "Settings"]);
+    let bc = breadcrumb_or(breadcrumb, &["OpenProxy", "Settings"]);
     let api = std::rc::Rc::new(std::cell::RefCell::new(api));
     let settings = {
         let result = api.borrow_mut().call(crate::api::get_settings());
@@ -1341,7 +1341,7 @@ pub fn show_providers_menu_with_api(
     if !io.is_tty() {
         return Ok(json!(-1));
     }
-    let bc = breadcrumb_or(breadcrumb, &["9Router", "Providers"]);
+    let bc = breadcrumb_or(breadcrumb, &["OpenProxy", "Providers"]);
     let api = std::rc::Rc::new(std::cell::RefCell::new(api));
     let connections = {
         let result = api.borrow_mut().call(crate::api::get_providers());
@@ -1418,7 +1418,7 @@ pub fn show_cli_tools_menu_with_api(
     if !io.is_tty() {
         return Ok(json!(-1));
     }
-    let bc = breadcrumb_or(breadcrumb, &["9Router", "CLI Tools"]);
+    let bc = breadcrumb_or(breadcrumb, &["OpenProxy", "CLI Tools"]);
     let api = std::rc::Rc::new(std::cell::RefCell::new(api));
     const TOOLS: &[(&str, &str)] = &[
         ("claude", "Claude Code"),

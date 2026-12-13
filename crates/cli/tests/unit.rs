@@ -279,7 +279,7 @@ fn inspect_and_print() {
     let none = inspect_record("pi", "Pi", &["/p/pi.json".into()], &Ok(json!({})));
     assert_eq!(
         print_record(&none),
-        vec!["\u{2022} Pi: not configured for 9router (/p/pi.json)"]
+        vec!["\u{2022} Pi: not configured for OpenProxy (/p/pi.json)"]
     );
 }
 
