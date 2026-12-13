@@ -31,15 +31,15 @@ pub const ZED_PRIVATE_KEY_PREFIX: &str = "zed-rsa-pkcs1:";
 
 /// Generate a fresh RSA-2048 keypair (oracle `generateKeyPairSync("rsa",
 /// { modulusLength: 2048, … })`).
-pub fn generate_rsa2048() -> Result<rsa::RsaPrivateKey, String> {
-    let mut rng = rsa::rand_core::OsRng;
-    rsa::RsaPrivateKey::new(&mut rng, 2048).map_err(|e| format!("RSA key generation failed: {e}"))
+pub fn generate_rsa2048() -> Result<rsa::PrivateKey, String> {
+    let mut rng = getrandom::SysRng;
+    rsa::PrivateKey::new(&mut rng, 2048).map_err(|e| format!("RSA key generation failed: {e}"))
 }
 
 /// PKCS#1 DER of the public key (oracle `publicKeyEncoding:
 /// { type: "pkcs1", format: "der" }`).
-pub fn public_key_pkcs1_der(key: &rsa::RsaPrivateKey) -> Result<Vec<u8>, String> {
-    rsa::RsaPublicKey::from(key)
+pub fn public_key_pkcs1_der(key: &rsa::PrivateKey) -> Result<Vec<u8>, String> {
+    rsa::PublicKey::from(key)
         .to_pkcs1_der()
         .map(|d| d.as_bytes().to_vec())
         .map_err(|e| e.to_string())
@@ -69,7 +69,7 @@ pub fn b64_decode_flexible(s: &str) -> Option<Vec<u8>> {
 
 /// PKCS#1 PEM of the private key (oracle `privateKeyEncoding:
 /// { type: "pkcs1", format: "pem" }`). SECRET — never log.
-pub fn private_key_pkcs1_pem(key: &rsa::RsaPrivateKey) -> Result<String, String> {
+pub fn private_key_pkcs1_pem(key: &rsa::PrivateKey) -> Result<String, String> {
     key.to_pkcs1_pem(rsa::pkcs8::LineEnding::LF)
         .map(|p| p.to_string())
         .map_err(|e| e.to_string())
@@ -94,11 +94,11 @@ pub fn decode_zed_private_key_verifier(verifier: &str) -> Result<String, String>
 }
 
 /// Parse a PKCS#1 or PKCS#8 PEM private key.
-pub fn parse_private_key_pem(pem: &str) -> Result<rsa::RsaPrivateKey, String> {
-    rsa::RsaPrivateKey::from_pkcs1_pem(pem)
+pub fn parse_private_key_pem(pem: &str) -> Result<rsa::PrivateKey, String> {
+    rsa::PrivateKey::from_pkcs1_pem(pem)
         .or_else(|_| {
             use rsa::pkcs8::DecodePrivateKey as _;
-            rsa::RsaPrivateKey::from_pkcs8_pem(pem)
+            rsa::PrivateKey::from_pkcs8_pem(pem)
         })
         .map_err(|e| format!("Invalid RSA private key: {e}"))
 }
@@ -112,7 +112,7 @@ pub fn decrypt_zed_access_token(encrypted_b64url: &str, verifier: &str) -> Resul
         .map_err(|e| format!("Failed to decrypt Zed access token: {e}"))?;
     let encrypted = b64_decode_flexible(encrypted_b64url)
         .ok_or_else(|| "Failed to decrypt Zed access token: invalid base64url".to_string())?;
-    let oaep_err = match key.decrypt(rsa::Oaep::new::<sha2::Sha256>(), &encrypted) {
+    let oaep_err = match key.decrypt(rsa::Oaep::<rsa::sha2::Sha256>::new(), &encrypted) {
         Ok(bytes) => {
             return String::from_utf8(bytes).map_err(|_| {
                 "Failed to decrypt Zed access token: decrypted token is not UTF-8".to_string()
@@ -128,31 +128,34 @@ pub fn decrypt_zed_access_token(encrypted_b64url: &str, verifier: &str) -> Resul
 }
 
 /// RSASSA-PKCS1-v1_5 sign with SHA-256 (SAML `rsa-sha256`, cert signing).
-pub fn sign_sha256(key: &rsa::RsaPrivateKey, data: &[u8]) -> Result<Vec<u8>, String> {
+pub fn sign_sha256(key: &rsa::PrivateKey, data: &[u8]) -> Result<Vec<u8>, String> {
     let digest = sha2::Sha256::digest(data);
-    key.sign(rsa::pkcs1v15::Pkcs1v15Sign::new::<sha2::Sha256>(), &digest)
-        .map_err(|e| e.to_string())
+    key.sign(
+        rsa::pkcs1v15::Pkcs1v15Sign::new::<rsa::sha2::Sha256>(),
+        &digest,
+    )
+    .map_err(|e| e.to_string())
 }
 
 /// RSASSA-PKCS1-v1_5 sign with SHA-1 (legacy SAML `rsa-sha1` only).
-pub fn sign_sha1(key: &rsa::RsaPrivateKey, data: &[u8]) -> Result<Vec<u8>, String> {
+pub fn sign_sha1(key: &rsa::PrivateKey, data: &[u8]) -> Result<Vec<u8>, String> {
     use sha1::Digest as _;
     let digest = sha1::Sha1::digest(data);
     key.sign(rsa::pkcs1v15::Pkcs1v15Sign::new::<sha1::Sha1>(), &digest)
         .map_err(|e| e.to_string())
 }
 
-pub fn verify_sha256(key: &rsa::RsaPublicKey, data: &[u8], signature: &[u8]) -> Result<(), String> {
+pub fn verify_sha256(key: &rsa::PublicKey, data: &[u8], signature: &[u8]) -> Result<(), String> {
     let digest = sha2::Sha256::digest(data);
     key.verify(
-        rsa::pkcs1v15::Pkcs1v15Sign::new::<sha2::Sha256>(),
+        rsa::pkcs1v15::Pkcs1v15Sign::new::<rsa::sha2::Sha256>(),
         &digest,
         signature,
     )
     .map_err(|e| e.to_string())
 }
 
-pub fn verify_sha1(key: &rsa::RsaPublicKey, data: &[u8], signature: &[u8]) -> Result<(), String> {
+pub fn verify_sha1(key: &rsa::PublicKey, data: &[u8], signature: &[u8]) -> Result<(), String> {
     use sha1::Digest as _;
     let digest = sha1::Sha1::digest(data);
     key.verify(
@@ -226,13 +229,13 @@ const TAG_INT: u8 = 0x02;
 const TAG_BITSTRING: u8 = 0x03;
 
 /// RSA public key from a PKCS#1 `RSAPublicKey` DER blob.
-fn rsa_pubkey_from_pkcs1_der(der: &[u8]) -> Result<rsa::RsaPublicKey, String> {
-    rsa::RsaPublicKey::from_pkcs1_der(der).map_err(|e| format!("invalid RSA public key: {e}"))
+fn rsa_pubkey_from_pkcs1_der(der: &[u8]) -> Result<rsa::PublicKey, String> {
+    rsa::PublicKey::from_pkcs1_der(der).map_err(|e| format!("invalid RSA public key: {e}"))
 }
 
 /// RSA public key from SubjectPublicKeyInfo DER (algorithm must be
 /// rsaEncryption 1.2.840.113549.1.1.1).
-fn rsa_pubkey_from_spki_der(der: &[u8]) -> Result<rsa::RsaPublicKey, String> {
+fn rsa_pubkey_from_spki_der(der: &[u8]) -> Result<rsa::PublicKey, String> {
     let mut top = Der { buf: der, pos: 0 };
     let spki = top.expect(TAG_SEQ)?;
     let mut r = Der { buf: spki, pos: 0 };
@@ -252,7 +255,7 @@ fn rsa_pubkey_from_spki_der(der: &[u8]) -> Result<rsa::RsaPublicKey, String> {
 }
 
 /// RSA public key from an X.509 certificate DER blob.
-pub fn rsa_pubkey_from_cert_der(der: &[u8]) -> Result<rsa::RsaPublicKey, String> {
+pub fn rsa_pubkey_from_cert_der(der: &[u8]) -> Result<rsa::PublicKey, String> {
     let mut top = Der { buf: der, pos: 0 };
     let cert = top.expect(TAG_SEQ)?;
     let mut r = Der { buf: cert, pos: 0 };
@@ -293,7 +296,7 @@ pub fn pem_or_b64_to_der(input: &str) -> Result<Vec<u8>, String> {
 
 /// RSA public key from any of: X.509 cert (PEM or bare base64, as SAML
 /// settings carry it), SPKI PEM/DER, PKCS#1 public PEM/DER.
-pub fn rsa_pubkey_from_cert_or_key(input: &str) -> Result<rsa::RsaPublicKey, String> {
+pub fn rsa_pubkey_from_cert_or_key(input: &str) -> Result<rsa::PublicKey, String> {
     let der = pem_or_b64_to_der(input)?;
     rsa_pubkey_from_cert_der(&der)
         .or_else(|_| rsa_pubkey_from_spki_der(&der))
@@ -386,7 +389,7 @@ fn pem_wrap(label: &str, der: &[u8]) -> String {
 /// validity now−1d … now+10y, basicConstraints CA:false,
 /// keyUsage digitalSignature+keyEncipherment.
 pub fn generate_self_signed_cert_pem(
-    key: &rsa::RsaPrivateKey,
+    key: &rsa::PrivateKey,
     common_name: &str,
 ) -> Result<String, String> {
     // sha256WithRSAEncryption 1.2.840.113549.1.1.11 + NULL params.
@@ -434,8 +437,10 @@ pub fn generate_self_signed_cert_pem(
     // Serial: 16 random bytes (positive via der_int_positive).
     let mut serial = [0u8; 16];
     {
-        use rsa::rand_core::RngCore as _;
-        rsa::rand_core::OsRng.fill_bytes(&mut serial);
+        use getrandom::rand_core::TryRng as _;
+        getrandom::SysRng
+            .try_fill_bytes(&mut serial)
+            .map_err(|e| format!("OS RNG failure: {e}"))?;
     }
     let tbs = der_seq(&[
         der_tlv(0xa0, &der_int_positive(&[2])), // version v3
@@ -478,10 +483,14 @@ mod tests {
         assert_eq!(decode_zed_private_key_verifier(&verifier).unwrap(), pem);
 
         // Encrypt like Zed does (OAEP-SHA256 against the public key).
-        let pubkey = rsa::RsaPublicKey::from(&key);
-        let mut rng = rsa::rand_core::OsRng;
+        let pubkey = rsa::PublicKey::from(&key);
+        let mut rng = getrandom::SysRng;
         let ct = pubkey
-            .encrypt(&mut rng, rsa::Oaep::new::<sha2::Sha256>(), b"zed-token-123")
+            .encrypt(
+                &mut rng,
+                rsa::Oaep::<rsa::sha2::Sha256>::new(),
+                b"zed-token-123",
+            )
             .unwrap();
         let token = decrypt_zed_access_token(&b64url_nopad(&ct), &verifier).unwrap();
         assert_eq!(token, "zed-token-123");

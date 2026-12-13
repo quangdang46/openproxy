@@ -1,22 +1,25 @@
 #![forbid(unsafe_code)]
 
 //! OS entropy for `crypto.randomUUID()` / `crypto.randomBytes(n)` ports.
-//! Uses `rsa::rand_core::OsRng` (already a dependency via `rsa/getrandom`;
-//! same source `qoder_cosy` uses) so no new dependency is needed.
+//! Uses `getrandom::SysRng` (same source `qoder_cosy` uses).
 
-use rsa::rand_core::{OsRng, RngCore};
+use getrandom::rand_core::TryRng as _;
 
 /// `crypto.randomBytes(n)`.
 pub fn random_bytes(n: usize) -> Vec<u8> {
     let mut buf = vec![0u8; n];
-    OsRng.fill_bytes(&mut buf);
+    getrandom::SysRng
+        .try_fill_bytes(&mut buf)
+        .expect("OS RNG failure");
     buf
 }
 
 /// RFC 4122 version-4 UUID string, as `crypto.randomUUID()`.
 pub fn random_uuid() -> String {
     let mut b = [0u8; 16];
-    OsRng.fill_bytes(&mut b);
+    getrandom::SysRng
+        .try_fill_bytes(&mut b)
+        .expect("OS RNG failure");
     b[6] = (b[6] & 0x0f) | 0x40;
     b[8] = (b[8] & 0x3f) | 0x80;
     format!(

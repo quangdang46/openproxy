@@ -262,30 +262,29 @@ pub fn mitm_dir(data_dir: &std::path::Path) -> std::path::PathBuf {
 // to a CA cert and per-host leaf certs). No external binary, no Node.
 // ---------------------------------------------------------------------------
 
-/// `rand_core` 0.6 adapter over the OS-seeded `rand` 0.9 thread RNG
+/// `rand_core` 0.10 adapter over the OS-seeded `rand` 0.9 thread RNG
 /// (core's `rsa` has no `getrandom` feature; workspace feature
 /// unification must not be load-bearing for a core-only build).
 struct CoreRng;
 
-impl rsa::rand_core::RngCore for CoreRng {
-    fn next_u32(&mut self) -> u32 {
+impl rsa::rand_core::TryRng for CoreRng {
+    type Error = std::convert::Infallible;
+
+    fn try_next_u32(&mut self) -> Result<u32, Self::Error> {
         use rand::RngCore as _;
-        rand::rng().next_u32()
+        Ok(rand::rng().next_u32())
     }
-    fn next_u64(&mut self) -> u64 {
+    fn try_next_u64(&mut self) -> Result<u64, Self::Error> {
         use rand::RngCore as _;
-        rand::rng().next_u64()
+        Ok(rand::rng().next_u64())
     }
-    fn fill_bytes(&mut self, dest: &mut [u8]) {
+    fn try_fill_bytes(&mut self, dest: &mut [u8]) -> Result<(), Self::Error> {
         use rand::RngCore as _;
         rand::rng().fill_bytes(dest);
-    }
-    fn try_fill_bytes(&mut self, dest: &mut [u8]) -> Result<(), rsa::rand_core::Error> {
-        self.fill_bytes(dest);
         Ok(())
     }
 }
-impl rsa::rand_core::CryptoRng for CoreRng {}
+impl rsa::rand_core::TryCryptoRng for CoreRng {}
 
 fn der_len(out: &mut Vec<u8>, len: usize) {
     if len < 0x80 {
@@ -383,12 +382,12 @@ fn utc_time(epoch_secs: i64) -> String {
     )
 }
 
-fn spki_der(key: &rsa::RsaPrivateKey) -> Vec<u8> {
+fn spki_der(key: &rsa::PrivateKey) -> Vec<u8> {
     use rsa::traits::PublicKeyParts as _;
-    let pubkey = rsa::RsaPublicKey::from(key);
+    let pubkey = rsa::PublicKey::from(key);
     let pkcs1 = der_seq(&[
-        der_int_positive(&pubkey.n().to_bytes_be()),
-        der_int_positive(&pubkey.e().to_bytes_be()),
+        der_int_positive(&pubkey.n().to_be_bytes_trimmed_vartime()),
+        der_int_positive(&pubkey.e().to_be_bytes_trimmed_vartime()),
     ]);
     let mut bits = vec![0u8];
     bits.extend_from_slice(&pkcs1);
@@ -410,11 +409,14 @@ fn extension(oid: &[u8], critical: bool, value_der: &[u8]) -> Vec<u8> {
     der_seq(&parts)
 }
 
-fn sign_tbs(key: &rsa::RsaPrivateKey, tbs: &[u8]) -> Result<Vec<u8>, String> {
+fn sign_tbs(key: &rsa::PrivateKey, tbs: &[u8]) -> Result<Vec<u8>, String> {
     use sha2::Digest as _;
     let digest = sha2::Sha256::digest(tbs);
     let signature = key
-        .sign(rsa::pkcs1v15::Pkcs1v15Sign::new::<sha2::Sha256>(), &digest)
+        .sign(
+            rsa::pkcs1v15::Pkcs1v15Sign::new::<rsa::sha2::Sha256>(),
+            &digest,
+        )
         .map_err(|e| format!("certificate signing failed: {e}"))?;
     let mut bits = vec![0u8];
     bits.extend_from_slice(&signature);
@@ -424,15 +426,15 @@ fn sign_tbs(key: &rsa::RsaPrivateKey, tbs: &[u8]) -> Result<Vec<u8>, String> {
 fn build_cert(
     subject_der: &[u8],
     issuer_der: &[u8],
-    subject_key: &rsa::RsaPrivateKey,
-    issuer_key: &rsa::RsaPrivateKey,
+    subject_key: &rsa::PrivateKey,
+    issuer_key: &rsa::PrivateKey,
     not_before: i64,
     not_after: i64,
     extensions: Vec<Vec<u8>>,
 ) -> Result<Vec<u8>, String> {
     let mut serial = [0u8; 16];
     {
-        use rsa::rand_core::RngCore as _;
+        use rsa::rand_core::Rng as _;
         CoreRng.fill_bytes(&mut serial);
     }
     let validity = der_seq(&[
@@ -592,17 +594,17 @@ pub fn cert_sha256_fingerprint(cert_pem: &str) -> Option<String> {
     )
 }
 
-fn parse_private_key_pem(pem: &str) -> Result<rsa::RsaPrivateKey, String> {
+fn parse_private_key_pem(pem: &str) -> Result<rsa::PrivateKey, String> {
     use rsa::pkcs1::DecodeRsaPrivateKey as _;
-    rsa::RsaPrivateKey::from_pkcs1_pem(pem)
+    rsa::PrivateKey::from_pkcs1_pem(pem)
         .or_else(|_| {
             use rsa::pkcs8::DecodePrivateKey as _;
-            rsa::RsaPrivateKey::from_pkcs8_pem(pem)
+            rsa::PrivateKey::from_pkcs8_pem(pem)
         })
         .map_err(|e| format!("Invalid RSA private key: {e}"))
 }
 
-fn private_key_pkcs8_pem(key: &rsa::RsaPrivateKey) -> Result<String, String> {
+fn private_key_pkcs8_pem(key: &rsa::PrivateKey) -> Result<String, String> {
     use rsa::pkcs1::EncodeRsaPrivateKey as _;
     let pkcs1 = key
         .to_pkcs1_der()
@@ -629,7 +631,7 @@ fn now_epoch() -> i64 {
 /// CN=9Router MITM Root CA, O=9Router, C=US, 10y, CA:TRUE +
 /// keyCertSign/cRLSign (oracle `rootCA.js:34` shape).
 pub fn generate_root_ca_pem() -> Result<(String, String), String> {
-    let key = rsa::RsaPrivateKey::new(&mut CoreRng, 2048)
+    let key = rsa::PrivateKey::new(&mut CoreRng, 2048)
         .map_err(|e| format!("RSA key generation failed: {e}"))?;
     // C=US is PrintableString (0x13); CN/O UTF8String (0x0c).
     let name = der_name(&[
@@ -679,7 +681,7 @@ pub fn generate_leaf_cert_pem(
     let ca_key = parse_private_key_pem(ca_key_pem)?;
     let issuer = cert_subject_der(ca_cert_pem)
         .ok_or_else(|| "cannot parse CA certificate subject".to_string())?;
-    let key = rsa::RsaPrivateKey::new(&mut CoreRng, 2048)
+    let key = rsa::PrivateKey::new(&mut CoreRng, 2048)
         .map_err(|e| format!("RSA key generation failed: {e}"))?;
     let subject = der_name(&[(OID_CN, &host, 0x0c)]);
     // subjectAltName: SEQUENCE { [2] IA5String host }
@@ -910,7 +912,7 @@ mod mitm_lifecycle_tests {
         assert!(generate_leaf_cert_pem("bad host!", &ca_cert, &ca_key).is_err());
         // Signature verifies against the CA public key.
         let ca_priv = parse_private_key_pem(&ca_key).unwrap();
-        let ca_pub = rsa::RsaPublicKey::from(&ca_priv);
+        let ca_pub = rsa::PublicKey::from(&ca_priv);
         let children = tbs_children(&leaf_der).unwrap();
         let _ = children;
         let (_t, cert_content, _) = der_read(&leaf_der, 0).unwrap();
@@ -922,7 +924,7 @@ mod mitm_lifecycle_tests {
         use sha2::Digest as _;
         ca_pub
             .verify(
-                rsa::pkcs1v15::Pkcs1v15Sign::new::<sha2::Sha256>(),
+                rsa::pkcs1v15::Pkcs1v15Sign::new::<rsa::sha2::Sha256>(),
                 &sha2::Sha256::digest(tbs),
                 sig,
             )

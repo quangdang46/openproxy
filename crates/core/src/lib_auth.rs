@@ -1308,9 +1308,9 @@ pub fn verify_oidc_id_token_with_jwks(
     if n.len() > 1024 || e.len() > 8 || n.is_empty() || e.is_empty() {
         return Err("Invalid RSA JWK: key size out of bounds".to_string());
     }
-    let pubkey = rsa::RsaPublicKey::new(
-        rsa::BigUint::from_bytes_be(&n),
-        rsa::BigUint::from_bytes_be(&e),
+    let pubkey = rsa::PublicKey::new(
+        rsa::BoxedUint::from_be_slice_vartime(&n),
+        rsa::BoxedUint::from_be_slice_vartime(&e),
     )
     .map_err(|e| e.to_string())?;
     let signing_input = format!("{}.{}", parts[0], parts[1]);
@@ -1321,7 +1321,7 @@ pub fn verify_oidc_id_token_with_jwks(
         let hashed = sha2::Sha256::digest(signing_input.as_bytes());
         pubkey
             .verify(
-                rsa::pkcs1v15::Pkcs1v15Sign::new::<sha2::Sha256>(),
+                rsa::pkcs1v15::Pkcs1v15Sign::new::<rsa::sha2::Sha256>(),
                 &hashed,
                 &signature,
             )

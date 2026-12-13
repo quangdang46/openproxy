@@ -522,16 +522,16 @@ async fn oidc_callback_es256_ps256_hs256_and_confusion() {
         let payload = claims(issuer);
         let input = signing_input(&header, &payload);
         let digest = sha2::Sha256::digest(input.as_bytes());
-        let mut rng = rsa::rand_core::OsRng;
+        let mut rng = getrandom::SysRng;
         let sig = rsa_key
-            .sign_with_rng(&mut rng, rsa::Pss::new::<sha2::Sha256>(), &digest)
+            .sign_with_rng(&mut rng, rsa::Pss::<rsa::sha2::Sha256>::new(), &digest)
             .unwrap();
-        let pubkey = rsa::RsaPublicKey::from(&rsa_key);
+        let pubkey = rsa::PublicKey::from(&rsa_key);
         (
             format!("{input}.{}", b64url(&sig)),
             json!({"keys": [{"kty": "RSA", "kid": "rsa1", "use": "sig",
-                             "n": b64url(&pubkey.n().to_bytes_be()),
-                             "e": b64url(&pubkey.e().to_bytes_be())}]}),
+                             "n": b64url(&pubkey.n().to_be_bytes_trimmed_vartime()),
+                             "e": b64url(&pubkey.e().to_be_bytes_trimmed_vartime())}]}),
         )
     })
     .await;
@@ -558,12 +558,12 @@ async fn oidc_callback_es256_ps256_hs256_and_confusion() {
         let payload = claims(issuer);
         let input = signing_input(&header, &payload);
         let sig = hmac_sha256(b"test-secret", input.as_bytes());
-        let pubkey = rsa::RsaPublicKey::from(&rsa_key);
+        let pubkey = rsa::PublicKey::from(&rsa_key);
         (
             format!("{input}.{}", b64url(&sig)),
             json!({"keys": [{"kty": "RSA", "kid": "rsa1", "use": "sig",
-                             "n": b64url(&pubkey.n().to_bytes_be()),
-                             "e": b64url(&pubkey.e().to_bytes_be())}]}),
+                             "n": b64url(&pubkey.n().to_be_bytes_trimmed_vartime()),
+                             "e": b64url(&pubkey.e().to_be_bytes_trimmed_vartime())}]}),
         )
     })
     .await;
@@ -616,7 +616,7 @@ async fn saml_acs_encrypted_assertion() {
     let sp_cert =
         openproxy_auth::rsa_keys::generate_self_signed_cert_pem(&sp_key, "openproxy-saml-sp")
             .unwrap();
-    let sp_pub = rsa::RsaPublicKey::from(&sp_key);
+    let sp_pub = rsa::PublicKey::from(&sp_key);
 
     let t = test_app("saml-encrypted");
     t.store

@@ -24,11 +24,11 @@ unicode-normalization = "0.1"
 base64 = "0.22"
 openproxy-db = { path = "../db" }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "socks"] }
-rsa = "0.9"
+rsa = { version = "0.10", default-features = false, features = ["std", "encoding", "pkcs1v15"] }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["rt", "macros", "time"] }
-rand_core = "0.6"
+getrandom = { version = "0.4", features = ["sys_rng"] }
 
 [lints.clippy]
 all = { level = "warn", priority = -1 }

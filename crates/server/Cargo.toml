@@ -35,11 +35,12 @@ rusqlite = { version = "0.41", features = ["bundled"] }
 sha2 = "0.10"
 base64 = "0.22"
 md-5 = "0.10"
-rsa = { version = "0.9", features = ["getrandom"] }
+rsa = { version = "0.10", default-features = false, features = ["std", "encoding", "getrandom", "pkcs1v15"] }
 
 [dev-dependencies]
 tower = { version = "0.5", features = ["util"] }
 openproxy-auth = { path = "../auth", features = ["test-fixtures"] }
-rsa = { version = "0.9", features = ["getrandom"] }
+rsa = { version = "0.10", default-features = false, features = ["std", "encoding", "getrandom", "pkcs1v15"] }
+getrandom = { version = "0.4", features = ["sys_rng"] }
 sha2 = "0.10"
 base64 = "0.22"

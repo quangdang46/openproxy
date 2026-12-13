@@ -205,7 +205,7 @@ fn free_port() -> u16 {
         .port()
 }
 
-fn sign_jwt(key: &rsa::RsaPrivateKey, claims: Value, kid: &str) -> String {
+fn sign_jwt(key: &rsa::PrivateKey, claims: Value, kid: &str) -> String {
     use sha2::Digest as _;
     let header = b64url(
         json!({"alg": "RS256", "kid": kid, "typ": "JWT"})
@@ -216,7 +216,10 @@ fn sign_jwt(key: &rsa::RsaPrivateKey, claims: Value, kid: &str) -> String {
     let input = format!("{header}.{payload}");
     let digest = sha2::Sha256::digest(input.as_bytes());
     let sig = key
-        .sign(rsa::pkcs1v15::Pkcs1v15Sign::new::<sha2::Sha256>(), &digest)
+        .sign(
+            rsa::pkcs1v15::Pkcs1v15Sign::new::<rsa::sha2::Sha256>(),
+            &digest,
+        )
         .unwrap();
     format!("{input}.{}", b64url(&sig))
 }
@@ -225,12 +228,12 @@ fn sign_jwt(key: &rsa::RsaPrivateKey, claims: Value, kid: &str) -> String {
 async fn oidc_callback_verifies_jwks_and_mints_session() {
     let _guard = serial().lock().await;
     let key = openproxy_auth::rsa_keys::generate_rsa2048().unwrap();
-    let pubkey = rsa::RsaPublicKey::from(&key);
+    let pubkey = rsa::PublicKey::from(&key);
     use rsa::traits::PublicKeyParts as _;
     let jwks = json!({"keys": [{
         "kty": "RSA", "kid": "test-key-1", "use": "sig", "alg": "RS256",
-        "n": b64url(&pubkey.n().to_bytes_be()),
-        "e": b64url(&pubkey.e().to_bytes_be()),
+        "n": b64url(&pubkey.n().to_be_bytes_trimmed_vartime()),
+        "e": b64url(&pubkey.e().to_be_bytes_trimmed_vartime()),
     }]});
     // Discovery/token/JWKS need the mock base URL first; bind via a
     // two-step: start with placeholder, then rebuild routes is not
@@ -870,12 +873,12 @@ async fn zed_authorize_proxy_callback_decrypts_and_persists() {
         .decode(&public_b64)
         .unwrap();
     use rsa::pkcs1::DecodeRsaPublicKey as _;
-    let pubkey = rsa::RsaPublicKey::from_pkcs1_der(&public_der).unwrap();
-    let mut rng = rsa::rand_core::OsRng;
+    let pubkey = rsa::PublicKey::from_pkcs1_der(&public_der).unwrap();
+    let mut rng = getrandom::SysRng;
     let ciphertext = pubkey
         .encrypt(
             &mut rng,
-            rsa::Oaep::new::<sha2::Sha256>(),
+            rsa::Oaep::<rsa::sha2::Sha256>::new(),
             b"zed-access-token",
         )
         .unwrap();

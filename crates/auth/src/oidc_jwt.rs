@@ -11,7 +11,7 @@
 //! - `PS256` / `PS384` / `PS512` — RSASSA-PSS, MGF1 with the same hash,
 //!   salt length = hash length (RFC 7518 §3.5)
 //! - `ES256` — ECDSA P-256 + SHA-256 (JWK `kty=EC`, `crv=P-256`);
-//!   implemented over `rsa::BigUint` because no `p256`/`ecdsa` crate is
+//!   implemented over `num_bigint::BigUint` because no `p256`/`ecdsa` crate is
 //!   in the offline registry. Verification inputs are all public, so
 //!   the non-constant-time affine arithmetic leaks nothing secret.
 //! - `ES384` — ECDSA P-384 + SHA-384 (JWK `kty=EC`, `crv=P-384`,
@@ -48,7 +48,7 @@
 //! equal the client id, `nonce` exact match, `exp`/`nbf` checked when
 //! present (matching `jose` defaults: no clock tolerance).
 
-use rsa::BigUint;
+use num_bigint::BigUint;
 use serde_json::Value;
 use sha2::Digest as _;
 
@@ -204,7 +204,7 @@ fn ec_mul(k: &BigUint, point: &EcPoint, p: &BigUint) -> EcPoint {
     let mut result: EcPoint = None;
     let mut addend = point.clone();
     let bytes = k.to_bytes_be();
-    let bits = k.bits();
+    let bits = k.bits() as usize;
     for i in 0..bits {
         let byte = bytes[bytes.len() - 1 - i / 8];
         if (byte >> (i % 8)) & 1 == 1 {
@@ -456,31 +456,33 @@ fn verify_with_jwk(
             if n.is_empty() || n.len() > 1024 || e.is_empty() || e.len() > 8 {
                 return Err("invalid RSA JWK: key size out of bounds".into());
             }
-            let pubkey =
-                rsa::RsaPublicKey::new(BigUint::from_bytes_be(&n), BigUint::from_bytes_be(&e))
-                    .map_err(|e| format!("invalid RSA JWK: {e}"))?;
+            let pubkey = rsa::PublicKey::new(
+                rsa::BoxedUint::from_be_slice_vartime(&n),
+                rsa::BoxedUint::from_be_slice_vartime(&e),
+            )
+            .map_err(|e| format!("invalid RSA JWK: {e}"))?;
             let digest = hash_for_alg(alg, signing_input);
             let result = match alg {
                 "RS256" => pubkey.verify(
-                    rsa::pkcs1v15::Pkcs1v15Sign::new::<sha2::Sha256>(),
+                    rsa::pkcs1v15::Pkcs1v15Sign::new::<rsa::sha2::Sha256>(),
                     &digest,
                     signature,
                 ),
                 "RS384" => pubkey.verify(
-                    rsa::pkcs1v15::Pkcs1v15Sign::new::<sha2::Sha384>(),
+                    rsa::pkcs1v15::Pkcs1v15Sign::new::<rsa::sha2::Sha384>(),
                     &digest,
                     signature,
                 ),
                 "RS512" => pubkey.verify(
-                    rsa::pkcs1v15::Pkcs1v15Sign::new::<sha2::Sha512>(),
+                    rsa::pkcs1v15::Pkcs1v15Sign::new::<rsa::sha2::Sha512>(),
                     &digest,
                     signature,
                 ),
                 // PSS salt length = hash length (RFC 7518 §3.5); the
                 // `rsa` verifier checks the encoded salt length matches.
-                "PS256" => pubkey.verify(rsa::Pss::new::<sha2::Sha256>(), &digest, signature),
-                "PS384" => pubkey.verify(rsa::Pss::new::<sha2::Sha384>(), &digest, signature),
-                _ => pubkey.verify(rsa::Pss::new::<sha2::Sha512>(), &digest, signature),
+                "PS256" => pubkey.verify(rsa::Pss::<rsa::sha2::Sha256>::new(), &digest, signature),
+                "PS384" => pubkey.verify(rsa::Pss::<rsa::sha2::Sha384>::new(), &digest, signature),
+                _ => pubkey.verify(rsa::Pss::<rsa::sha2::Sha512>::new(), &digest, signature),
             };
             result.map_err(|_| format!("{alg} signature verification failed"))
         }
@@ -1333,10 +1335,10 @@ mod tests {
         // though the HMAC itself is "correct" for that key material.
         let rsa_key = crate::rsa_keys::generate_rsa2048().unwrap();
         use rsa::traits::PublicKeyParts as _;
-        let pubkey = rsa::RsaPublicKey::from(&rsa_key);
-        let n_b64 = b64url(&pubkey.n().to_bytes_be());
+        let pubkey = rsa::PublicKey::from(&rsa_key);
+        let n_b64 = b64url(&pubkey.n().to_be_bytes_trimmed_vartime());
         let jwks = json!({"keys": [{
-            "kty": "RSA", "kid": "rsa1", "n": n_b64, "e": b64url(&pubkey.e().to_bytes_be())
+            "kty": "RSA", "kid": "rsa1", "n": n_b64, "e": b64url(&pubkey.e().to_be_bytes_trimmed_vartime())
         }]});
         let header = json!({"alg": "HS256", "kid": "rsa1"});
         let input = format!(
@@ -1344,7 +1346,11 @@ mod tests {
             b64url(header.to_string().as_bytes()),
             b64url(payload.to_string().as_bytes())
         );
-        let sig = hmac("HS256", &pubkey.n().to_bytes_be(), input.as_bytes());
+        let sig = hmac(
+            "HS256",
+            &pubkey.n().to_be_bytes_trimmed_vartime(),
+            input.as_bytes(),
+        );
         let confused = format!("{input}.{}", b64url(&sig));
         let err = verify_oidc_id_token(
             &jwks,

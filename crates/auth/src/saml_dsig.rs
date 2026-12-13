@@ -687,7 +687,7 @@ fn digest_bytes(alg: &str, data: &[u8]) -> Result<Vec<u8>, String> {
 
 fn verify_signature_bytes(
     alg: &str,
-    key: &rsa::RsaPublicKey,
+    key: &rsa::PublicKey,
     data: &[u8],
     signature: &[u8],
 ) -> Result<(), String> {
@@ -699,7 +699,7 @@ fn verify_signature_bytes(
         "http://www.w3.org/2001/04/xmldsig-more#rsa-sha384" => {
             let digest = sha2::Sha384::digest(data);
             key.verify(
-                rsa::pkcs1v15::Pkcs1v15Sign::new::<sha2::Sha384>(),
+                rsa::pkcs1v15::Pkcs1v15Sign::new::<rsa::sha2::Sha384>(),
                 &digest,
                 signature,
             )
@@ -708,7 +708,7 @@ fn verify_signature_bytes(
         "http://www.w3.org/2001/04/xmldsig-more#rsa-sha512" => {
             let digest = sha2::Sha512::digest(data);
             key.verify(
-                rsa::pkcs1v15::Pkcs1v15Sign::new::<sha2::Sha512>(),
+                rsa::pkcs1v15::Pkcs1v15Sign::new::<rsa::sha2::Sha512>(),
                 &digest,
                 signature,
             )
@@ -738,7 +738,7 @@ fn ancestor_scope(ancestors: &[&XmlNode]) -> Vec<(String, String)> {
 fn verify_enveloped_signature(
     signed: &XmlNode,
     ancestors: &[&XmlNode],
-    idp_key: &rsa::RsaPublicKey,
+    idp_key: &rsa::PublicKey,
 ) -> Result<(), String> {
     use rsa::traits::PublicKeyParts as _;
     let signature = signed
@@ -1160,7 +1160,7 @@ fn mgf_name(uri: &str) -> Option<&'static str> {
 }
 
 fn oaep_decrypt(
-    key: &rsa::RsaPrivateKey,
+    key: &rsa::PrivateKey,
     digest: &str,
     mgf: &str,
     label: Option<&str>,
@@ -1170,22 +1170,22 @@ fn oaep_decrypt(
         ($d:ty, $m:ty) => {
             match label {
                 Some(l) => key.decrypt(
-                    rsa::Oaep::new_with_mgf_hash_and_label::<$d, $m, _>(l),
+                    rsa::Oaep::<$d, $m>::new_with_mgf_hash_and_label(l.as_bytes().to_vec()),
                     ciphertext,
                 ),
-                None => key.decrypt(rsa::Oaep::new_with_mgf_hash::<$d, $m>(), ciphertext),
+                None => key.decrypt(rsa::Oaep::<$d, $m>::new_with_mgf_hash(), ciphertext),
             }
         };
     }
     let result = match (digest, mgf) {
         ("sha1", "sha1") => try_oaep!(sha1::Sha1, sha1::Sha1),
-        ("sha1", "sha256") => try_oaep!(sha1::Sha1, sha2::Sha256),
-        ("sha256", "sha1") => try_oaep!(sha2::Sha256, sha1::Sha1),
-        ("sha256", "sha256") => try_oaep!(sha2::Sha256, sha2::Sha256),
-        ("sha384", "sha1") => try_oaep!(sha2::Sha384, sha1::Sha1),
-        ("sha384", "sha384") => try_oaep!(sha2::Sha384, sha2::Sha384),
-        ("sha512", "sha1") => try_oaep!(sha2::Sha512, sha1::Sha1),
-        ("sha512", "sha512") => try_oaep!(sha2::Sha512, sha2::Sha512),
+        ("sha1", "sha256") => try_oaep!(sha1::Sha1, rsa::sha2::Sha256),
+        ("sha256", "sha1") => try_oaep!(rsa::sha2::Sha256, sha1::Sha1),
+        ("sha256", "sha256") => try_oaep!(rsa::sha2::Sha256, rsa::sha2::Sha256),
+        ("sha384", "sha1") => try_oaep!(rsa::sha2::Sha384, sha1::Sha1),
+        ("sha384", "sha384") => try_oaep!(rsa::sha2::Sha384, rsa::sha2::Sha384),
+        ("sha512", "sha1") => try_oaep!(rsa::sha2::Sha512, sha1::Sha1),
+        ("sha512", "sha512") => try_oaep!(rsa::sha2::Sha512, rsa::sha2::Sha512),
         _ => {
             return Err(format!(
                 "unsupported OAEP digest/MGF combination {digest}/{mgf}"
@@ -1203,7 +1203,7 @@ fn oaep_decrypt(
 fn decrypt_session_key(
     encrypted_data: &XmlNode,
     wrapper: &XmlNode,
-    sp_key: &rsa::RsaPrivateKey,
+    sp_key: &rsa::PrivateKey,
 ) -> Result<Vec<u8>, String> {
     let encrypted_key = find_descendant_any_ns(encrypted_data, "EncryptedKey")
         .or_else(|| {
@@ -1564,7 +1564,7 @@ fn profile_from_assertion(
 pub fn sign_saml_response_for_test(
     assertion_xml_unsigned: &str,
     response_attrs: &str,
-    key: &rsa::RsaPrivateKey,
+    key: &rsa::PrivateKey,
     cert_pem: &str,
 ) -> Result<String, String> {
     // Sign the assertion subtree standalone, then wrap in Response.
@@ -1624,7 +1624,7 @@ pub fn sign_saml_response_for_test(
 #[cfg(any(test, feature = "test-fixtures"))]
 pub fn encrypt_saml_assertion_for_test(
     assertion_xml: &str,
-    sp_public_key: &rsa::RsaPublicKey,
+    sp_public_key: &rsa::PublicKey,
     variant: &str,
 ) -> Result<String, String> {
     encrypt_saml_element_for_test(assertion_xml, sp_public_key, variant, "EncryptedAssertion")
@@ -1636,7 +1636,7 @@ pub fn encrypt_saml_assertion_for_test(
 #[cfg(any(test, feature = "test-fixtures"))]
 pub fn encrypt_saml_name_id_for_test(
     name_id_xml: &str,
-    sp_public_key: &rsa::RsaPublicKey,
+    sp_public_key: &rsa::PublicKey,
     variant: &str,
 ) -> Result<String, String> {
     encrypt_saml_element_for_test(name_id_xml, sp_public_key, variant, "EncryptedID")
@@ -1645,7 +1645,7 @@ pub fn encrypt_saml_name_id_for_test(
 #[cfg(any(test, feature = "test-fixtures"))]
 fn encrypt_saml_element_for_test(
     assertion_xml: &str,
-    sp_public_key: &rsa::RsaPublicKey,
+    sp_public_key: &rsa::PublicKey,
     variant: &str,
     wrapper: &str,
 ) -> Result<String, String> {
@@ -1653,7 +1653,7 @@ fn encrypt_saml_element_for_test(
     let variant = variant.strip_suffix("+sibling-key").unwrap_or(variant);
     use base64::Engine as _;
     let b64 = |b: &[u8]| base64::engine::general_purpose::STANDARD.encode(b);
-    let mut rng = rsa::rand_core::OsRng;
+    let mut rng = getrandom::SysRng;
     let (data_alg, key_transport_xml, cipher_value) = match variant {
         "aes256-cbc+rsa-oaep-sha256"
         | "aes128-cbc+rsa-1_5"
@@ -1716,7 +1716,7 @@ fn encrypt_saml_element_for_test(
                     sp_public_key
                         .encrypt(
                             &mut rng,
-                            rsa::Oaep::new_with_mgf_hash::<sha2::Sha256, sha1::Sha1>(),
+                            rsa::Oaep::<rsa::sha2::Sha256, sha1::Sha1>::new_with_mgf_hash(),
                             &session_key,
                         )
                         .map_err(|e| e.to_string())?,
@@ -1750,7 +1750,7 @@ fn encrypt_saml_element_for_test(
             let mut out = iv.to_vec();
             out.extend_from_slice(&ct);
             let encrypted_key = sp_public_key
-                .encrypt(&mut rng, rsa::Oaep::new::<sha1::Sha1>(), &session_key)
+                .encrypt(&mut rng, rsa::Oaep::<sha1::Sha1>::new(), &session_key)
                 .map_err(|e| e.to_string())?;
             (
                 "http://www.w3.org/2009/xmlenc11#aes256-gcm",
@@ -1823,7 +1823,7 @@ fn insert_after_issuer(assertion_xml: &str, signature_xml: &str) -> String {
 mod tests {
     use super::*;
 
-    fn test_idp() -> (rsa::RsaPrivateKey, String) {
+    fn test_idp() -> (rsa::PrivateKey, String) {
         let key = rsa_keys::generate_rsa2048().unwrap();
         let cert = rsa_keys::generate_self_signed_cert_pem(&key, "test-idp").unwrap();
         (key, cert)
@@ -1919,7 +1919,7 @@ mod tests {
         let (idp_key, idp_cert) = test_idp();
         let sp_key = rsa_keys::generate_rsa2048().unwrap();
         let sp_pem = rsa_keys::private_key_pkcs1_pem(&sp_key).unwrap();
-        let sp_pub = rsa::RsaPublicKey::from(&sp_key);
+        let sp_pub = rsa::PublicKey::from(&sp_key);
         // Sign first (IdPs sign, then encrypt), extract the assertion.
         let signed = sign_saml_response_for_test(
             &assertion("2026-12-12T03:05:00Z"),
@@ -1972,7 +1972,7 @@ mod tests {
         let (_idp_key, idp_cert) = test_idp();
         let sp_key = rsa_keys::generate_rsa2048().unwrap();
         let sp_pem = rsa_keys::private_key_pkcs1_pem(&sp_key).unwrap();
-        let sp_pub = rsa::RsaPublicKey::from(&sp_key);
+        let sp_pub = rsa::PublicKey::from(&sp_key);
         let encrypted = encrypt_saml_assertion_for_test(
             &assertion("2026-12-12T03:05:00Z"),
             &sp_pub,
@@ -2001,7 +2001,7 @@ mod tests {
     fn encrypted_name_id_decrypts_all_variants() {
         let sp_key = rsa_keys::generate_rsa2048().unwrap();
         let sp_pem = rsa_keys::private_key_pkcs1_pem(&sp_key).unwrap();
-        let sp_pub = rsa::RsaPublicKey::from(&sp_key);
+        let sp_pub = rsa::PublicKey::from(&sp_key);
         for variant in [
             // 3DES + RSA-OAEP and 3DES + RSA-1.5 (task scope), the
             // latter with the EncryptedKey as a sibling element.
@@ -2057,7 +2057,7 @@ mod tests {
         let (idp_key, idp_cert) = test_idp();
         let sp_key = rsa_keys::generate_rsa2048().unwrap();
         let sp_pem = rsa_keys::private_key_pkcs1_pem(&sp_key).unwrap();
-        let sp_pub = rsa::RsaPublicKey::from(&sp_key);
+        let sp_pub = rsa::PublicKey::from(&sp_key);
         let now = parse_xs_datetime("2026-12-12T03:01:00Z").unwrap();
         let plain_name_id = "<saml:NameID Format=\"urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress\">user@example.com</saml:NameID>";
         for (variant, wrapper) in [

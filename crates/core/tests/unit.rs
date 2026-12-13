@@ -5618,11 +5618,11 @@ mod lib_auth_oidc_saml_io {
         assert_eq!(err, "bad code");
     }
 
-    fn make_token(priv_key: &rsa::RsaPrivateKey, claims: Value, kid: &str) -> (String, Value) {
+    fn make_token(priv_key: &rsa::PrivateKey, claims: Value, kid: &str) -> (String, Value) {
         use rsa::pkcs1v15::Pkcs1v15Sign;
         use rsa::traits::PublicKeyParts;
         use sha2::Digest;
-        let pub_key = rsa::RsaPublicKey::from(priv_key);
+        let pub_key = rsa::PublicKey::from(priv_key);
         let header = b64url(
             json!({"alg": "RS256", "kid": kid, "typ": "JWT"})
                 .to_string()
@@ -5632,20 +5632,20 @@ mod lib_auth_oidc_saml_io {
         let signing_input = format!("{header}.{payload}");
         let digest = sha2::Sha256::digest(signing_input.as_bytes());
         let sig = priv_key
-            .sign(Pkcs1v15Sign::new::<sha2::Sha256>(), &digest)
+            .sign(Pkcs1v15Sign::new::<rsa::sha2::Sha256>(), &digest)
             .unwrap();
         let jwks = json!({"keys": [{
             "kty": "RSA", "kid": kid,
-            "n": b64url(&pub_key.n().to_bytes_be()),
-            "e": b64url(&pub_key.e().to_bytes_be()),
+            "n": b64url(&pub_key.n().to_be_bytes_trimmed_vartime()),
+            "e": b64url(&pub_key.e().to_be_bytes_trimmed_vartime()),
         }]});
         (format!("{signing_input}.{}", b64url(&sig)), jwks)
     }
 
     #[test]
     fn verify_oidc_id_token_rs256_round_trip() {
-        let mut rng = rand_core::OsRng;
-        let priv_key = rsa::RsaPrivateKey::new(&mut rng, 2048).unwrap();
+        let mut rng = getrandom::SysRng;
+        let priv_key = rsa::PrivateKey::new(&mut rng, 2048).unwrap();
         let exp = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()

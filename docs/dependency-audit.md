@@ -240,7 +240,7 @@ HTTP/3 later does not inherit known DoS/panic bugs.
   (4 range bumps + `pnpm.overrides`), `web/pnpm-lock.yaml`
   (511 lines), this doc. No source, manifest (Rust), or CI changes.
 
-## Round 15 major-upgrade evaluation — 2026-12-13 (scratch only, NOT applied)
+## Round 15 major upgrades — 2026-12-13 (evaluated in scratch, then APPLIED and verified)
 
 Evaluated in a scratch copy (`/tmp/op-r15b`, since wiped by a VM
 restart; web build rerun from `~/.cache/op-r15b-home/web` because

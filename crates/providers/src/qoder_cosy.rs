@@ -5,8 +5,8 @@ use aes::cipher::{BlockEncrypt, KeyInit, generic_array::GenericArray};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as B64;
 use rsa::pkcs8::DecodePublicKey;
-use rsa::rand_core::{CryptoRng, OsRng, RngCore};
-use rsa::{Pkcs1v15Encrypt, RsaPublicKey};
+use rsa::rand_core::{TryCryptoRng, TryRng};
+use rsa::{Pkcs1v15Encrypt, PublicKey};
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 
@@ -855,45 +855,48 @@ fn uuid_v4_from_bytes(b: &mut [u8; 16]) -> String {
 
 fn os_uuid_v4() -> String {
     let mut b = [0u8; 16];
-    OsRng.fill_bytes(&mut b);
+    getrandom::SysRng
+        .try_fill_bytes(&mut b)
+        .expect("OS RNG failure");
     uuid_v4_from_bytes(&mut b)
 }
 
-/// `RngCore` over an injected byte pool; falls back to `OsRng` when the pool
+/// `TryRng` over an injected byte pool; falls back to `SysRng` when the pool
 /// is exhausted so padding generation can never stall on zeros.
 struct PoolRng {
     pool: Vec<u8>,
     pos: usize,
 }
 
-impl RngCore for PoolRng {
-    fn next_u32(&mut self) -> u32 {
+impl TryRng for PoolRng {
+    type Error = std::convert::Infallible;
+
+    fn try_next_u32(&mut self) -> Result<u32, Self::Error> {
         let mut b = [0u8; 4];
-        self.fill_bytes(&mut b);
-        u32::from_le_bytes(b)
+        self.try_fill_bytes(&mut b)?;
+        Ok(u32::from_le_bytes(b))
     }
-    fn next_u64(&mut self) -> u64 {
+    fn try_next_u64(&mut self) -> Result<u64, Self::Error> {
         let mut b = [0u8; 8];
-        self.fill_bytes(&mut b);
-        u64::from_le_bytes(b)
+        self.try_fill_bytes(&mut b)?;
+        Ok(u64::from_le_bytes(b))
     }
-    fn fill_bytes(&mut self, dst: &mut [u8]) {
+    fn try_fill_bytes(&mut self, dst: &mut [u8]) -> Result<(), Self::Error> {
         for b in dst.iter_mut() {
             if self.pos < self.pool.len() {
                 *b = self.pool[self.pos];
                 self.pos += 1;
             } else {
-                OsRng.fill_bytes(core::slice::from_mut(b));
+                getrandom::SysRng
+                    .try_fill_bytes(core::slice::from_mut(b))
+                    .expect("OS RNG failure");
             }
         }
-    }
-    fn try_fill_bytes(&mut self, dst: &mut [u8]) -> Result<(), rsa::rand_core::Error> {
-        self.fill_bytes(dst);
         Ok(())
     }
 }
 
-impl CryptoRng for PoolRng {}
+impl TryCryptoRng for PoolRng {}
 
 // ---- crypto ------------------------------------------------------------------
 
@@ -940,7 +943,7 @@ fn aes_encrypt_cbc_base64(plaintext: &[u8], key_str: &str) -> Result<String, Str
 }
 
 fn rsa_encrypt_base64(data: &[u8], mut rng: PoolRng) -> Result<String, String> {
-    let key = RsaPublicKey::from_public_key_pem(QODER_RSA_PUBLIC_KEY)
+    let key = PublicKey::from_public_key_pem(QODER_RSA_PUBLIC_KEY)
         .map_err(|e| format!("cosy: RSA public key failed to parse: {e}"))?;
     let ct = key
         .encrypt(&mut rng, Pkcs1v15Encrypt, data)

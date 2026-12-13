@@ -23,11 +23,13 @@ base64 = "0.22"
 url = "2"
 sha2 = "0.10"
 chrono = { version = "0.4", default-features = false, features = ["std", "alloc", "clock"] }
-x25519-dalek = { version = "2", features = ["static_secrets"] }
+x25519-dalek = { version = "3", features = ["static_secrets"] }
 aes-gcm = "0.10"
 aes = "0.8"
 bcrypt = "0.19.3"
-rsa = { version = "0.9", features = ["getrandom"] }
+rsa = { version = "0.10", default-features = false, features = ["std", "encoding", "getrandom", "pkcs1v15", "sha1"] }
+getrandom = { version = "0.4", features = ["sys_rng"] }
+num-bigint = "0.4"
 # ES384 (P-384/SHA-384) + EdDSA (Ed25519) JWS verification; already in
 # the workspace lockfile/cache via rustls, so this builds offline.
 ring = "0.17"
@@ -38,13 +40,13 @@ p521 = { version = "0.14", default-features = false, features = ["ecdsa"] }
 # has no Ed448. RustCrypto pure-Rust (the `ed448` crate alone is
 # types-only; this provides the verifier). Minimal features.
 ed448-goldilocks = { version = "0.14.0-pre.15", default-features = false, features = ["signing"] }
-sha1 = { version = "0.10", features = ["oid"] }
+sha1 = { version = "0.11", features = ["oid"] }
 openproxy-core = { path = "../core" }
 openproxy-db = { path = "../db" }
 
 [dev-dependencies]
 base64 = "0.22"
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip", "unbounded_depth"] }
-rsa = { version = "0.9", features = ["getrandom"] }
+rsa = { version = "0.10", default-features = false, features = ["std", "encoding", "getrandom", "pkcs1v15", "sha1"] }
 sha2 = "0.10"
 openproxy-auth = { path = ".", features = ["test-fixtures"] }

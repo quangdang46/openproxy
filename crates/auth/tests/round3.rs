@@ -44,20 +44,20 @@ fn oidc_ps256_rs384_hs384_and_rejections() {
     use rsa::traits::PublicKeyParts as _;
     use sha2::Digest as _;
     let key = openproxy_auth::rsa_keys::generate_rsa2048().unwrap();
-    let pubkey = rsa::RsaPublicKey::from(&key);
+    let pubkey = rsa::PublicKey::from(&key);
     let jwks = json!({"keys": [{
         "kty": "RSA", "kid": "rsa1", "use": "sig",
-        "n": b64url(&pubkey.n().to_bytes_be()),
-        "e": b64url(&pubkey.e().to_bytes_be()),
+        "n": b64url(&pubkey.n().to_be_bytes_trimmed_vartime()),
+        "e": b64url(&pubkey.e().to_be_bytes_trimmed_vartime()),
     }]});
 
     // PS256
     let header = json!({"alg": "PS256", "kid": "rsa1", "typ": "JWT"});
     let input = signing_input(&header, &claims());
     let digest = sha2::Sha256::digest(input.as_bytes());
-    let mut rng = rsa::rand_core::OsRng;
+    let mut rng = getrandom::SysRng;
     let sig = key
-        .sign_with_rng(&mut rng, rsa::Pss::new::<sha2::Sha256>(), &digest)
+        .sign_with_rng(&mut rng, rsa::Pss::<rsa::sha2::Sha256>::new(), &digest)
         .unwrap();
     let token = format!("{input}.{}", b64url(&sig));
     let payload = openproxy_auth::oidc_jwt::verify_oidc_id_token(&jwks, &token, &opts()).unwrap();
@@ -77,7 +77,10 @@ fn oidc_ps256_rs384_hs384_and_rejections() {
     let input = signing_input(&header, &claims());
     let digest = sha2::Sha384::digest(input.as_bytes());
     let sig = key
-        .sign(rsa::pkcs1v15::Pkcs1v15Sign::new::<sha2::Sha384>(), &digest)
+        .sign(
+            rsa::pkcs1v15::Pkcs1v15Sign::new::<rsa::sha2::Sha384>(),
+            &digest,
+        )
         .unwrap();
     let token = format!("{input}.{}", b64url(&sig));
     assert!(openproxy_auth::oidc_jwt::verify_oidc_id_token(&jwks, &token, &opts()).is_ok());
@@ -87,7 +90,10 @@ fn oidc_ps256_rs384_hs384_and_rejections() {
     let input = signing_input(&header, &claims());
     let digest = sha2::Sha384::digest(input.as_bytes());
     let sig = key
-        .sign(rsa::pkcs1v15::Pkcs1v15Sign::new::<sha2::Sha384>(), &digest)
+        .sign(
+            rsa::pkcs1v15::Pkcs1v15Sign::new::<rsa::sha2::Sha384>(),
+            &digest,
+        )
         .unwrap();
     let token = format!("{input}.{}", b64url(&sig));
     assert!(openproxy_auth::oidc_jwt::verify_oidc_id_token(&jwks, &token, &opts()).is_err());
@@ -96,7 +102,10 @@ fn oidc_ps256_rs384_hs384_and_rejections() {
     let input = signing_input(&header, &claims());
     let digest = sha2::Sha384::digest(input.as_bytes());
     let sig = key
-        .sign(rsa::pkcs1v15::Pkcs1v15Sign::new::<sha2::Sha384>(), &digest)
+        .sign(
+            rsa::pkcs1v15::Pkcs1v15Sign::new::<rsa::sha2::Sha384>(),
+            &digest,
+        )
         .unwrap();
     let token = format!("{input}.{}", b64url(&sig));
     let err = openproxy_auth::oidc_jwt::verify_oidc_id_token(&jwks, &token, &opts()).unwrap_err();
@@ -110,7 +119,7 @@ fn saml_encrypted_assertion_public_api() {
         openproxy_auth::rsa_keys::generate_self_signed_cert_pem(&idp_key, "test-idp").unwrap();
     let sp_key = openproxy_auth::rsa_keys::generate_rsa2048().unwrap();
     let sp_pem = openproxy_auth::rsa_keys::private_key_pkcs1_pem(&sp_key).unwrap();
-    let sp_pub = rsa::RsaPublicKey::from(&sp_key);
+    let sp_pub = rsa::PublicKey::from(&sp_key);
 
     let assertion = "<saml:Assertion xmlns:saml=\"urn:oasis:names:tc:SAML:2.0:assertion\" ID=\"_a1\" Version=\"2.0\" IssueInstant=\"2026-12-12T03:00:00Z\">\
         <saml:Issuer>https://idp.example.com</saml:Issuer>\

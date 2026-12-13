@@ -20,7 +20,8 @@ sha2 = "0.10"
 base64 = "0.22"
 aes = "0.8"
 md-5 = "0.10"
-rsa = { version = "0.9", features = ["getrandom"] }
+rsa = { version = "0.10", default-features = false, features = ["std", "encoding", "getrandom", "pkcs1v15"] }
+getrandom = { version = "0.4", features = ["sys_rng"] }
 url = "2"
 uuid = { version = "1", features = ["v5"] }
 rusqlite = { version = "0.41", features = ["bundled"] }

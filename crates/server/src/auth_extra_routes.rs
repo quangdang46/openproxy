@@ -1126,7 +1126,7 @@ fn saml_sp_identity(state: &AppState, settings: &Value) -> Result<(String, Strin
         let key = openproxy_auth::rsa_keys::parse_private_key_pem(&cfg_key)?;
         let cert_key = openproxy_auth::rsa_keys::rsa_pubkey_from_cert_or_key(&cfg_cert)?;
         use rsa::traits::PublicKeyParts as _;
-        let pubkey = rsa::RsaPublicKey::from(&key);
+        let pubkey = rsa::PublicKey::from(&key);
         if pubkey.n() != cert_key.n() || pubkey.e() != cert_key.e() {
             return Err("samlSpCert does not match samlSpPrivateKey".into());
         }
