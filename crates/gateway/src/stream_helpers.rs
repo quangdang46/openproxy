@@ -529,7 +529,7 @@ fn build_error_body(status_code: &Value, message: &Value) -> Value {
 
 /// JS `JSON.parse` via serde_json (strict JSON; trailing whitespace ok).
 fn json_parse(s: &str) -> Option<Value> {
-    serde_json::from_str::<Value>(s).ok()
+    openproxy_core::json_depth::parse_guarded_json_str(s).ok()
 }
 
 /// Port of `parseSSELine`. `format` default `null`;

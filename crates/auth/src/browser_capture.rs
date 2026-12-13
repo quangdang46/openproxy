@@ -352,13 +352,15 @@ fn start_xvfb() -> Option<(Child, String)> {
             continue;
         }
         let display = format!(":{n}");
-        let mut child = Command::new(&xvfb)
+        let mut command = Command::new(&xvfb);
+        command
             .args([&display, "-screen", "0", "1280x1024x24", "-nolisten", "tcp"])
             .stdin(Stdio::null())
             .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .ok()?;
+            .stderr(Stdio::null());
+        // Own process group: shutdown tree-kills, never orphans.
+        openproxy_core::proc_util::own_process_group(&mut command);
+        let mut child = command.spawn().ok()?;
         let socket = format!("/tmp/.X11-unix/X{n}");
         let deadline = Instant::now() + Duration::from_secs(5);
         while Instant::now() < deadline {
@@ -370,8 +372,7 @@ fn start_xvfb() -> Option<(Child, String)> {
             }
             std::thread::sleep(Duration::from_millis(50));
         }
-        let _ = child.kill();
-        let _ = child.wait();
+        openproxy_core::proc_util::terminate_child_tree(&mut child, Duration::from_millis(500));
     }
     None
 }
@@ -812,11 +813,17 @@ struct LaunchedBrowser {
 
 impl LaunchedBrowser {
     fn shutdown(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        // Tree kill, not leader-only kill: Chrome's renderer/
+        // zygote/GPU children (and any Xvfb helpers) must not
+        // outlive the capture holding the profile/display.
+        // Bounded TERM -> grace -> KILL; repeat calls probe the
+        // group first and signal nothing once it is gone.
+        openproxy_core::proc_util::terminate_child_tree(
+            &mut self.child,
+            openproxy_core::proc_util::DEFAULT_TERMINATE_GRACE,
+        );
         if let Some(xvfb) = &mut self.xvfb {
-            let _ = xvfb.kill();
-            let _ = xvfb.wait();
+            openproxy_core::proc_util::terminate_child_tree(xvfb, Duration::from_millis(500));
         }
     }
 
@@ -899,13 +906,19 @@ fn launch_browser(
     if let Some(display) = &display_env {
         command.env("DISPLAY", display);
     }
+    // Own process group so shutdown can tree-kill Chrome's
+    // children with the leader (unix killpg; Windows taskkill
+    // /T needs no spawn-time setup).
+    openproxy_core::proc_util::own_process_group(&mut command);
     let mut child = match command.spawn() {
         Ok(child) => child,
         Err(e) => {
             // Do not leak the private Xvfb we just started.
             if let Some(mut xvfb) = xvfb.take() {
-                let _ = xvfb.kill();
-                let _ = xvfb.wait();
+                openproxy_core::proc_util::terminate_child_tree(
+                    &mut xvfb,
+                    Duration::from_millis(500),
+                );
             }
             return Err(CaptureError::LaunchFailed(format!(
                 "failed to launch browser {}: {e}",

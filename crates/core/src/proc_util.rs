@@ -1,10 +1,18 @@
-//! Bounded child-process helpers shared by the sidecar/tunnel
-//! subsystems (tailscale, pxpipe, headroom, cloudflared, MITM):
-//! a command runner with a hard timeout and capped output,
-//! process-group/tree kill so grandchildren do not outlive a
-//! stopped sidecar, a detached-child reaper (no zombies), and
-//! disk-bounded sidecar logs (writer-side truncation plus capped
-//! head/tail reads).
+//! Bounded child-process helpers shared by every subsystem that
+//! spawns a process tree: sidecars/tunnels (tailscale, pxpipe,
+//! headroom, cloudflared, MITM, via the
+//! `openproxy_gateway::proc_util` re-export), pooled/capture
+//! Chrome over CDP (`providers::browser_pool`,
+//! `auth::browser_capture`, plus its private Xvfb), and the Devin
+//! ACP subprocess whose MCP bridge/tools are grandchildren
+//! (`providers::precise_ide`; the `mcp` crate itself spawns
+//! nothing — browsermcp is in-process). Provides a command runner
+//! with a hard timeout and capped output, process-group/tree kill
+//! so grandchildren do not outlive a stopped process, a
+//! detached-child reaper (no zombies), and disk-bounded sidecar
+//! logs (writer-side truncation plus capped head/tail reads).
+//! Lives in `core` because auth/providers/gateway/server all
+//! depend on it; no crate needs a sideways dependency for this.
 
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
@@ -27,11 +35,21 @@ pub const SIDECAR_LOG_KEEP_BYTES: u64 = 1024 * 1024;
 
 /// Put `cmd`'s child in its own process group (unix `setpgid`
 /// via `process_group(0)`, so pgid == child pid). Pair with
-/// [`kill_process_tree`]/[`kill_child_tree`]: grandchildren that
-/// stay in the group are signalled with the leader instead of
-/// being orphaned when only the leader is killed. A grandchild
-/// that calls `setpgid`/`setsid` itself still escapes — nothing
-/// short of cgroups/job-objects prevents that.
+/// [`kill_process_tree`]/[`kill_child_tree`]/
+/// [`terminate_child_tree`]: grandchildren that stay in the group
+/// are signalled with the leader instead of being orphaned when
+/// only the leader is killed. A grandchild that calls
+/// `setpgid`/`setsid` itself still escapes — nothing short of
+/// cgroups/job-objects prevents that.
+///
+/// This is deliberately `setpgid`, not a literal `setsid`: std
+/// exposes the former safely, while `setsid` needs
+/// `pre_exec` + libc, i.e. `unsafe`, which every crate here
+/// forbids (and there is no libc/nix dependency). For tree kill
+/// the two are equivalent — both make pgid == child pid, the
+/// `killpg` target; `setsid` would additionally drop the
+/// controlling terminal/session, which these spawns do not use
+/// (stdin is null or a pipe, never a tty).
 ///
 /// Windows has no process groups in this sense; tree kill there
 /// is `taskkill /T`, which needs no spawn-time setup.
@@ -45,13 +63,61 @@ pub fn own_process_group(cmd: &mut Command) {
     let _ = cmd;
 }
 
-/// Signal a whole sidecar tree rooted at `pid`: unix sends
+/// Bound on waiting for one `kill`/`taskkill` helper process.
+/// These normally return in milliseconds; a wedged helper must
+/// not wedge a shutdown path with it.
+const SIGNAL_HELPER_TIMEOUT: Duration = Duration::from_secs(3);
+
+/// Bound on one `kill -0` group-existence probe (non-windows).
+#[cfg(not(windows))]
+const GROUP_PROBE_TIMEOUT: Duration = Duration::from_millis(500);
+
+/// Default grace [`terminate_child_tree`] callers give a tree to
+/// exit on `TERM` before escalating to `KILL`. Hot paths (the
+/// per-turn Devin ACP subprocess) pass a shorter grace.
+pub const DEFAULT_TERMINATE_GRACE: Duration = Duration::from_secs(2);
+
+/// Bound on reaping the leader after the `KILL` escalation (and
+/// again after the direct `child.kill()` last resort).
+const KILL_REAP_TIMEOUT: Duration = Duration::from_secs(2);
+
+/// Run a signal helper (`kill`/`taskkill`) to completion,
+/// bounded by `timeout`: on expiry the helper itself is killed
+/// and reaped off-thread, so the caller never blocks unboundedly
+/// on it. Returns whether it exited successfully.
+fn run_signal_helper(cmd: &mut Command, timeout: Duration) -> bool {
+    let Ok(mut helper) = cmd
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+    else {
+        return false;
+    };
+    let deadline = Instant::now() + timeout;
+    loop {
+        match helper.try_wait() {
+            Ok(Some(status)) => return status.success(),
+            Ok(None) if Instant::now() < deadline => {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            _ => {
+                let _ = helper.kill();
+                reap_detached(helper);
+                return false;
+            }
+        }
+    }
+}
+
+/// Signal a whole process tree rooted at `pid`: unix sends
 /// `TERM` (or `KILL` when `force`) to the process group
 /// `-pid` (`killpg` semantics via the `kill` binary — this
 /// crate forbids `unsafe`, so no direct libc call), falling
-/// back to the lone pid when no such group exists (sidecar
+/// back to the lone pid when no such group exists (process
 /// spawned by an older build, or group already gone but leader
-/// alive). Windows runs `taskkill /PID <pid> /T [/F]`.
+/// alive). Windows runs `taskkill /PID <pid> /T [/F]`. Either
+/// helper is waited on for at most [`SIGNAL_HELPER_TIMEOUT`].
 ///
 /// Precondition: `pid` was spawned with [`own_process_group`]
 /// (or is a pid-file pid recorded from such a spawn), so
@@ -70,30 +136,21 @@ pub fn kill_process_tree(pid: u32, force: bool) {
         if force {
             cmd.arg("/F");
         }
-        let _ = cmd
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status();
+        let _ = run_signal_helper(&mut cmd, SIGNAL_HELPER_TIMEOUT);
     }
     #[cfg(not(windows))]
     {
         let sig = if force { "-KILL" } else { "-TERM" };
         let group = format!("-{pid}");
-        let signalled_group = Command::new("kill")
-            .args([sig, "--", &group])
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .is_ok_and(|s| s.success());
+        let signalled_group = run_signal_helper(
+            Command::new("kill").args([sig, "--", &group]),
+            SIGNAL_HELPER_TIMEOUT,
+        );
         if !signalled_group {
-            let _ = Command::new("kill")
-                .args([sig, "--", &pid.to_string()])
-                .stdin(Stdio::null())
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .status();
+            let _ = run_signal_helper(
+                Command::new("kill").args([sig, "--", &pid.to_string()]),
+                SIGNAL_HELPER_TIMEOUT,
+            );
         }
     }
 }
@@ -104,6 +161,151 @@ pub fn kill_process_tree(pid: u32, force: bool) {
 /// [`kill_process_tree`].
 pub fn kill_child_tree(child: &mut Child, force: bool) {
     kill_process_tree(child.id(), force);
+}
+
+/// Whether any process still belongs to group `pid` (unix
+/// `kill -0 -- -pid`, bounded). Only meaningful for a group
+/// created by [`own_process_group`]; `pid <= 1` is never a
+/// group we own.
+#[cfg(not(windows))]
+fn group_alive(pid: u32) -> bool {
+    pid > 1
+        && run_signal_helper(
+            Command::new("kill").args(["-0", "--", &format!("-{pid}")]),
+            GROUP_PROBE_TIMEOUT,
+        )
+}
+
+/// Poll `child` until it is reaped or `timeout` passes.
+fn wait_child(child: &mut Child, timeout: Duration) -> bool {
+    let deadline = Instant::now() + timeout;
+    loop {
+        match child.try_wait() {
+            Ok(Some(_)) => return true,
+            Ok(None) if Instant::now() < deadline => {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            _ => return false,
+        }
+    }
+}
+
+/// Poll until the leader is reaped *and* (unix) its process
+/// group is empty, or `timeout` passes. The group is only
+/// probed once the leader is reaped: while it lives the group
+/// is non-empty by construction, and probing is a subprocess.
+/// A leader that escaped its own group still counts as alive
+/// here until reaped, so the caller's `KILL` escalation (whose
+/// lone-pid fallback reaches it) still fires.
+#[cfg(not(windows))]
+fn wait_tree_gone(child: &mut Child, pid: u32, timeout: Duration) -> bool {
+    let deadline = Instant::now() + timeout;
+    let mut reaped = false;
+    loop {
+        if !reaped {
+            match child.try_wait() {
+                Ok(Some(_)) => reaped = true,
+                Ok(None) => {}
+                Err(_) => return false,
+            }
+        }
+        if reaped && !group_alive(pid) {
+            return true;
+        }
+        if Instant::now() >= deadline {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(if reaped { 25 } else { 10 }));
+    }
+}
+
+/// Poll until group `pid` is empty or `timeout` passes (the
+/// leader is already reaped; only grandchildren can remain).
+#[cfg(not(windows))]
+fn wait_group_gone(pid: u32, timeout: Duration) -> bool {
+    let deadline = Instant::now() + timeout;
+    loop {
+        if !group_alive(pid) {
+            return true;
+        }
+        if Instant::now() >= deadline {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(25));
+    }
+}
+
+/// Terminate a spawned tree and reap its leader, bounded at
+/// every phase — the shutdown counterpart of
+/// [`own_process_group`] for browser/CDP/MCP subprocesses whose
+/// grandchildren (Chrome renderers/zygote, Xvfb helpers, Devin
+/// MCP bridge/tools) must not be orphaned by a leader-only
+/// `child.kill()`.
+///
+/// Unix: `TERM` to the whole group, wait up to `grace` for the
+/// leader to be reaped and the group to empty (returns early
+/// when the tree dies promptly), then `KILL` to the group and
+/// wait up to [`KILL_REAP_TIMEOUT`], then a direct
+/// `child.kill()` last resort (covers a missing/failed `kill`
+/// helper) with the same reap bound. `grace == 0` skips
+/// straight to `KILL`. If the leader was already reaped (it
+/// exited on its own, or this is a repeat shutdown), the group
+/// is probed first and only signalled if grandchildren remain —
+/// a gone group is never signalled by lone pid, so a reused pid
+/// cannot be hit.
+///
+/// Windows: `taskkill /T /F` while the leader is still alive —
+/// it enumerates the tree from the leader, so a graceful
+/// non-`/F` pass that lets the leader exit first could orphan
+/// the very children `/T` was meant to reach; `grace` therefore
+/// only extends the bounded reap wait there. An already-reaped
+/// leader is not signalled at all (its tree is no longer
+/// enumerable, and the pid may have been reused).
+///
+/// Returns whether the leader was reaped. `false` means it is
+/// still unreaped after every bound (e.g. uninterruptible
+/// sleep); the caller may retry later — this function itself
+/// never waits unboundedly. Same spawn precondition as
+/// [`kill_process_tree`].
+pub fn terminate_child_tree(child: &mut Child, grace: Duration) -> bool {
+    let pid = child.id();
+    if matches!(child.try_wait(), Ok(Some(_))) {
+        #[cfg(not(windows))]
+        if group_alive(pid) {
+            kill_process_tree(pid, false);
+            if !wait_group_gone(pid, grace) {
+                kill_process_tree(pid, true);
+                let _ = wait_group_gone(pid, KILL_REAP_TIMEOUT);
+            }
+        }
+        return true;
+    }
+    #[cfg(windows)]
+    {
+        kill_process_tree(pid, true);
+        if wait_child(child, grace + KILL_REAP_TIMEOUT) {
+            return true;
+        }
+        let _ = child.kill();
+        wait_child(child, KILL_REAP_TIMEOUT)
+    }
+    #[cfg(not(windows))]
+    {
+        if grace.is_zero() {
+            kill_process_tree(pid, true);
+        } else {
+            kill_process_tree(pid, false);
+            if wait_tree_gone(child, pid, grace) {
+                return true;
+            }
+            kill_process_tree(pid, true);
+        }
+        if wait_tree_gone(child, pid, KILL_REAP_TIMEOUT) {
+            return true;
+        }
+        let _ = child.kill();
+        wait_child(child, KILL_REAP_TIMEOUT)
+    }
 }
 
 pub struct CmdOut {
@@ -636,6 +838,132 @@ mod tests {
             .trim()
             .parse()
             .unwrap();
+        #[cfg(target_os = "linux")]
+        wait_dead(gc);
+        #[cfg(not(target_os = "linux"))]
+        let _ = gc;
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Spawn `/bin/sh -c script` in its own process group (the
+    /// browser/CDP/MCP spawn shape) and wait for the grandchild
+    /// pid file the script writes.
+    #[cfg(unix)]
+    fn spawn_tree(tag: &str, script: &str) -> (Child, u32, std::path::PathBuf) {
+        let dir = temp_dir(tag);
+        let gc_file = dir.join("gc.pid");
+        let script = script.replace("{gc}", &gc_file.display().to_string());
+        let mut cmd = Command::new("/bin/sh");
+        cmd.args(["-c", &script])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        own_process_group(&mut cmd);
+        let child = cmd.spawn().unwrap();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let gc: u32 = loop {
+            if let Ok(text) = std::fs::read_to_string(&gc_file)
+                && let Ok(pid) = text.trim().parse()
+            {
+                break pid;
+            }
+            assert!(Instant::now() < deadline, "grandchild pid not written");
+            std::thread::sleep(Duration::from_millis(20));
+        };
+        (child, gc, dir)
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn terminate_child_tree_term_kills_whole_tree_promptly() {
+        // Leader and grandchild both die on TERM: terminate must
+        // reap the leader, kill the grandchild, and return well
+        // before the grace expires (group-empty probe, not a
+        // full-grace sleep).
+        let (mut child, gc, dir) = spawn_tree("term-tree", "sleep 30 & echo $! > {gc}; wait");
+        let started = Instant::now();
+        assert!(terminate_child_tree(&mut child, Duration::from_secs(10)));
+        assert!(
+            started.elapsed() < Duration::from_secs(5),
+            "prompt tree death must not burn the grace: {:?}",
+            started.elapsed()
+        );
+        #[cfg(target_os = "linux")]
+        wait_dead(gc);
+        #[cfg(not(target_os = "linux"))]
+        let _ = gc;
+        // Repeat shutdown (e.g. Drop after explicit shutdown) is
+        // a fast no-op: the group is gone, so nothing is
+        // signalled by lone (possibly reused) pid.
+        let started = Instant::now();
+        assert!(terminate_child_tree(&mut child, Duration::from_secs(10)));
+        assert!(started.elapsed() < Duration::from_secs(2));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn terminate_child_tree_escalates_to_kill_after_grace() {
+        // Leader and grandchild both ignore TERM: the grace must
+        // actually elapse, then KILL must reach both, bounded.
+        let (mut child, gc, dir) = spawn_tree(
+            "escalate-tree",
+            "(trap '' TERM; exec sleep 30) & echo $! > {gc}; trap '' TERM; sleep 30",
+        );
+        // Give the traps a beat to install before signalling.
+        std::thread::sleep(Duration::from_millis(200));
+        let started = Instant::now();
+        assert!(terminate_child_tree(&mut child, Duration::from_millis(300)));
+        let elapsed = started.elapsed();
+        assert!(
+            elapsed >= Duration::from_millis(300),
+            "TERM-ignoring tree must get its grace: {elapsed:?}"
+        );
+        assert!(
+            elapsed < Duration::from_secs(5),
+            "escalation must stay bounded: {elapsed:?}"
+        );
+        #[cfg(target_os = "linux")]
+        wait_dead(gc);
+        #[cfg(not(target_os = "linux"))]
+        let _ = gc;
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn terminate_child_tree_zero_grace_force_kills() {
+        let (mut child, gc, dir) = spawn_tree(
+            "zero-grace-tree",
+            "(trap '' TERM; exec sleep 30) & echo $! > {gc}; trap '' TERM; sleep 30",
+        );
+        std::thread::sleep(Duration::from_millis(200));
+        let started = Instant::now();
+        assert!(terminate_child_tree(&mut child, Duration::ZERO));
+        assert!(started.elapsed() < Duration::from_secs(5));
+        #[cfg(target_os = "linux")]
+        wait_dead(gc);
+        #[cfg(not(target_os = "linux"))]
+        let _ = gc;
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn terminate_child_tree_reaches_grandchild_of_exited_leader() {
+        // Leader exits immediately, orphaning a grandchild that
+        // stays in the leader's process group (Chrome renderer
+        // outliving a crashed browser leader). The leader is
+        // reaped before terminate runs; the group probe must
+        // still find and kill the grandchild.
+        let (mut child, gc, dir) = spawn_tree("orphan-tree", "sleep 30 & echo $! > {gc}; exit 0");
+        let _ = child.wait();
+        #[cfg(target_os = "linux")]
+        assert!(
+            Path::new(&format!("/proc/{gc}")).exists(),
+            "grandchild should outlive the leader (test premise)"
+        );
+        assert!(terminate_child_tree(&mut child, Duration::from_millis(500)));
         #[cfg(target_os = "linux")]
         wait_dead(gc);
         #[cfg(not(target_os = "linux"))]

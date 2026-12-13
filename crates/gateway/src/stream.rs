@@ -132,7 +132,7 @@ impl SseStream {
                 }
                 continue;
             }
-            let Ok(chunk) = serde_json::from_str::<Value>(data) else {
+            let Ok(chunk) = openproxy_core::json_depth::parse_guarded_json_str(data) else {
                 continue;
             };
             if let Some(u) = chunk.get("usage").filter(|u| u.is_object()) {

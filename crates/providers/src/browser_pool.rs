@@ -501,11 +501,18 @@ impl PooledSession for CdpBrowserSession {
         }
     }
     fn shutdown(&mut self) {
-        if !self.dead {
-            let _ = self.child.kill();
-            let _ = self.child.wait();
-            self.dead = true;
-        }
+        // Tree kill, not leader-only kill: Chrome's renderer/
+        // zygote/GPU children must not outlive the session (they
+        // hold the profile dir removed below). Runs even when
+        // `dead` is already set — `is_alive` may have reaped a
+        // crashed leader while its children linger in the group;
+        // terminate_child_tree probes the group first, so the
+        // repeat call from Drop signals nothing once it is gone.
+        openproxy_core::proc_util::terminate_child_tree(
+            &mut self.child,
+            openproxy_core::proc_util::DEFAULT_TERMINATE_GRACE,
+        );
+        self.dead = true;
         if self.temp_profile {
             let _ = std::fs::remove_dir_all(&self.profile_dir);
         }
@@ -948,6 +955,10 @@ fn launch_cdp_session(
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(stderr_stdio);
+    // Own process group so shutdown/launch-failure can tree-kill
+    // Chrome's children with the leader (unix killpg; Windows
+    // taskkill /T needs no spawn-time setup).
+    openproxy_core::proc_util::own_process_group(&mut cmd);
     let mut child = cmd
         .spawn()
         .map_err(|e| BrowserError::Launch(format!("spawn {}: {e}", bin.display())))?;
@@ -960,6 +971,12 @@ fn launch_cdp_session(
             let err = launch_error(
                 format!("browser exited during launch ({status})"),
                 &profile_dir,
+            );
+            // Leader is reaped; kill any children it left in its
+            // process group before dropping the profile.
+            openproxy_core::proc_util::terminate_child_tree(
+                &mut child,
+                openproxy_core::proc_util::DEFAULT_TERMINATE_GRACE,
             );
             if temp_profile {
                 let _ = std::fs::remove_dir_all(&profile_dir);
@@ -974,8 +991,10 @@ fn launch_cdp_session(
             break port;
         }
         if Instant::now() >= deadline {
-            let _ = child.kill();
-            let _ = child.wait();
+            openproxy_core::proc_util::terminate_child_tree(
+                &mut child,
+                openproxy_core::proc_util::DEFAULT_TERMINATE_GRACE,
+            );
             let err = launch_error(
                 "timed out waiting for DevToolsActivePort".to_string(),
                 &profile_dir,
@@ -1000,8 +1019,10 @@ fn launch_cdp_session(
             Ok(v) => break v,
             Err(e) => {
                 if Instant::now() >= deadline {
-                    let _ = child.kill();
-                    let _ = child.wait();
+                    openproxy_core::proc_util::terminate_child_tree(
+                        &mut child,
+                        openproxy_core::proc_util::DEFAULT_TERMINATE_GRACE,
+                    );
                     let err = launch_error(format!("CDP /json/version failed: {e}"), &profile_dir);
                     if temp_profile {
                         let _ = std::fs::remove_dir_all(&profile_dir);
@@ -1018,8 +1039,10 @@ fn launch_cdp_session(
         .unwrap_or_default()
         .to_string();
     if ws_url.is_empty() {
-        let _ = child.kill();
-        let _ = child.wait();
+        openproxy_core::proc_util::terminate_child_tree(
+            &mut child,
+            openproxy_core::proc_util::DEFAULT_TERMINATE_GRACE,
+        );
         let err = launch_error(
             "CDP /json/version had no webSocketDebuggerUrl".to_string(),
             &profile_dir,

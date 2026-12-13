@@ -62,7 +62,12 @@ pub mod rtk_filters;
 pub mod rtk_system_inject;
 
 // --- bounded child-process / log-read helpers ---
-pub mod proc_util;
+// Implementation lives in `openproxy_core::proc_util` (shared with
+// the browser/CDP/MCP spawns in auth/providers, which cannot depend
+// on gateway); re-exported here so existing
+// `crate::proc_util` / `openproxy_gateway::proc_util` paths keep
+// working. One implementation, no copy.
+pub use openproxy_core::proc_util;
 
 // --- deploy/v1 ---
 pub mod netlify_deploy;

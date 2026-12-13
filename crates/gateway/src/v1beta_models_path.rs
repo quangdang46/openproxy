@@ -233,7 +233,7 @@ pub async fn post_with_upstream<U: crate::v1_messages::UpstreamTransport>(
             "body": body,
         }));
     }
-    let payload: Value = match serde_json::from_str(&resp.body) {
+    let payload: Value = match openproxy_core::json_depth::parse_guarded_json_str(&resp.body) {
         Ok(v) => v,
         Err(_) => {
             if (200..300).contains(&resp.status) {
@@ -503,7 +503,7 @@ pub fn transform_openai_sse_to_gemini_sse(body: &str, model: &str) -> String {
         if data.is_empty() || data == "[DONE]" {
             continue;
         }
-        let Ok(chunk) = serde_json::from_str::<Value>(data) else {
+        let Ok(chunk) = openproxy_core::json_depth::parse_guarded_json_str(data) else {
             continue;
         };
         if let Some(g) = openai_chunk_to_gemini_chunk(&chunk, model) {

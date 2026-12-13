@@ -42,6 +42,7 @@ pub mod omp;
 pub mod open_sse_config;
 pub mod openai_format;
 pub mod openai_types;
+pub mod proc_util;
 pub mod proxy_fetch;
 pub mod proxy_test;
 pub mod reasoning_injector;
