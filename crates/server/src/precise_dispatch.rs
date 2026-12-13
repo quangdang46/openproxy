@@ -34,6 +34,8 @@
 //! ordered deltas when the client asked to stream.
 
 use std::collections::HashMap;
+use std::future::Future;
+use std::pin::Pin;
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
@@ -105,6 +107,19 @@ fn credential_of(connection: &Value) -> String {
         key
     } else {
         access_token_of(connection)
+    }
+}
+
+/// First non-empty of accessToken / apiKey — the reverse
+/// precedence of `credential_of`, for the IDE transports
+/// (trae/windsurf/cursor) whose OAuth access token is the
+/// primary credential and apiKey only a fallback import slot.
+fn access_token_or_api_key(connection: &Value) -> String {
+    let access = access_token_of(connection);
+    if !access.is_empty() {
+        access
+    } else {
+        api_key_of(connection)
     }
 }
 
@@ -977,7 +992,45 @@ fn apply_tool_parse(
 // Chat dispatch
 // ---------------------------------------------------------------------------
 
-pub(crate) async fn precise_chat_attempt(
+/// Run a blocking DOM transport turn on a blocking thread,
+/// mapping a join failure (panic/cancel) to the same 500
+/// transport error both call sites produced inline.
+async fn blocking_outcome<F>(task: F) -> Result<pc::ChatOutcome, TransportError>
+where
+    F: FnOnce() -> Result<pc::ChatOutcome, TransportError> + Send + 'static,
+{
+    tokio::task::spawn_blocking(task)
+        .await
+        .map_err(|e| TransportError::new(500, e.to_string()))
+        .and_then(|r| r)
+}
+
+/// Precise-transport chat attempt, boxed behind a single
+/// non-inlined boundary.
+///
+/// The inner state machine is large (~110 KB of `poll` code:
+/// every precise provider arm in one match). As a plain
+/// `async fn` awaited through `v1_chat_attempt`, LLVM cloned
+/// that `poll` into each codegen unit that inlined a caller —
+/// 7 copies totalling ~0.79 MB in the release binary
+/// (measured, `docs/build-and-release.md`). Returning a
+/// `Pin<Box<dyn Future>>` from an `#[inline(never)]` wrapper
+/// leaves exactly one copy, reached through the vtable;
+/// callers hold only the box. Behavior is unchanged: the
+/// future is still driven (and dropped/cancelled) by the
+/// caller exactly as before, at the cost of one heap
+/// allocation per precise attempt.
+#[inline(never)]
+pub(crate) fn precise_chat_attempt<'a>(
+    state: &'a AppState,
+    target: ResolvedChatTarget,
+    body: Value,
+    is_stream: bool,
+) -> Pin<Box<dyn Future<Output = ChatAttempt> + Send + 'a>> {
+    Box::pin(precise_chat_attempt_inner(state, target, body, is_stream))
+}
+
+async fn precise_chat_attempt_inner(
     state: &AppState,
     target: ResolvedChatTarget,
     body: Value,
@@ -1011,12 +1064,10 @@ pub(crate) async fn precise_chat_attempt(
             let options = gemini_options(&psd);
             let body2 = body.clone();
             let model2 = model.clone();
-            let result = tokio::task::spawn_blocking(move || {
+            let result = blocking_outcome(move || {
                 dw::gemini_web_chat(&endpoint, &cookie, Some(&model2), &body2, &options)
             })
-            .await
-            .map_err(|e| TransportError::new(500, e.to_string()))
-            .and_then(|r| r);
+            .await;
             if result.as_ref().is_err_and(|e| e.status == 502) {
                 // Crashed page/browser: do not return it to the pool.
                 lease.discard();
@@ -1123,7 +1174,7 @@ pub(crate) async fn precise_chat_attempt(
                             let cookie2 = cookie.clone();
                             let model2 = model.clone();
                             let body2 = body.clone();
-                            let fallback = tokio::task::spawn_blocking(move || {
+                            let fallback = blocking_outcome(move || {
                                 dw::chatgpt_web_chat_browser_request(
                                     &endpoint,
                                     &cookie2,
@@ -1132,9 +1183,7 @@ pub(crate) async fn precise_chat_attempt(
                                     &browser_options,
                                 )
                             })
-                            .await
-                            .map_err(|e| TransportError::new(500, e.to_string()))
-                            .and_then(|r| r);
+                            .await;
                             if fallback.as_ref().is_err_and(|e| e.status == 502) {
                                 lease.discard();
                             }
@@ -1290,14 +1339,7 @@ pub(crate) async fn precise_chat_attempt(
             outcome_result_attempt(state, &target, result, is_stream)
         }
         "trae" => {
-            let jwt = {
-                let access = access_token_of(&connection);
-                if !access.is_empty() {
-                    access
-                } else {
-                    api_key_of(&connection)
-                }
-            };
+            let jwt = access_token_or_api_key(&connection);
             let result = pc::trae_chat(&jwt, &model, &messages, &psd, base.as_deref()).await;
             outcome_result_attempt(state, &target, result, is_stream)
         }
@@ -1307,26 +1349,12 @@ pub(crate) async fn precise_chat_attempt(
                 "/exa.language_server_pb.LanguageServerService/GetChatMessage",
                 "GetChatMessage",
             );
-            let token = {
-                let access = access_token_of(&connection);
-                if !access.is_empty() {
-                    access
-                } else {
-                    api_key_of(&connection)
-                }
-            };
+            let token = access_token_or_api_key(&connection);
             let result = pc::windsurf_chat(&token, &model, &messages, endpoint.as_deref()).await;
             outcome_result_attempt(state, &target, result, is_stream)
         }
         "cursor" => {
-            let access = {
-                let token = access_token_of(&connection);
-                if !token.is_empty() {
-                    token
-                } else {
-                    api_key_of(&connection)
-                }
-            };
+            let access = access_token_or_api_key(&connection);
             let machine_id = psd_field(&psd, &["machineId"]).or_else(|| {
                 let clean = access.split("::").nth(1).unwrap_or(&access).to_string();
                 openproxy_providers::cursor_checksum::generate_hashed_64_hex(
@@ -2361,4 +2389,69 @@ pub(crate) async fn translator_target_send(
             .insert(axum::http::header::CONTENT_TYPE, value);
     }
     Some(resp)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn access_token_or_api_key_prefers_access_token() {
+        // Both present: accessToken wins (trae/windsurf/cursor
+        // inline blocks this helper replaces), unlike
+        // `credential_of` where apiKey wins.
+        let both = json!({ "apiKey": "key", "accessToken": "tok" });
+        assert_eq!(access_token_or_api_key(&both), "tok");
+        assert_eq!(credential_of(&both), "key");
+    }
+
+    #[test]
+    fn access_token_or_api_key_falls_back_and_trims() {
+        assert_eq!(
+            access_token_or_api_key(&json!({ "apiKey": " key " })),
+            "key"
+        );
+        // Blank/whitespace accessToken counts as absent.
+        assert_eq!(
+            access_token_or_api_key(&json!({ "apiKey": "key", "accessToken": "  " })),
+            "key"
+        );
+        assert_eq!(
+            access_token_or_api_key(&json!({ "accessToken": " tok " })),
+            "tok"
+        );
+        assert_eq!(access_token_or_api_key(&json!({})), "");
+        assert_eq!(
+            access_token_or_api_key(&json!({ "apiKey": 7, "accessToken": null })),
+            ""
+        );
+    }
+
+    #[tokio::test]
+    async fn blocking_outcome_passes_through_ok_and_err() {
+        let ok = blocking_outcome(|| {
+            Ok(pc::ChatOutcome {
+                content: "hi".to_string(),
+                ..Default::default()
+            })
+        })
+        .await
+        .expect("ok outcome");
+        assert_eq!(ok.content, "hi");
+
+        let err = blocking_outcome(|| Err(TransportError::new(502, "upstream down")))
+            .await
+            .expect_err("err outcome");
+        assert_eq!(err.status, 502);
+        assert_eq!(err.message, "upstream down");
+    }
+
+    #[tokio::test]
+    async fn blocking_outcome_maps_join_failure_to_500() {
+        let err = blocking_outcome(|| panic!("boom"))
+            .await
+            .expect_err("panic becomes transport error");
+        assert_eq!(err.status, 500);
+        assert!(!err.message.is_empty());
+    }
 }
