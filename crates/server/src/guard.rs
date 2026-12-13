@@ -3,8 +3,10 @@
 //! 1. LOCAL_ONLY_PATHS → CLI token or local+authenticated, else 403.
 //! 2. ALWAYS_PROTECTED → CLI token or valid JWT, else 401.
 //! 3. Public LLM API (`/v1…`) → local / CLI token / valid api key, else 401.
-//! 4. `/api/*` deny-by-default → public allow-list, else CLI token or
-//!    authenticated (JWT, or `requireLogin === false`), else 401.
+//! 4. `/api/*` deny-by-default → exact public allow-list
+//!    (`PUBLIC_API_ROUTES`; audit in `docs/public-routes-audit.md`),
+//!    else CLI token or authenticated (JWT, or
+//!    `requireLogin === false`), else 401.
 //! 5. `/dashboard…` pages → tunnel block redirect, requireLogin gate,
 //!    JWT check with `/login` redirect.
 //!
@@ -326,6 +328,57 @@ fn redirect_login() -> Response {
     resp
 }
 
+/// The complete unauthenticated `/api/*` allow-list: exact
+/// `(method, path)` pairs, nothing else. `HEAD` is implied wherever
+/// `GET` is listed (axum `get` routes answer `HEAD`).
+///
+/// This deliberately does NOT reuse the oracle's prefix table
+/// (`lib_auth::PUBLIC_API_PATHS`, kept as the classification record):
+/// prefix matching made every current *and future* subroute of e.g.
+/// `/api/auth/oidc` or `/api/version` public by default, which is how
+/// the SSO config-test endpoints (`oidc/test`, `saml/test` — caller-
+/// supplied issuer fetch + stored-secret fallback) ended up reachable
+/// unauthenticated. With an exact table, adding a handler under a
+/// formerly-public prefix is deny-by-default until a row is added
+/// here with a justification in `docs/public-routes-audit.md`.
+/// `/api/version/update` + `/api/version/shutdown` stay behind
+/// `ALWAYS_PROTECTED` (checked earlier) and are not listed.
+const PUBLIC_API_ROUTES: &[(&str, &[Method])] = &[
+    // Liveness probe; body is `{"ok":true}`.
+    ("/api/health", &[Method::GET, Method::OPTIONS]),
+    // Plain-text bootstrap marker (`Initialized`).
+    ("/api/init", &[Method::GET]),
+    // Sets the caller's own `locale` cookie (validated value).
+    ("/api/locale", &[Method::POST]),
+    // Credential check itself (login limiter + tunnel gate inside).
+    ("/api/auth/login", &[Method::POST]),
+    // Cookie clearing; epoch revoke gated on a valid session inside.
+    ("/api/auth/logout", &[Method::POST]),
+    // Login-page bootstrap: auth mode / SSO labels / own session.
+    ("/api/auth/status", &[Method::GET]),
+    // SSO start/callback/ACS/metadata: IdP-facing by design; the
+    // issuer/IdP comes from operator settings, never the caller.
+    ("/api/auth/oidc/login", &[Method::GET]),
+    ("/api/auth/oidc/callback", &[Method::GET]),
+    ("/api/auth/saml/start", &[Method::GET]),
+    ("/api/auth/saml/acs", &[Method::POST]),
+    ("/api/auth/saml/metadata", &[Method::GET]),
+    // Version/update banner (no download URL or secret in payload).
+    ("/api/version", &[Method::GET]),
+    // Login-page gate flag (+ tunnel/tailscale URLs; see audit doc).
+    ("/api/settings/require-login", &[Method::GET]),
+    // Static provider/model metadata for pre-login catalog preload.
+    ("/api/catalog", &[Method::GET]),
+];
+
+fn is_public_api_route(method: &Method, pathname: &str) -> bool {
+    PUBLIC_API_ROUTES.iter().any(|(path, methods)| {
+        *path == pathname
+            && (methods.contains(method)
+                || (*method == Method::HEAD && methods.contains(&Method::GET)))
+    })
+}
+
 /// Routes that never need the guard: static dashboard assets only,
 /// prefix-scoped (a path merely *ending* in `.js`/`.css`/… is not
 /// static — `/api/settings.js` must stay guarded) plus the health
@@ -592,25 +645,12 @@ pub async fn dashboard_guard(
             break 'classify Some(unauthorized("Unauthorized"));
         }
 
-        // 2b. SSO config-test endpoints. They sit under the public
-        // `/api/auth/oidc` + `/api/auth/saml` prefixes (login /
-        // callback / ACS must be reachable pre-auth), but the test
-        // handlers are dashboard settings tools: oidc/test fetches a
-        // caller-supplied issuer URL and POSTs a client secret to
-        // the discovered token endpoint, and both fall back to
-        // stored settings values. Public reachability made that an
-        // unauthenticated SSRF + stored-secret exfiltration channel,
-        // so they get the generic `/api/*` rule (CLI token or
-        // authenticated) instead of the public prefix.
-        if matches!(
-            pathname.as_str(),
-            "/api/auth/oidc/test" | "/api/auth/saml/test"
-        ) {
-            if ctx.cli_token_valid() || is_authenticated(state_ref, &ctx).await {
-                break 'classify None;
-            }
-            break 'classify Some(unauthorized("Unauthorized"));
-        }
+        // (No SSO config-test special case anymore: `oidc/test` +
+        // `saml/test` are dashboard settings tools — caller-supplied
+        // issuer fetch + stored-secret fallback — and the exact
+        // `PUBLIC_API_ROUTES` table in step 4 simply does not list
+        // them, so they get the generic authenticated rule. That
+        // closes the whole prefix-spill class, not just those two.)
 
         // 3. Public LLM API. `/systemone` is not a guard prefix in
         // the oracle, but its handler is the systemone inference
@@ -635,9 +675,9 @@ pub async fn dashboard_guard(
             break 'classify Some(unauthorized("API key required for remote API access"));
         }
 
-        // 4. /api/* deny-by-default.
+        // 4. /api/* deny-by-default, exact public allow-list only.
         if pathname.starts_with("/api/") {
-            if openproxy_core::lib_auth::is_public_api(&pathname) {
+            if is_public_api_route(req.method(), &pathname) {
                 break 'classify None;
             }
             if ctx.cli_token_valid() || is_authenticated(state_ref, &ctx).await {
@@ -972,7 +1012,15 @@ mod tests {
     fn skip_guard_is_prefix_scoped() {
         assert!(skip_guard("/_astro/app.js"));
         assert!(skip_guard("/assets/logo.png"));
+        assert!(skip_guard("/i18n/en.json"));
+        assert!(skip_guard("/icons/app.svg"));
+        assert!(skip_guard("/providers/openai.png"));
+        assert!(skip_guard("/health"));
         assert!(skip_guard("/favicon.svg"));
+        assert!(skip_guard("/globe.svg"));
+        assert!(skip_guard("/sw.js"));
+        assert!(!skip_guard("/providers"));
+        assert!(!skip_guard("/healthz"));
         assert!(!skip_guard("/api/settings.js"));
         assert!(!skip_guard("/v1/models.js"));
         assert!(!skip_guard("/dashboard.js"));
@@ -1240,6 +1288,232 @@ mod tests {
                 .await
                 .unwrap();
             assert_eq!(resp.status(), StatusCode::BAD_REQUEST, "{path}");
+        }
+    }
+
+    #[test]
+    fn public_api_allowlist_is_exact_method_and_path() {
+        // The audit table (docs/public-routes-audit.md): every
+        // intended public route, and only those.
+        let public: &[(&str, Method)] = &[
+            ("/api/health", Method::GET),
+            ("/api/health", Method::HEAD),
+            ("/api/health", Method::OPTIONS),
+            ("/api/init", Method::GET),
+            ("/api/locale", Method::POST),
+            ("/api/auth/login", Method::POST),
+            ("/api/auth/logout", Method::POST),
+            ("/api/auth/status", Method::GET),
+            ("/api/auth/oidc/login", Method::GET),
+            ("/api/auth/oidc/callback", Method::GET),
+            ("/api/auth/saml/start", Method::GET),
+            ("/api/auth/saml/acs", Method::POST),
+            ("/api/auth/saml/metadata", Method::GET),
+            ("/api/version", Method::GET),
+            ("/api/settings/require-login", Method::GET),
+            ("/api/catalog", Method::GET),
+        ];
+        for (path, method) in public {
+            assert!(is_public_api_route(method, path), "{method} {path}");
+        }
+        assert_eq!(PUBLIC_API_ROUTES.len(), 14);
+        // Prefix spill: subpaths, trailing slashes, boundary
+        // lookalikes, and wrong methods are NOT public. This is the
+        // class that exposed the SSO config-test endpoints.
+        let not_public: &[(&str, Method)] = &[
+            ("/api/auth/oidc/test", Method::POST),
+            ("/api/auth/saml/test", Method::POST),
+            ("/api/auth/oidc", Method::GET),
+            ("/api/auth/saml", Method::GET),
+            ("/api/auth/oidc/anything", Method::GET),
+            ("/api/version/update", Method::GET),
+            ("/api/version/update", Method::POST),
+            ("/api/version/shutdown", Method::POST),
+            ("/api/version/extra", Method::GET),
+            ("/api/catalog/extra", Method::GET),
+            ("/api/settings/require-login/extra", Method::GET),
+            ("/api/health/", Method::GET),
+            ("/api/healthx", Method::GET),
+            ("/api/auth/loginx", Method::POST),
+            ("/api/health", Method::POST),
+            ("/api/auth/login", Method::GET),
+            ("/api/auth/status", Method::POST),
+            ("/api/auth/saml/acs", Method::GET),
+            ("/api/auth/saml/metadata", Method::POST),
+            ("/api/locale", Method::GET),
+            ("/api/catalog", Method::POST),
+            ("/api/settings", Method::GET),
+            ("/api/keys", Method::GET),
+        ];
+        for (path, method) in not_public {
+            assert!(!is_public_api_route(method, path), "{method} {path}");
+        }
+    }
+
+    /// Remote unauthenticated caller: `x-9r-via-proxy` presence makes
+    /// the guard treat the oneshot loopback peer as non-local.
+    async fn remote_call(
+        app: &axum::Router,
+        method: &str,
+        uri: &str,
+        body: Option<&str>,
+    ) -> (StatusCode, Value) {
+        use tower::ServiceExt as _;
+        let mut builder = axum::http::Request::builder()
+            .method(method)
+            .uri(uri)
+            .header("x-9r-via-proxy", "1");
+        if body.is_some() {
+            builder = builder.header("content-type", "application/json");
+        }
+        let resp = app
+            .clone()
+            .oneshot(
+                builder
+                    .body(Body::from(body.unwrap_or("").to_string()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let status = resp.status();
+        let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        (
+            status,
+            serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+        )
+    }
+
+    #[tokio::test]
+    async fn intended_public_routes_reachable_remotely_without_auth() {
+        let store =
+            std::sync::Arc::new(openproxy_db::sqlite_store::SqliteStore::open_in_memory().unwrap());
+        let app = crate::build_router_with_state(None, Some(store));
+        // Safe-to-invoke subset (no limiter, network, or keygen side
+        // effects): login/ACS/version/metadata are pinned by the
+        // exact-allowlist unit test + their handler tests.
+        let cases: &[(&str, &str, Option<&str>, StatusCode)] = &[
+            ("GET", "/health", None, StatusCode::OK),
+            ("GET", "/api/health", None, StatusCode::OK),
+            ("HEAD", "/api/health", None, StatusCode::OK),
+            ("OPTIONS", "/api/health", None, StatusCode::NO_CONTENT),
+            ("GET", "/api/init", None, StatusCode::OK),
+            (
+                "POST",
+                "/api/locale",
+                Some(r#"{"locale":"en"}"#),
+                StatusCode::OK,
+            ),
+            ("POST", "/api/auth/logout", Some("{}"), StatusCode::OK),
+            ("GET", "/api/auth/status", None, StatusCode::OK),
+            ("GET", "/api/settings/require-login", None, StatusCode::OK),
+            ("GET", "/api/catalog", None, StatusCode::OK),
+            // SSO start/callback with nothing configured: redirect
+            // to /login?error=…, never the guard 401.
+            ("GET", "/api/auth/oidc/login", None, StatusCode::FOUND),
+            ("GET", "/api/auth/oidc/callback", None, StatusCode::FOUND),
+            ("GET", "/api/auth/saml/start", None, StatusCode::FOUND),
+        ];
+        for (method, uri, body, want) in cases {
+            let (status, value) = remote_call(&app, method, uri, *body).await;
+            assert_eq!(status, *want, "{method} {uri}: {value}");
+            assert_ne!(value, json!({"error": "Unauthorized"}), "{method} {uri}");
+        }
+        // auth/status must not leak identity pre-auth.
+        let (_, status_body) = remote_call(&app, "GET", "/api/auth/status", None).await;
+        assert_eq!(status_body["authenticated"], json!(false));
+        assert_eq!(status_body["oidcEmail"], Value::Null);
+        assert_eq!(status_body["samlEmail"], Value::Null);
+    }
+
+    #[tokio::test]
+    async fn sensitive_and_spill_routes_require_auth_remotely() {
+        let store =
+            std::sync::Arc::new(openproxy_db::sqlite_store::SqliteStore::open_in_memory().unwrap());
+        let app = crate::build_router_with_state(None, Some(store.clone()));
+        let unauthorized: &[(&str, &str)] = &[
+            // Sensitive dashboard families.
+            ("GET", "/api/settings"),
+            ("PATCH", "/api/settings"),
+            ("GET", "/api/keys"),
+            ("POST", "/api/keys"),
+            ("GET", "/api/providers"),
+            ("GET", "/api/db-backups/export"),
+            ("POST", "/api/db-backups/import"),
+            ("POST", "/api/auth/password"),
+            ("GET", "/api/oauth/github/authorize"),
+            ("GET", "/api/usage/stats"),
+            ("POST", "/api/translator/send"),
+            ("GET", "/api/settings/database"),
+            // Always-protected, incl. under the public /api/version.
+            ("GET", "/api/version/update"),
+            ("POST", "/api/version/update"),
+            ("POST", "/api/version/shutdown"),
+            ("POST", "/api/shutdown"),
+            // SSO config-test (round-24 critical) + prefix spill.
+            ("POST", "/api/auth/oidc/test"),
+            ("POST", "/api/auth/saml/test"),
+            ("GET", "/api/auth/oidc"),
+            ("GET", "/api/catalog/extra"),
+            ("GET", "/api/version/extra"),
+            ("GET", "/api/settings/require-login/extra"),
+            ("GET", "/api/health/"),
+            ("POST", "/api/health"),
+            ("GET", "/api/auth/login"),
+            ("POST", "/api/auth/saml/metadata"),
+            // Deny-by-default: unknown /api/* is 401, not 404.
+            ("GET", "/api/definitely-not-a-route"),
+            // Public-LLM prefixes still need a key remotely.
+            ("GET", "/v1/models"),
+            ("POST", "/v1/chat/completions"),
+            ("GET", "/v1beta/models"),
+            ("POST", "/api/v1/chat/completions"),
+            ("GET", "/codex/responses"),
+            ("POST", "/responses"),
+            ("POST", "/systemone"),
+        ];
+        for (method, uri) in unauthorized {
+            let body = (*method == "POST" || *method == "PATCH").then_some("{}");
+            let (status, _) = remote_call(&app, method, uri, body).await;
+            assert_eq!(status, StatusCode::UNAUTHORIZED, "{method} {uri}");
+        }
+        // Local-only families: 403 remotely.
+        for (method, uri) in [
+            ("POST", "/api/tunnel/enable"),
+            ("POST", "/api/auth/reset-password"),
+            ("POST", "/api/mcp/browsermcp/message"),
+            ("POST", "/api/headroom/proxy/chat"),
+        ] {
+            let (status, _) = remote_call(&app, method, uri, Some("{}")).await;
+            assert_eq!(status, StatusCode::FORBIDDEN, "{method} {uri}");
+        }
+        // Dashboard pages redirect to /login; static-prefix
+        // traversal spellings never reach an API handler.
+        for uri in ["/dashboard", "/dashboard/settings"] {
+            let (status, _) = remote_call(&app, "GET", uri, None).await;
+            assert_eq!(status, StatusCode::TEMPORARY_REDIRECT, "{uri}");
+        }
+        for uri in ["/providers/../api/settings", "/_astro/%2e%2e/api/settings"] {
+            let (status, value) = remote_call(&app, "GET", uri, None).await;
+            assert_ne!(status, StatusCode::OK, "{uri}: {value}");
+            assert!(value.get("requireLogin").is_none(), "{uri}: {value}");
+        }
+        // requireLogin=false opens the generic dashboard API but
+        // never ALWAYS_PROTECTED or LOCAL_ONLY routes.
+        store
+            .update_settings(&json!({"requireLogin": false}))
+            .unwrap();
+        let (status, _) = remote_call(&app, "GET", "/api/settings", None).await;
+        assert_eq!(status, StatusCode::OK);
+        for (method, uri, want) in [
+            ("GET", "/api/version/update", StatusCode::UNAUTHORIZED),
+            ("POST", "/api/shutdown", StatusCode::UNAUTHORIZED),
+            ("POST", "/api/tunnel/enable", StatusCode::FORBIDDEN),
+        ] {
+            let body = (method == "POST").then_some("{}");
+            let (status, _) = remote_call(&app, method, uri, body).await;
+            assert_eq!(status, want, "{method} {uri} (requireLogin=false)");
         }
     }
 
