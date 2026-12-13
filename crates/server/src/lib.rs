@@ -145,6 +145,45 @@ impl AppState {
     }
 }
 
+/// Process-shared upstream HTTP client for a timeout budget.
+///
+/// Chat/media dispatch used to build a fresh `reqwest::Client` per
+/// attempt: that rebuilds the TLS/resolver config and, worse, throws
+/// away the connection pool, so every proxied request paid a new
+/// TCP (+TLS, for real upstreams) handshake to the provider.
+/// `Client` is an `Arc` handle — cloning the shared one is cheap and
+/// all clones share one pool. Config is exactly what the per-attempt
+/// builders used (timeout only; proxy env is read once at first use
+/// instead of per request). A build failure is cached and returned
+/// as the same error string the per-attempt build produced, so
+/// callers keep their existing 500 handling. Unknown budgets build
+/// fresh (no caller currently passes one).
+pub(crate) fn shared_http_client(timeout_secs: u64) -> Result<reqwest::Client, String> {
+    use std::sync::OnceLock;
+    type Slot = OnceLock<Result<reqwest::Client, String>>;
+    static C120: Slot = OnceLock::new();
+    static C180: Slot = OnceLock::new();
+    static C300: Slot = OnceLock::new();
+    let slot = match timeout_secs {
+        120 => &C120,
+        180 => &C180,
+        300 => &C300,
+        _ => {
+            return reqwest::Client::builder()
+                .timeout(std::time::Duration::from_secs(timeout_secs))
+                .build()
+                .map_err(|e| e.to_string());
+        }
+    };
+    slot.get_or_init(|| {
+        reqwest::Client::builder()
+            .timeout(std::time::Duration::from_secs(timeout_secs))
+            .build()
+            .map_err(|e| e.to_string())
+    })
+    .clone()
+}
+
 // ---------------------------------------------------------------------------
 // Browser pool: process-global pooled CDP sessions
 // (`openproxy_providers::browser_pool::CdpBrowserPool`) for the web
@@ -4461,13 +4500,10 @@ async fn v1_post_chat_openai_compat(
     body: &Value,
     is_stream: bool,
 ) -> ChatAttempt {
-    let client = match reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(120))
-        .build()
-    {
+    let client = match shared_http_client(120) {
         Ok(c) => c,
         Err(e) => {
-            return ChatAttempt::local_error(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string());
+            return ChatAttempt::local_error(StatusCode::INTERNAL_SERVER_ERROR, &e);
         }
     };
     let mut target = target;
@@ -4605,13 +4641,10 @@ async fn v1_post_chat_deployment(
         Ok(plan) => plan,
         Err(e) => return ChatAttempt::local_error(StatusCode::BAD_REQUEST, &e),
     };
-    let client = match reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(120))
-        .build()
-    {
+    let client = match shared_http_client(120) {
         Ok(c) => c,
         Err(e) => {
-            return ChatAttempt::local_error(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string());
+            return ChatAttempt::local_error(StatusCode::INTERNAL_SERVER_ERROR, &e);
         }
     };
     let mut request = client.post(&plan.url).json(&plan.body);
@@ -4819,13 +4852,10 @@ async fn v1_post_chat_anthropic_native(
             }
         };
 
-    let client = match reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(120))
-        .build()
-    {
+    let client = match shared_http_client(120) {
         Ok(c) => c,
         Err(e) => {
-            return ChatAttempt::local_error(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string());
+            return ChatAttempt::local_error(StatusCode::INTERNAL_SERVER_ERROR, &e);
         }
     };
     let mut upstream = match send_anthropic_native_chat(&client, target, &claude_body).await {
@@ -6589,13 +6619,10 @@ async fn execute_translated_chat(
     upstream_stream: bool,
     kind: TranslatedKind,
 ) -> ChatAttempt {
-    let client = match reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(300))
-        .build()
-    {
+    let client = match shared_http_client(300) {
         Ok(c) => c,
         Err(e) => {
-            return ChatAttempt::local_error(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string());
+            return ChatAttempt::local_error(StatusCode::INTERNAL_SERVER_ERROR, &e);
         }
     };
     let mut target = target;
@@ -6889,13 +6916,10 @@ async fn v1_post_chat_mimo_free(
             .map(|b| format!("{b:02x}"))
             .collect::<String>()
     };
-    let client = match reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(120))
-        .build()
-    {
+    let client = match shared_http_client(120) {
         Ok(c) => c,
         Err(e) => {
-            return ChatAttempt::local_error(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string());
+            return ChatAttempt::local_error(StatusCode::INTERNAL_SERVER_ERROR, &e);
         }
     };
     let bootstrap = client
@@ -7101,16 +7125,13 @@ async fn v1_responses_native_attempt(
         target.url = plan.url;
         body = plan.body;
     }
-    let client = match reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(120))
-        .build()
-    {
+    let client = match shared_http_client(120) {
         Ok(c) => c,
         Err(e) => {
             return ChatAttempt::from_response(
-                v1_responses_error(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string()),
+                v1_responses_error(StatusCode::INTERNAL_SERVER_ERROR, &e),
                 false,
-                e.to_string(),
+                e,
             );
         }
     };
@@ -8142,10 +8163,7 @@ async fn media_send(
 }
 
 fn media_client(_target: &ResolvedChatTarget) -> reqwest::Client {
-    reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(180))
-        .build()
-        .unwrap_or_else(|_| reqwest::Client::new())
+    shared_http_client(180).unwrap_or_else(|_| reqwest::Client::new())
 }
 
 fn target_psd_str(target: &ResolvedChatTarget, key: &str) -> Option<String> {
@@ -12269,6 +12287,16 @@ mod v1x_tests {
             joined.contains("\"finish_reason\":\"stop\""),
             "joined={joined}"
         );
+    }
+
+    #[test]
+    fn shared_http_client_builds_for_each_budget() {
+        for secs in [120, 180, 300] {
+            assert!(shared_http_client(secs).is_ok(), "budget {secs}");
+            // Second call hits the cached slot.
+            assert!(shared_http_client(secs).is_ok(), "budget {secs} cached");
+        }
+        assert!(shared_http_client(7).is_ok(), "unknown budget builds fresh");
     }
 
     #[test]

@@ -31,31 +31,25 @@ fn truthy(v: Option<&Value>) -> bool {
 /// `toProviderConnectionResponse`: strip credential fields
 /// (`apiKey`, `accessToken`, `refreshToken`, `idToken`); for AWS-form
 /// providers also strip `providerSpecificData.sessionToken`.
-fn response_shape(c: &Value) -> Value {
-    let Some(obj) = c.as_object() else {
-        return c.clone();
+/// Consumes the row: callers own it, and the list endpoint shapes
+/// every connection — cloning each field of each row was pure waste.
+fn response_shape(c: Value) -> Value {
+    let Value::Object(mut obj) = c else {
+        return c;
     };
-    let mut safe: Map<String, Value> = obj
-        .iter()
-        .filter(|(k, _)| {
-            !matches!(
-                k.as_str(),
-                "apiKey" | "accessToken" | "refreshToken" | "idToken"
-            )
-        })
-        .map(|(k, v)| (k.clone(), v.clone()))
-        .collect();
-    let provider = obj
+    let aws_form = obj
         .get("provider")
         .and_then(Value::as_str)
-        .unwrap_or_default();
-    if catalog::uses_aws_credential_form(provider) {
-        if let Some(Value::Object(mut psd_obj)) = safe.get("providerSpecificData").cloned() {
-            psd_obj.remove("sessionToken");
-            safe.insert("providerSpecificData".into(), Value::Object(psd_obj));
+        .is_some_and(catalog::uses_aws_credential_form);
+    for k in ["apiKey", "accessToken", "refreshToken", "idToken"] {
+        obj.shift_remove(k);
+    }
+    if aws_form {
+        if let Some(Value::Object(psd_obj)) = obj.get_mut("providerSpecificData") {
+            psd_obj.shift_remove("sessionToken");
         }
     }
-    Value::Object(safe)
+    Value::Object(obj)
 }
 
 fn psd_merged(base: Option<&Value>, extra: &Value) -> Value {
@@ -146,32 +140,32 @@ pub async fn providers_get(State(state): State<AppState>) -> Response {
         }
     }
     let safe: Vec<Value> = connections
-        .iter()
+        .into_iter()
         .map(|c| {
-            let mut shaped = response_shape(c);
             let provider = c
                 .get("provider")
                 .and_then(Value::as_str)
-                .unwrap_or_default();
-            let compatible = openproxy_core::constants::is_openai_compatible_provider(provider)
-                || openproxy_core::constants::is_anthropic_compatible_provider(provider);
-            if compatible {
-                let name = match c.get("name") {
-                    Some(v) if truthy(Some(v)) => v.clone(),
-                    _ => node_names
-                        .get(provider)
-                        .cloned()
-                        .or_else(|| {
-                            c.get("providerSpecificData")
-                                .and_then(|psd| psd.get("nodeName"))
-                                .cloned()
-                                .filter(|v| truthy(Some(v)))
-                        })
-                        .unwrap_or_else(|| Value::String(provider.to_string())),
-                };
-                if let Value::Object(o) = &mut shaped {
-                    o.insert("name".into(), name);
-                }
+                .unwrap_or_default()
+                .to_string();
+            let compatible = openproxy_core::constants::is_openai_compatible_provider(&provider)
+                || openproxy_core::constants::is_anthropic_compatible_provider(&provider);
+            // Resolve the display name before shaping consumes the row.
+            let name = compatible.then(|| match c.get("name") {
+                Some(v) if truthy(Some(v)) => v.clone(),
+                _ => node_names
+                    .get(&provider)
+                    .cloned()
+                    .or_else(|| {
+                        c.get("providerSpecificData")
+                            .and_then(|psd| psd.get("nodeName"))
+                            .cloned()
+                            .filter(|v| truthy(Some(v)))
+                    })
+                    .unwrap_or_else(|| Value::String(provider.clone())),
+            });
+            let mut shaped = response_shape(c);
+            if let (Some(name), Value::Object(o)) = (name, &mut shaped) {
+                o.insert("name".into(), name);
             }
             shaped
         })
@@ -316,7 +310,7 @@ pub async fn providers_post(State(state): State<AppState>, Json(body): Json<Valu
     match store.create_provider_connection(&new_conn) {
         Ok(created) => (
             StatusCode::CREATED,
-            Json(json!({"connection": response_shape(&created)})),
+            Json(json!({"connection": response_shape(created)})),
         )
             .into_response(),
         Err(e) => {
@@ -345,7 +339,7 @@ pub async fn providers_post(State(state): State<AppState>, Json(body): Json<Valu
 
 pub async fn provider_get(State(state): State<AppState>, Path(id): Path<String>) -> Response {
     match state.store.get_provider_connection_by_id(&id) {
-        Ok(Some(c)) => Json(json!({"connection": response_shape(&c)})).into_response(),
+        Ok(Some(c)) => Json(json!({"connection": response_shape(c)})).into_response(),
         Ok(None) => err(StatusCode::NOT_FOUND, "Connection not found"),
         Err(_) => err(
             StatusCode::INTERNAL_SERVER_ERROR,
@@ -490,7 +484,7 @@ pub async fn provider_put(
     }
 
     match store.update_provider_connection(&id, &Value::Object(update)) {
-        Ok(Some(updated)) => Json(json!({"connection": response_shape(&updated)})).into_response(),
+        Ok(Some(updated)) => Json(json!({"connection": response_shape(updated)})).into_response(),
         Ok(None) => err(StatusCode::NOT_FOUND, "Connection not found"),
         Err(_) => err(
             StatusCode::INTERNAL_SERVER_ERROR,
@@ -534,55 +528,44 @@ pub async fn providers_client_get(
             )
         }
     };
-    let eligible: Vec<Value> = all
-        .iter()
+    // Move/filter in place: each stage used to deep-clone every
+    // surviving connection row (eligible -> provider -> account -> sort).
+    let mut eligible: Vec<Value> = all
+        .into_iter()
         .filter(|c| p::is_usage_eligible(c, catalog::USAGE_SUPPORTED, catalog::USAGE_APIKEY))
-        .cloned()
         .collect();
-    let mut provider_options: Vec<String> = {
-        let mut seen: Vec<String> = Vec::new();
-        for c in &eligible {
-            if let Some(pr) = c.get("provider").and_then(Value::as_str) {
-                if !seen.iter().any(|s| s == pr) {
-                    seen.push(pr.to_string());
-                }
-            }
-        }
-        seen.sort();
-        seen
+    let eligible_total = eligible.len();
+    let provider_options: Vec<String> = {
+        let mut seen: Vec<&str> = eligible
+            .iter()
+            .filter_map(|c| c.get("provider").and_then(Value::as_str))
+            .collect();
+        seen.sort_unstable();
+        seen.dedup();
+        seen.into_iter().map(str::to_string).collect()
     };
-    provider_options.dedup();
     let provider_filter = q
         .provider
         .clone()
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| "all".to_string());
-    let provider_filtered: Vec<Value> = eligible
-        .iter()
-        .filter(|c| {
-            provider_filter == "all"
-                || c.get("provider").and_then(Value::as_str) == Some(provider_filter.as_str())
-        })
-        .cloned()
-        .collect();
+    if provider_filter != "all" {
+        eligible.retain(|c| {
+            c.get("provider").and_then(Value::as_str) == Some(provider_filter.as_str())
+        });
+    }
+    let provider_filtered_total = eligible.len();
     let status_filter = q
         .account_status
         .clone()
         .unwrap_or_else(|| "all".to_string());
-    let account_filtered: Vec<Value> = provider_filtered
-        .iter()
-        .filter(|c| {
-            let active = c.get("isActive").is_none_or(|v| truthy(Some(v)));
-            match status_filter.as_str() {
-                "active" => active,
-                "inactive" => !active,
-                _ => true,
-            }
-        })
-        .cloned()
-        .collect();
+    if status_filter == "active" || status_filter == "inactive" {
+        let want_active = status_filter == "active";
+        eligible.retain(|c| c.get("isActive").is_none_or(|v| truthy(Some(v))) == want_active);
+    }
     let sort = q.sort.clone().unwrap_or_else(|| "priority".to_string());
-    let sorted = p::sort_connections(&account_filtered, &sort, catalog::USAGE_SUPPORTED);
+    p::sort_connections_in_place(&mut eligible, &sort, catalog::USAGE_SUPPORTED);
+    let sorted = eligible;
     let page_value = q.page.as_ref().map(|s| Value::String(s.clone()));
     let page = p::parse_positive_int(page_value.as_ref(), 1) as usize;
     let page_size_value = q.page_size.as_ref().map(|s| Value::String(s.clone()));
@@ -607,9 +590,45 @@ pub async fn providers_client_get(
         "providerOptions": provider_options,
         "pagination": {"page": current_page, "pageSize": page_size, "total": total, "totalPages": total_pages},
         "totals": {
-            "eligibleConnections": eligible.len(),
-            "providerFilteredConnections": provider_filtered.len(),
+            "eligibleConnections": eligible_total,
+            "providerFilteredConnections": provider_filtered_total,
         },
     }))
     .into_response()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn response_shape_strips_credentials_and_keeps_other_fields() {
+        let shaped = response_shape(json!({
+            "id": "c1", "provider": "openai", "name": "Key",
+            "apiKey": "secret", "accessToken": "a", "refreshToken": "r",
+            "idToken": "i", "providerSpecificData": {"baseUrl": "https://x"},
+        }));
+        assert_eq!(shaped["id"], json!("c1"));
+        assert_eq!(shaped["name"], json!("Key"));
+        assert_eq!(
+            shaped["providerSpecificData"]["baseUrl"],
+            json!("https://x")
+        );
+        for k in ["apiKey", "accessToken", "refreshToken", "idToken"] {
+            assert!(shaped.get(k).is_none(), "{k} stripped");
+        }
+        // Non-object rows pass through unchanged.
+        assert_eq!(response_shape(json!("raw")), json!("raw"));
+    }
+
+    #[test]
+    fn response_shape_strips_aws_session_token_only() {
+        assert!(catalog::uses_aws_credential_form("bedrock"));
+        let shaped = response_shape(json!({
+            "provider": "bedrock",
+            "providerSpecificData": {"sessionToken": "s", "region": "us"},
+        }));
+        assert_eq!(shaped["providerSpecificData"]["region"], json!("us"));
+        assert!(shaped["providerSpecificData"].get("sessionToken").is_none());
+    }
 }

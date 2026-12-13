@@ -251,6 +251,14 @@ pub fn parse_int10(s: &str) -> Option<i64> {
 /// stable; `localeCompare` is approximated by code-unit order.
 pub fn sort_connections(connections: &[Value], sort: &str, supported: &[&str]) -> Vec<Value> {
     let mut list: Vec<Value> = connections.to_vec();
+    sort_connections_in_place(&mut list, sort, supported);
+    list
+}
+
+/// In-place variant for callers that already own the rows (the
+/// `/api/providers/client` handler): avoids deep-cloning every
+/// connection just to reorder it.
+pub fn sort_connections_in_place(list: &mut [Value], sort: &str, supported: &[&str]) {
     if sort == "provider" {
         list.sort_by(|a, b| {
             let pa = a
@@ -298,7 +306,6 @@ pub fn sort_connections(connections: &[Value], sort: &str, supported: &[&str]) -
                 })
         });
     }
-    list
 }
 
 // ===== `rust/api-cli-tools` (micro-crate `api-cli-tools`) =====

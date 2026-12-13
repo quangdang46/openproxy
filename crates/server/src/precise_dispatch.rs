@@ -2332,10 +2332,7 @@ pub(crate) async fn translator_target_send(
     } else {
         target.url.clone()
     };
-    let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(300))
-        .build()
-        .ok()?;
+    let client = crate::shared_http_client(300).ok()?;
     let send = |target: &ResolvedChatTarget| {
         let request = client.post(&url).json(&upstream_body);
         crate::apply_headers(request, &target.send_headers(stream))

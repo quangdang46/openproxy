@@ -287,40 +287,54 @@ fn period_cutoff_ms(period: &str, now_ms: i64) -> Option<i64> {
     }
 }
 
-fn add_counter(map: &mut serde_json::Map<String, Value>, key: &str, d: &Value, extra: Value) {
-    let entry = map.entry(key.to_string()).or_insert_with(|| {
-        let mut m = serde_json::Map::new();
-        m.insert("requests".into(), json!(0));
-        m.insert("promptTokens".into(), json!(0));
-        m.insert("completionTokens".into(), json!(0));
-        m.insert("cachedTokens".into(), json!(0));
-        m.insert("cost".into(), json!(0));
-        if let Value::Object(x) = extra {
-            for (k, v) in x {
-                m.insert(k, v);
-            }
-        }
-        Value::Object(m)
-    });
-    if let Some(o) = entry.as_object_mut() {
+/// Counter number shape: integral values serialize as integers.
+fn counter_num(v: f64) -> Value {
+    if v.fract() == 0.0 && v.abs() < 9e15 {
+        json!(v as i64)
+    } else {
+        json!(v)
+    }
+}
+
+/// Add one row's `(prompt, completion, cached, cost)` to `map[key]`.
+///
+/// Hot path (one call per row per dimension, over every persisted
+/// usage row): the hit path allocates nothing — borrowed-key lookup,
+/// in-place slot updates, and `extra` is only built on insert. The
+/// previous version allocated the owned entry key, five owned field
+/// keys, and the whole `extra` object per call, then discarded them.
+fn add_counter(
+    map: &mut serde_json::Map<String, Value>,
+    key: &str,
+    nums: (f64, f64, f64, f64),
+    extra: impl FnOnce() -> Value,
+) {
+    let (prompt, completion, cached, cost) = nums;
+    if let Some(o) = map.get_mut(key).and_then(Value::as_object_mut) {
         let inc = |o: &mut serde_json::Map<String, Value>, k: &str, v: f64| {
-            let cur = o.get(k).and_then(Value::as_f64).unwrap_or(0.0);
-            let next = cur + v;
-            o.insert(
-                k.to_string(),
-                if next.fract() == 0.0 && next.abs() < 9e15 {
-                    json!(next as i64)
-                } else {
-                    json!(next)
-                },
-            );
+            if let Some(slot) = o.get_mut(k) {
+                *slot = counter_num(slot.as_f64().unwrap_or(0.0) + v);
+            }
         };
         inc(o, "requests", 1.0);
-        inc(o, "promptTokens", detail_num(d, "promptTokens"));
-        inc(o, "completionTokens", detail_num(d, "completionTokens"));
-        inc(o, "cachedTokens", detail_num(d, "cachedTokens"));
-        inc(o, "cost", detail_num(d, "cost"));
+        inc(o, "promptTokens", prompt);
+        inc(o, "completionTokens", completion);
+        inc(o, "cachedTokens", cached);
+        inc(o, "cost", cost);
+        return;
     }
+    let mut m = serde_json::Map::new();
+    m.insert("requests".into(), json!(1));
+    m.insert("promptTokens".into(), counter_num(prompt));
+    m.insert("completionTokens".into(), counter_num(completion));
+    m.insert("cachedTokens".into(), counter_num(cached));
+    m.insert("cost".into(), counter_num(cost));
+    if let Value::Object(x) = extra() {
+        for (k, v) in x {
+            m.insert(k, v);
+        }
+    }
+    map.insert(key.to_string(), Value::Object(m));
 }
 
 /// Aggregate rows into the oracle stats shape (subset with real data:
@@ -328,6 +342,14 @@ fn add_counter(map: &mut serde_json::Map<String, Value>, key: &str, d: &Value, e
 /// recentRequests; byApiKey stays empty until api-key attribution is
 /// recorded by `/v1`).
 pub fn build_stats_body(rows: &[(String, Value)], now_ms: i64) -> Value {
+    let refs: Vec<&Value> = rows.iter().map(|(_, v)| v).collect();
+    build_stats_body_refs(&refs, now_ms)
+}
+
+/// Borrowed-rows core: handlers filter to `Vec<&Value>` instead of
+/// deep-cloning every persisted row (the old `filtered_rows` cloned
+/// the whole table even for `period=all`).
+fn build_stats_body_refs(rows: &[&Value], now_ms: i64) -> Value {
     let mut body = empty_stats_body();
     let mut total_requests = 0_i64;
     let mut total_prompt = 0.0_f64;
@@ -353,55 +375,69 @@ pub fn build_stats_body(rows: &[(String, Value)], now_ms: i64) -> Value {
         })
         .collect();
 
-    let mut sorted: Vec<&Value> = rows.iter().map(|(_, v)| v).collect();
-    sorted.sort_by_key(|d| detail_timestamp_ms(d));
+    // Parse each timestamp once and carry it through the sort and
+    // the bucket pass (`sort_by_key` re-parsed per comparison).
+    let mut sorted: Vec<(i64, &Value)> =
+        rows.iter().map(|d| (detail_timestamp_ms(d), *d)).collect();
+    sorted.sort_by_key(|(ts, _)| *ts);
 
-    for d in &sorted {
+    for (ts, d) in &sorted {
+        let ts = *ts;
+        let nums = (
+            detail_num(d, "promptTokens"),
+            detail_num(d, "completionTokens"),
+            detail_num(d, "cachedTokens"),
+            detail_num(d, "cost"),
+        );
         total_requests += 1;
-        total_prompt += detail_num(d, "promptTokens");
-        total_completion += detail_num(d, "completionTokens");
-        total_cached += detail_num(d, "cachedTokens");
-        total_cost += detail_num(d, "cost");
+        total_prompt += nums.0;
+        total_completion += nums.1;
+        total_cached += nums.2;
+        total_cost += nums.3;
         let provider = detail_str(d, "provider");
         let model = detail_str(d, "model");
         if !provider.is_empty() {
-            add_counter(&mut by_provider, provider, d, json!({}));
+            add_counter(&mut by_provider, provider, nums, || json!({}));
         }
         if !model.is_empty() {
             let key = format!("{model} ({provider})");
             add_counter(
                 &mut by_model,
                 &key,
-                d,
-                json!({"rawModel": model, "provider": provider, "lastUsed": detail_str(d, "timestamp")}),
+                nums,
+                || json!({"rawModel": model, "provider": provider, "lastUsed": detail_str(d, "timestamp")}),
             );
-        }
-        let conn = detail_str(d, "connectionId");
-        if !conn.is_empty() && !model.is_empty() {
-            let key = format!("{model} ({provider})");
-            add_counter(
-                &mut by_account,
-                &key,
-                d,
-                json!({"rawModel": model, "provider": provider, "connectionId": conn}),
-            );
+            let conn = detail_str(d, "connectionId");
+            if !conn.is_empty() {
+                add_counter(
+                    &mut by_account,
+                    &key,
+                    nums,
+                    || json!({"rawModel": model, "provider": provider, "connectionId": conn}),
+                );
+            }
         }
         let endpoint = detail_str(d, "endpoint");
         if !endpoint.is_empty() {
-            add_counter(&mut by_endpoint, endpoint, d, json!({"endpoint": endpoint}));
+            add_counter(
+                &mut by_endpoint,
+                endpoint,
+                nums,
+                || json!({"endpoint": endpoint}),
+            );
         }
-        let ts = detail_timestamp_ms(d);
         if ts >= cur_minute - 9 * 60_000 && ts <= now_ms {
             let idx = ((ts - (cur_minute - 9 * 60_000)) / 60_000).clamp(0, 9) as usize;
             if let Some(b) = buckets.get_mut(idx) {
                 let inc = |b: &mut serde_json::Map<String, Value>, k: &str, v: f64| {
-                    let cur = b.get(k).and_then(Value::as_f64).unwrap_or(0.0);
-                    b.insert(k.to_string(), json!(cur + v));
+                    if let Some(slot) = b.get_mut(k) {
+                        *slot = json!(slot.as_f64().unwrap_or(0.0) + v);
+                    }
                 };
                 inc(b, "requests", 1.0);
-                inc(b, "promptTokens", detail_num(d, "promptTokens"));
-                inc(b, "completionTokens", detail_num(d, "completionTokens"));
-                inc(b, "cost", detail_num(d, "cost"));
+                inc(b, "promptTokens", nums.0);
+                inc(b, "completionTokens", nums.1);
+                inc(b, "cost", nums.3);
             }
         }
     }
@@ -409,7 +445,7 @@ pub fn build_stats_body(rows: &[(String, Value)], now_ms: i64) -> Value {
         // Oracle recentRequests: last 100 rows (id DESC), drop zero-token
         // rows, dedupe by model|provider|prompt|completion|minute, take 20.
         let mut seen = std::collections::HashSet::new();
-        for d in sorted.iter().rev().take(100) {
+        for (_, d) in sorted.iter().rev().take(100) {
             let prompt = detail_num(d, "promptTokens") as i64;
             let completion = detail_num(d, "completionTokens") as i64;
             let cached = detail_num(d, "cachedTokens") as i64;
@@ -489,14 +525,16 @@ pub fn detail_timestamp_ms_pub(d: &Value) -> i64 {
     detail_timestamp_ms(d)
 }
 
-fn filtered_rows(rows: &[(String, Value)], period: &str) -> Vec<(String, Value)> {
+/// Borrowed filter: previously deep-cloned every row (even for
+/// `period=all`, via `to_vec`) before aggregating.
+fn filtered_rows<'a>(rows: &'a [(String, Value)], period: &str) -> Vec<&'a Value> {
     let now_ms = now_unix_secs() * 1000;
     match period_cutoff_ms(period, now_ms) {
-        None => rows.to_vec(),
+        None => rows.iter().map(|(_, d)| d).collect(),
         Some(cutoff) => rows
             .iter()
-            .filter(|(_, d)| detail_timestamp_ms(d) >= cutoff)
-            .cloned()
+            .map(|(_, d)| d)
+            .filter(|d| detail_timestamp_ms(d) >= cutoff)
             .collect(),
     }
 }
@@ -513,7 +551,7 @@ pub async fn stats_get(
     match load_usage_rows(&state) {
         Ok(rows) => {
             let rows = filtered_rows(&rows, &period);
-            Json(build_stats_body(&rows, now_unix_secs() * 1000)).into_response()
+            Json(build_stats_body_refs(&rows, now_unix_secs() * 1000)).into_response()
         }
         Err(_) => err(
             StatusCode::INTERNAL_SERVER_ERROR,
@@ -535,7 +573,7 @@ pub async fn history_get(
     match load_usage_rows(&state) {
         Ok(rows) => {
             let rows = filtered_rows(&rows, &period);
-            Json(build_stats_body(&rows, now_unix_secs() * 1000)).into_response()
+            Json(build_stats_body_refs(&rows, now_unix_secs() * 1000)).into_response()
         }
         Err(_) => err(
             StatusCode::INTERNAL_SERVER_ERROR,
@@ -595,16 +633,14 @@ pub async fn chart_get(
             let tokens = detail_num(d, "promptTokens") + detail_num(d, "completionTokens");
             if let Some(b) = arr.get_mut(idx as usize).and_then(Value::as_object_mut) {
                 let inc = |b: &mut serde_json::Map<String, Value>, k: &str, v: f64| {
-                    let cur = b.get(k).and_then(Value::as_f64).unwrap_or(0.0);
-                    let next = cur + v;
-                    b.insert(
-                        k.to_string(),
-                        if next.fract() == 0.0 {
+                    if let Some(slot) = b.get_mut(k) {
+                        let next = slot.as_f64().unwrap_or(0.0) + v;
+                        *slot = if next.fract() == 0.0 {
                             json!(next as i64)
                         } else {
                             json!(next)
-                        },
-                    );
+                        };
+                    }
                 };
                 inc(b, "tokens", tokens);
                 inc(b, "cost", detail_num(d, "cost"));
@@ -644,7 +680,7 @@ fn build_usage_log_lines(
     conn_map: &HashMap<String, String>,
 ) -> Vec<Value> {
     let mut rows: Vec<&(String, Value)> = rows.iter().collect();
-    rows.sort_by_key(|(_, d)| detail_timestamp_ms(d));
+    rows.sort_by_cached_key(|(_, d)| detail_timestamp_ms(d));
     rows.into_iter()
         .rev()
         .take(200)
@@ -757,7 +793,10 @@ pub async fn request_logs_get(state: State<AppState>) -> Response {
 /// GET /api/usage/stream — single SSE data frame with aggregated stats.
 pub async fn stream_get(State(state): State<AppState>) -> Response {
     let body = match load_usage_rows(&state) {
-        Ok(rows) => build_stats_body(&rows, now_unix_secs() * 1000),
+        Ok(rows) => {
+            let refs: Vec<&Value> = rows.iter().map(|(_, d)| d).collect();
+            build_stats_body_refs(&refs, now_unix_secs() * 1000)
+        }
         Err(_) => empty_stats_body(),
     };
     let frame = format!("data: {}\n\n", body);
@@ -878,9 +917,11 @@ fn build_request_details(rows: &[(String, Value)], q: &RequestDetailsQuery) -> V
 
     // Rows come from kv_get_all("usageDetails"); values are detail objects.
     // Sort by timestamp desc (oracle ORDER BY timestamp DESC).
-    let mut details: Vec<Value> = rows
+    // Borrowed filter/sort; only the returned page is cloned (by
+    // `redact_detail`). Previously every row was deep-cloned first.
+    let mut details: Vec<&Value> = rows
         .iter()
-        .map(|(_, v)| v.clone())
+        .map(|(_, v)| v)
         .filter(|d| detail_matches(d, q))
         .collect();
     details.sort_by(|a, b| {
@@ -900,7 +941,7 @@ fn build_request_details(rows: &[(String, Value)], q: &RequestDetailsQuery) -> V
         .into_iter()
         .skip(offset)
         .take(page_size.max(0) as usize)
-        .map(|d| redact_detail(&d))
+        .map(redact_detail)
         .collect();
 
     json!({
@@ -994,7 +1035,7 @@ pub async fn providers_get(State(state): State<AppState>) -> Response {
     let mut ids: BTreeSet<String> = BTreeSet::new();
     for (_, detail) in &rows {
         if let Some(p) = detail.get("provider").and_then(Value::as_str) {
-            if !p.is_empty() {
+            if !p.is_empty() && !ids.contains(p) {
                 ids.insert(p.to_string());
             }
         }
@@ -7944,5 +7985,46 @@ mod tests {
         let recent = body["recentRequests"].as_array().unwrap();
         assert_eq!(recent.len(), 1);
         assert_eq!(recent[0]["cachedTokens"], json!(2));
+    }
+
+    #[test]
+    fn stats_counters_aggregate_across_rows() {
+        // Rows deliberately out of timestamp order; aggregation must
+        // still sum every dimension and keep first-seen (earliest)
+        // `lastUsed` extra, matching the pre-optimization behavior.
+        let rows = vec![
+            (
+                "b".to_string(),
+                json!({"timestamp":"2026-12-11T10:31:00.000Z","provider":"openai","model":"m","connectionId":"c1","endpoint":"/v1/chat/completions","promptTokens":10,"completionTokens":5,"cachedTokens":2,"cost":0.5}),
+            ),
+            (
+                "a".to_string(),
+                json!({"timestamp":"2026-12-11T10:30:00.000Z","provider":"openai","model":"m","connectionId":"c1","endpoint":"/v1/chat/completions","promptTokens":1,"completionTokens":2,"cachedTokens":3,"cost":0.25}),
+            ),
+            (
+                "c".to_string(),
+                json!({"timestamp":"2026-12-11T10:32:00.000Z","provider":"anthropic","model":"n","promptTokens":4,"completionTokens":1,"cachedTokens":0,"cost":1}),
+            ),
+        ];
+        let body = build_stats_body(&rows, 1_700_000_100_000);
+        assert_eq!(body["totalRequests"], json!(3));
+        assert_eq!(body["totalPromptTokens"], json!(15));
+        assert_eq!(body["totalCost"], json!(1.75));
+        let by_provider = &body["byProvider"]["openai"];
+        assert_eq!(by_provider["requests"], json!(2));
+        assert_eq!(by_provider["promptTokens"], json!(11));
+        assert_eq!(by_provider["cost"], json!(0.75));
+        let by_model = &body["byModel"]["m (openai)"];
+        assert_eq!(by_model["requests"], json!(2));
+        assert_eq!(by_model["rawModel"], json!("m"));
+        assert_eq!(by_model["lastUsed"], json!("2026-12-11T10:30:00.000Z"));
+        assert_eq!(body["byAccount"]["m (openai)"]["connectionId"], json!("c1"));
+        assert_eq!(
+            body["byEndpoint"]["/v1/chat/completions"]["requests"],
+            json!(2)
+        );
+        // Borrowed-filter path (period=all) aggregates identically.
+        let refs = filtered_rows(&rows, "all");
+        assert_eq!(build_stats_body_refs(&refs, 1_700_000_100_000), body);
     }
 }
