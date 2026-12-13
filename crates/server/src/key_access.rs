@@ -71,7 +71,11 @@ pub(crate) fn query_key_owned(uri: &Uri) -> Option<String> {
 /// `keyAccessDeniedResponse(ctx, requested)` (keyAccess.js:113-116).
 fn denied_response(requested: &str) -> Response {
     let message = openproxy_core::constants::key_access_denied_message(requested);
-    let body = openproxy_core::errors::build_error_body(&json!(403), &json!(message)).to_value();
+    let body = openproxy_core::errors::build_error_body(
+        &json!(403),
+        &json!(openproxy_core::redact::redact_secrets(&message)),
+    )
+    .to_value();
     let mut resp = (StatusCode::FORBIDDEN, Json(body)).into_response();
     resp.headers_mut().insert(
         axum::http::header::ACCESS_CONTROL_ALLOW_ORIGIN,

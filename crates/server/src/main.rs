@@ -425,7 +425,7 @@ async fn settings_update_cli(args: &[String]) -> Option<i32> {
                 "currentVersion": current,
                 "latestVersion": serde_json::Value::Null,
                 "hasUpdate": false,
-                "error": e,
+                "error": openproxy_core::redact::redact_secrets(&e.to_string()),
             }),
         };
         println!("{}", serde_json::to_string_pretty(&v).unwrap_or_default());
@@ -438,7 +438,10 @@ async fn settings_update_cli(args: &[String]) -> Option<i32> {
                 Some(0)
             }
             Err(e) => {
-                eprintln!("cannot apply update: {e}");
+                eprintln!(
+                    "cannot apply update: {}",
+                    openproxy_core::redact::redact_secrets(&e.to_string())
+                );
                 Some(1)
             }
         }
@@ -498,7 +501,10 @@ async fn main() {
     let (host, port, web_dist, data_dir, data_dir_is_default) = match parse_args(&raw_args[1..]) {
         Ok(parsed) => parsed,
         Err(e) => {
-            eprintln!("openproxy-server: {e}");
+            eprintln!(
+                "openproxy-server: {}",
+                openproxy_core::redact::redact_secrets(&e)
+            );
             std::process::exit(2);
         }
     };
@@ -535,8 +541,9 @@ async fn main() {
         Ok(store) => std::sync::Arc::new(store),
         Err(e) => {
             eprintln!(
-                "openproxy-server: cannot open settings database {}: {e}",
-                db_path.display()
+                "openproxy-server: cannot open settings database {}: {}",
+                db_path.display(),
+                openproxy_core::redact::redact_secrets(&e.to_string())
             );
             std::process::exit(1);
         }
@@ -544,7 +551,10 @@ async fn main() {
     let listener = match tokio::net::TcpListener::bind(&addr).await {
         Ok(listener) => listener,
         Err(e) => {
-            eprintln!("openproxy-server: cannot bind {addr}: {e}");
+            eprintln!(
+                "openproxy-server: cannot bind {addr}: {}",
+                openproxy_core::redact::redact_secrets(&e.to_string())
+            );
             std::process::exit(1);
         }
     };
@@ -571,7 +581,10 @@ async fn main() {
     // idle sessions are killed now, leased ones on release.
     openproxy_server::shutdown_browser_pool();
     if let Err(e) = serve_result {
-        eprintln!("openproxy-server: serve error: {e}");
+        eprintln!(
+            "openproxy-server: serve error: {}",
+            openproxy_core::redact::redact_secrets(&e.to_string())
+        );
         std::process::exit(1);
     }
 }

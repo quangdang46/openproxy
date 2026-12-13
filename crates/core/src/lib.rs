@@ -46,6 +46,7 @@ pub mod proc_util;
 pub mod proxy_fetch;
 pub mod proxy_test;
 pub mod reasoning_injector;
+pub mod redact;
 pub mod request_details_headers;
 pub mod request_logger;
 pub mod responses;

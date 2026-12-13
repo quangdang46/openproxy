@@ -304,8 +304,11 @@ fn unauthorized(msg: &str) -> Response {
 /// Oracle `errorResponse(status, message)`:
 /// `{error:{message,type,code}}` + `Access-Control-Allow-Origin: *`.
 fn error_response(status: StatusCode, message: &str) -> Response {
-    let body = openproxy_core::errors::build_error_body(&json!(status.as_u16()), &json!(message))
-        .to_value();
+    let body = openproxy_core::errors::build_error_body(
+        &json!(status.as_u16()),
+        &json!(openproxy_core::redact::redact_secrets(message)),
+    )
+    .to_value();
     let mut resp = (status, Json(body)).into_response();
     resp.headers_mut().insert(
         header::ACCESS_CONTROL_ALLOW_ORIGIN,

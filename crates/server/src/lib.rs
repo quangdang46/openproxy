@@ -1382,8 +1382,11 @@ fn record_v1_usage(
 /// oracle where messages is `handleChat` (no Anthropic error
 /// reshaping on this path).
 pub(crate) fn v1_chat_error(status: StatusCode, message: &str) -> Response {
-    let body = openproxy_core::errors::build_error_body(&json!(status.as_u16()), &json!(message))
-        .to_value();
+    let body = openproxy_core::errors::build_error_body(
+        &json!(status.as_u16()),
+        &json!(openproxy_core::redact::redact_secrets(message)),
+    )
+    .to_value();
     let mut resp = (status, Json(body)).into_response();
     if let Some(map) = v1::cors_headers_chat().as_object() {
         resp.headers_mut().extend(cors_headers(map));
@@ -1396,8 +1399,11 @@ fn v1_str<'a>(v: &'a Value, key: &str) -> Option<&'a str> {
 }
 
 fn v1_video_error(status: StatusCode, message: &str) -> Response {
-    let body = openproxy_core::errors::build_error_body(&json!(status.as_u16()), &json!(message))
-        .to_value();
+    let body = openproxy_core::errors::build_error_body(
+        &json!(status.as_u16()),
+        &json!(openproxy_core::redact::redact_secrets(message)),
+    )
+    .to_value();
     let mut resp = (status, Json(body)).into_response();
     if let Some(map) = v1::cors_headers_videos_edits().as_object() {
         resp.headers_mut().extend(cors_headers(map));
@@ -7036,8 +7042,11 @@ async fn v1_post_chat_mimo_free(
 }
 
 fn v1_responses_error(status: StatusCode, message: &str) -> Response {
-    let body = openproxy_core::errors::build_error_body(&json!(status.as_u16()), &json!(message))
-        .to_value();
+    let body = openproxy_core::errors::build_error_body(
+        &json!(status.as_u16()),
+        &json!(openproxy_core::redact::redact_secrets(message)),
+    )
+    .to_value();
     let mut resp = (status, Json(body)).into_response();
     if let Some(map) = v1::cors_headers_responses().as_object() {
         resp.headers_mut().extend(cors_headers(map));
@@ -7701,7 +7710,10 @@ async fn resolve_live_catalog(
             None
         }
         Ok(Err(e)) => {
-            eprintln!("Live model fetch failed for {provider_id}: {e}");
+            eprintln!(
+                "Live model fetch failed for {provider_id}: {}",
+                openproxy_core::redact::redact_secrets(&e.to_string())
+            );
             None
         }
         Err(_) => {
@@ -11172,6 +11184,7 @@ pub mod models_extra_routes;
 pub mod models_routes;
 pub mod oauth_extra_routes;
 pub mod oauth_routes;
+pub mod observability;
 pub mod precise_dispatch;
 pub mod provider_extras_routes;
 pub mod providers_routes;
@@ -12271,6 +12284,13 @@ pub fn build_router_with_state_and_dir(
         ))
         .layer(axum::middleware::from_fn(crate::guard::dashboard_guard))
         .layer(axum::Extension(state))
+        // Outermost (added last): request-id + access log wrap
+        // the guard too, so 401/403 rejections, 404/405s, and
+        // static assets all carry `x-request-id` and failures
+        // are logged with it (see observability.rs).
+        .layer(axum::middleware::from_fn(
+            crate::observability::request_id_middleware,
+        ))
 }
 
 #[cfg(test)]

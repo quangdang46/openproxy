@@ -448,7 +448,10 @@ fn run_background_token_refresh_tick_with_delays(
     let connections = match load() {
         Ok(c) => c,
         Err(e) => {
-            eprintln!("[BG_TOKEN_REFRESH] tick failed (swallowed): {e}");
+            eprintln!(
+                "[BG_TOKEN_REFRESH] tick failed (swallowed): {}",
+                openproxy_core::redact::redact_secrets(&e)
+            );
             return;
         }
     };
@@ -462,8 +465,9 @@ fn run_background_token_refresh_tick_with_delays(
     for (i, conn) in due.iter().enumerate() {
         if let Err(e) = refresh(conn) {
             eprintln!(
-                "[BG_TOKEN_REFRESH] refresh failed (swallowed) provider={}: {e}",
-                conn.get("provider").and_then(Value::as_str).unwrap_or("?")
+                "[BG_TOKEN_REFRESH] refresh failed (swallowed) provider={}: {}",
+                conn.get("provider").and_then(Value::as_str).unwrap_or("?"),
+                openproxy_core::redact::redact_secrets(&e)
             );
         }
         if i + 1 < due.len() {

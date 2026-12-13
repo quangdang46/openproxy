@@ -163,7 +163,10 @@ pub async fn serve(
                     // Transient accept failures (EMFILE, aborted
                     // handshake) must not kill the listener; back
                     // off briefly instead of busy-looping.
-                    eprintln!("openproxy-server: accept error: {e}");
+                    eprintln!(
+                        "openproxy-server: accept error: {}",
+                        openproxy_core::redact::redact_secrets(&e.to_string())
+                    );
                     tokio::time::sleep(Duration::from_millis(50)).await;
                     continue;
                 }

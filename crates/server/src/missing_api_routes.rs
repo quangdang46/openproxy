@@ -611,7 +611,7 @@ pub async fn run_mitm_proxy_cli() -> i32 {
     let (cert_path, key_path, _) = match openproxy_core::antigravity_mitm::ensure_root_ca(&dir) {
         Ok(v) => v,
         Err(e) => {
-            eprintln!("mitm-proxy: {e}");
+            eprintln!("mitm-proxy: {}", openproxy_core::redact::redact_secrets(&e));
             return 1;
         }
     };
@@ -634,7 +634,10 @@ pub async fn run_mitm_proxy_cli() -> i32 {
     let listener = match std::net::TcpListener::bind(("0.0.0.0", port)) {
         Ok(l) => l,
         Err(e) => {
-            eprintln!("mitm-proxy: bind {port}: {e}");
+            eprintln!(
+                "mitm-proxy: bind {port}: {}",
+                openproxy_core::redact::redact_secrets(&e.to_string())
+            );
             return 1;
         }
     };
@@ -647,7 +650,7 @@ pub async fn run_mitm_proxy_cli() -> i32 {
             0
         }
         Err(e) => {
-            eprintln!("mitm-proxy: {e}");
+            eprintln!("mitm-proxy: {}", openproxy_core::redact::redact_secrets(&e));
             1
         }
     }
@@ -722,7 +725,10 @@ fn spawn_mitm_proxy(
                                         )
                                         .await;
                                     }
-                                    Ok(Err(e)) => eprintln!("mitm tls accept: {e}"),
+                                    Ok(Err(e)) => eprintln!(
+                                        "mitm tls accept: {}",
+                                        openproxy_core::redact::redact_secrets(&e.to_string())
+                                    ),
                                     // Handshake slowloris: drop
                                     // silently, as `crate::serve`
                                     // does for header timeouts.
@@ -731,7 +737,10 @@ fn spawn_mitm_proxy(
                             });
                         }
                         Err(e) => {
-                            eprintln!("mitm accept: {e}");
+                            eprintln!(
+                                "mitm accept: {}",
+                                openproxy_core::redact::redact_secrets(&e.to_string())
+                            );
                             tokio::time::sleep(std::time::Duration::from_millis(100)).await;
                         }
                     }

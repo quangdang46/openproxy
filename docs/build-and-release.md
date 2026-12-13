@@ -261,6 +261,7 @@ Core:
 | `NODE_ENV` | unset | `production` gates update/shutdown behavior |
 | `OPENPROXY_HEADER_READ_TIMEOUT_SECS` | `30` | slowloris guard: complete HTTP/1 header block must arrive within this budget (`0` disables); body/stream duration is not timed out; also governs MITM proxy + OAuth callback listeners |
 | `OPENPROXY_MAX_CONNECTIONS` | `1024` | simultaneous connection cap, streams included; excess connections are closed immediately (`0` = unlimited) |
+| `OPENPROXY_ACCESS_LOG` | failures only | access log on stderr (`request_id=… method=… path=… status=… duration_ms=…`, query string never logged): `1` logs every request, `0` disables; every response carries `x-request-id` (inbound value honored when well-formed, else generated) |
 
 Optional integrations: `HEADROOM_URL` (default
 `http://localhost:8787`), `HEADROOM_BIN`, `SEARXNG_URL` (default
