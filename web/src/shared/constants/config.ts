@@ -6,63 +6,26 @@ import pkg from "../../../package.json" with { type: "json" };
 // truth; CI enforces parity via .github/scripts/check-version.mjs).
 // It is only the pre-fetch fallback: the displayed version is
 // replaced at runtime by GET /api/version's currentVersion
-// (fetchRuntimeVersion below), i.e. the running server binary.
+// (fetchRuntimeVersion, re-exported below), i.e. the running server binary.
 export const APP_CONFIG = {
   name: "OpenProxy",
   description: "OpenProxy dashboard",
   version: pkg.version,
 } as const;
 
-interface RuntimeVersionInfo {
-  currentVersion: string;
-  latestVersion: string | null;
-  hasUpdate: boolean;
-}
-
-let runtimeVersionPromise: Promise<RuntimeVersionInfo | null> | null = null;
-
-function normalizeVersion(value: unknown): string {
-  return typeof value === "string" ? value.trim().replace(/^v/i, "") : "";
-}
-
-/**
- * Fetches runtime binary version metadata from `/api/version` once per page session.
- * Resets the cached promise on error or non-OK responses so later mounts can retry.
- */
-export function fetchRuntimeVersion(): Promise<RuntimeVersionInfo | null> {
-  if (runtimeVersionPromise) {
-    return runtimeVersionPromise;
-  }
-
-  const pending = fetch("/api/version")
-    .then(async (res): Promise<RuntimeVersionInfo | null> => {
-      if (!res.ok) {
-        if (runtimeVersionPromise === pending) runtimeVersionPromise = null;
-        return null;
-      }
-      const data = (await res.json()) as {
-        currentVersion?: unknown;
-        latestVersion?: unknown;
-        hasUpdate?: unknown;
-      } | null;
-      if (!data || typeof data !== "object") {
-        if (runtimeVersionPromise === pending) runtimeVersionPromise = null;
-        return null;
-      }
-      return {
-        currentVersion: normalizeVersion(data.currentVersion),
-        latestVersion: normalizeVersion(data.latestVersion) || null,
-        hasUpdate: data.hasUpdate === true,
-      };
-    })
-    .catch(() => {
-      if (runtimeVersionPromise === pending) runtimeVersionPromise = null;
-      return null;
-    });
-
-  runtimeVersionPromise = pending;
-  return pending;
-}
+// Runtime version fetch (GET /api/version) lives in
+// shared/utils/runtimeVersion.ts; re-exported here for existing
+// importers.
+export {
+  fetchRuntimeVersion,
+  fetchRuntimeVersionWithRetry,
+  RUNTIME_VERSION_MAX_ATTEMPTS,
+  RUNTIME_VERSION_RETRY_DELAY_MS,
+} from "../utils/runtimeVersion";
+export type {
+  RuntimeVersionInfo,
+  RuntimeVersionRetryOptions,
+} from "../utils/runtimeVersion";
 
 // GitHub configuration
 export const GITHUB_CONFIG = {

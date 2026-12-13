@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { cn } from "@/shared/utils/cn";
-import { APP_CONFIG, GITHUB_CONFIG, UPDATER_CONFIG, fetchRuntimeVersion } from "@/shared/constants/config";
+import { APP_CONFIG, GITHUB_CONFIG, UPDATER_CONFIG, fetchRuntimeVersionWithRetry } from "@/shared/constants/config";
 import { buildUpdateGuidance } from "@/shared/utils/updateGuidance";
 import { MEDIA_PROVIDER_KINDS } from "@/shared/constants/providers";
 import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
@@ -87,17 +87,25 @@ export default function Sidebar({ onClose }: SidebarProps) {
       .catch(() => {});
   }, []);
 
-  // Sync displayed binary version and check for updates on mount
+  // Sync displayed binary version and check for updates on mount.
+  // Retries briefly while the server's latest-version check is
+  // still unknown (dashboard opened in the first seconds after
+  // startup, before the server warm-up lands) so the update
+  // banner shows on first load, not only after a reload. Offline
+  // / opted-out servers just exhaust the bounded retries silently.
   useEffect(() => {
     let active = true;
-    fetchRuntimeVersion().then((data) => {
-      if (!active || !data) return;
-      if (data.currentVersion) {
-        setCurrentVersion(data.currentVersion);
-      }
-      if (data.hasUpdate && data.latestVersion) {
-        setUpdateInfo({ latestVersion: data.latestVersion });
-      }
+    void fetchRuntimeVersionWithRetry({
+      shouldContinue: () => active,
+      onResult: (data) => {
+        if (!active || !data) return;
+        if (data.currentVersion) {
+          setCurrentVersion(data.currentVersion);
+        }
+        if (data.hasUpdate && data.latestVersion) {
+          setUpdateInfo({ latestVersion: data.latestVersion });
+        }
+      },
     });
     return () => {
       active = false;

@@ -375,6 +375,82 @@ struct UpdateCheckCache {
     next_refresh_at_ms: i64,
 }
 
+/// Process-wide update-check cache, shared by the GET routes and
+/// the startup warm-up ([`warm_update_check`]) so a check started
+/// at boot is the one the first dashboard load reads.
+fn update_check_cache() -> &'static std::sync::Arc<std::sync::Mutex<UpdateCheckCache>> {
+    static CACHE: std::sync::OnceLock<std::sync::Arc<std::sync::Mutex<UpdateCheckCache>>> =
+        std::sync::OnceLock::new();
+    CACHE.get_or_init(|| std::sync::Arc::new(std::sync::Mutex::new(UpdateCheckCache::default())))
+}
+
+fn now_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
+}
+
+/// Opt-out for the background update check (`OPENPROXY_UPDATE_CHECK`
+/// = `0`/`false`/`off`/`no`, mirroring `OPENPROXY_CATALOG_AUTO_SYNC`):
+/// disables the startup warm-up and the GET routes' background
+/// refresh, so the server never phones the update feed on its own.
+/// Explicit user-initiated checks (`POST /api/version/update`, CLI
+/// `settings update --check`) still run.
+fn update_check_disabled_from(value: Option<&str>) -> bool {
+    value.is_some_and(|v| {
+        matches!(
+            v.trim().to_ascii_lowercase().as_str(),
+            "0" | "false" | "off" | "no"
+        )
+    })
+}
+
+fn update_check_disabled() -> bool {
+    update_check_disabled_from(std::env::var("OPENPROXY_UPDATE_CHECK").ok().as_deref())
+}
+
+/// Warm the update-check cache at server startup (called by `main`
+/// after bind, next to the catalog auto-sync spawn): kicks off the
+/// same single-flight background refresh the GET routes use, so by
+/// the time the dashboard first loads, `GET /api/version` already
+/// knows `latestVersion`/`hasUpdate` and the update banner can show
+/// on first load instead of after a reload. Non-blocking — returns
+/// immediately, never waits on the network, and offline/feed errors
+/// land in the cache as the usual negative-cached failure (no
+/// panic, nothing surfaced). No-op when opted out via
+/// `OPENPROXY_UPDATE_CHECK=0`.
+pub fn warm_update_check() {
+    if update_check_disabled() {
+        eprintln!(
+            "openproxy-server: update check disabled (OPENPROXY_UPDATE_CHECK=0); \
+             explicit POST /api/version/update / CLI checks still work"
+        );
+        return;
+    }
+    let _refresh = warm_update_check_with(update_check_cache(), now_ms(), false, check_for_update);
+}
+
+/// Cache core of [`warm_update_check`], split out so tests can
+/// inject the clock, opt-out, and fetch. Returns the refresh task
+/// handle when one was spawned (production drops it; tests await
+/// it). When `disabled`, the fetch is never called.
+fn warm_update_check_with<F, Fut>(
+    cache: &std::sync::Arc<std::sync::Mutex<UpdateCheckCache>>,
+    now_ms: i64,
+    disabled: bool,
+    fetch: F,
+) -> Option<tokio::task::JoinHandle<()>>
+where
+    F: FnOnce() -> Fut + Send + 'static,
+    Fut: std::future::Future<Output = Result<UpdateInfo, String>> + Send + 'static,
+{
+    if disabled {
+        return None;
+    }
+    check_for_update_swr_with(cache, now_ms, UPDATE_CHECK_REFRESH_TIMEOUT, fetch).1
+}
+
 /// Non-blocking update check for the GET routes: returns the
 /// cached outcome immediately (`None` before the first refresh
 /// completes, i.e. `latestVersion: null` on the very first call)
@@ -382,19 +458,22 @@ struct UpdateCheckCache {
 /// spawns one bounded background refresh. The request never waits
 /// on the network — first-call latency used to be the full
 /// upstream fetch (measured 0.46-9.46s against the 10s client
-/// timeout).
+/// timeout). The startup warm-up ([`warm_update_check`]) normally
+/// completes that first refresh before any dashboard load; when
+/// opted out (`OPENPROXY_UPDATE_CHECK=0`) no refresh is ever
+/// spawned and the cached (empty) entry is served as-is.
 fn check_for_update_swr() -> Option<Result<UpdateInfo, String>> {
-    static CACHE: std::sync::OnceLock<std::sync::Arc<std::sync::Mutex<UpdateCheckCache>>> =
-        std::sync::OnceLock::new();
-    let cache = CACHE
-        .get_or_init(|| std::sync::Arc::new(std::sync::Mutex::new(UpdateCheckCache::default())));
-    let now_ms = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_millis() as i64)
-        .unwrap_or(0);
+    let cache = update_check_cache();
+    if update_check_disabled() {
+        return cache
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .entry
+            .clone();
+    }
     let (outcome, _refresh) = check_for_update_swr_with(
         cache,
-        now_ms,
+        now_ms(),
         UPDATE_CHECK_REFRESH_TIMEOUT,
         check_for_update,
     );
@@ -489,8 +568,10 @@ where
 /// `latestVersion` comes from the product update feed above, not
 /// the oracle npm package. Served stale-while-revalidate (see
 /// [`check_for_update_swr`]): before the first background refresh
-/// lands, and on lookup failure (offline, or no release published
-/// yet → GitHub 404), `latestVersion: null`, `hasUpdate: false`.
+/// lands (the startup warm-up normally lands it before the first
+/// dashboard load), and on lookup failure (offline, opted out, or
+/// no release published yet → GitHub 404), `latestVersion: null`,
+/// `hasUpdate: false`.
 pub async fn version_get() -> Response {
     match check_for_update_swr() {
         Some(Ok(info)) => Json(json!({
@@ -1047,6 +1128,90 @@ mod version_tests {
 
     fn swr_cache() -> std::sync::Arc<std::sync::Mutex<UpdateCheckCache>> {
         std::sync::Arc::new(std::sync::Mutex::new(UpdateCheckCache::default()))
+    }
+
+    #[test]
+    fn update_check_opt_out_values() {
+        for v in ["0", "false", "off", "no", " OFF ", "False"] {
+            assert!(update_check_disabled_from(Some(v)), "{v:?} disables");
+        }
+        for v in [None, Some(""), Some("1"), Some("true"), Some("on")] {
+            assert!(!update_check_disabled_from(v), "{v:?} stays enabled");
+        }
+    }
+
+    #[tokio::test]
+    async fn warm_update_check_populates_cache_for_first_read() {
+        // Startup warm-up: one background fetch lands in the shared
+        // cache, so the first /api/version read afterwards serves
+        // the update immediately and spawns no second fetch while
+        // fresh. A second warm-up while fresh is also a no-op.
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let cache = swr_cache();
+        let fetches = std::sync::Arc::new(AtomicUsize::new(0));
+        let fetch = |outcome: Result<UpdateInfo, String>| {
+            let fetches = fetches.clone();
+            move || async move {
+                fetches.fetch_add(1, Ordering::SeqCst);
+                outcome
+            }
+        };
+        let refresh = warm_update_check_with(&cache, 0, false, fetch(Ok(cached_info("9.9.9"))))
+            .expect("warm-up spawns the first refresh");
+        refresh.await.expect("refresh task");
+        assert_eq!(fetches.load(Ordering::SeqCst), 1);
+
+        let (out, second) = check_for_update_swr_with(
+            &cache,
+            1,
+            UPDATE_CHECK_REFRESH_TIMEOUT,
+            fetch(Err("must not run".to_string())),
+        );
+        assert!(second.is_none(), "fresh entry: no refetch on first read");
+        assert_eq!(
+            out.expect("warmed entry")
+                .expect("success")
+                .latest
+                .as_deref(),
+            Some("9.9.9")
+        );
+        assert!(
+            warm_update_check_with(&cache, 2, false, fetch(Ok(cached_info("10.0.0")))).is_none(),
+            "warm-up while fresh spawns nothing"
+        );
+        assert_eq!(fetches.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn warm_update_check_disabled_never_fetches() {
+        // Opt-out: warm-up is a no-op and the cache stays empty, so
+        // /api/version keeps serving latestVersion: null offline.
+        let cache = swr_cache();
+        let refresh = warm_update_check_with(&cache, 0, true, || async {
+            panic!("disabled warm-up must not fetch")
+        });
+        assert!(refresh.is_none());
+        assert!(cache.lock().unwrap().entry.is_none());
+    }
+
+    #[tokio::test]
+    async fn warm_update_check_offline_failure_is_cached_not_surfaced() {
+        // Offline at boot: the failure is negative-cached (the GET
+        // routes serve latestVersion: null and do not re-fetch
+        // until the failure TTL), never panics or blocks startup.
+        let cache = swr_cache();
+        let refresh =
+            warm_update_check_with(&cache, 0, false, || async { Err("offline".to_string()) })
+                .expect("warm-up spawns the first refresh");
+        refresh.await.expect("refresh task");
+        let (out, second) = check_for_update_swr_with(
+            &cache,
+            UPDATE_CHECK_FAILURE_TTL_MS - 1,
+            UPDATE_CHECK_REFRESH_TIMEOUT,
+            || async { panic!("negative cache must suppress refetch") },
+        );
+        assert!(second.is_none());
+        assert!(matches!(out, Some(Err(_))));
     }
 
     #[tokio::test]

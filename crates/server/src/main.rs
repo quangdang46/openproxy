@@ -563,6 +563,13 @@ async fn main() {
     // so a bind failure never starts background work; first wake
     // is delayed inside the timer, startup never waits on it.
     openproxy_server::models_extra_routes::spawn_catalog_auto_sync();
+    // Warm the version/update check in the background (bounded,
+    // single-flight, negative-cached on failure;
+    // OPENPROXY_UPDATE_CHECK=0 opts out) so the first dashboard
+    // load already knows latestVersion/hasUpdate and can show the
+    // update banner without waiting for a reload. Spawned after
+    // bind like the catalog sync; startup never waits on it.
+    openproxy_server::misc_routes::warm_update_check();
     println!(
         "openproxy-server listening on http://{addr} (webDist: {}, dataDir: {})",
         web_dist.display(),

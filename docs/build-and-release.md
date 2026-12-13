@@ -402,7 +402,19 @@ after one interval). `GET /api/models/catalog-sync` reports
 `running`, `lastError`, `lastResult`, and `nextSync`; a manual
 POST during a running sync returns `409`.
 
-Update feed: `OPENPROXY_UPDATE_CHECK_URL` overrides the default
+Update feed: the server warms the update check in the background
+at startup (`warm_update_check` in `crates/server/src/misc_routes.rs`,
+spawned by `main` after bind; bounded, single-flight,
+negative-cached on failure) so the first dashboard load already
+knows `latestVersion`/`hasUpdate` and can show the update banner
+without a reload; `GET /api/version` serves the cached result
+stale-while-revalidate (success 1h, failure 5m) and never waits
+on the network. `OPENPROXY_UPDATE_CHECK=0` (or `false`/`off`/`no`)
+opts out of the warm-up and the GET routes' background refresh —
+the server then never contacts the feed on its own and
+`latestVersion` stays `null`; explicit `POST /api/version/update`
+and CLI `settings update --check` still run.
+`OPENPROXY_UPDATE_CHECK_URL` overrides the default
 GitHub `releases/latest` endpoint (custom feed serving
 `{version|tag_name, downloadUrl, sha256}` JSON, or a test mock);
 `OPENPROXY_UPDATE_DOWNLOAD_URL` / `OPENPROXY_UPDATE_SHA256` pin the
