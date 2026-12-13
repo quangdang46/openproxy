@@ -10,12 +10,25 @@
  * rather than blank/crash — but they are still gaps.
  *
  * Two tiers, because coverage is honestly uneven (round 23 audit):
- *   CORE (web/scripts/i18n-core-keys.json, 214 keys): required in EVERY
+ *   CORE (web/scripts/i18n-core-keys.json, 259 keys): required in EVERY
  *     locale file. This is the original 198-key set every locale shipped
  *     with, plus the 16 strings passed to translate() explicitly in
  *     WebLoginButton.tsx (incl. its STAGES labels), which previously existed
- *     in no locale at all. Deleting/renaming a core key anywhere fails.
- *   EXTENDED (the remaining 1103 keys in the union of all files): only
+ *     in no locale at all, plus the 45 next-tier strings promoted in
+ *     round 27: every extended key with >= 6 exact quoted/JSX-text
+ *     occurrences in web/src, skipping code/proper/technical tokens that
+ *     are not UI copy (dark/import/system/export/light/apiKey/OAuth/OIDC/
+ *     GitHub/24h) and the loanword "Tokens", which would be an English
+ *     copy in most locales. The 45 were translated into all 29 core-only
+ *     locales (214 -> 259 keys each; the 5 extended locales already
+ *     carried them, so the union is unchanged). No value is an English
+ *     placeholder copy; the only identical-to-English values among the
+ *     45 are genuine cognates whose correct spelling coincides with
+ *     English (Model in cs/da/id/nl/pl/ro/tr, Region in de/no/pl/sv,
+ *     Valid in id). CORE_KEY_FLOOR below ratchets the core count so
+ *     deleting a core key from the manifest and every file still fails.
+ *     Deleting/renaming a core key anywhere fails.
+ *   EXTENDED (the remaining 1058 keys in the union of all files): only
  *     fa/km/th/zh-CN/pt-BR carry extended translations; the other 29
  *     locales are core-only and those strings fall back to English there.
  *     That large untranslated block is documented, not machine-filled.
@@ -66,6 +79,14 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const WEB_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+
+/**
+ * Ratchet floor for the core manifest: 214 keys through round 26, raised
+ * to 259 in round 27 when the 45 next-tier strings were promoted to core
+ * and translated into the 29 core-only locales. Raise it in the same
+ * change that promotes more keys; never lower it to make a deletion pass.
+ */
+export const CORE_KEY_FLOOR = 259;
 
 /**
  * Ratchet baseline: extended keys each extended locale is still missing
@@ -227,6 +248,12 @@ export function checkI18n({
     errors.push("i18n-core-keys.json: must be an array of non-empty trimmed strings");
   if (new Set(coreKeys).size !== coreKeys.length)
     errors.push("i18n-core-keys.json: duplicate core keys");
+  if (coreKeys.length < CORE_KEY_FLOOR)
+    errors.push(
+      `i18n-core-keys.json: ${coreKeys.length} core keys is below the ratchet floor ` +
+        `${CORE_KEY_FLOOR} — core keys were deleted; restore them (or, if keys were ` +
+        `promoted, raise CORE_KEY_FLOOR in check-i18n.mjs instead of lowering it)`,
+    );
   const coreSet = new Set(coreKeys);
 
   // Literal files <-> LOCALES (default locale has no file: identity).

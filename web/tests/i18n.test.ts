@@ -5,6 +5,9 @@
  * (fa/km/th/pt-BR/zh-CN) must not silently lose keys (ratchet baseline in
  * web/scripts/check-i18n.mjs). The 29 core-only locales intentionally
  * fall back to English for extended strings — see check-i18n.mjs header.
+ * Round 27 promoted the 45 highest-frequency extended strings to core
+ * (214 -> 259 keys, translated in all 29 core-only locales); the floor
+ * assertions below pin that count so a baseline edit cannot reopen it.
  *
  * The planted-deletion tests copy the literal files to a temp dir and
  * remove keys there, proving the check actually fails on a missing core
@@ -49,7 +52,7 @@ test("real tree: core complete in every locale, extended ratchet unchanged", () 
   assert.deepEqual(errors, []);
   assert.equal(stats.locales, 35); // incl. en (identity, no file)
   assert.equal(stats.files, 34);
-  assert.ok(stats.coreKeys >= 214, `core keys: ${stats.coreKeys}`);
+  assert.ok(stats.coreKeys >= 259, `core keys: ${stats.coreKeys}`);
   assert.ok(stats.unionKeys > stats.coreKeys);
   for (const [locale, s] of Object.entries<any>(stats.perLocale)) {
     assert.equal(s.coreMissing, 0, `${locale} missing core keys`);
@@ -62,6 +65,21 @@ test("real tree: core complete in every locale, extended ratchet unchanged", () 
   for (const locale of ["fa", "km", "th", "pt-BR", "zh-CN"]) {
     assert.equal(stats.perLocale[locale].missingVsUnion, 0, locale);
     assert.equal(stats.perLocale[locale].keys, stats.unionKeys, locale);
+  }
+  // Round 27: the 29 core-only locales carry the full 259-key core
+  // (214 + 45 promoted next-tier strings), so each misses at most the
+  // remaining 1058 extended keys vs the union.
+  const extended = new Set(["fa", "km", "th", "pt-BR", "zh-CN"]);
+  const coreOnly = Object.entries<any>(stats.perLocale).filter(
+    ([locale]) => !extended.has(locale),
+  );
+  assert.equal(coreOnly.length, 29);
+  for (const [locale, s] of coreOnly) {
+    assert.ok(s.keys >= 259, `${locale} keys: ${s.keys}`);
+    assert.ok(
+      s.missingVsUnion <= 1058,
+      `${locale} missing vs union: ${s.missingVsUnion}`,
+    );
   }
 });
 
