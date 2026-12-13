@@ -1616,20 +1616,25 @@ async fn muse_resolve_images(refs: &[String]) -> TransportResult<Vec<(String, St
                 return None;
             }
             if reference.starts_with("http://") || reference.starts_with("https://") {
-                let http = reqwest::Client::builder()
-                    .timeout(Duration::from_secs(60))
-                    .build()
-                    .ok()?;
-                let response = http
-                    .get(reference)
-                    .header(
-                        "User-Agent",
-                        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36",
-                    )
-                    .header("Accept", "image/*")
-                    .send()
-                    .await
-                    .ok()?;
+                // Caller-supplied URL (any API-key holder's image_url):
+                // resolve-validate-pin per redirect hop, never a plain
+                // fetch — loopback/private/metadata targets and DNS
+                // rebinding must not be reachable through chat input.
+                let response = openproxy_core::ssrf_guard::send_pinned_public(
+                    "GET",
+                    reference,
+                    &[
+                        (
+                            "User-Agent",
+                            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36",
+                        ),
+                        ("Accept", "image/*"),
+                    ],
+                    None,
+                    Duration::from_secs(60),
+                )
+                .await
+                .ok()?;
                 if !response.status().is_success() {
                     return None;
                 }
@@ -1897,21 +1902,30 @@ fn chatgpt_image_client(timeout: Duration) -> TransportResult<reqwest::Client> {
 
 async fn chatgpt_image_download(ctx: &ChatGptImageCtx, url: &str) -> Option<DomMedia> {
     use base64::Engine as _;
-    if !ctx.allow_private_download {
+    // Upstream-returned URL: https-only plus resolve-validate-pin
+    // per redirect hop. The previous literal-host check
+    // (`is_private_address`) missed DNS rebinding, redirect-to-
+    // private, CGNAT/mapped/hex spellings, and `*.localhost`.
+    // `allow_private_download` is the loopback-fixture seam
+    // (base_url override) and keeps the plain client.
+    let response = if ctx.allow_private_download {
+        let http = chatgpt_image_client(Duration::from_secs(90)).ok()?;
+        http.get(url).send().await.ok()?
+    } else {
         let parsed = url::Url::parse(url).ok()?;
         if parsed.scheme() != "https" {
             return None;
         }
-        let host = parsed.host_str().unwrap_or_default();
-        if host.is_empty()
-            || host.eq_ignore_ascii_case("localhost")
-            || crate::precise_media::is_private_address(host)
-        {
-            return None;
-        }
-    }
-    let http = chatgpt_image_client(Duration::from_secs(90)).ok()?;
-    let response = http.get(url).send().await.ok()?;
+        openproxy_core::ssrf_guard::send_pinned_public(
+            "GET",
+            url,
+            &[],
+            None,
+            Duration::from_secs(90),
+        )
+        .await
+        .ok()?
+    };
     if !response.status().is_success() {
         return None;
     }
@@ -3728,6 +3742,44 @@ mod tests {
     use crate::browser_pool::{BrowserPoolConfig, CdpBrowserPool, discover_browser_binary};
     use crate::precise_media::mock::{Mock, Route};
     use std::path::{Path, PathBuf};
+
+    #[tokio::test]
+    async fn user_and_upstream_image_urls_cannot_reach_private_targets() {
+        // Regression: muse-web chat image_url refs were fetched with
+        // a plain client (any API-key holder could aim the server at
+        // loopback/metadata), and the ChatGPT artifact download only
+        // checked the literal host (rebinding/redirects open).
+        for url in [
+            "http://127.0.0.1:9/x.png",
+            "http://169.254.169.254/latest/meta-data/",
+            "http://[::ffff:127.0.0.1]/x.png",
+            "http://localhost:4623/x.png",
+        ] {
+            assert!(
+                muse_resolve_images(&[url.to_string()]).await.is_err(),
+                "muse image fetch must refuse {url}"
+            );
+        }
+        let ctx = ChatGptImageCtx {
+            base: "https://chatgpt.com".to_string(),
+            access_token: String::new(),
+            cookie: String::new(),
+            user_agent: String::new(),
+            sentinel: Vec::new(),
+            allow_private_download: false,
+        };
+        for url in [
+            "https://127.0.0.1/x.png",
+            "https://[::ffff:7f00:1]/x.png",
+            "https://foo.localhost/x.png",
+            "http://93.184.216.34/x.png", // https-only
+        ] {
+            assert!(
+                chatgpt_image_download(&ctx, url).await.is_none(),
+                "chatgpt image download must refuse {url}"
+            );
+        }
+    }
 
     #[test]
     fn cookie_normalize_variants() {

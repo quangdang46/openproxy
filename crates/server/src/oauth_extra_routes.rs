@@ -4128,6 +4128,15 @@ fn proxy_result_page(success: bool, message: &str) -> String {
     )
 }
 
+/// Strip CR/LF/control bytes from a raw header value. The only
+/// caller-built value is `Location: …/callback?{query}` with the
+/// query taken verbatim from the request line; percent-encoded
+/// CRLF stays encoded, but a raw control byte in the request line
+/// must never split the response head (header injection).
+fn sanitize_header_value(value: &str) -> String {
+    value.chars().filter(|c| !c.is_control()).collect()
+}
+
 async fn write_http_response(
     socket: &mut tokio::net::TcpStream,
     status: u16,
@@ -4144,11 +4153,12 @@ async fn write_http_response(
         _ => "Error",
     };
     let mut head = format!(
-        "HTTP/1.1 {status} {reason}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n",
+        "HTTP/1.1 {status} {reason}\r\nContent-Type: {}\r\nContent-Length: {}\r\nConnection: close\r\n",
+        sanitize_header_value(content_type),
         body.len()
     );
     if let Some(loc) = location {
-        head.push_str(&format!("Location: {loc}\r\n"));
+        head.push_str(&format!("Location: {}\r\n", sanitize_header_value(loc)));
     }
     head.push_str("\r\n");
     let _ = socket.write_all(head.as_bytes()).await;
@@ -4551,6 +4561,18 @@ mod tests {
         let bytes = to_bytes(resp.into_body(), usize::MAX).await.unwrap();
         let text = String::from_utf8_lossy(&bytes);
         (status, serde_json::from_str(&text).unwrap())
+    }
+
+    #[test]
+    fn raw_location_header_value_cannot_inject_headers() {
+        assert_eq!(
+            sanitize_header_value("http://localhost:1/callback?code=a\r\nSet-Cookie: x=1"),
+            "http://localhost:1/callback?code=aSet-Cookie: x=1"
+        );
+        assert_eq!(
+            sanitize_header_value("http://localhost:1/callback?code=a%0d%0a"),
+            "http://localhost:1/callback?code=a%0d%0a"
+        );
     }
 
     fn test_state() -> AppState {

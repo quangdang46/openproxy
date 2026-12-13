@@ -2241,7 +2241,7 @@ pub async fn uc_web_media(
 }
 
 async fn resolve_input_image_bytes(
-    http: &reqwest::Client,
+    _http: &reqwest::Client,
     image_ref: &str,
 ) -> TransportResult<Vec<u8>> {
     if let Some(rest) = image_ref.strip_prefix("data:")
@@ -2252,23 +2252,29 @@ async fn resolve_input_image_bytes(
             .map_err(|e| upstream(format!("input image base64: {e}")));
     }
     if image_ref.starts_with("http://") || image_ref.starts_with("https://") {
-        let res = http
-            .get(image_ref)
-            .header("Accept", "image/*")
-            .send()
-            .await
-            .map_err(|e| upstream(e.to_string()))?;
+        // Caller-supplied URL: resolve-validate-pin per redirect
+        // hop (no loopback/private/metadata via chat input), and
+        // cap the download like the muse-web image path (20 MiB).
+        let res = openproxy_core::ssrf_guard::send_pinned_public(
+            "GET",
+            image_ref,
+            &[("Accept", "image/*")],
+            None,
+            Duration::from_secs(60),
+        )
+        .await
+        .map_err(upstream)?;
         if !res.status().is_success() {
             return Err(upstream(format!(
                 "input image download failed (HTTP {})",
                 res.status().as_u16()
             )));
         }
-        return res
-            .bytes()
-            .await
-            .map(|b| b.to_vec())
-            .map_err(|e| upstream(e.to_string()));
+        let bytes = res.bytes().await.map_err(|e| upstream(e.to_string()))?;
+        if bytes.len() > 20 * 1024 * 1024 {
+            return Err(upstream("input image exceeds 20MB limit"));
+        }
+        return Ok(bytes.to_vec());
     }
     base64::engine::general_purpose::STANDARD
         .decode(image_ref.as_bytes())
@@ -2285,6 +2291,23 @@ mod tests {
             base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(v.to_string().as_bytes())
         };
         format!("{}.{}.sig", enc(&json!({"alg": "none"})), enc(&claims))
+    }
+
+    #[tokio::test]
+    async fn uc_input_image_url_cannot_reach_private_targets() {
+        // Regression: caller-supplied input-image URL was fetched
+        // with a plain client (SSRF via chat input).
+        let http = client(5).unwrap();
+        for url in [
+            "http://127.0.0.1:9/x.png",
+            "http://169.254.169.254/latest/meta-data/",
+            "https://[::ffff:127.0.0.1]/x.png",
+        ] {
+            assert!(
+                resolve_input_image_bytes(&http, url).await.is_err(),
+                "must refuse {url}"
+            );
+        }
     }
 
     #[tokio::test]

@@ -2933,10 +2933,12 @@ fn url_origin(url: &str) -> Option<String> {
 /// Fetch synthesized audio from an upstream-returned URL. The URL
 /// comes from the vendor reply, so it is only fetched when it is
 /// same-origin with the (admin-configured) plan URL — loopback
-/// mocks and a vendor-hosted file — or a public URL passing the
-/// SSRF guard; a vendor reply pointing at an internal address is
-/// a 502, never fetched. Redirects are not followed (a 3xx is a
-/// 502): the documented reply is a direct audio file.
+/// mocks and a vendor-hosted file, redirects not followed — or a
+/// public URL fetched resolve-validate-pinned per redirect hop;
+/// a vendor reply pointing at an internal address (or a public
+/// name resolving/redirecting to one) is a 502, never fetched.
+/// The literal-only `assert_public_url` check this replaced left
+/// DNS rebinding open: the plain client re-resolved at connect.
 async fn fetch_speech_audio(
     plan_url: &str,
     audio_url: &str,
@@ -2949,17 +2951,34 @@ async fn fetch_speech_audio(
             "nlpcloud speech reply audio URL is not a public or same-origin URL",
         ));
     }
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(120))
-        .redirect(reqwest::redirect::Policy::none())
-        .build()
-        .map_err(|e| audio_local_error(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string()))?;
-    let upstream = client.get(audio_url).send().await.map_err(|e| {
-        audio_local_error(
-            StatusCode::BAD_GATEWAY,
-            &format!("Upstream audio fetch failed: {e}"),
+    let upstream = if same_origin {
+        let client = reqwest::Client::builder()
+            .timeout(std::time::Duration::from_secs(120))
+            .redirect(reqwest::redirect::Policy::none())
+            .build()
+            .map_err(|e| audio_local_error(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string()))?;
+        client.get(audio_url).send().await.map_err(|e| {
+            audio_local_error(
+                StatusCode::BAD_GATEWAY,
+                &format!("Upstream audio fetch failed: {e}"),
+            )
+        })?
+    } else {
+        send_pinned_public(
+            "GET",
+            audio_url,
+            &[],
+            None,
+            std::time::Duration::from_secs(120),
         )
-    })?;
+        .await
+        .map_err(|e| {
+            audio_local_error(
+                StatusCode::BAD_GATEWAY,
+                &format!("Upstream audio fetch failed: {e}"),
+            )
+        })?
+    };
     if !upstream.status().is_success() {
         return Err(audio_local_error(
             StatusCode::BAD_GATEWAY,

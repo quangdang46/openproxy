@@ -384,7 +384,12 @@ pub async fn auth_login(
         let initial = std::env::var("INITIAL_PASSWORD")
             .ok()
             .filter(|s| !s.is_empty());
-        password == initial.as_deref().unwrap_or(DEFAULT_PASSWORD)
+        // Constant-time: INITIAL_PASSWORD is an operator secret
+        // (the default-password arm is public knowledge either way).
+        openproxy_core::lib_auth::constant_time_eq(
+            password,
+            initial.as_deref().unwrap_or(DEFAULT_PASSWORD),
+        )
     };
 
     if valid {

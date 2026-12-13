@@ -592,6 +592,26 @@ pub async fn dashboard_guard(
             break 'classify Some(unauthorized("Unauthorized"));
         }
 
+        // 2b. SSO config-test endpoints. They sit under the public
+        // `/api/auth/oidc` + `/api/auth/saml` prefixes (login /
+        // callback / ACS must be reachable pre-auth), but the test
+        // handlers are dashboard settings tools: oidc/test fetches a
+        // caller-supplied issuer URL and POSTs a client secret to
+        // the discovered token endpoint, and both fall back to
+        // stored settings values. Public reachability made that an
+        // unauthenticated SSRF + stored-secret exfiltration channel,
+        // so they get the generic `/api/*` rule (CLI token or
+        // authenticated) instead of the public prefix.
+        if matches!(
+            pathname.as_str(),
+            "/api/auth/oidc/test" | "/api/auth/saml/test"
+        ) {
+            if ctx.cli_token_valid() || is_authenticated(state_ref, &ctx).await {
+                break 'classify None;
+            }
+            break 'classify Some(unauthorized("Unauthorized"));
+        }
+
         // 3. Public LLM API. `/systemone` is not a guard prefix in
         // the oracle, but its handler is the systemone inference
         // handler; the alias handler re-checks locality itself, and
@@ -1172,6 +1192,55 @@ mod tests {
         let (status, body) = chat(app.clone(), Some("Bearer sk-matrix-key")).await;
         assert_ne!(body["error"]["message"], json!("Invalid API key"), "{body}");
         assert_ne!(status, StatusCode::UNAUTHORIZED, "{body}");
+    }
+
+    #[tokio::test]
+    async fn sso_config_test_endpoints_require_dashboard_auth() {
+        // Regression: /api/auth/oidc/test + /api/auth/saml/test sit
+        // under public SSO prefixes, but oidc/test fetches a
+        // caller-supplied issuer and POSTs the (stored-fallback)
+        // client secret to its discovered token endpoint — public
+        // reachability was unauthenticated SSRF + secret exfil.
+        use tower::ServiceExt as _;
+        let store =
+            std::sync::Arc::new(openproxy_db::sqlite_store::SqliteStore::open_in_memory().unwrap());
+        let app = crate::build_router_with_state(None, Some(store.clone()));
+        for path in ["/api/auth/oidc/test", "/api/auth/saml/test"] {
+            let resp = app
+                .clone()
+                .oneshot(
+                    axum::http::Request::builder()
+                        .method("POST")
+                        .uri(path)
+                        .header("content-type", "application/json")
+                        .body(Body::from("{}"))
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(resp.status(), StatusCode::UNAUTHORIZED, "{path}");
+        }
+        // requireLogin=false (operator-opened dashboard) reaches the
+        // handlers: missing-input 400, not the guard 401, and no
+        // fetch happens for an empty body.
+        store
+            .update_settings(&json!({"requireLogin": false}))
+            .unwrap();
+        for path in ["/api/auth/oidc/test", "/api/auth/saml/test"] {
+            let resp = app
+                .clone()
+                .oneshot(
+                    axum::http::Request::builder()
+                        .method("POST")
+                        .uri(path)
+                        .header("content-type", "application/json")
+                        .body(Body::from("{}"))
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(resp.status(), StatusCode::BAD_REQUEST, "{path}");
+        }
     }
 
     #[test]

@@ -296,14 +296,20 @@ pub async fn get(request: Value, stdout: &mut String) -> Result<Value, String> {
     let url = url.unwrap_or_default();
     let filter_type = filter_type.unwrap_or_default();
     let empty = || json!({"status": 200, "body": {"data": []}});
-    let client = match reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(15))
-        .build()
+    // Caller-supplied URL for a *public* models API (CORS proxy):
+    // resolve-validate-pin per redirect hop so the dashboard route
+    // cannot be aimed at loopback/private/metadata services, whose
+    // JSON would otherwise be filtered and returned. Blocked or
+    // failed fetches keep the oracle catch shape (`{data: []}`).
+    let res = match crate::ssrf_guard::send_pinned_public(
+        "GET",
+        &url,
+        &[],
+        None,
+        std::time::Duration::from_secs(15),
+    )
+    .await
     {
-        Ok(c) => c,
-        Err(_) => return Ok(empty()),
-    };
-    let res = match client.get(&url).send().await {
         Ok(r) if r.status().is_success() => r,
         _ => return Ok(empty()),
     };
@@ -314,4 +320,31 @@ pub async fn get(request: Value, stdout: &mut String) -> Result<Value, String> {
     let data = normalize_catalog_payload(&payload);
     let filtered = apply_filter(&filter_type, &data).unwrap_or_default();
     Ok(json!({"status": 200, "body": {"data": filtered}}))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn suggested_models_fetch_refuses_private_targets_without_connecting() {
+        // Regression: the caller-supplied `url` was fetched with a
+        // plain client, so the dashboard route could be aimed at
+        // loopback/private services and return their filtered JSON.
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let mut sink = String::new();
+        let out = get(
+            json!({"url": format!("http://127.0.0.1:{port}/models"), "type": "openrouter-free"}),
+            &mut sink,
+        )
+        .await
+        .unwrap();
+        assert_eq!(out, json!({"status": 200, "body": {"data": []}}));
+        assert!(
+            listener.accept().is_err(),
+            "private target must not even be connected to"
+        );
+    }
 }

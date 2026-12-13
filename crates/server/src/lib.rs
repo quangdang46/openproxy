@@ -9120,6 +9120,19 @@ fn parse_multipart(body: &[u8], content_type: &str) -> Vec<MultipartPart> {
     parts
 }
 
+/// Strip CR/LF/quote/control bytes from a multipart *header*
+/// parameter (field name, filename, part content-type). Filename
+/// and content-type come from the client's upload part; unescaped
+/// interpolation would let a quote break out of the disposition
+/// parameter (header injection into the upstream request). Field
+/// *values* are body content and keep their bytes verbatim.
+fn sanitize_multipart_header_param(value: &str) -> String {
+    value
+        .chars()
+        .filter(|c| !c.is_control() && *c != '"')
+        .collect()
+}
+
 fn build_multipart(
     fields: &[(&str, &str)],
     file: Option<(&str, &str, &str, &[u8])>,
@@ -9135,7 +9148,8 @@ fn build_multipart(
     for (name, value) in fields {
         body.extend_from_slice(
             format!(
-                "--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n"
+                "--{boundary}\r\nContent-Disposition: form-data; name=\"{}\"\r\n\r\n{value}\r\n",
+                sanitize_multipart_header_param(name)
             )
             .as_bytes(),
         );
@@ -9143,7 +9157,10 @@ fn build_multipart(
     if let Some((name, filename, content_type, data)) = file {
         body.extend_from_slice(
             format!(
-                "--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"; filename=\"{filename}\"\r\nContent-Type: {content_type}\r\n\r\n"
+                "--{boundary}\r\nContent-Disposition: form-data; name=\"{}\"; filename=\"{}\"\r\nContent-Type: {}\r\n\r\n",
+                sanitize_multipart_header_param(name),
+                sanitize_multipart_header_param(filename),
+                sanitize_multipart_header_param(content_type)
             )
             .as_bytes(),
         );
@@ -12296,6 +12313,28 @@ pub fn build_router_with_state_and_dir(
 #[cfg(test)]
 mod v1x_tests {
     use super::*;
+
+    #[test]
+    fn multipart_header_params_cannot_inject_headers() {
+        let (_ct, body) = build_multipart(
+            &[("prompt", "line1\r\nline2")],
+            Some((
+                "file",
+                "a\"b\r\nInjected: 1.wav",
+                "audio/wav\r\nInjected: 2",
+                b"data",
+            )),
+        );
+        let text = String::from_utf8_lossy(&body);
+        assert!(text.contains("filename=\"abInjected: 1.wav\""), "{text}");
+        assert!(
+            text.contains("Content-Type: audio/wavInjected: 2\r\n"),
+            "{text}"
+        );
+        assert!(!text.contains("\r\nInjected:"), "{text}");
+        // Field values are body content: CRLF preserved verbatim.
+        assert!(text.contains("line1\r\nline2"), "{text}");
+    }
 
     #[test]
     fn models_list_body_shapes_and_dedupes() {

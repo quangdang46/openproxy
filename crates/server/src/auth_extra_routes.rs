@@ -164,6 +164,28 @@ fn cert_has_begin_marker(cert: &str) -> bool {
     cert.contains("-----BEGIN CERTIFICATE-----")
 }
 
+/// Whether a test issuer is the stored issuer (trailing-slash and
+/// scheme/host-case insensitive; path stays case-sensitive).
+fn issuer_matches_stored(issuer_url: &str, stored_issuer: &str) -> bool {
+    if stored_issuer.is_empty() {
+        return false;
+    }
+    let normalize = |raw: &str| -> Option<String> {
+        let parsed = reqwest::Url::parse(raw.trim()).ok()?;
+        let host = parsed.host_str()?.to_ascii_lowercase();
+        let port = parsed.port().map(|p| format!(":{p}")).unwrap_or_default();
+        Some(format!(
+            "{}://{host}{port}{}",
+            parsed.scheme().to_ascii_lowercase(),
+            parsed.path().trim_end_matches('/')
+        ))
+    };
+    match (normalize(issuer_url), normalize(stored_issuer)) {
+        (Some(a), Some(b)) => a == b,
+        _ => trim_trailing_slashes(issuer_url) == trim_trailing_slashes(stored_issuer),
+    }
+}
+
 fn validate_oidc_test_input(
     body: &Value,
     settings: &Value,
@@ -192,8 +214,15 @@ fn validate_oidc_test_input(
 
     let client_secret = if has_own(body, "clientSecret") {
         trim_or_empty(body_str(body, "clientSecret"))
-    } else {
+    } else if issuer_matches_stored(&issuer_url, &setting_str(settings, "oidcIssuerUrl")) {
+        // Stored-secret fallback only for the stored issuer: the
+        // secret is POSTed to the token_endpoint from that issuer's
+        // discovery document, so falling back for a caller-supplied
+        // different issuer would hand the stored secret to whatever
+        // endpoint that issuer's discovery document names.
         setting_str(settings, "oidcClientSecret")
+    } else {
+        String::new()
     };
 
     if issuer_url.is_empty() {
@@ -939,7 +968,7 @@ pub async fn oidc_callback_get(
     if cookie_state.is_empty()
         || nonce.is_empty()
         || verifier.is_empty()
-        || cookie_state != state_param
+        || !openproxy_core::lib_auth::constant_time_eq(&cookie_state, &state_param)
     {
         return oidc_redirect(&origin, "oidc_invalid_state", &clear);
     }
@@ -1642,6 +1671,36 @@ mod tests {
         )
         .unwrap();
         assert_eq!(secret, "s");
+    }
+
+    #[test]
+    fn oidc_validation_stored_secret_only_for_stored_issuer() {
+        // Regression: omitting clientSecret used to fall back to the
+        // stored secret for ANY caller-supplied issuer, and the
+        // secret is POSTed to that issuer's discovered token
+        // endpoint — a different issuer must get no stored secret.
+        let settings = json!({
+            "oidcIssuerUrl": "https://idp.example.com/",
+            "oidcClientId": "cid",
+            "oidcClientSecret": "stored-secret",
+        });
+        let body = json!({"issuerUrl": "https://attacker.example.com"});
+        let (_i, _c, _s, secret, _r) =
+            validate_oidc_test_input(&body, &settings, &headers_with_host("h")).unwrap();
+        assert_eq!(secret, "");
+        // Same issuer (trailing-slash / host-case spelling) keeps
+        // the stored-secret probe the settings UI relies on.
+        let body = json!({"issuerUrl": "https://IDP.example.com"});
+        let (_i, _c, _s, secret, _r) =
+            validate_oidc_test_input(&body, &settings, &headers_with_host("h")).unwrap();
+        assert_eq!(secret, "stored-secret");
+        // Issuer omitted entirely falls back to the stored issuer
+        // and its secret together.
+        let body = json!({});
+        let (issuer, _c, _s, secret, _r) =
+            validate_oidc_test_input(&body, &settings, &headers_with_host("h")).unwrap();
+        assert_eq!(issuer, "https://idp.example.com/");
+        assert_eq!(secret, "stored-secret");
     }
 
     #[test]
