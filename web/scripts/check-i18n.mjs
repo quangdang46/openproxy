@@ -27,8 +27,9 @@
  *     superseded phrasings whose current wording is a different key.
  *     13 template-produced keys were kept (e.g. `Manage your ${label}
  *     providers`, `Remove [${extra}] and its packages?`). pt-BR was
- *     then filled to the full union (missing 0); fa/km/th still miss
- *     the 92 keys only pt-BR (+zh-CN for 9) carries, zh-CN misses 83.
+ *     then filled to the full union (missing 0); round 26 filled the
+ *     remaining fa/km/th (92 each) and zh-CN (83) gaps, so all 5
+ *     extended locales now carry the full union (missing 0).
  *     For the 5 extended locales a ratchet baseline below pins the exact
  *     set of extended keys each is still missing (count + hash of the
  *     sorted missing keys): any NEW missing key fails, and filling keys
@@ -68,19 +69,18 @@ const WEB_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."
 
 /**
  * Ratchet baseline: extended keys each extended locale is still missing
- * vs the union of all locale files, as of round 25 (272 stale keys
- * removed, pt-BR filled to the full union). fa/km/th miss the same 92
- * (83 keys only pt-BR has + 9 only pt-BR/zh-CN have); zh-CN misses the
- * 83 pt-BR-only keys; pt-BR misses 0. Lower these (count + hash printed
+ * vs the union of all locale files, as of round 26 (fa/km/th/zh-CN
+ * filled to the full union, joining pt-BR from round 25). All 5
+ * extended locales miss 0. Lower these (count + hash printed
  * by a failing run) in the same change that fills keys — never raise
  * them to make a regression pass without translating or documenting why.
  */
 export const EXTENDED_BASELINE = {
-  fa: { missing: 92, hash: "20cc560667cea5bb" },
-  km: { missing: 92, hash: "20cc560667cea5bb" },
-  th: { missing: 92, hash: "20cc560667cea5bb" },
+  fa: { missing: 0, hash: "e3b0c44298fc1c14" },
+  km: { missing: 0, hash: "e3b0c44298fc1c14" },
+  th: { missing: 0, hash: "e3b0c44298fc1c14" },
   "pt-BR": { missing: 0, hash: "e3b0c44298fc1c14" },
-  "zh-CN": { missing: 83, hash: "c35c2c17c7641d05" },
+  "zh-CN": { missing: 0, hash: "e3b0c44298fc1c14" },
 };
 
 function missingHash(sortedMissing) {

@@ -55,11 +55,14 @@ test("real tree: core complete in every locale, extended ratchet unchanged", () 
     assert.equal(s.coreMissing, 0, `${locale} missing core keys`);
     assert.ok(s.keys >= stats.coreKeys, `${locale} has fewer keys than core`);
   }
-  // Round 25: pt-BR carries the full union (core + extended); the
-  // ratchet baseline pins this at 0 missing, asserted here explicitly
-  // so a baseline edit cannot silently reopen the gap.
-  assert.equal(stats.perLocale["pt-BR"].missingVsUnion, 0);
-  assert.equal(stats.perLocale["pt-BR"].keys, stats.unionKeys);
+  // Round 25: pt-BR carries the full union (core + extended); round 26
+  // filled fa/km/th/zh-CN to the full union too. The ratchet baseline
+  // pins all 5 at 0 missing, asserted here explicitly so a baseline
+  // edit cannot silently reopen the gap.
+  for (const locale of ["fa", "km", "th", "pt-BR", "zh-CN"]) {
+    assert.equal(stats.perLocale[locale].missingVsUnion, 0, locale);
+    assert.equal(stats.perLocale[locale].keys, stats.unionKeys, locale);
+  }
 });
 
 test("planted missing core key fails, naming locale and key", () => {
