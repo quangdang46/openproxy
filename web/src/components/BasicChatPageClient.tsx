@@ -263,6 +263,8 @@ export default function BasicChatPageClient() {
   const initializedRef = useRef<boolean>(false);
   const modelMenuRef = useRef<HTMLDivElement>(null);
   const historyMenuRef = useRef<HTMLDivElement>(null);
+  const modelButtonRef = useRef<HTMLButtonElement>(null);
+  const historyButtonRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     try {
@@ -439,6 +441,25 @@ export default function BasicChatPageClient() {
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
+
+  // Keyboard parity for the model/history popovers: Escape closes the
+  // open one and returns focus to its trigger (previously mouse-only:
+  // no Escape, no aria-expanded, focus left wherever it was).
+  useEffect(() => {
+    if (!modelMenuOpen && !historyOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (modelMenuOpen) {
+        setModelMenuOpen(false);
+        modelButtonRef.current?.focus();
+      } else {
+        setHistoryOpen(false);
+        historyButtonRef.current?.focus();
+      }
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [modelMenuOpen, historyOpen]);
 
   const modelIndex = useMemo(() => {
     const map = new Map();
@@ -862,8 +883,11 @@ export default function BasicChatPageClient() {
         <div className="flex shrink-0 items-center justify-between gap-3 px-4 py-3 lg:px-6">
           <div ref={modelMenuRef} className="relative">
             <button
+              ref={modelButtonRef}
               type="button"
-              onClick={() => setModelMenuOpen((value) => !value)}
+              aria-haspopup="true"
+              aria-expanded={modelMenuOpen}
+              onClick={() => { setHistoryOpen(false); setModelMenuOpen((value) => !value); }}
               className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-left transition hover:bg-white/8"
             >
               <div className="min-w-0">
@@ -928,8 +952,11 @@ export default function BasicChatPageClient() {
 
           <div className="flex items-center gap-2">
             <button
+              ref={historyButtonRef}
               type="button"
-              onClick={() => setHistoryOpen((value) => !value)}
+              aria-haspopup="true"
+              aria-expanded={historyOpen}
+              onClick={() => { setModelMenuOpen(false); setHistoryOpen((value) => !value); }}
               className="rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-white/80 transition hover:bg-white/8"
             >
               History

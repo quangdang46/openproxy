@@ -88,8 +88,20 @@ browser login uses the new password (`ctx.password`); the default
 
 The browser check logs in through the real `/login` UI and navigates
 dashboard/providers/combos/usage/cli-tools/translator, failing on console
-errors or >=400 `/api`/`/v1` responses. It needs `playwright-core` plus a
-Chromium binary, kept **outside** the repo, e.g.:
+errors or >=400 `/api`/`/v1` responses. Round 28 added 8 keyboard/a11y
+journey checks after it (fresh context, reduced motion emulated):
+keyboard-only login (Tab order, visible focus from computed style,
+Shift+Tab, Enter submits), providers skip-link + Space accordion +
+Enter nav activation and a 45-stop visible-focus Tab sweep, full Tab
+cycles on combos/endpoint/basic-chat (every stop visibly focused,
+wraps to the top — no keyboard trap; endpoint includes the hover-only
+Show key/Copy/Delete actions), Create Combo / Create Key dialogs
+(Enter/Space opens, focus starts inside, Tab stays trapped inside the
+modal, Escape closes and restores focus to the trigger), the header
+Menu (Enter, ArrowDown/Up, Escape), a Space-toggled combo checkbox,
+and basic-chat model/History popovers (Enter opens, Escape closes and
+restores focus) plus message typing with Shift+Enter. It needs
+`playwright-core` plus a Chromium binary, kept **outside** the repo, e.g.:
 
 ```sh
 mkdir -p ~/workspace/openproxy-work/browser-cache

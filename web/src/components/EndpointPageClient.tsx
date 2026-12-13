@@ -1285,6 +1285,7 @@ export default function APIPageClient({ machineId }: APIPageClientProps) {
           <div className="mt-4 pt-4 border-t border-border flex items-center gap-3">
             <Toggle
               checked={tunnelDashboardAccess}
+              aria-label="Allow dashboard access via tunnel"
               onChange={() => handleTunnelDashboardAccess(!tunnelDashboardAccess)}
             />
             <div className="flex items-center gap-1.5">
@@ -1325,6 +1326,7 @@ export default function APIPageClient({ machineId }: APIPageClientProps) {
           </div>
           <Toggle
             checked={rtkEnabled}
+            aria-label="Compress tool output (RTK)"
             onChange={() => handleRtkEnabled(!rtkEnabled)}
           />
         </div>
@@ -1366,6 +1368,7 @@ export default function APIPageClient({ machineId }: APIPageClientProps) {
             )}
             <Toggle
               checked={cavemanEnabled}
+              aria-label="Compress LLM output (Caveman)"
               onChange={() => handleCavemanEnabled(!cavemanEnabled)}
             />
           </div>
@@ -1393,6 +1396,7 @@ export default function APIPageClient({ machineId }: APIPageClientProps) {
           </div>
           <Toggle
             checked={requireApiKey}
+            aria-label="Require API key"
             onChange={() => handleRequireApiKey(!requireApiKey)}
           />
         </div>

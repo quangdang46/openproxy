@@ -9,6 +9,10 @@ interface ToggleProps {
   onChange?: (checked: boolean) => void;
   label?: string;
   title?: string;
+  // Callers pass aria-label for icon-only switches (e.g. combos
+  // capacity adapters); it must reach the button or the switch has
+  // no accessible name.
+  "aria-label"?: string;
   description?: string;
   disabled?: boolean;
   size?: ToggleSize;
@@ -20,6 +24,7 @@ export default function Toggle({
   onChange,
   label,
   title,
+  "aria-label": ariaLabel,
   description,
   disabled = false,
   size = "md",
@@ -47,7 +52,7 @@ export default function Toggle({
         type="button"
         role="switch"
         aria-checked={checked}
-        aria-label={label ?? title}
+        aria-label={ariaLabel ?? label ?? title}
         disabled={disabled}
         onClick={handleClick}
         className={cn(
