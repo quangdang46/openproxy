@@ -161,13 +161,6 @@ export function formatPercent(n: number, digits = 1): string {
   return (n || 0).toFixed(digits) + "%";
 }
 
-export function formatDuration(ms: number): string {
-  if (ms == null || isNaN(ms)) return "—";
-  if (ms < 1) return "<1ms";
-  if (ms < 1000) return `${Math.round(ms)}ms`;
-  return `${(ms / 1000).toFixed(2)}s`;
-}
-
 // Map a UI period label to a backend UsagePeriod value.
 export function periodToBackend(label: string): string {
   switch (label) {

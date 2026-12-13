@@ -2,7 +2,6 @@
 
 import { useState, useEffect, useCallback, useMemo, Fragment } from "react";
 import Card from "@/shared/components/Card";
-import Badge from "@/shared/components/Badge";
 
 const fmt = (n: number) => new Intl.NumberFormat().format(n || 0);
 const fmtCost = (n: number) => `$${(n || 0).toFixed(2)}`;
@@ -268,4 +267,4 @@ export default function UsageTable({
 }
 
 // Re-export utilities for use in UsageStats orchestrator
-export { fmt, fmtCost, fmtTime };
+export { fmt, fmtTime };

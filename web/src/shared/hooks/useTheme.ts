@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import useThemeStore from "@/store/themeStore";
 import type { Theme } from "@/types";
 

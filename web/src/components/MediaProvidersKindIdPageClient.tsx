@@ -12,7 +12,6 @@ import { EmbeddingExampleCard } from "@/components/media-providers/EmbeddingExam
 import { TtsExampleCard } from "@/components/media-providers/TtsExampleCard";
 import { GenericExampleCard } from "@/components/media-providers/GenericExampleCard";
 import { SttExampleCard } from "@/components/media-providers/SttExampleCard";
-import React from "react";
 
 export default function MediaProvidersKindIdPageClient() {
   const [pathParts, setPathParts] = useState<string[]>([]);

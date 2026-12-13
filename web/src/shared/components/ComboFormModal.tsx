@@ -12,7 +12,7 @@ const VALID_NAME_REGEX = /^[a-zA-Z0-9_.\-]+$/;
 // sessions.
 type ModelTestStatus = "idle" | "testing" | "ok" | "failed";
 
-export interface ModelTestResult {
+interface ModelTestResult {
   status: ModelTestStatus;
   latencyMs?: number;
   error?: string;
@@ -32,7 +32,7 @@ export interface ComboHealthEntry {
  * `capabilities_json`). Union fields are `any` across seats, `tools` is
  * `all`, `contextWindow` is min and `maxOutput` is max.
  */
-export interface ComboCapabilities {
+interface ComboCapabilities {
   vision?: boolean;
   pdf?: boolean;
   audioInput?: boolean;
@@ -315,7 +315,7 @@ function ModelItem({
   );
 }
 
-export interface ComboFormModalProps {
+interface ComboFormModalProps {
   isOpen: boolean;
   combo?: Combo | null;
   onClose: () => void;

@@ -7,7 +7,7 @@ import { create } from "zustand";
 // request per tab while the cache is fresh. Components that need a fresh
 // copy (after PATCH, on explicit refresh) pass `{ force: true }`.
 
-export const CLIENT_STORE_TTL_MS = 60000;
+const CLIENT_STORE_TTL_MS = 60000;
 
 interface SettingsState {
   settings: Record<string, any> | null;
@@ -64,16 +64,3 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     }
   },
 }));
-
-/**
- * React hook that ensures settings are loaded and re-renders the caller
- * when they arrive. Returns the cached settings (or null while loading).
- */
-export function useEnsureSettings(): Record<string, any> | null {
-  const settings = useSettingsStore((s) => s.settings);
-  const loading = useSettingsStore((s) => s.loading);
-  if (!settings && !loading && typeof window !== "undefined") {
-    useSettingsStore.getState().fetchSettings();
-  }
-  return settings;
-}

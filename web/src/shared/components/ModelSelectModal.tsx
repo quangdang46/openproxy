@@ -10,7 +10,6 @@ import { OAUTH_PROVIDERS, APIKEY_PROVIDERS, FREE_PROVIDERS, FREE_TIER_PROVIDERS,
 import { getProviderCustomModelRows } from "@/shared/utils/providerCustomModels";
 import { parseSearchQuery, matchesSearch, type ParsedSearchQuery } from "@/shared/utils/modelSearchFilter";
 import { buildAvailableModels, fetchLiveModels, loadFreeOnly, useFavorites, type LiveModel } from "@/shared/models/availableModels";
-import React from "react";
 
 interface Model {
   id: string;

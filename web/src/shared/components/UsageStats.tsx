@@ -8,7 +8,6 @@ import OverviewCards from "@/components/usage/OverviewCards";
 import UsageTable, { fmt, fmtTime } from "@/components/usage/UsageTable";
 import UsageChart from "@/components/usage/UsageChart";
 import ProviderTopology from "@/components/usage/ProviderTopologyWrapper";
-import React from "react";
 
 // Recharts is heavy — lazy-load the breakdown charts the same way
 // UsageChart.tsx lazy-loads UsageChartInner.

@@ -13,7 +13,7 @@ export const APP_CONFIG = {
   version: pkg.version,
 } as const;
 
-export interface RuntimeVersionInfo {
+interface RuntimeVersionInfo {
   currentVersion: string;
   latestVersion: string | null;
   hasUpdate: boolean;
@@ -99,61 +99,16 @@ export const THEME_CONFIG = {
   defaultTheme: "system" as const, // "light" | "dark" | "system"
 };
 
-// Subscription
-export const SUBSCRIPTION_CONFIG = {
-  price: 1.0,
-  currency: "USD",
-  interval: "month" as const,
-  planName: "Pro Plan",
-} as const;
-
-// API endpoints
-export const API_ENDPOINTS = {
-  users: "/api/users",
-  providers: "/api/providers",
-  payments: "/api/payments",
-  auth: "/api/auth",
-} as const;
-
 export const CONSOLE_LOG_CONFIG = {
   maxLines: 200,
   pollIntervalMs: 1000,
 } as const;
 
-// Provider API endpoints (for display only)
-export const PROVIDER_ENDPOINTS = {
-  openrouter: "https://openrouter.ai/api/v1/chat/completions",
-  glm: "https://api.z.ai/api/anthropic/v1/messages",
-  "glm-cn": "https://open.bigmodel.cn/api/coding/paas/v4/chat/completions",
-  kimi: "https://api.kimi.com/coding/v1/messages",
-  minimax: "https://api.minimax.io/anthropic/v1/messages",
-  "minimax-cn": "https://api.minimaxi.com/anthropic/v1/messages",
-  alicode: "https://coding.dashscope.aliyuncs.com/v1/chat/completions",
-  "alicode-intl": "https://coding-intl.dashscope.aliyuncs.com/v1/chat/completions",
-  "volcengine-ark": "https://ark.cn-beijing.volces.com/api/coding/v3/chat/completions",
-  byteplus: "https://ark.ap-southeast.bytepluses.com/api/coding/v3/chat/completions",
-  openai: "https://api.openai.com/v1/chat/completions",
-  anthropic: "https://api.anthropic.com/v1/messages",
-  gemini: "https://generativelanguage.googleapis.com/v1beta/models",
-  ollama: "https://ollama.com/api/chat",
-  "ollama-local": "http://localhost:11434/api/chat",
-} as const;
-
 // Re-export from providers.ts for backward compatibility
 export {
-  FREE_PROVIDERS,
   OAUTH_PROVIDERS,
   APIKEY_PROVIDERS,
-  WEB_COOKIE_PROVIDERS,
-  AI_PROVIDERS,
-  AUTH_METHODS,
 } from "./providers";
-
-// Re-export from models.ts for backward compatibility
-export {
-  PROVIDER_MODELS,
-  AI_MODELS,
-} from "./models";
 
 /**
  * Quota auto-ping settings contract (9router parity).

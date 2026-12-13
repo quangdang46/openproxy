@@ -3,17 +3,6 @@
 // Theme types
 export type Theme = "light" | "dark" | "system";
 
-// Dashboard API key (GET /api/keys). `monthlyBudgetUsd` is the optional
-// per-key monthly spend cap in USD (free-tier budget kill-switch).
-export interface ApiKey {
-  id: string;
-  name: string;
-  key: string;
-  createdAt: string;
-  isActive?: boolean;
-  monthlyBudgetUsd?: number | null;
-}
-
 // Provider types
 export interface Provider {
   id: string;
@@ -126,7 +115,7 @@ export interface FreeTierInfo {
 
 export type ServiceKind = "llm" | "tts" | "stt" | "embedding" | "image" | "imageToText" | "webSearch" | "webFetch" | "video" | "music" | "systemone";
 
-export interface TTSConfig {
+interface TTSConfig {
   baseUrl: string;
   authType: "none" | "apikey";
   authHeader: string;
@@ -134,12 +123,12 @@ export interface TTSConfig {
   models: TTSModel[];
 }
 
-export interface TTSModel {
+interface TTSModel {
   id: string;
   name: string;
 }
 
-export type STTFormat =
+type STTFormat =
   | "openai"
   | "deepgram"
   | "assemblyai"
@@ -148,7 +137,7 @@ export type STTFormat =
   | "gemini-stt"
   | "elevenlabs-stt";
 
-export interface STTConfig {
+interface STTConfig {
   baseUrl: string;
   authType: "none" | "apikey";
   authHeader: "bearer" | "token" | "x-api-key" | "xi-api-key" | "key" | "none";
@@ -158,19 +147,19 @@ export interface STTConfig {
   async?: boolean;
 }
 
-export interface STTModel {
+interface STTModel {
   id: string;
   name: string;
 }
 
-export interface EmbeddingConfig {
+interface EmbeddingConfig {
   baseUrl: string;
   authType: "apikey";
   authHeader: string;
   models: EmbeddingModel[];
 }
 
-export interface EmbeddingModel {
+interface EmbeddingModel {
   id: string;
   name: string;
   dimensions: number;
@@ -182,13 +171,13 @@ export interface ThinkingConfig {
   defaultBudgetTokens?: number;
 }
 
-export interface SearchViaChatConfig {
+interface SearchViaChatConfig {
   defaultModel: string;
   pricingUrl: string;
   freeTier?: string;
 }
 
-export interface SearchConfig {
+interface SearchConfig {
   baseUrl: string;
   method: "GET" | "POST";
   authType: "apikey" | "none";
@@ -202,7 +191,7 @@ export interface SearchConfig {
   cacheTTLMs: number;
 }
 
-export interface FetchConfig {
+interface FetchConfig {
   baseUrl: string;
   method: "GET" | "POST";
   authType: "apikey" | "none";
@@ -214,7 +203,7 @@ export interface FetchConfig {
   timeoutMs: number;
 }
 
-export interface ImageConfig {
+interface ImageConfig {
   baseUrl: string;
   method: "GET" | "POST";
   authType: "apikey";
@@ -223,7 +212,7 @@ export interface ImageConfig {
 }
 
 /** Async video job config (xAI Grok Imagine shape: POST create / GET poll). */
-export interface VideoConfig {
+interface VideoConfig {
   baseUrl: string;
 }
 
@@ -237,12 +226,6 @@ export interface MediaProviderKind {
   };
 }
 
-export interface AuthMethod {
-  id: string;
-  name: string;
-  icon: string;
-}
-
 // Model types
 export interface Model {
   id: string;
@@ -252,14 +235,14 @@ export interface Model {
   pricing?: ModelPricing;
 }
 
-export interface ModelPricing {
+interface ModelPricing {
   input?: number;
   output?: number;
   unit?: string;
 }
 
 // Combo routing types — mirrors backend `core::combo::ComboStrategy`.
-export type ComboStrategyName =
+type ComboStrategyName =
   | "fallback"
   | "round-robin"
   | "smart"
@@ -289,70 +272,8 @@ export interface ComboStrategyOption {
 }
 
 // Store types
-export interface ThemeStore {
-  theme: Theme;
-  setTheme: (theme: Theme) => void;
-  toggleTheme: () => void;
-  initTheme: () => void;
-}
-
-export interface UserStore {
-  user: User | null;
-  setUser: (user: User | null) => void;
-  clearUser: () => void;
-}
-
-export interface User {
-  id: string;
-  email?: string;
-  name?: string;
-  avatar?: string;
-}
-
-export interface ProviderStore {
-  providers: Provider[];
-  connections: Connection[];
-  addConnection: (connection: Connection) => void;
-  removeConnection: (id: string) => void;
-  updateConnection: (id: string, updates: Partial<Connection>) => void;
-}
-
-export interface Connection {
-  id: string;
-  providerId: string;
-  apiKey?: string;
-  settings?: Record<string, unknown>;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface NotificationStore {
-  notifications: Notification[];
-  addNotification: (notification: Omit<Notification, "id">) => void;
-  removeNotification: (id: string) => void;
-  clearNotifications: () => void;
-}
-
-export interface Notification {
-  id: string;
-  type: "success" | "error" | "warning" | "info";
-  title: string;
-  message?: string;
-  duration?: number;
-}
 
 // API types
-export interface ApiResponse<T = unknown> {
-  success: boolean;
-  data?: T;
-  error?: string;
-}
-
-export interface ApiError {
-  message: string;
-  code?: string;
-  status?: number;
-}
 
 // Component prop types
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {

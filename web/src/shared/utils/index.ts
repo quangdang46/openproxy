@@ -1,14 +1,4 @@
 // Shared Utils - Export all
-export { cn } from "./cn";
-export * as api from "./api";
-
-import { v4 as uuidv4 } from "uuid";
-
-/**
- * Generate unique ID (UUID v4)
- * @returns UUID v4 string
- */
-export const generateId = uuidv4;
 
 /**
  * Extract error code / tag from an error message (401, 429, AUTH, QUOTA...).
@@ -91,6 +81,3 @@ export function getRelativeTime(isoDate: string | null | undefined): string {
   const days = Math.floor(hours / 24);
   return `${days}d ago`;
 }
-export * from "./connectionStatus";
-export * from "./providerCustomModels";
-export * from "./thinkingLevels";

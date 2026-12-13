@@ -4,7 +4,6 @@ import { useState } from "react";
 import Modal from "./Modal";
 import Button from "./Button";
 import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
-import React from "react";
 
 interface Config {
   filename: string;

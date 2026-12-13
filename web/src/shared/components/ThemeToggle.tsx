@@ -2,7 +2,6 @@
 
 import { useTheme } from "@/shared/hooks/useTheme";
 import { cn } from "@/shared/utils/cn";
-import React from "react";
 
 type ThemeToggleVariant = "default" | "card";
 

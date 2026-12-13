@@ -5,7 +5,7 @@
 // it. OpenProxy shipped two copies and they drifted: the endpoint page's copy
 // had lost the three 文言文 levels, making them unreachable there.
 
-export interface CavemanLevel {
+interface CavemanLevel {
   id: string;
   label: string;
   desc: string;

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Modal, Button, Input } from "@/shared/components";
+import { Modal, Button } from "@/shared/components";
 
 /**
  * iFlow Cookie Authentication Modal

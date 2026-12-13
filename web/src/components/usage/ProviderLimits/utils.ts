@@ -1,12 +1,9 @@
 import { getModelsByProviderId } from "@/shared/constants/models";
 
 // ─── Constants (9router ProviderLimits/utils.js contract) ───
-export const QUOTA_CACHE_KEY = "quotaCacheData";
-export const REFRESH_INTERVAL_MS = 60000;
+const QUOTA_CACHE_KEY = "quotaCacheData";
 // Claude usage/quota endpoint rate-limits; poll it less often than other providers
 export const CLAUDE_REFRESH_INTERVAL_MS = 600000;
-export const DEPLETED_QUOTA_THRESHOLD = 5;
-export const AUTO_REFRESH_STORAGE_KEY = "quotaAutoRefresh";
 export const CONNECTIONS_PAGE_SIZE = 20;
 export const ACCOUNT_PAGE_SIZE_OPTIONS = [10, 20, 50, 100] as const;
 export const ACCOUNT_PAGE_SIZE_MAX = 500;
@@ -21,8 +18,7 @@ export const QUOTA_SORT_OPTIONS = [
   { value: "remaining-desc", label: "% quota: high to low" },
 ] as const;
 
-export type AccountFilterValue = (typeof ACCOUNT_FILTER_OPTIONS)[number]["value"];
-export type QuotaSortMode = (typeof QUOTA_SORT_OPTIONS)[number]["value"];
+type QuotaSortMode = (typeof QUOTA_SORT_OPTIONS)[number]["value"];
 
 export interface ConnectionsPagination {
   page: number;
@@ -49,7 +45,7 @@ export function getConnectionLabel(connection: {
   );
 }
 
-export function getConnectionQuotaRemaining(
+function getConnectionQuotaRemaining(
   connection: { id: string },
   quotaData: Record<string, { quotas?: Array<{ remaining?: number; remainingPercentage?: number; used?: number; total?: number }> }>,
 ): number {
@@ -112,7 +108,7 @@ export function sortVisibleConnections<T extends { id: string; provider?: string
   });
 }
 
-export function getConnectionsPageRange(pagination: ConnectionsPagination) {
+function getConnectionsPageRange(pagination: ConnectionsPagination) {
   if (!pagination.total) {
     return { start: 0, end: 0 };
   }
@@ -198,13 +194,6 @@ export function getProviderOptions(dataProviderOptions: string[] | null | undefi
   return dataProviderOptions || [];
 }
 
-export async function reconcileConnectionsPage(
-  fetchConnections: (page?: number) => Promise<unknown>,
-  targetPage: number,
-) {
-  return await fetchConnections(targetPage);
-}
-
 /**
  * Get remaining percentage from a normalized quota row
  */
@@ -231,7 +220,7 @@ export function filterQuotaStateByConnections<T>(
  * is checked before any write rather than after the fact. */
 let quotaCacheUnreadable = false;
 
-export function getQuotaCache(): Record<string, any> {
+function getQuotaCache(): Record<string, any> {
   if (typeof window === "undefined") return {};
   try {
     const cached = window.localStorage.getItem(QUOTA_CACHE_KEY);
@@ -275,7 +264,7 @@ export function getQuotaVisibilityKey(quota: any): string {
  * Trim hidden quota keys to only those matching currently valid quotas.
  * Stale or obsolete model keys are dropped.
  */
-export function trimHiddenQuotaKeys(hidden: string[] = [], quotas: any[] = []): string[] {
+function trimHiddenQuotaKeys(hidden: string[] = [], quotas: any[] = []): string[] {
   if (!Array.isArray(hidden) || hidden.length === 0) return [];
   const validKeys = new Set(quotas.map(getQuotaVisibilityKey).filter(Boolean));
   return [...new Set(hidden.map((k) => String(k).trim()).filter((k) => validKeys.has(k)))];
@@ -317,7 +306,7 @@ export function getHiddenQuotaRows(
 // Maps the stored providerSpecificData.authMethod to a human label for Kiro.
 // Values come from the Kiro connect flows: builder-id/idc (device code),
 // google/github (social), imported (refresh-token paste), api_key (headless).
-export const KIRO_METHOD_LABELS: Record<string, string> = {
+const KIRO_METHOD_LABELS: Record<string, string> = {
   "builder-id": "AWS Builder ID",
   idc: "IAM Identity Center",
   google: "Google",
@@ -425,28 +414,6 @@ export function formatResetTime(date: string | Date | null | undefined): string 
   } catch (error) {
     return "-";
   }
-}
-
-/**
- * Get Tailwind color class based on percentage
- * @param percentage - Remaining percentage (0-100)
- * @returns Color name: "green" | "yellow" | "red"
- */
-export function getStatusColor(percentage: number): "green" | "yellow" | "red" {
-  if (percentage > 70) return "green";
-  if (percentage >= 30) return "yellow";
-  return "red"; // 0-29% including 0% (out of quota) - show red
-}
-
-/**
- * Get status emoji based on percentage
- * @param percentage - Remaining percentage (0-100)
- * @returns Emoji: "🟢" | "🟡" | "🔴"
- */
-export function getStatusEmoji(percentage: number): string {
-  if (percentage > 70) return "🟢";
-  if (percentage >= 30) return "🟡";
-  return "🔴"; // 0-29% including 0% (out of quota) - show red
 }
 
 /**

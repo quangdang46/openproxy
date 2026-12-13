@@ -1,7 +1,6 @@
 "use client";
 
 import Card from "./Card";
-import React from "react";
 
 interface Provider {
   notice?: {

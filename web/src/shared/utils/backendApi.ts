@@ -34,7 +34,7 @@ async function apiFetch(path: string, init: RequestInit = {}): Promise<Response>
   });
 }
 
-export interface Settings {
+interface Settings {
   tunnelEnabled?: boolean;
   tailscaleEnabled?: boolean;
   cloudEnabled?: boolean;
@@ -44,17 +44,9 @@ export interface Settings {
   [key: string]: unknown;
 }
 
-export interface AutoPingConfig {
+interface AutoPingConfig {
   enabled?: boolean;
   connections?: Record<string, boolean>;
-}
-
-interface ApiKey {
-  id: string;
-  name: string;
-  key: string;
-  createdAt: string;
-  [key: string]: unknown;
 }
 
 interface TunnelStatus {
@@ -62,13 +54,6 @@ interface TunnelStatus {
   url?: string;
   tunnel?: { running?: boolean; enabled?: boolean; tunnelUrl?: string };
   tailscale?: { running?: boolean; enabled?: boolean; tunnelUrl?: string };
-  [key: string]: unknown;
-}
-
-interface ConsoleLog {
-  timestamp: string;
-  level: string;
-  message: string;
   [key: string]: unknown;
 }
 
@@ -104,35 +89,12 @@ export async function updateSettings(settings: Partial<Settings>): Promise<Setti
 }
 
 /**
- * Get API keys from the Rust backend
- */
-export async function getApiKeys(): Promise<ApiKey[]> {
-  const response = await apiFetch("/api/keys");
-  if (!response.ok) {
-    throw new Error(`Failed to get API keys: ${response.statusText}`);
-  }
-  const data = await response.json();
-  return data.keys || [];
-}
-
-/**
  * Enable tunnel
  */
 export async function enableTunnel(): Promise<Record<string, unknown>> {
   const response = await apiFetch("/api/tunnel/enable", { method: "POST" });
   if (!response.ok) {
     throw new Error(`Failed to enable tunnel: ${response.statusText}`);
-  }
-  return await response.json();
-}
-
-/**
- * Disable tunnel
- */
-export async function disableTunnel(): Promise<Record<string, unknown>> {
-  const response = await apiFetch("/api/tunnel/disable", { method: "POST" });
-  if (!response.ok) {
-    throw new Error(`Failed to disable tunnel: ${response.statusText}`);
   }
   return await response.json();
 }
@@ -162,31 +124,6 @@ export async function enableTailscale(): Promise<Record<string, unknown>> {
 }
 
 /**
- * Disable Tailscale
- */
-export async function disableTailscale(): Promise<Record<string, unknown>> {
-  const response = await apiFetch("/api/tunnel/tailscale-disable", {
-    method: "POST",
-  });
-  if (!response.ok) {
-    throw new Error(`Failed to disable Tailscale: ${response.statusText}`);
-  }
-  return await response.json();
-}
-
-/**
- * Get console logs from Rust backend
- */
-export async function getConsoleLogs(): Promise<ConsoleLog[]> {
-  const response = await apiFetch("/api/observability/logs");
-  if (!response.ok) {
-    throw new Error(`Failed to get console logs: ${response.statusText}`);
-  }
-  const data = await response.json();
-  return data.logs || [];
-}
-
-/**
  * Get MITM config
  */
 export async function getMitmConfig(): Promise<MitmConfig> {
@@ -207,25 +144,6 @@ export async function startMitm(): Promise<Record<string, unknown>> {
     throw new Error(`Failed to start MITM: ${response.statusText}`);
   }
   return await response.json();
-}
-
-/**
- * Stop MITM proxy
- */
-export async function stopMitm(): Promise<Record<string, unknown>> {
-  const response = await apiFetch("/api/mitm/stop", { method: "POST" });
-  if (!response.ok) {
-    throw new Error(`Failed to stop MITM: ${response.statusText}`);
-  }
-  return await response.json();
-}
-
-/**
- * Check if cloud sync is enabled
- */
-export async function isCloudEnabled(): Promise<boolean> {
-  const settings = await getSettings();
-  return settings.cloudEnabled === true;
 }
 
 /**

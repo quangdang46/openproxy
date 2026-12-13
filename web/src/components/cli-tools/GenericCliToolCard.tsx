@@ -6,7 +6,6 @@ import { Card, Button, ModelSelectModal, ManualConfigModal } from "@/shared/comp
 import BaseUrlSelect from "./BaseUrlSelect";
 import { rememberEndpoint } from "./cliEndpointPresets";
 import ApiKeySelect from "./ApiKeySelect";
-import { matchKnownEndpoint } from "./cliEndpointMatch";
 import { useAllActiveModelValues } from "@/shared/models/selectableModelValues";
 
 // Pi per-model caps (9router v0.5.111): presets + sanitizeCap limits.
@@ -31,13 +30,6 @@ interface PiModelCaps {
   maxTokens: number;
 }
 
-interface PiModelEntry {
-  id?: string;
-  name?: string;
-  contextWindow?: number;
-  maxTokens?: number;
-  [key: string]: unknown;
-}
 
 interface PiModelsRead {
   ids: string[];

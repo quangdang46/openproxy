@@ -165,4 +165,3 @@ function startQuotaAutoPingClient(): void {
   console.log("[AutoPing] client tick scheduler started");
 }
 
-export default initializeApp;

@@ -1,4 +1,3 @@
-import PropTypes from "prop-types";
 import { CapacityBadges } from "@/shared/components";
 import type { ModelCaps } from "@/shared/constants/models";
 

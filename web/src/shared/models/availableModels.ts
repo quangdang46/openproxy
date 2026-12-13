@@ -21,9 +21,9 @@ import {
 import { del, post } from "@/shared/utils/api";
 import { fetchSuggestedModels } from "@/shared/utils/providerModelsFetcher";
 
-export type AvailableModelSource = "catalog" | "live" | "custom" | "legacyAlias";
+type AvailableModelSource = "catalog" | "live" | "custom" | "legacyAlias";
 
-export interface AvailableModelRow {
+interface AvailableModelRow {
   id: string;
   name: string;
   fullModel: string;
@@ -40,7 +40,7 @@ export interface LiveModel {
   isFree?: boolean;
 }
 
-export interface CatalogModelInput {
+interface CatalogModelInput {
   id: string;
   name?: string;
   type?: string;
@@ -49,7 +49,7 @@ export interface CatalogModelInput {
   [key: string]: unknown;
 }
 
-export interface BuildAvailableModelsInput {
+interface BuildAvailableModelsInput {
   catalogModels: ReadonlyArray<CatalogModelInput>;
   liveModels?: ReadonlyArray<LiveModel>;
   customModels?: ReadonlyArray<CustomModelEntry>;
@@ -60,7 +60,7 @@ export interface BuildAvailableModelsInput {
   freeOnly?: boolean;
 }
 
-export interface BuildAvailableModelsResult {
+interface BuildAvailableModelsResult {
   /** Custom + legacyAlias rows, enabled AND disabled. Keep the disabled flag. */
   customRows: AvailableModelRow[];
   /** Custom + legacyAlias rows that are enabled (not subject to freeOnly). */
@@ -85,7 +85,7 @@ export interface BuildAvailableModelsResult {
 
 const FREE_ID_RE = /(:free|-free)$/i;
 
-export function isFreeModelId(
+function isFreeModelId(
   id: string,
   _providerAlias: string,
   explicitFree?: boolean
@@ -331,7 +331,7 @@ function _emitFav(): void {
   _favListeners.forEach((l) => l());
 }
 
-export async function loadFavorites(): Promise<void> {
+async function loadFavorites(): Promise<void> {
   try {
     const res = await fetch("/api/models/favorites", { cache: "no-store" });
     if (res.ok) {
@@ -348,11 +348,11 @@ export async function loadFavorites(): Promise<void> {
   }
 }
 
-export function isFavoriteModel(alias: string, id: string): boolean {
+function isFavoriteModel(alias: string, id: string): boolean {
   return Array.isArray(_favorites[alias]) && _favorites[alias].includes(id);
 }
 
-export async function toggleFavoriteModel(alias: string, id: string): Promise<void> {
+async function toggleFavoriteModel(alias: string, id: string): Promise<void> {
   const current = _favorites[alias] || [];
   const next = current.includes(id)
     ? current.filter((x) => x !== id)
@@ -400,7 +400,7 @@ export function useFavorites(): {
   };
 }
 
-export interface UseAvailableModelsResult extends BuildAvailableModelsResult {
+interface UseAvailableModelsResult extends BuildAvailableModelsResult {
   liveModels: LiveModel[];
   customModels: CustomModelEntry[];
   modelAliases: Record<string, string>;

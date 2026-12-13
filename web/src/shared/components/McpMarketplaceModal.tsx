@@ -6,7 +6,7 @@ import Modal from "./Modal";
 const REGISTRY_ENDPOINT = "/api/cli-tools/cowork-mcp-registry";
 const TOOLS_ENDPOINT = "/api/cli-tools/cowork-mcp-tools";
 
-export interface McpMarketplaceServer {
+interface McpMarketplaceServer {
   name: string;
   slug?: string;
   title?: string;

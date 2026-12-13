@@ -18,7 +18,7 @@ export interface ParsedSearchQuery {
   negativeTerms: string[];
 }
 
-export type SearchTarget =
+type SearchTarget =
   | string
   | string[]
   | {

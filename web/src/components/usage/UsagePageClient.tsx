@@ -18,10 +18,10 @@ const PERIODS = [
 // 9router's `?tab=` contract is exactly these three (page.js:31-33); a link
 // carrying anything else falls back to the overview in both products. The
 // control offers two of them — `logs` is reachable by deep link only.
-export const USAGE_TABS = ["overview", "logs", "details"] as const;
-export type UsageTab = (typeof USAGE_TABS)[number];
+const USAGE_TABS = ["overview", "logs", "details"] as const;
+type UsageTab = (typeof USAGE_TABS)[number];
 
-export function resolveUsageTab(value: string | null): UsageTab {
+function resolveUsageTab(value: string | null): UsageTab {
   return USAGE_TABS.includes(value as UsageTab) ? (value as UsageTab) : "overview";
 }
 

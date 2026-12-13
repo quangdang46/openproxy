@@ -22,7 +22,7 @@ interface StoreConfig {
 // The field name is only known at runtime, hence the read through a map.
 type StoreItem = { name: string };
 
-export interface Store<T extends StoreItem> {
+interface Store<T extends StoreItem> {
   read: () => T[];
   subscribe: (handler: () => void) => () => void;
   // Adds or replaces a preset; returns the stored name, or null when skipped.
@@ -90,7 +90,7 @@ function createStore<T extends StoreItem>({
   };
 }
 
-export const stripSlash = (url: string): string => (url || "").replace(/\/+$/, "");
+const stripSlash = (url: string): string => (url || "").replace(/\/+$/, "");
 
 const endpoints = createStore<EndpointPreset>({
   storageKey: "openproxy.cliToolEndpointPresets",

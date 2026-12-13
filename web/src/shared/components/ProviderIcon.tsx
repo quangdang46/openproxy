@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import React from "react";
 import { markProviderIconMissing } from "@/shared/utils/providerIcon";
 
 interface ProviderIconProps {

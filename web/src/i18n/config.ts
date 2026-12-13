@@ -2,44 +2,6 @@ export const LOCALES: readonly string[] = ["en", "vi", "zh-CN", "zh-TW", "ja", "
 export const DEFAULT_LOCALE = "en";
 export const LOCALE_COOKIE = "locale";
 
-export const LOCALE_NAMES: Record<string, string> = {
-  "en": "English",
-  "vi": "Tiếng Việt",
-  "zh-CN": "简体中文",
-  "zh-TW": "繁體中文",
-  "ja": "日本語",
-  "fa": "فارسی",
-  "pt-BR": "Português (Brasil)",
-  "pt-PT": "Português (Portugal)",
-  "ko": "한국어",
-  "es": "Español",
-  "de": "Deutsch",
-  "fr": "Français",
-  "he": "עברית",
-  "ar": "العربية",
-  "ru": "Русский",
-  "pl": "Polski",
-  "cs": "Čeština",
-  "nl": "Nederlands",
-  "tr": "Türkçe",
-  "uk": "Українська",
-  "tl": "Tagalog",
-  "id": "Indonesia",
-  "th": "ไทย",
-  "km": "ភាសាខ្មែរ",
-  "hi": "हिन्दी",
-  "bn": "বাংলা",
-  "ur": "اردو",
-  "ro": "Română",
-  "sv": "Svenska",
-  "it": "Italiano",
-  "el": "Ελληνικά",
-  "hu": "Magyar",
-  "fi": "Suomi",
-  "da": "Dansk",
-  "no": "Norsk"
-};
-
 export function normalizeLocale(locale: string): string {
   if (locale === "zh" || locale === "zh-CN") {
     return "zh-CN";
@@ -147,8 +109,4 @@ export function normalizeLocale(locale: string): string {
     return "no";
   }
   return DEFAULT_LOCALE;
-}
-
-export function isSupportedLocale(locale: string): boolean {
-  return LOCALES.includes(locale);
 }

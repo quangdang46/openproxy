@@ -1,7 +1,6 @@
 "use client";
 
 import { cn } from "@/shared/utils/cn";
-import React from "react";
 
 type ToggleSize = "sm" | "md" | "lg";
 

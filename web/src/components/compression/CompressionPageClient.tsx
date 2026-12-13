@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import Card from "@/shared/components/Card";
-import Loading from "@/shared/components/Loading";
+import { CardSkeleton } from "@/shared/components/Loading";
 import { SegmentedControl } from "@/shared/components";
 
 interface RealUsageSources {
@@ -101,7 +101,7 @@ export default function CompressionPageClient() {
       </div>
 
       {loading ? (
-        <Loading type="card" />
+        <CardSkeleton />
       ) : !stats ? (
         <div className="text-text-muted">Failed to load compression statistics.</div>
       ) : (

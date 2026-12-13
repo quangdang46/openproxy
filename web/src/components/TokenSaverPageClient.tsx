@@ -5,7 +5,6 @@ import { Card, Button, Input, Modal, Toggle, ConfirmModal } from "@/shared/compo
 import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
 import { getCurrentLocale, onLocaleChange } from "@/i18n/runtime";
 import { CAVEMAN_LEVELS, WENYAN_LOCALES } from "@/shared/constants/caveman";
-import React from "react";
 import { useSettingsStore } from "@/store/settingsStore";
 
 interface PonytailLevel {

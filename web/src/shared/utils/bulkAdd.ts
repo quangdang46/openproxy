@@ -16,13 +16,13 @@
 // the backend upsert — but bulk auto-naming always appends " <n>", so this
 // path is unreachable from the bulk modal.
 
-export interface ParsedBulkLine {
+interface ParsedBulkLine {
   baseName: string;
   apiKey: string;
   providerSpecificData?: { accountId: string };
 }
 
-export interface PlannedBulkEntry {
+interface PlannedBulkEntry {
   name: string;
   apiKey: string;
   skipped: boolean;

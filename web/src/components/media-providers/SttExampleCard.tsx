@@ -6,7 +6,6 @@ import { getProviderAlias } from "@/shared/constants/providers";
 import { getModelsByProviderId } from "@/shared/constants/models";
 import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
 import { Row, getModelKind } from "./exampleShared";
-import React from "react";
 
 export function SttExampleCard({ providerId }: { providerId: string }) {
   const providerAlias = getProviderAlias(providerId);

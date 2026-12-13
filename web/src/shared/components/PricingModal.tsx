@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { getDefaultPricing, formatCost } from "@/shared/constants/pricing";
+import { getDefaultPricing } from "@/shared/constants/pricing";
 import { useNotificationStore } from "@/store/notificationStore";
 import { ConfirmModal } from "./Modal";
 

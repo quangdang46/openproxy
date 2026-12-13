@@ -5,8 +5,7 @@ import type {
   FreeTierInfo,
   ThinkingConfig,
   ServiceKind,
-  MediaProviderKind,
-  AuthMethod
+  MediaProviderKind
 } from "../../types";
 
 /**
@@ -55,7 +54,7 @@ export const FREE_TIER_PROVIDERS: Record<string, Provider> = {
 // Single source of truth for free-tier provider IDs (categorization shared
 // across backend + frontend). These are the providers the dashboard treats
 // as free tier. Keep in sync with FREE_TIER_PROVIDERS above.
-export const FREE_TIER_PROVIDER_IDS: string[] = [
+const FREE_TIER_PROVIDER_IDS: string[] = [
   "nvidia",
   "opencode-zen",
   "openrouter",
@@ -76,7 +75,7 @@ export const FREE_TIER_PROVIDER_IDS: string[] = [
 ];
 
 // O(1) membership lookup derived from the canonical ID list.
-export const FREE_TIER_SET: Set<string> = new Set(FREE_TIER_PROVIDER_IDS);
+const FREE_TIER_SET: Set<string> = new Set(FREE_TIER_PROVIDER_IDS);
 
 // Helper: is the given provider id a free-tier provider?
 export function isFreeTierProvider(id: string): boolean {
@@ -361,7 +360,7 @@ export const MEDIA_PROVIDER_KINDS: MediaProviderKind[] = [
 
 export const OPENAI_COMPATIBLE_PREFIX = "openai-compatible-";
 export const ANTHROPIC_COMPATIBLE_PREFIX = "anthropic-compatible-";
-export const CUSTOM_EMBEDDING_PREFIX = "custom-embedding-";
+const CUSTOM_EMBEDDING_PREFIX = "custom-embedding-";
 
 export function isOpenAICompatibleProvider(providerId: string): boolean {
   return typeof providerId === "string" && providerId.startsWith(OPENAI_COMPATIBLE_PREFIX);
@@ -383,7 +382,7 @@ export const AI_PROVIDERS: Record<string, Provider> = { ...FREE_PROVIDERS, ...FR
 // 2026-08-27. Rate limits are provider-reported and may change; treat as a
 // planning guide, not a contract. Attached to each provider below so the
 // dashboard can surface caps/caveats on the provider page.
-export const FREE_TIER_INFO: Record<string, FreeTierInfo> = {
+const FREE_TIER_INFO: Record<string, FreeTierInfo> = {
   nvidia: {
     accessModel: "Permanent free tier",
     creditCard: "phone",
@@ -673,13 +672,6 @@ for (const id of Object.keys(FREE_TIER_INFO)) {
   }
 }
 
-// Auth methods
-export const AUTH_METHODS: Record<string, AuthMethod> = {
-  oauth: { id: "oauth", name: "OAuth", icon: "lock" },
-  apikey: { id: "apikey", name: "API Key", icon: "key" },
-  cookie: { id: "cookie", name: "Browser Cookie", icon: "cookie" },
-};
-
 // Helper: Get provider by alias (also matches `aliases` extras, e.g. xmd → xiaomi-mimo)
 export function getProviderByAlias(alias: string): Provider | null {
   for (const provider of Object.values(AI_PROVIDERS)) {
@@ -701,21 +693,6 @@ export function getProviderAlias(providerId: string): string {
   const provider = AI_PROVIDERS[providerId];
   return provider?.alias || providerId;
 }
-
-// Alias to ID mapping (for quick lookup; includes `aliases` extras when present)
-export const ALIAS_TO_ID: Record<string, string> = Object.values(AI_PROVIDERS).reduce((acc, p) => {
-  acc[p.alias] = p.id;
-  for (const a of p.aliases || []) {
-    if (!(a in acc)) acc[a] = p.id;
-  }
-  return acc;
-}, {} as Record<string, string>);
-
-// ID to Alias mapping
-export const ID_TO_ALIAS: Record<string, string> = Object.values(AI_PROVIDERS).reduce((acc, p) => {
-  acc[p.id] = p.alias;
-  return acc;
-}, {} as Record<string, string>);
 
 // Helper: Get providers by service kind (e.g. "tts", "embedding", "image")
 // Providers without serviceKinds default to ["llm"]

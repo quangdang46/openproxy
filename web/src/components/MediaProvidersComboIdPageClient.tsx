@@ -1,11 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { fetchSettingsStrict } from "@/shared/utils/api";
 import { Card, Button, Input, Toggle, ModelSelectModal } from "@/shared/components";
 import ProviderIcon from "@/shared/components/ProviderIcon";
 import { AI_PROVIDERS, MEDIA_PROVIDER_KINDS } from "@/shared/constants/providers";
-import React from "react";
 
 function parseModelEntry(entry: string) {
   if (typeof entry !== "string") return { providerId: "", model: "" };

@@ -1,13 +1,13 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
-import { Card, Button, Modal, Input, CardSkeleton, ModelSelectModal, SmartPolicyModal, Select, CapacityBadges, ComboFormModal, Toggle, Badge } from "@/shared/components";
+import { useState, useEffect } from "react";
+import { Card, Button, CardSkeleton, ModelSelectModal, SmartPolicyModal, Select, CapacityBadges, ComboFormModal, Toggle, Badge } from "@/shared/components";
 import { ConfirmModal } from "@/shared/components/Modal";
 import { useNotificationStore } from "@/store/notificationStore";
 import { useSettingsStore } from "@/store/settingsStore";
 import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
 import { useModelCaps } from "@/shared/hooks/useModelCaps";
-import { isOpenAICompatibleProvider, isAnthropicCompatibleProvider, resolveProviderId, AI_PROVIDERS } from "@/shared/constants/providers";
+import { resolveProviderId, AI_PROVIDERS } from "@/shared/constants/providers";
 import {
   addPoolModel,
   deselectPoolModel,
@@ -26,7 +26,6 @@ const STRATEGY_OPTIONS: ComboStrategyOption[] = [
   { value: "quality", label: "Quality — capability tier first" },
 ];
 
-export type { Combo, ComboFormProvider, ComboHealthEntry } from "@/shared/components/ComboFormModal";
 import type {
   Combo,
   ComboFormProvider as Provider,
@@ -35,7 +34,7 @@ import type {
 
 // Capacity adapter entry (one capability pool). Entry form mirrors
 // 9router EMPTY_CAP_ENTRY; legacy array form normalized on load.
-export interface CapacityAdapterEntry {
+interface CapacityAdapterEntry {
   enabled: boolean;
   roundRobin: boolean;
   models: string[];
@@ -1154,11 +1153,6 @@ function ComboCard({
     </Card>
   );
 }
-
-// ComboFormModal lives in shared (reused by CombosPageClient + media combo pages).
-// Re-exported for backward compat; prefer importing from "@/shared/components".
-export { ComboFormModal } from "@/shared/components/ComboFormModal";
-export type { ComboFormModalProps, ModelTestResult } from "@/shared/components/ComboFormModal";
 
 function CapacityAdapterSection({
   capacityAdapter,

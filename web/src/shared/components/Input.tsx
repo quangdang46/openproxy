@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "@/shared/utils/cn";
-import React, { useId } from "react";
+import { useId } from "react";
 import type { InputProps } from "@/types";
 
 /**

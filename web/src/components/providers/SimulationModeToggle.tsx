@@ -25,7 +25,7 @@ interface SimulationModeToggleProps {
   onChanged?: () => void;
 }
 
-export function useSimulationMode(providerId: string) {
+function useSimulationMode(providerId: string) {
   const [mode, setMode] = useState<SimMode | null>(null);
   const [loading, setLoading] = useState(true);
 

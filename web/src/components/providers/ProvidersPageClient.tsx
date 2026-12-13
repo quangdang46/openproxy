@@ -33,7 +33,7 @@ import AddApiKeyModal from "@/components/providers/AddApiKeyModal";
 // Turn a failed response into a message a user can act on. 401 is by far the
 // most common case here (expired dashboard session), and it must not read as a
 // generic server fault — the fix is to sign in again.
-export function describeFailure(
+function describeFailure(
   res: { status?: number } | null | undefined,
   what = "complete the request",
 ) {
@@ -1105,20 +1105,6 @@ function ProviderCard({ providerId, provider, stats, authType, onToggle, mockMod
   const { connected, error, errorCode, errorTime, total, allDisabled } = stats;
   const isNoAuth = !!provider.noAuth;
 
-  const dotColors = {
-    free: "bg-green-500",
-    oauth: "bg-blue-500",
-    apikey: "bg-amber-500",
-    cookie: "bg-pink-500",
-    compatible: "bg-orange-500",
-  };
-  const dotLabels = {
-    free: "Free",
-    oauth: "OAuth",
-    apikey: "API Key",
-    cookie: "Cookie",
-    compatible: "Compatible",
-  };
 
   return (
     <a href={`/dashboard/providers/${providerId}`} className="group min-w-0">
@@ -1248,20 +1234,6 @@ function ApiKeyProviderCard({
     ANTHROPIC_COMPATIBLE_PREFIX,
   );
 
-  const dotColors = {
-    free: "bg-green-500",
-    oauth: "bg-blue-500",
-    apikey: "bg-amber-500",
-    cookie: "bg-pink-500",
-    compatible: "bg-orange-500",
-  };
-  const dotLabels = {
-    free: "Free",
-    oauth: "OAuth",
-    apikey: "API Key",
-    cookie: "Cookie",
-    compatible: "Compatible",
-  };
 
   const getIconPath = () => {
     if (isCompatible)

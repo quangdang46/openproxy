@@ -1,4 +1,4 @@
-export type ConnectionStatusVariant = "default" | "success" | "error";
+type ConnectionStatusVariant = "default" | "success" | "error";
 
 /**
  * Map connection active flag + effective test status to a Badge variant.

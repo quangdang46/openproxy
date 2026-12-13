@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import { Card, Badge, Button } from "@/shared/components";
 import ProviderIcon from "@/shared/components/ProviderIcon";
 import { AI_PROVIDERS, getProvidersByKind } from "@/shared/constants/providers";
-import React from "react";
 
 function getEffectiveStatus(conn: any) {
   const isCooldown = Object.entries(conn).some(

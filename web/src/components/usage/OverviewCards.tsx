@@ -2,7 +2,7 @@
 
 import Card from "@/shared/components/Card";
 
-export interface Stats {
+interface Stats {
   totalRequests?: number;
   totalPromptTokens?: number;
   totalCompletionTokens?: number;
@@ -18,7 +18,7 @@ const compact = new Intl.NumberFormat(undefined, {
 
 const fmt = (n: number) => compact.format(n || 0);
 
-export interface OverviewCard {
+interface OverviewCard {
   label: string;
   value: string;
   tone?: string;
@@ -31,7 +31,7 @@ export interface OverviewCard {
  * 11px caption and had no cached or cost card at all, so a cache hit rate or a
  * spend total could not be read off the page.
  */
-export function overviewCards(stats: Stats): OverviewCard[] {
+function overviewCards(stats: Stats): OverviewCard[] {
   const totalTokens =
     (stats.totalPromptTokens || 0) +
     (stats.totalCompletionTokens || 0) +

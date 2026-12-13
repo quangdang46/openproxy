@@ -11,7 +11,6 @@ import { ConfirmModal } from "./Modal";
 import { useNotificationStore } from "@/store/notificationStore";
 import { useSettingsStore } from "@/store/settingsStore";
 import NineRemotePromoModal from "./NineRemotePromoModal";
-import React from "react";
 
 /**
  * Shared style strings for sidebar nav items. The active treatment tints the

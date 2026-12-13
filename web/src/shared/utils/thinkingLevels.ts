@@ -13,7 +13,7 @@
  * provider exact → model exact → glob patterns → defaults (no reasoning).
  */
 
-export type ThinkingFormat =
+type ThinkingFormat =
   | "openai"
   | "claude-adaptive"
   | "claude-budget"
@@ -27,7 +27,7 @@ export type ThinkingFormat =
   | "hunyuan"
   | "step";
 
-export type ThinkingLevel =
+type ThinkingLevel =
   | "none"
   | "minimal"
   | "low"
@@ -40,7 +40,7 @@ export type ThinkingLevel =
   | "off"
   | "auto";
 
-export interface ThinkingCaps {
+interface ThinkingCaps {
   reasoning: boolean;
   thinkingFormat: ThinkingFormat | null;
   thinkingCanDisable: boolean;
@@ -258,7 +258,7 @@ const PATTERN_CAPS: Array<{ pattern: string; caps: Partial<ThinkingCaps> }> = [
 ];
 
 /** Glob match (* = wildcard), case-insensitive, full-string. */
-export function matchPattern(pattern: string, model: string): boolean {
+function matchPattern(pattern: string, model: string): boolean {
   if (!model) return false;
   const escaped = pattern
     .toLowerCase()
@@ -268,7 +268,7 @@ export function matchPattern(pattern: string, model: string): boolean {
 }
 
 /** Resolve thinking-relevant capabilities for a model. */
-export function getThinkingCapsForModel(
+function getThinkingCapsForModel(
   provider: string | null | undefined,
   model: string | null | undefined,
 ): ThinkingCaps {

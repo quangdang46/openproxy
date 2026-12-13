@@ -6,7 +6,6 @@ import { getProviderAlias, isCustomEmbeddingProvider } from "@/shared/constants/
 import { getModelsByProviderId } from "@/shared/constants/models";
 import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
 import { Row, getModelKind } from "./exampleShared";
-import React from "react";
 
 const DEFAULT_RESPONSE_EXAMPLE = `{
   "object": "list",

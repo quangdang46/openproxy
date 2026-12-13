@@ -38,13 +38,3 @@ export function deriveProfileNameFromModel(
   }
   return candidate;
 }
-
-export function buildCodexProfileToml({ name, model }: { name: string; model: string }): string {
-  return `# codex -p ${name}\nmodel = "${model}"\nmodel_provider = "openproxy"\n`;
-}
-
-export function parseCodexProfileModel(content: string): string {
-  if (typeof content !== "string") return "";
-  const match = content.match(/^\s*model\s*=\s*(["'])([^"\n]+)\1/m);
-  return match ? match[2] : "";
-}

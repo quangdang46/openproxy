@@ -1,7 +1,6 @@
 "use client";
 
 import { cn } from "@/shared/utils/cn";
-import React from "react";
 
 type SegmentedControlSize = "sm" | "md" | "lg";
 type SegmentedControlVariant = "pill" | "segmented" | "underline";

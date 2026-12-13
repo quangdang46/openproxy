@@ -2,7 +2,6 @@
 
 import { cn } from "@/shared/utils/cn";
 import Button from "./Button";
-import React from "react";
 
 interface PaginationProps {
   currentPage: number;

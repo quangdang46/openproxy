@@ -7,7 +7,7 @@ export interface CustomModelEntry {
   [key: string]: unknown;
 }
 
-export interface CustomModelRow {
+interface CustomModelRow {
   id: string;
   name?: string;
   alias?: string;

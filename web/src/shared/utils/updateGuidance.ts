@@ -12,7 +12,7 @@
 export const UPDATE_CHECK_CMD = "openproxy settings update --check";
 export const UPDATE_APPLY_CMD = "openproxy settings update --apply";
 
-export interface UpdateGuidance {
+interface UpdateGuidance {
   headline: string;
   body: string;
   checkCmd: string;

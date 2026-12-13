@@ -11,7 +11,7 @@ interface SpinnerProps {
 }
 
 // Spinner loading
-export function Spinner({ size = "md", className }: SpinnerProps) {
+function Spinner({ size = "md", className }: SpinnerProps) {
   const sizes: Record<SpinnerSize, string> = {
     sm: "size-4",
     md: "size-6",
@@ -32,26 +32,12 @@ export function Spinner({ size = "md", className }: SpinnerProps) {
   );
 }
 
-interface PageLoadingProps {
-  message?: string;
-}
-
-// Full page loading
-export function PageLoading({ message = "Loading..." }: PageLoadingProps) {
-  return (
-    <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-bg">
-      <Spinner size="xl" />
-      <p className="mt-4 text-text-muted">{message}</p>
-    </div>
-  );
-}
-
 interface SkeletonProps extends React.HTMLAttributes<HTMLDivElement> {
   className?: string;
 }
 
 // Skeleton loading
-export function Skeleton({ className, ...props }: SkeletonProps) {
+function Skeleton({ className, ...props }: SkeletonProps) {
   return (
     <div
       className={cn(
@@ -75,24 +61,4 @@ export function CardSkeleton() {
       <Skeleton className="h-3 w-20" />
     </div>
   );
-}
-
-type LoadingType = "spinner" | "page" | "skeleton" | "card";
-
-interface LoadingProps {
-  type?: LoadingType;
-  [key: string]: any;
-}
-
-export default function Loading({ type = "spinner", ...props }: LoadingProps) {
-  switch (type) {
-    case "page":
-      return <PageLoading {...props} />;
-    case "skeleton":
-      return <Skeleton {...props} />;
-    case "card":
-      return <CardSkeleton />;
-    default:
-      return <Spinner {...props} />;
-  }
 }
