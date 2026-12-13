@@ -5,14 +5,17 @@
  *
  * Why this exists: 32 files in web/public/providers/ were byte-identical
  * copies of openai.png (the OpenAI mark) used as placeholders for unrelated
- * providers (agentrouter, baidu, tencent, scaleway, ...), and two more
+ * providers (agentrouter, baidu, tencent, scaleway, ...), and three more
  * were byte-identical copies of another provider's real mark (deepgram.png
- * was anthropic.png, hyperbolic.png was openrouter.png). Showing another
+ * was anthropic.png, hyperbolic.png was openrouter.png, nanobanana.png
+ * was gemini.png — NanoBanana API is a third-party proxy, not Google;
+ * see its notice in web/src/shared/constants/providers.ts). Showing another
  * company's logo for a provider is wrong; until a real logo is available
  * for one of these providers, it gets a neutral generated mark instead:
  * its initials (the provider's `textIcon` in
- * web/src/shared/constants/providers.ts; qoder/qoder-cn have no textIcon,
- * so theirs are derived from the display name) in white on a muted
+ * web/src/shared/constants/providers.ts; qoder/qoder-cn have no textIcon
+ * and nanobanana's is an emoji, so theirs are derived from the display
+ * name/alias) in white on a muted
  * neutral (slate/zinc/stone/gray) rounded square. No brand colors, no
  * copied artwork.
  *
@@ -49,13 +52,15 @@ export const LOGO_DIR = path.resolve(
 );
 
 /**
- * The 34 providers whose logo was a copy of another provider's mark (32
+ * The 35 providers whose logo was a copy of another provider's mark (32
  * copies of openai.png, deepgram.png = anthropic.png, hyperbolic.png =
- * openrouter.png), with the initials rendered on their neutral mark —
- * each provider's `textIcon` in web/src/shared/constants/providers.ts.
- * Sorted by id. The providers whose real marks were copied (openai,
- * anthropic, openrouter) are NOT in this list: their files are their
- * real marks and stay untouched.
+ * openrouter.png, nanobanana.png = gemini.png), with the initials
+ * rendered on their neutral mark — each provider's `textIcon` in
+ * web/src/shared/constants/providers.ts (nanobanana: "NB" from its
+ * alias/name; its textIcon is an emoji). Sorted by id. The providers
+ * whose real marks were copied (openai, anthropic, openrouter, gemini)
+ * are NOT in this list: their files are their real marks and stay
+ * untouched.
  */
 export const NEUTRAL_INITIALS_LOGOS = [
   { id: "agentrouter", initials: "AR" },
@@ -78,6 +83,7 @@ export const NEUTRAL_INITIALS_LOGOS = [
   { id: "llm7", initials: "L7" },
   { id: "longcat", initials: "LC" },
   { id: "morph", initials: "MR" },
+  { id: "nanobanana", initials: "NB" },
   { id: "nous", initials: "NR" },
   { id: "nous-research", initials: "NR" },
   { id: "nscale", initials: "NS" },

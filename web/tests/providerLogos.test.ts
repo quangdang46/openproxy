@@ -3,8 +3,9 @@
  *
  * Background: 32 files in web/public/providers/ were byte-identical copies
  * of openai.png (the OpenAI mark) standing in for unrelated providers, and
- * two more were copies of another provider's real mark (deepgram.png was
- * anthropic.png, hyperbolic.png was openrouter.png). They are now
+ * three more were copies of another provider's real mark (deepgram.png was
+ * anthropic.png, hyperbolic.png was openrouter.png, nanobanana.png was
+ * gemini.png — a third-party proxy showing Google's mark). They are now
  * brand-neutral generated initials marks (see
  * web/scripts/generate-provider-initials-logos.mjs). Two further files
  * (nebius.png, siliconflow.png) held JPEG bytes under a .png name; they
@@ -102,17 +103,22 @@ test("every literal /providers/<file> reference in web/src exists", () => {
   assert.deepEqual(missing, [], `referenced logo files missing: ${missing}`);
 });
 
-test("manifest is exactly the 34 former wrong-brand placeholders", () => {
-  assert.equal(NEUTRAL_INITIALS_LOGOS.length, 34);
+test("manifest is exactly the 35 former wrong-brand placeholders", () => {
+  assert.equal(NEUTRAL_INITIALS_LOGOS.length, 35);
   const ids = NEUTRAL_INITIALS_LOGOS.map((e: any) => e.id);
   assert.equal(new Set(ids).size, ids.length, "manifest ids must be unique");
   // The copied real marks stay real logos, never placeholders.
-  for (const real of ["openai", "anthropic", "openrouter"]) {
+  for (const real of ["openai", "anthropic", "openrouter", "gemini", "gemini-web"]) {
     assert.ok(!ids.includes(real), `${real}.png is a real logo, not a placeholder`);
   }
-  // The two wrong-brand copies found after the original 32.
+  // The three wrong-brand copies found after the original 32.
   assert.ok(ids.includes("deepgram"), "deepgram.png was a copy of anthropic.png");
   assert.ok(ids.includes("hyperbolic"), "hyperbolic.png was a copy of openrouter.png");
+  // NanoBanana API (nanobananaapi.ai) is a third-party proxy for Google's
+  // Nano Banana models, explicitly not the official Gemini provider
+  // (notice in web/src/shared/constants/providers.ts), so it must not
+  // ship Google's Gemini mark.
+  assert.ok(ids.includes("nanobanana"), "nanobanana.png was a copy of gemini.png");
   for (const { id, initials } of NEUTRAL_INITIALS_LOGOS) {
     assert.match(initials, /^[A-Z0-9]{2}$/, `${id} initials`);
     assert.ok(
@@ -193,9 +199,23 @@ const SAME_BRAND_DUPLICATE_GROUPS: string[][] = [
   ["alicode-intl.png", "alicode.png"],
   ["cline.png", "clinepass.png"],
   ["codebuddy-cn.png", "codebuddy-intl.png"],
-  ["copilot.png", "github.png"], // GitHub Copilot / GitHub
+  // Reviewed: one product, two surfaces. The `github` provider is named
+  // "GitHub Copilot" (providers.ts; crates/providers/providers.json
+  // baseUrl api.githubcopilot.com, website github.com/features/copilot)
+  // and `copilot.png` is the CLI-tool card for the same GitHub Copilot
+  // (cliTools.ts: name "GitHub Copilot", mitmDomain
+  // api.individual.githubcopilot.com). The shared file is the Copilot
+  // mascot mark, correct for both; no distinct in-repo asset exists.
+  ["copilot.png", "github.png"],
   ["deepseek-web.png", "deepseek.png"],
-  ["gemini-web.png", "gemini.png", "nanobanana.png"], // Gemini family
+  // Reviewed: gemini (ai.google.dev / generativelanguage.googleapis.com)
+  // and gemini-web (gemini.google.com) are Google's own Gemini surfaces
+  // sharing the Gemini spark. nanobanana.png was formerly in this group
+  // but is NOT same-brand: NanoBanana API is a third-party proxy
+  // (providers.ts notice: "3rd-party proxy for Google Nano Banana ...
+  // For official, use Gemini provider"), so it now carries a neutral
+  // "NB" initials mark (NEUTRAL_INITIALS_LOGOS) instead of Google's mark.
+  ["gemini-web.png", "gemini.png"],
   ["glm-cn.png", "glm.png"],
   ["grok-cli.png", "grok-web.png", "xai.png"], // Grok / xAI
   ["kimi-coding.png", "kimi.png"],
