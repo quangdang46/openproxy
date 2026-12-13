@@ -11,3 +11,17 @@ resolver = "2"
 # See docs/build-and-release.md "Versioning and release tagging".
 [workspace.package]
 version = "0.3.0"
+
+# Shipped-binary size (round 28 measurement, linux x86_64, see
+# docs/build-and-release.md "Release profile and binary size"):
+# the release binary was 54,889,872 B, of which .symtab+.strtab
+# were ~9.7 MB. Stripping symbols yields 45,176,080 B (-17.7%,
+# gzip -6.7%) with identical .text/.rodata, so no codegen,
+# startup, or runtime change. Tradeoff: panic backtraces from a
+# shipped binary lose frame names (the panic file:line message
+# is retained); build locally with
+# `CARGO_PROFILE_RELEASE_STRIP=false` when symbols are needed.
+# LTO/codegen-units/panic/opt-level were evaluated and rejected
+# or deferred there -- do not add them without re-measuring.
+[profile.release]
+strip = "symbols"

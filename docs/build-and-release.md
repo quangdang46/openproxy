@@ -97,8 +97,10 @@ proxies `/api`, `/v1`, `/health`, `/oauth` to a Rust server on
   `latestVersion` is from this product's own update feed: the
   GitHub `releases/latest` API for
   `quangdang46/openproxy`, cached 1 h and shared with
-  `GET /api/version/update`. `latestVersion` is `null` and
-  `hasUpdate` `false` when the lookup fails (offline, or no release
+  `GET /api/version/update`. Serving is stale-while-revalidate:
+  requests never block on the feed (background refresh, 4 s bound;
+  failures negative-cached 5 min, stale success kept). `latestVersion`
+  is `null` and `hasUpdate` `false` on a cold cache or when the lookup fails (offline, or no release
   published yet → GitHub 404). It deliberately does **not** compare
   against the oracle's npm `9router` package: that is a different
   product's version line and would report a permanent false update.
@@ -239,6 +241,104 @@ OPENPROXY_RELEASE_BASE_URL="file:///tmp/openproxy-fake-release" \
 # hex digit in SHA256SUMS (or one byte of an asset) must make the
 # installer abort with "SHA-256 mismatch" and install nothing.
 ```
+
+### Release profile and binary size
+
+Root `Cargo.toml` sets exactly one release-profile override:
+
+```toml
+[profile.release]
+strip = "symbols"
+```
+
+Everything else stays at Cargo's release defaults
+(`opt-level = 3`, `debug = 0`, `incremental = false`,
+`codegen-units = 16`, `panic = "unwind"`, no LTO). The profile
+applies to every release build — local, Docker, and the release
+workflow's `cargo build --release --locked -p openproxy-server`
+— with no packaging step involved.
+
+Measured round 28 (2026-12-13) on the existing linux x86_64
+release artifact at `90a6406` (identical size to the RC-sweep
+binary recorded in `docs/releases/v0.3.0.md`), by stripping
+copies of that binary; no rebuild was needed or done, because
+`strip = "symbols"` changes only symbol-table emission, not
+codegen:
+
+| Variant | Bytes | Δ vs base | gzip -9 |
+|---------|------:|----------:|--------:|
+| base (defaults, unstripped) | 54,889,872 (52.3 MiB) | — | 20,285,677 |
+| `strip --strip-debug` (≈ `strip = "debuginfo"`, see below) | 53,402,632 | −2.7% | not measured |
+| `strip --strip-all` (= `strip = "symbols"`, applied) | 45,176,080 (43.1 MiB) | −17.7% | 18,923,817 (−6.7%) |
+
+Where the bytes are (base binary, `readelf -S`/`size -A`):
+`.text` 34,003,105 B, `.rodata` 3,896,164 B, `.eh_frame`
+2,425,012 B, `.gcc_except_table` 2,369,612 B, and the symbol
+tables `.strtab` 7,831,864 B + `.symtab` 1,883,048 B ≈ the
+9,713,792 B saved. There are no `.debug_*` sections
+(`debug = 0` is already the release default), so Cargo's
+`strip = "debuginfo"` would save ~nothing here — the GNU
+`--strip-debug` row above additionally prunes symbol-table
+entries, which Cargo's option does not. Symbol-name
+attribution (`nm -S`, crude: generic instantiations credit the
+workspace crate named in the symbol) puts ~16.4 MB of symbol
+bytes in `openproxy-server`, ~2.9 MB in `openproxy-providers`,
+~7.0 MB in Rust dependencies, and ~4.7 MB in native code
+(BoringSSL, bundled SQLite) that no Rust profile knob touches.
+The stripped binary's loaded sections are byte-identical in
+size (`size`: text 44,247,496 B, data 923,488 B, both
+variants) and `--version`/`--help` behave identically, so
+startup and runtime performance are unaffected by
+construction; a timed startup delta was not claimed because
+the shared-CPU sandbox was under sibling-worker load.
+
+Debuggability tradeoff, verified with a throwaway panic
+binary: a stripped binary's `RUST_BACKTRACE=1` output loses
+frame names (empty frame list), while the panic message with
+file:line is retained (it lives in `.rodata`). The dev/test
+profiles are untouched. When symbols are needed from a
+release build, override per-invocation:
+`CARGO_PROFILE_RELEASE_STRIP=false cargo build --release
+--locked -p openproxy-server`.
+
+Evaluated and **not** applied:
+
+- `lto = "thin"` / `"fat"` and `codegen-units = 1` — deferred,
+  unmeasured. They are the only remaining knobs that could
+  shrink `.text` (cross-crate dead-code elimination and
+  internalization; the binary carries many near-duplicate
+  large async-future clones, e.g. 7 copies of
+  `precise_chat_attempt` totalling ~0.79 MB), and thin LTO is
+  normally perf-neutral-or-better. But measuring either needs
+  a cold release rebuild (dependency artifacts were not
+  retained in this VM; BoringSSL alone is the ~13 min step
+  above), and at measurement time the VM had ~1.0–1.4 GB
+  available RAM under sibling-worker load, so a fat-LTO or
+  single-codegen-unit link risked OOMing unrelated work.
+  Applying them unmeasured would also raise every release
+  build's time/memory on all platforms. To measure on an idle
+  machine, build each variant into a scratch target dir and
+  compare size, build time, peak RSS, and startup:
+  `CARGO_PROFILE_RELEASE_LTO=thin CARGO_TARGET_DIR=/tmp/op-lto
+  cargo build --release --locked -p openproxy-server`
+  (likewise `=fat`, and
+  `CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1`). Adopt only with
+  those numbers recorded here.
+- `panic = "abort"` — rejected on semantics, not size. It
+  would shrink unwind tables, but today a panic in a request
+  task only kills that task/connection (tokio `JoinHandle`
+  error; no `catch_unwind` exists in `crates/`); with abort,
+  any handler panic kills the whole gateway. That robustness
+  regression is not worth a few percent. (`.eh_frame` would
+  partly remain anyway for the C++ BoringSSL code.)
+- `opt-level = "s"` / `"z"` — rejected: trades away speed in
+  the JSON/crypto/compression hot paths of a gateway for
+  size, the wrong direction for this product; `"z"` also
+  disables loop vectorization. `opt-level = 3` stays.
+- Explicit `debug = 0` / `incremental = false` — no-ops
+  (already release defaults, confirmed by the absence of
+  `.debug_*` sections); not written, to keep the profile to
+  the one meaningful line.
 
 ## Configuration (environment variables)
 
