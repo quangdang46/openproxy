@@ -1148,9 +1148,7 @@ mod aws_sigv4 {
 
     fn signing_date() -> SigningTime {
         SigningTime::Utc(
-            chrono::DateTime::parse_from_rfc3339("2015-08-30T12:36:00Z")
-                .unwrap()
-                .with_timezone(&chrono::Utc),
+            openproxy_core::time_compat::UtcInstant::parse_rfc3339("2015-08-30T12:36:00Z").unwrap(),
         )
     }
 

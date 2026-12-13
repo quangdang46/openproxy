@@ -271,21 +271,13 @@ fn js_date_parse_iso(s: &str) -> f64 {
     } else if has_time && local_time {
         // Local time → UTC: iterate offset once (DST edge approximation).
         let t0 = secs as f64 * 1000.0;
-        let off1 = local_offset_seconds(t0);
+        let off1 = openproxy_core::time_compat::local_offset_seconds(t0);
         let t1 = t0 - off1 as f64 * 1000.0;
-        let off2 = local_offset_seconds(t1);
+        let off2 = openproxy_core::time_compat::local_offset_seconds(t1);
         secs -= off2 as i64;
     }
     let ms = secs as f64 * 1000.0 + frac_ms;
     time_clip(ms)
-}
-
-/// UTC offset in seconds for the host TZ at `utc_ms` (two-pass handled by caller).
-fn local_offset_seconds(utc_ms: f64) -> i32 {
-    let Some(dt) = chrono::DateTime::from_timestamp_millis(utc_ms.trunc() as i64) else {
-        return 0;
-    };
-    dt.with_timezone(&chrono::Local).offset().local_minus_utc()
 }
 
 // ---- V8 legacy Date.parse fallback ----------------------------------------------
@@ -912,9 +904,9 @@ fn js_date_parse_legacy(s: &str) -> f64 {
     } else {
         // Legacy dates are host-local wall time (even date-only).
         let t0 = secs as f64 * 1000.0;
-        let off1 = local_offset_seconds(t0);
+        let off1 = openproxy_core::time_compat::local_offset_seconds(t0);
         let t1 = t0 - off1 as f64 * 1000.0;
-        let off2 = local_offset_seconds(t1);
+        let off2 = openproxy_core::time_compat::local_offset_seconds(t1);
         secs -= off2 as i64;
     }
     time_clip(secs as f64 * 1000.0 + frac)

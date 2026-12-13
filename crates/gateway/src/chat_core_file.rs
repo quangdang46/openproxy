@@ -7,7 +7,7 @@
 //! this crate pins via `pinned.json` + `pin-clock.preload.mjs` because the
 //!
 //! `new Date(x)` semantics are ported in `src/port/time.rs` (V8 `Date.parse`
-//! ISO + legacy subsets, host-TZ local times via chrono) — copied verbatim
+//! ISO + legacy subsets, host-TZ local times via core `time_compat`) — copied verbatim
 //! from `rust/account-fallback/src/time.rs`. `ToNumber(string)` lives in
 //! `src/port/num.rs` (same provenance).
 

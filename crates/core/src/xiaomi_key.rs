@@ -414,11 +414,7 @@ pub async fn post_with_store(
     {
         o.insert(
             "expiresAt".into(),
-            json!(
-                chrono::DateTime::from_timestamp_millis(ms)
-                    .map(|d| d.to_rfc3339_opts(chrono::SecondsFormat::Millis, true))
-                    .unwrap_or_default()
-            ),
+            json!(crate::time_compat::rfc3339_millis_from_epoch_ms(ms).unwrap_or_default()),
         );
     }
     let connection = store

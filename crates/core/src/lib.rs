@@ -56,6 +56,7 @@ pub mod social_authorize;
 pub mod ssrf_guard;
 pub mod tag_blocks;
 pub mod thinking_levels;
+pub mod time_compat;
 pub mod tool_deduper;
 pub mod tz_posix;
 pub mod upstream_headers;

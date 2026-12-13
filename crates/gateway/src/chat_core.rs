@@ -1,8 +1,5 @@
 //! The Rust port of `open-sse/handlers/chatCore/`.
 //!
-//! Replace each `unimplemented!` with the port of the source function. Return `Err` where
-//! the source throws or raises: the caller gets an error there too. After changing a
-//! behavior against what the source recorded.
 //!
 //! `Date.now()`/`new Date()` read `pinned::now_ms()` (`src/port/pinned.rs`, written for
 
@@ -1736,7 +1733,7 @@ pub fn save_usage_stats_with_store(
             .filter(|s| !s.is_empty())
             .map(|id| format!(" | account={}...", &id[..id.len().min(8)]))
             .unwrap_or_default();
-        let time = chrono::Local::now().format("%H:%M:%S");
+        let time = openproxy_core::time_compat::local_now_hms_string();
         stdout.push_str(&format!(
             "\u{1b}[32m[{time}] \u{1f4ca} [{label}] {} | in={} | out={}{account}\u{1b}[0m\n",
             provider.to_uppercase(),
@@ -1757,7 +1754,7 @@ pub fn save_usage_stats_with_store(
         "provider": provider,
         "model": model,
         "tokens": normalized,
-        "timestamp": chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+        "timestamp": openproxy_core::time_compat::utc_now_rfc3339_millis(),
         "connectionId": arg.get("connectionId").cloned().unwrap_or(Value::Null),
         "apiKey": arg.get("apiKey").cloned().unwrap_or(Value::Null),
         "endpoint": arg.get("endpoint").cloned().unwrap_or(Value::Null),

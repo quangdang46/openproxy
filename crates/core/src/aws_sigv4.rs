@@ -183,7 +183,7 @@ impl HeaderValue {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SigningTime {
-    Utc(chrono::DateTime<chrono::Utc>),
+    Utc(crate::time_compat::UtcInstant),
     Now,
 }
 
@@ -510,23 +510,22 @@ fn canonical_path(pathname: &str, double_encode: bool) -> String {
     }
 }
 
-fn parse_rfc3339(iso: &str) -> chrono::DateTime<chrono::Utc> {
-    chrono::DateTime::parse_from_rfc3339(iso)
-        .map(|dt| dt.with_timezone(&chrono::Utc))
-        .unwrap_or(chrono::DateTime::<chrono::Utc>::UNIX_EPOCH)
+fn parse_rfc3339(iso: &str) -> crate::time_compat::UtcInstant {
+    crate::time_compat::UtcInstant::parse_rfc3339(iso)
+        .unwrap_or_else(crate::time_compat::UtcInstant::epoch)
 }
 
 fn signing_date(date: SigningTime) -> (String, String) {
     let now = match date {
         SigningTime::Utc(dt) => dt,
-        SigningTime::Now => chrono::DateTime::from_timestamp_millis(
+        SigningTime::Now => crate::time_compat::UtcInstant::from_epoch_millis(
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_or(0, |d| d.as_millis() as i64),
         )
         .unwrap_or_else(|| parse_rfc3339("1970-01-01T00:00:00Z")),
     };
-    let amz = now.format("%Y%m%dT%H%M%SZ").to_string();
+    let amz = now.format_utc("%Y%m%dT%H%M%SZ");
     let stamp = amz[..8].to_string();
     (amz, stamp)
 }
@@ -857,9 +856,9 @@ pub fn request_from_json(arg: &Value) -> Decoded<SignRequest> {
         Some(Value::Object(o)) if o.len() == 1 && o.contains_key("$date") => {
             match o["$date"].as_str() {
                 Some("Invalid") => return Decoded::Error(SignError::InvalidDate),
-                Some(iso) => match chrono::DateTime::parse_from_rfc3339(iso) {
-                    Ok(dt) => SigningTime::Utc(dt.with_timezone(&chrono::Utc)),
-                    Err(_) => return Decoded::Error(SignError::InvalidDate),
+                Some(iso) => match crate::time_compat::UtcInstant::parse_rfc3339(iso) {
+                    Some(dt) => SigningTime::Utc(dt),
+                    None => return Decoded::Error(SignError::InvalidDate),
                 },
                 None => return Decoded::Skip,
             }

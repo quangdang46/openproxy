@@ -223,15 +223,10 @@ fn write_json(v: &Value, out: &mut String) -> Result<(), String> {
                 if let Some(d) = marker(v, "$date").and_then(|d| d.as_str()) {
                     if d == "Invalid" {
                         out.push_str("null");
-                    } else if let Ok(dt) = chrono::DateTime::parse_from_rfc3339(d) {
-                        out.push_str(
-                            &serde_json::to_string(
-                                &dt.with_timezone(&chrono::Utc)
-                                    .format("%Y-%m-%dT%H:%M:%S%.3fZ")
-                                    .to_string(),
-                            )
-                            .unwrap_or_default(),
-                        );
+                    } else if let Some(iso) =
+                        openproxy_core::time_compat::parse_rfc3339_utc_iso_millis(d)
+                    {
+                        out.push_str(&serde_json::to_string(&iso).unwrap_or_default());
                     } else {
                         out.push_str("null");
                     }

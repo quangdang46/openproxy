@@ -703,12 +703,13 @@ fn number_to_string(x: f64) -> String {
 /// `toISOString`, or `"Invalid"` handled by the caller): local wall time
 /// with `GMT±HHMM` offset, exactly as V8 renders it — weekday, month
 /// name, zero-padded day/time, year zero-padded to 4 (`0999`, `-0001`,
-/// plain beyond ±9999). The host offset/DST come from chrono's local
-/// zone, matching the JS host. Residual divergence: the parenthetical
-/// zone *name* is ICU's long name in V8 (`Eastern Standard Time`);
-/// without ICU data we emit `Coordinated Universal Time` at offset 0
-/// (exact under `TZ=UTC`, the recorder) and chrono's abbreviation
-/// (`EST`) otherwise — the wall time and numeric offset are exact.
+/// plain beyond ±9999). The host offset/DST come from the host local
+/// zone via `time_compat`, matching the JS host. Residual divergence:
+/// the parenthetical zone *name* is ICU's long name in V8 (`Eastern
+/// Standard Time`); without ICU data we emit `Coordinated Universal
+/// Time` at offset 0 (exact under `TZ=UTC`, the recorder) and the
+/// host `%Z` name otherwise (the numeric offset, e.g. `-05:00`, on
+/// Linux) — the wall time and numeric offset are exact.
 fn v8_date_to_string(iso: &str) -> String {
     // Parse `[-+]YYYYYY-MM-DDTHH:MM:SS[.fff]Z` (toISOString shape).
     let (sign, rest) = match iso.strip_prefix('-') {
@@ -752,32 +753,30 @@ fn v8_date_to_string(iso: &str) -> String {
             y.to_string()
         }
     };
-    if let Some(dt) = chrono::DateTime::from_timestamp_millis(epoch_ms) {
-        use chrono::{Datelike, Timelike};
-        let local = dt.with_timezone(&chrono::Local);
-        let off = local.offset().local_minus_utc();
+    if let Some(local) = openproxy_core::time_compat::local_parts(epoch_ms) {
+        let off = local.offset_seconds;
         let (sign_c, aoff) = if off < 0 { ('-', -off) } else { ('+', off) };
         let zone_name = if off == 0 {
             "Coordinated Universal Time".to_string()
         } else {
-            local.format("%Z").to_string()
+            local.zone_name
         };
         return format!(
             "{} {} {:02} {} {:02}:{:02}:{:02} GMT{}{:02}{:02} ({})",
-            WD[local.weekday().num_days_from_sunday() as usize],
-            MO[(local.month() - 1) as usize],
-            local.day(),
-            fmt_year(i64::from(local.year())),
-            local.hour(),
-            local.minute(),
-            local.second(),
+            WD[local.weekday_from_sunday as usize],
+            MO[(local.month - 1) as usize],
+            local.day,
+            fmt_year(i64::from(local.year)),
+            local.hour,
+            local.minute,
+            local.second,
             sign_c,
             aoff / 3600,
             (aoff % 3600) / 60,
             zone_name
         );
     }
-    // Outside chrono's range: render in UTC (offset 0 name is exact).
+    // Outside the representable range: render in UTC (offset 0 name is exact).
     let wd = (days + 4).rem_euclid(7) as usize;
     format!(
         "{} {} {:02} {} {:02}:{:02}:{:02} GMT+0000 (Coordinated Universal Time)",

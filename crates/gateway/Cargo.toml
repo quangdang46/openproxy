@@ -17,7 +17,7 @@ js-values = { path = "../js-values" }
 regex = "1"
 url = "2"
 sha1 = "0.10"
-chrono = { version = "0.4", default-features = false, features = ["std", "alloc", "clock"] }
+openproxy-core = { path = "../core" }
 openproxy-translate = { path = "../translate" }
 openproxy-auth = { path = "../auth" }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }

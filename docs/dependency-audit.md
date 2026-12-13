@@ -497,3 +497,82 @@ Until then: chrono 0.4.45 stays, warning accepted and tracked here.
 Revisit if a chrono vulnerability is ever published (then this
 becomes a security fix, not a cleanup) or when the date/time code
 is next touched for another reason.
+
+### Migration step 1 applied — chrono isolated behind `core::time_compat` (2026-12-13)
+
+The owner-decision-free first step of the plan above is done: every
+chrono call site now goes through one internal wrapper,
+`crates/core/src/time_compat.rs`, and chrono is a direct dependency
+of `openproxy-core` only. No behavior change is intended or taken —
+each helper is a verbatim delegation to the chrono expression it
+replaced — so this step needs no decision on the jiff divergences.
+The audit warning is **not** cleared by this step (chrono 0.4.45 is
+still in `Cargo.lock`, now via core alone); clearing it remains the
+final step below.
+
+Inventory before: 4 manifests (`auth`/`core`/`gateway`/`usage`, all
+`default-features = false`, features `std`/`alloc`/`clock`) and 29
+`chrono::`/`use chrono` lines across 12 files (11 source + 1 test):
+host-local offset at an instant (4 copied `local_offset_seconds`
+helpers), V8 `Date.prototype.toString` local rendering (2 copies),
+`Local::now()` wall time (2), UTC RFC 3339 millis formatting (2),
+RFC 3339 parsing (gateway `$date` revival, core SigV4), and the
+public `SigningTime::Utc(chrono::DateTime<Utc>)` payload.
+
+What changed:
+
+- New `crates/core/src/time_compat.rs` — the workspace's only chrono
+  consumer. Plain-typed helpers: `local_offset_seconds`,
+  `local_parts` (wall-clock fields + offset + `%Z` name),
+  `local_now_hms` / `local_now_hms_string`,
+  `utc_now_rfc3339_millis`, `rfc3339_millis_from_epoch_ms`,
+  `parse_rfc3339_utc_iso_millis`, and opaque `UtcInstant`
+  (parse/format/epoch; sub-millisecond precision preserved).
+- All 11 source call sites and the core test constructor migrated;
+  the four copied `local_offset_seconds` helpers deleted in favour
+  of the wrapper (plan step 3's deduplication, done early since it
+  is behavior-identical). `SigningTime::Utc` now carries
+  `UtcInstant`, so no chrono type is in any public API surface.
+- `chrono` removed from `auth`, `gateway`, and `usage` manifests;
+  `gateway` gained a direct `openproxy-core` dependency (already
+  transitive via auth/usage; no cycle, no new crates). `Cargo.lock`
+  diff is dependency edges only. The stale "`EST` abbreviation"
+  claim in both `v8_date_to_string` comments is corrected to the
+  numeric-offset `%Z` name Linux actually produces.
+
+Equivalence evidence (tests in `time_compat.rs`, 6 tests):
+
+- `local_offset_seconds` and `local_parts` compared field-by-field
+  against the original direct chrono expressions over edge instants:
+  epoch, ±1ms, pre-epoch, 2000-02-29 leap day, 1900-01-01 (LMT era),
+  year 0000, 2026 US DST spring-forward/fall-back weekends,
+  9999-12-31T23:59:59.999Z, +10000-01-01, year −10000, and
+  out-of-range `i64::MIN`/`MAX`; fractional-ms truncation and
+  saturating `f64` casts (incl. ±∞ → offset 0) pinned.
+- Known answers: epoch-ms → RFC 3339 millis (`0`, `−1`,
+  `+10000-01-01T00:00:00.000Z`, out-of-range → `None`); RFC 3339
+  parse → UTC ISO millis (offset conversion ±, fractional truncation
+  `.123456789` → `.123`, no-seconds rejected, invalid date/time
+  rejected); `UtcInstant` SigV4 formatting and offset-spelling
+  equality.
+- One refinement of the probe notes above: on the `$date` revival
+  format path a leap second is retained and formats back as
+  `2015-06-30T23:59:60.000Z` (the earlier "rolls to next minute"
+  held for timestamp conversion, not this path). Pinned as-is; the
+  jiff clamp-to-`:59` divergence stands.
+- The 6 tests pass under `TZ=Etc/UTC`, `America/New_York`,
+  `Asia/Ho_Chi_Minh`, `EST5EDT,M3.2.0,M11.1.0`, and an invalid zone
+  name. Full touched-crate suites: `cargo test -p openproxy-core
+  -p openproxy-auth -p openproxy-usage -p openproxy-gateway`
+  760 passed / 0 failed; clippy `--all-targets -D warnings` clean
+  for the same four crates; rustfmt clean on touched files.
+
+Remaining footprint and sequence: chrono 0.4.45 (+ `iana-time-zone`,
+`num-traits`, `windows-link` transitives) via `openproxy-core`
+only, referenced from exactly one source file. Next steps are
+unchanged from the plan, now confined to that file: (1) owner picks
+jiff-with-divergences vs internal timezone module; (2) reimplement
+`time_compat`'s helpers on the chosen backend against the pinned
+tests, updating expectations only where a divergence is accepted;
+(3) drop chrono from `crates/core/Cargo.toml`, regenerate
+`Cargo.lock`, confirm `cargo audit` 0 vulnerabilities / 0 warnings.

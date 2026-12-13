@@ -22,7 +22,6 @@ regex = "1"
 base64 = "0.22"
 url = "2"
 sha2 = "0.10"
-chrono = { version = "0.4", default-features = false, features = ["std", "alloc", "clock"] }
 x25519-dalek = { version = "3", features = ["static_secrets"] }
 aes-gcm = "0.10"
 aes = "0.8"

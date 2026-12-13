@@ -1573,7 +1573,6 @@ dependencies = [
  "aes-gcm",
  "base64 0.22.1",
  "bcrypt",
- "chrono",
  "ed448-goldilocks",
  "getrandom 0.4.4",
  "js-values",
@@ -1641,9 +1640,9 @@ dependencies = [
 name = "openproxy-gateway"
 version = "0.3.0"
 dependencies = [
- "chrono",
  "js-values",
  "openproxy-auth",
+ "openproxy-core",
  "openproxy-db",
  "openproxy-translate",
  "openproxy-usage",
@@ -1786,7 +1785,6 @@ dependencies = [
 name = "openproxy-usage"
 version = "0.3.0"
 dependencies = [
- "chrono",
  "iana-time-zone",
  "js-values",
  "openproxy-core",

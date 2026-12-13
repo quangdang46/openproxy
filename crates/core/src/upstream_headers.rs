@@ -107,9 +107,6 @@ where
 
 // The Rust port of `open-sse/utils/upstreamHeaders.js`.
 //
-// Replace each `unimplemented!` with the port of the source function. Return `Err` where
-// the source throws or raises: the caller gets an error there too. After changing a
-// behavior against what the source recorded.
 
 use serde_json::{Map, Value};
 

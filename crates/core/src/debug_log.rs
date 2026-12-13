@@ -56,12 +56,8 @@ pub fn dbg_with_env(
     if !is_dev(node_env) {
         return Ok(());
     }
-    let now = chrono::Local::now();
-    let time = ts(
-        now.format("%H").to_string().parse().unwrap_or(0),
-        now.format("%M").to_string().parse().unwrap_or(0),
-        now.format("%S").to_string().parse().unwrap_or(0),
-    );
+    let (h, m, s) = crate::time_compat::local_now_hms();
+    let time = ts(h, m, s);
     let line = format_line(&js_string(tag), &js_string(msg), &time, true);
     stdout.push_str(&line);
     stdout.push('\n');
