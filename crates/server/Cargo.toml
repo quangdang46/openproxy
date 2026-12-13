@@ -28,6 +28,12 @@ reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 axum = "0.8"
+# Direct hyper/hyper-util/tower for the hardened serve loop
+# (src/serve.rs): axum::serve exposes no header-read timeout or
+# connection cap. Versions match axum 0.8's own hyper stack.
+hyper = { version = "1", features = ["server", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio", "server", "http1", "service"] }
+tower = "0.5"
 tokio = { version = "1", features = ["full"] }
 futures-util = "0.3"
 bytes = "1"

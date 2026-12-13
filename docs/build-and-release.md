@@ -66,6 +66,22 @@ data dir `$DATA_DIR`, else existing `~/.openproxy`, else existing
 JS-layout file already exists. Shutdown is graceful on Ctrl-C and
 (SIGTERM on Unix).
 
+Secrets (`jwt-secret`, `machine-id`, `auth/cli-secret`) live in the
+resolved data dir. One legacy exception is migrated automatically:
+an install using the *default* data dir `~/.openproxy` (no
+`--data-dir`, no `DATA_DIR`) whose secrets were created by an older
+build under `~/.9router` gets those three files copied once at
+startup — only where the destination file is missing, never
+overwriting, mode `0600` on Unix, source left in place — so
+dashboard sessions and the CLI token survive the upgrade. An
+explicit `--data-dir`/`DATA_DIR` is deliberately *not* seeded from
+`~/.9router` (it may be a fresh, isolated instance; a
+`DATA_DIR`-configured install already kept its secrets there). To
+move a main instance to an explicit directory with its identity
+intact, stop the server and copy `jwt-secret`, `machine-id`, and
+`auth/cli-secret` into the new directory yourself (mode `0600`)
+before first start there.
+
 Dev mode: `pnpm dev` in `web/` serves the dashboard on `:4624` and
 proxies `/api`, `/v1`, `/health`, `/oauth` to a Rust server on
 `:4623` (`web/astro.config.mjs`).
@@ -243,6 +259,8 @@ Core:
 | `TRUST_PROXY` | `false` | `true` → trust first `X-Forwarded-For` hop for client IP; only behind a trusted proxy |
 | `BASE_URL`, `NEXT_PUBLIC_BASE_URL` | request origin | public base URL for OAuth callbacks/cloud sync |
 | `NODE_ENV` | unset | `production` gates update/shutdown behavior |
+| `OPENPROXY_HEADER_READ_TIMEOUT_SECS` | `30` | slowloris guard: complete HTTP/1 header block must arrive within this budget (`0` disables); body/stream duration is not timed out (`crates/server/src/serve.rs`) |
+| `OPENPROXY_MAX_CONNECTIONS` | `1024` | simultaneous connection cap, streams included; excess connections are closed immediately (`0` = unlimited) |
 
 Optional integrations: `HEADROOM_URL` (default
 `http://localhost:8787`), `HEADROOM_BIN`, `SEARXNG_URL` (default

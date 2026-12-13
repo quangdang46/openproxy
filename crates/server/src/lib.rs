@@ -11109,6 +11109,7 @@ pub mod provider_extras_routes;
 pub mod providers_routes;
 pub mod proxy_pools_routes;
 pub mod pxpipe_routes;
+pub mod serve;
 pub mod settings_extra_routes;
 pub mod tunnel_routes;
 pub mod usage_routes;

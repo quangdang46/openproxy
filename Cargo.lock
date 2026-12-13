@@ -1727,6 +1727,8 @@ dependencies = [
  "bytes",
  "futures-util",
  "getrandom 0.4.4",
+ "hyper",
+ "hyper-util",
  "js-values",
  "md-5",
  "openproxy-auth",
