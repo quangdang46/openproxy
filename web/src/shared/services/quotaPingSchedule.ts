@@ -1,13 +1,12 @@
-// Anchored ping schedule: fires pings at fixed local wall-clock slots instead of
-// (or on top of) the reactive "ping right after reset" behaviour.
+// Anchored ping schedule settings shared by the dashboard UI: defaults,
+// anchor parsing/validation, and the slot-label preview.
 //
 // With anchor 09:30, a 5h window and 3 slots/day the schedule is
 // 09:30 / 14:30 / 19:30 local time — the overnight gap is what re-aligns the
 // next day back onto the 09:30 anchor, since 24h is not a multiple of 5h.
 //
-// Port of 9router `src/shared/services/quotaPingSchedule.js` — the Rust
-// scheduler (`src/server/api/quota_ping_schedule.rs`) implements the same
-// model server-side; keep the two in sync.
+// Slot computation and firing live server-side in the Rust scheduler
+// (crates/usage/src/quota_schedule.rs); keep the defaults/model in sync.
 
 export interface PingSchedule {
   enabled?: boolean;
@@ -15,12 +14,6 @@ export interface PingSchedule {
   timezone?: string;
   windowHours?: number;
   slotsPerDay?: number;
-}
-
-export interface PingSlot {
-  key: string;
-  index: number;
-  at: number;
 }
 
 export function getLocalTimezone(): string {
@@ -37,12 +30,6 @@ export const PING_SCHEDULE_DEFAULTS = {
   windowHours: 5,
   slotsPerDay: 3,
 };
-
-// Fire a slot that came due while the process was down/busy, but never a stale one.
-export const SLOT_GRACE_MS = 30 * 60 * 1000;
-
-const HOUR_MS = 3600000;
-const DAY_MS = 86400000;
 
 function isValidTimezone(timezone: unknown): timezone is string {
   if (!timezone || typeof timezone !== "string") return false;
@@ -74,7 +61,7 @@ function clampNumber(value: unknown, fallback: number, min: number, max: number)
 }
 
 // Returns a fully-defaulted schedule, or null when it is absent/disabled/invalid.
-export function normalizePingSchedule(raw: PingSchedule | null | undefined): Required<PingSchedule> | null {
+function normalizePingSchedule(raw: PingSchedule | null | undefined): Required<PingSchedule> | null {
   if (!raw || raw.enabled !== true) return null;
 
   const anchorParts = parseAnchor(raw.anchor) || parseAnchor(PING_SCHEDULE_DEFAULTS.anchor)!;
@@ -86,95 +73,6 @@ export function normalizePingSchedule(raw: PingSchedule | null | undefined): Req
   );
 
   return { enabled: true, anchor, timezone, windowHours, slotsPerDay };
-}
-
-function zonedParts(utcMs: number, timezone: string) {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: timezone,
-    hourCycle: "h23",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-  }).formatToParts(new Date(utcMs));
-
-  const out: Record<string, number> = {};
-  for (const part of parts) {
-    if (part.type !== "literal") out[part.type] = Number(part.value);
-  }
-  return out;
-}
-
-function zoneOffsetMs(utcMs: number, timezone: string): number {
-  const p = zonedParts(utcMs, timezone);
-  return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - utcMs;
-}
-
-// Wall-clock time in `timezone` → UTC epoch ms (second pass covers DST shifts).
-function zonedWallClockToUtcMs(
-  { year, month, day, hour, minute }: { year: number; month: number; day: number; hour: number; minute: number },
-  timezone: string,
-): number {
-  const naive = Date.UTC(year, month - 1, day, hour, minute);
-  const offset = zoneOffsetMs(naive, timezone);
-  const candidate = naive - offset;
-  const refinedOffset = zoneOffsetMs(candidate, timezone);
-  return refinedOffset === offset ? candidate : naive - refinedOffset;
-}
-
-function slotKey(anchorDayMs: number, timezone: string, index: number): string {
-  const p = zonedParts(anchorDayMs, timezone);
-  const date = `${p.year}-${String(p.month).padStart(2, "0")}-${String(p.day).padStart(2, "0")}`;
-  return `${date}#${index}`;
-}
-
-// All slots belonging to the anchor day that contains `anchorDayMs`.
-function slotsForAnchorDay(schedule: Required<PingSchedule>, anchorDayMs: number): PingSlot[] {
-  const { hour, minute } = parseAnchor(schedule.anchor)!;
-  const p = zonedParts(anchorDayMs, schedule.timezone);
-  const firstAt = zonedWallClockToUtcMs(
-    { year: p.year, month: p.month, day: p.day, hour, minute },
-    schedule.timezone,
-  );
-
-  return Array.from({ length: schedule.slotsPerDay }, (_, index) => ({
-    key: slotKey(anchorDayMs, schedule.timezone, index),
-    index,
-    at: firstAt + index * schedule.windowHours * HOUR_MS,
-  }));
-}
-
-// Slots from yesterday + today + tomorrow cover everything that can already be
-// due, since a day's slots never span more than 24h from its anchor.
-export function getScheduleSlots(schedule: PingSchedule | null | undefined, nowMs: number = Date.now()): PingSlot[] {
-  const normalized = normalizePingSchedule(schedule);
-  if (!normalized) return [];
-  return [
-    ...slotsForAnchorDay(normalized, nowMs - DAY_MS),
-    ...slotsForAnchorDay(normalized, nowMs),
-    ...slotsForAnchorDay(normalized, nowMs + DAY_MS),
-  ].sort((a, b) => a.at - b.at);
-}
-
-// Most recent slot that is due and still inside the grace window.
-export function getDuePingSlot(
-  schedule: PingSchedule | null | undefined,
-  nowMs: number = Date.now(),
-  graceMs: number = SLOT_GRACE_MS,
-): PingSlot | null {
-  const due = getScheduleSlots(schedule, nowMs).filter(
-    (slot) => slot.at <= nowMs && nowMs - slot.at <= graceMs,
-  );
-  return due.length ? due[due.length - 1] : null;
-}
-
-export function getNextPingSlot(
-  schedule: PingSchedule | null | undefined,
-  nowMs: number = Date.now(),
-): PingSlot | null {
-  return getScheduleSlots(schedule, nowMs).find((slot) => slot.at > nowMs) || null;
 }
 
 // "09:30 → 14:30 → 19:30" preview for the UI; window end of the last slot included by caller.

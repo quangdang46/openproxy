@@ -19,10 +19,9 @@ const FE_ACTIVE_TICK_MS = 1000;
 
 /**
  * Drops providers that have been active for longer than the timeout, and any
- * whose first sighting has fallen out of the raw set. Extracted so the
- * staleness rule is testable without mounting ReactFlow.
+ * whose first sighting has fallen out of the raw set.
  */
-export function activeSetWithTimeout(
+function activeSetWithTimeout(
   raw: Set<string>,
   firstSeen: Record<string, number>,
   now: number
