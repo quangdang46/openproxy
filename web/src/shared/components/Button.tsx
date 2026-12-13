@@ -58,6 +58,8 @@ export default function Button({
 }: ButtonProps) {
   return (
     <button
+      type="button"
+      aria-busy={loading || undefined}
       className={cn(
         "inline-flex items-center justify-center gap-2 rounded-mini-md leading-none font-semibold",
         "transition-colors duration-150 ease-out cursor-pointer tracking-tight",
@@ -72,13 +74,13 @@ export default function Button({
       {...props}
     >
       {loading ? (
-        <span className="material-symbols-outlined animate-spin text-[18px]">progress_activity</span>
+        <span aria-hidden="true" className="material-symbols-outlined animate-spin text-[18px]">progress_activity</span>
       ) : icon ? (
-        <span className="material-symbols-outlined text-[18px]">{icon}</span>
+        <span aria-hidden="true" className="material-symbols-outlined text-[18px]">{icon}</span>
       ) : null}
       {children}
       {iconRight && !loading && (
-        <span className="material-symbols-outlined text-[18px]">{iconRight}</span>
+        <span aria-hidden="true" className="material-symbols-outlined text-[18px]">{iconRight}</span>
       )}
     </button>
   );

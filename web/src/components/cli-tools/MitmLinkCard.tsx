@@ -42,7 +42,7 @@ export default function MitmLinkCard({ tool }: MitmLinkCardProps): React.ReactNo
               <p className="text-xs text-text-muted truncate">{tool.description}</p>
             </div>
           </div>
-          <span className="material-symbols-outlined text-text-muted text-[20px]">chevron_right</span>
+          <span aria-hidden="true" className="material-symbols-outlined text-text-muted text-[20px]">chevron_right</span>
         </div>
       </Card>
     </a>

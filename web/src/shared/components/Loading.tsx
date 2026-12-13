@@ -20,7 +20,7 @@ function Spinner({ size = "md", className }: SpinnerProps) {
   };
 
   return (
-    <span
+    <span aria-hidden="true"
       className={cn(
         "material-symbols-outlined animate-spin text-brand-500",
         sizes[size],

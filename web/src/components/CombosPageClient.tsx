@@ -571,7 +571,7 @@ export default function CombosPage() {
         </div>
         <div className="flex w-full flex-col gap-2 sm:w-auto sm:items-stretch">
           <div className="relative w-full sm:w-64">
-            <span className="material-symbols-outlined pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[18px] text-text-muted">
+            <span aria-hidden="true" className="material-symbols-outlined pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[18px] text-text-muted">
               search
             </span>
             <input
@@ -589,7 +589,7 @@ export default function CombosPage() {
                 aria-label="Clear search"
                 className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-text-muted transition-colors hover:text-text-main"
               >
-                <span className="material-symbols-outlined text-[16px]">close</span>
+                <span aria-hidden="true" className="material-symbols-outlined text-[16px]">close</span>
               </button>
             )}
           </div>
@@ -628,7 +628,7 @@ export default function CombosPage() {
         <Card>
           <div className="text-center py-12">
             <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-primary/10 text-primary mb-4">
-              <span className="material-symbols-outlined text-[32px]">layers</span>
+              <span aria-hidden="true" className="material-symbols-outlined text-[32px]">layers</span>
             </div>
             <p className="text-text-main font-medium mb-1">No combos yet</p>
             <p className="text-sm text-text-muted mb-4">Create model combos with fallback support</p>
@@ -905,7 +905,7 @@ function ComboCard({
             </label>
           )}
           <div className="size-8 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
-            <span className="material-symbols-outlined text-primary text-[18px]">layers</span>
+            <span aria-hidden="true" className="material-symbols-outlined text-primary text-[18px]">layers</span>
           </div>
           <div className="min-w-0 flex-1">
             <code className="block truncate font-mono text-sm font-medium">{combo.name}</code>
@@ -925,7 +925,7 @@ function ComboCard({
                         isDisabled
                           ? "bg-red-500/10 text-red-500 line-through"
                           : isQuarantined
-                            ? "bg-amber-500/10 text-amber-600 dark:text-amber-400"
+                            ? "bg-amber-500/10 text-amber-700 dark:text-amber-400"
                             : "bg-black/5 text-text-muted dark:bg-white/5"
                       }`}
                       title={
@@ -939,10 +939,10 @@ function ComboCard({
                       <span className="truncate">{model}</span>
                       {getCaps && <CapacityBadges caps={getCaps(model)} size={11} colorOverride="text-text-muted/70" />}
                       <button onClick={() => onReorder(index, index - 1)} disabled={isFirst} className={`leading-none ${isFirst ? "text-text-muted/20" : "text-text-muted hover:text-primary"}`} title="Move up">
-                        <span className="material-symbols-outlined text-[12px]">arrow_upward</span>
+                        <span aria-hidden="true" className="material-symbols-outlined text-[12px]">arrow_upward</span>
                       </button>
                       <button onClick={() => onReorder(index, index + 1)} disabled={isLast} className={`leading-none ${isLast ? "text-text-muted/20" : "text-text-muted hover:text-primary"}`} title="Move down">
-                        <span className="material-symbols-outlined text-[12px]">arrow_downward</span>
+                        <span aria-hidden="true" className="material-symbols-outlined text-[12px]">arrow_downward</span>
                       </button>
                     </code>
                   );
@@ -955,16 +955,16 @@ function ComboCard({
                       className="inline-flex items-center gap-0.5 rounded bg-red-500/10 px-1 py-0.5 text-[10px] font-medium text-red-500"
                       title={`${disabled.length} model(s) muted by you`}
                     >
-                      <span className="material-symbols-outlined text-[10px]">block</span>
+                      <span aria-hidden="true" className="material-symbols-outlined text-[10px]">block</span>
                       {disabled.length}
                     </span>
                   )}
                   {quarantined.length > 0 && (
                     <span
-                      className="inline-flex items-center gap-0.5 rounded bg-amber-500/10 px-1 py-0.5 text-[10px] font-medium text-amber-600 dark:text-amber-400"
+                      className="inline-flex items-center gap-0.5 rounded bg-amber-500/10 px-1 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-400"
                       title={`${quarantined.length} model(s) cooling down after recent failure`}
                     >
-                      <span className="material-symbols-outlined text-[10px]">schedule</span>
+                      <span aria-hidden="true" className="material-symbols-outlined text-[10px]">schedule</span>
                       {quarantined.length}
                     </span>
                   )}
@@ -991,7 +991,7 @@ function ComboCard({
                   className="inline-flex max-w-full items-center gap-1 rounded border border-dashed border-primary/40 px-1.5 py-0.5 font-mono text-[11px] text-primary hover:border-primary hover:bg-primary/5 transition-colors"
                   title="Pick the model that fuses panel answers"
                 >
-                  <span className="material-symbols-outlined text-[13px]">gavel</span>
+                  <span aria-hidden="true" className="material-symbols-outlined text-[13px]">gavel</span>
                   <span className="truncate">
                     {judge || `Auto — ${combo.models[0] || "first model"}`}
                   </span>
@@ -1003,7 +1003,7 @@ function ComboCard({
                     className="p-0.5 rounded text-text-muted hover:text-red-500 hover:bg-red-500/10 transition-colors"
                     title="Reset judge to Auto"
                   >
-                    <span className="material-symbols-outlined text-[13px]">close</span>
+                    <span aria-hidden="true" className="material-symbols-outlined text-[13px]">close</span>
                   </button>
                 )}
               </div>
@@ -1022,7 +1022,7 @@ function ComboCard({
                     className="inline-flex max-w-full items-center gap-1 rounded border border-dashed border-primary/40 px-1.5 py-0.5 font-mono text-[11px] text-primary hover:border-primary hover:bg-primary/5 transition-colors"
                     title="Pick the System One model that decides model routing"
                   >
-                    <span className="material-symbols-outlined text-[13px]">psychology</span>
+                    <span aria-hidden="true" className="material-symbols-outlined text-[13px]">psychology</span>
                     <span className="truncate">
                       {routerModel || "Auto — oc/jev-1.13-free"}
                     </span>
@@ -1047,7 +1047,7 @@ function ComboCard({
                     className="inline-flex items-center gap-1 rounded border border-border/70 bg-black/[0.02] dark:bg-white/[0.02] px-2 py-0.5 text-[11px] text-text-main hover:border-primary/50 hover:bg-primary/5 transition-colors"
                     title="Configure routing policy and prompt cache retention"
                   >
-                    <span className="material-symbols-outlined text-[13px] text-text-muted">tune</span>
+                    <span aria-hidden="true" className="material-symbols-outlined text-[13px] text-text-muted">tune</span>
                     <span className="font-medium">{policyLabel}</span>
                   </button>
                   {routerModel && (
@@ -1057,7 +1057,7 @@ function ComboCard({
                       className="p-0.5 rounded text-text-muted hover:text-red-500 hover:bg-red-500/10 transition-colors"
                       title="Reset router to Auto"
                     >
-                      <span className="material-symbols-outlined text-[13px]">close</span>
+                      <span aria-hidden="true" className="material-symbols-outlined text-[13px]">close</span>
                     </button>
                   )}
                 </div>
@@ -1084,7 +1084,7 @@ function ComboCard({
               className="flex flex-col items-center rounded px-2 py-1 text-text-muted transition-colors hover:bg-black/5 hover:text-primary dark:hover:bg-white/5"
               title="Copy combo name"
             >
-              <span className="material-symbols-outlined text-[18px]">
+              <span aria-hidden="true" className="material-symbols-outlined text-[18px]">
                 {copied === `combo-${combo.id}` ? "check" : "content_copy"}
               </span>
               <span className="text-[10px] leading-tight">Copy</span>
@@ -1094,7 +1094,7 @@ function ComboCard({
               className="flex flex-col items-center rounded px-2 py-1 text-text-muted transition-colors hover:bg-black/5 hover:text-primary dark:hover:bg-white/5"
               title="Edit"
             >
-              <span className="material-symbols-outlined text-[18px]">edit</span>
+              <span aria-hidden="true" className="material-symbols-outlined text-[18px]">edit</span>
               <span className="text-[10px] leading-tight">Edit</span>
             </button>
             <button
@@ -1102,7 +1102,7 @@ function ComboCard({
               className="flex flex-col items-center rounded px-2 py-1 text-red-500 transition-colors hover:bg-red-500/10"
               title="Delete"
             >
-              <span className="material-symbols-outlined text-[18px]">delete</span>
+              <span aria-hidden="true" className="material-symbols-outlined text-[18px]">delete</span>
               <span className="text-[10px] leading-tight">Delete</span>
             </button>
           </div>
@@ -1249,7 +1249,7 @@ function CapacityAdapterCap({
             aria-label={`Enable ${cap.label} adapter`}
           />
           <div className="size-8 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
-            <span className="material-symbols-outlined text-primary text-[18px]">{cap.icon}</span>
+            <span aria-hidden="true" className="material-symbols-outlined text-primary text-[18px]">{cap.icon}</span>
           </div>
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5">
@@ -1333,7 +1333,7 @@ function CapacityAdapterCap({
                         }`}
                         title="Move up"
                       >
-                        <span className="material-symbols-outlined text-[16px] leading-none">
+                        <span aria-hidden="true" className="material-symbols-outlined text-[16px] leading-none">
                           arrow_upward
                         </span>
                       </button>
@@ -1348,7 +1348,7 @@ function CapacityAdapterCap({
                         }`}
                         title="Move down"
                       >
-                        <span className="material-symbols-outlined text-[16px] leading-none">
+                        <span aria-hidden="true" className="material-symbols-outlined text-[16px] leading-none">
                           arrow_downward
                         </span>
                       </button>
@@ -1366,7 +1366,7 @@ function CapacityAdapterCap({
                       }`}
                       title="Remove model"
                     >
-                      <span className="material-symbols-outlined text-[16px] leading-none">
+                      <span aria-hidden="true" className="material-symbols-outlined text-[16px] leading-none">
                         close
                       </span>
                     </button>

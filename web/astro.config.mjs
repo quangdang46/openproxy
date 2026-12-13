@@ -47,8 +47,16 @@ export default defineConfig({
         output: {
           manualChunks(id) {
             if (/node_modules\/(react|react-dom|react-is)\//.test(id)) return 'react-vendor';
-            if (/node_modules\/(recharts|@xyflow\/react|@monaco-editor\/react)\//.test(id)) return 'ui-vendor';
-            if (/node_modules\/(zustand|lowdb|marked)\//.test(id)) return 'utils-vendor';
+            // recharts (usage/pxpipe) is lazy-loaded per page; the previous
+            // single 'ui-vendor' chunk (recharts+xyflow+monaco-react,
+            // 555 KB) forced every lazy page to download all three
+            // libraries. xyflow deliberately has no manual chunk: naming
+            // one made Astro attach xyflow's CSS (15.5 KB) to every
+            // dashboard page, login included.
+            if (/node_modules\/recharts\//.test(id)) return 'recharts-vendor';
+            // zustand only: marked is lazy with ChangelogModal, lowdb is
+            // not imported by the client at all.
+            if (/node_modules\/zustand\//.test(id)) return 'utils-vendor';
           },
         },
       },

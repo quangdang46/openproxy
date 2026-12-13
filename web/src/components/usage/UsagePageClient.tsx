@@ -1,6 +1,7 @@
 import { Suspense, useState, useEffect, useMemo } from "react";
 // import { useSearchParams, useRouter } from "next/navigation";  // ported: next.js -> Astro+React
-import { UsageStats, RequestLogger, CardSkeleton, SegmentedControl } from "@/shared/components";
+import { RequestLogger, CardSkeleton, SegmentedControl } from "@/shared/components";
+import UsageStats from "@/shared/components/UsageStats";
 import RequestDetailsTab from "@/components/usage/RequestDetailsTab";
 import UsageAnalyticsGrid from "@/components/usage/UsageAnalyticsGrid";
 import CompressionStats from "@/components/usage/CompressionStats";

@@ -53,12 +53,12 @@ export default function ModelRow({ model, fullModel, alias, copied, onCopy, test
             title={isFavorite ? "Remove from favorites" : "Add to favorites"}
             aria-label={isFavorite ? "Remove from favorites" : "Add to favorites"}
           >
-            <span className={`material-symbols-outlined text-[16px] ${isFavorite ? "text-yellow-400" : "text-text-muted"}`}>
+            <span aria-hidden="true" className={`material-symbols-outlined text-[16px] ${isFavorite ? "text-yellow-400" : "text-text-muted"}`}>
               {isFavorite ? "star" : "star_outline"}
             </span>
           </button>
         )}
-        <span
+        <span aria-hidden="true"
           className="material-symbols-outlined shrink-0 text-base"
           style={iconColor ? { color: iconColor } : undefined}
         >
@@ -78,7 +78,7 @@ export default function ModelRow({ model, fullModel, alias, copied, onCopy, test
               disabled={isTesting}
               className={`rounded p-0.5 text-text-muted transition-opacity hover:bg-sidebar hover:text-primary ${isTesting ? "opacity-100" : "opacity-100 sm:opacity-0 sm:group-hover:opacity-100"}`}
             >
-              <span className="material-symbols-outlined text-sm" style={isTesting ? { animation: "spin 1s linear infinite" } : undefined}>
+              <span aria-hidden="true" className="material-symbols-outlined text-sm" style={isTesting ? { animation: "spin 1s linear infinite" } : undefined}>
                 {isTesting ? "progress_activity" : "science"}
               </span>
             </button>
@@ -92,7 +92,7 @@ export default function ModelRow({ model, fullModel, alias, copied, onCopy, test
             onClick={() => onCopy(displayModel, `model-${model.id}`)}
             className="rounded p-0.5 text-text-muted hover:bg-sidebar hover:text-primary"
           >
-            <span className="material-symbols-outlined text-sm">
+            <span aria-hidden="true" className="material-symbols-outlined text-sm">
               {copied === `model-${model.id}` ? "check" : "content_copy"}
             </span>
           </button>
@@ -106,7 +106,7 @@ export default function ModelRow({ model, fullModel, alias, copied, onCopy, test
             className="ml-auto rounded p-0.5 text-text-muted opacity-100 transition-opacity hover:bg-red-500/10 hover:text-red-500 sm:opacity-0 sm:group-hover:opacity-100"
             title="Remove custom model"
           >
-            <span className="material-symbols-outlined text-sm">close</span>
+            <span aria-hidden="true" className="material-symbols-outlined text-sm">close</span>
           </button>
         )}
         {onDisable && (
@@ -115,7 +115,7 @@ export default function ModelRow({ model, fullModel, alias, copied, onCopy, test
             className="ml-auto rounded p-0.5 text-text-muted opacity-100 transition-opacity hover:bg-red-500/10 hover:text-red-500 sm:opacity-0 sm:group-hover:opacity-100"
             title="Disable model"
           >
-            <span className="material-symbols-outlined text-sm">block</span>
+            <span aria-hidden="true" className="material-symbols-outlined text-sm">block</span>
           </button>
         )}
       </div>

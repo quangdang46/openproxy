@@ -266,7 +266,7 @@ export default function XiaomiMimoAuthModal({ isOpen, onSuccess, onClose }: Xiao
     <div className="bg-card p-3 rounded-lg border border-border flex flex-col gap-2">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-1.5">
-          <span className="material-symbols-outlined text-primary text-base">login</span>
+          <span aria-hidden="true" className="material-symbols-outlined text-primary text-base">login</span>
           <span className="text-xs sm:text-sm font-semibold">Browser Login</span>
           <span className="text-[11px] text-text-muted">No Desktop required</span>
         </div>
@@ -304,7 +304,7 @@ export default function XiaomiMimoAuthModal({ isOpen, onSuccess, onClose }: Xiao
         {phase === "detecting" && (
           <div className="text-center py-6">
             <div className="size-16 mx-auto mb-4 rounded-full bg-primary/10 flex items-center justify-center">
-              <span className="material-symbols-outlined text-3xl text-primary animate-spin">
+              <span aria-hidden="true" className="material-symbols-outlined text-3xl text-primary animate-spin">
                 progress_activity
               </span>
             </div>
@@ -320,7 +320,7 @@ export default function XiaomiMimoAuthModal({ isOpen, onSuccess, onClose }: Xiao
           <>
             <div className="bg-green-50 dark:bg-green-900/20 p-3 rounded-lg border border-green-200 dark:border-green-800">
               <div className="flex gap-2">
-                <span className="material-symbols-outlined text-green-600 dark:text-green-400">check_circle</span>
+                <span aria-hidden="true" className="material-symbols-outlined text-green-700 dark:text-green-400">check_circle</span>
                 <div className="text-sm text-green-800 dark:text-green-200">
                   <p className="font-medium">Xiaomi MiMo Desktop credentials found!</p>
                   <p className="mt-1 opacity-80">
@@ -362,7 +362,7 @@ export default function XiaomiMimoAuthModal({ isOpen, onSuccess, onClose }: Xiao
         {phase === "importing" && (
           <div className="text-center py-6">
             <div className="size-16 mx-auto mb-4 rounded-full bg-primary/10 flex items-center justify-center">
-              <span className="material-symbols-outlined text-3xl text-primary animate-spin">
+              <span aria-hidden="true" className="material-symbols-outlined text-3xl text-primary animate-spin">
                 progress_activity
               </span>
             </div>
@@ -375,7 +375,7 @@ export default function XiaomiMimoAuthModal({ isOpen, onSuccess, onClose }: Xiao
           <>
             <div className="bg-amber-50 dark:bg-amber-900/20 p-3 rounded-lg border border-amber-200 dark:border-amber-800">
               <div className="flex gap-2 items-start">
-                <span className="material-symbols-outlined text-amber-600 dark:text-amber-400">info</span>
+                <span aria-hidden="true" className="material-symbols-outlined text-amber-700 dark:text-amber-400">info</span>
                 <div className="text-sm text-amber-800 dark:text-amber-200">
                   <p className="font-medium">Local credentials not found</p>
                   <p className="mt-1 opacity-80">{error}</p>
@@ -445,7 +445,7 @@ export default function XiaomiMimoAuthModal({ isOpen, onSuccess, onClose }: Xiao
           <div className="relative w-full max-w-sm bg-card border border-border rounded-[14px] shadow-2xl p-5 flex flex-col gap-3.5 animate-in zoom-in-95 duration-150">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <span className="material-symbols-outlined text-primary text-lg">public</span>
+                <span aria-hidden="true" className="material-symbols-outlined text-primary text-lg">public</span>
                 <h3 className="text-sm font-semibold">Select account cluster</h3>
               </div>
               <button aria-label="Close"
@@ -453,7 +453,7 @@ export default function XiaomiMimoAuthModal({ isOpen, onSuccess, onClose }: Xiao
                 onClick={() => setShowClusterModal(false)}
                 className="text-text-muted hover:text-text-primary p-1 rounded-md transition-colors cursor-pointer"
               >
-                <span className="material-symbols-outlined text-lg">close</span>
+                <span aria-hidden="true" className="material-symbols-outlined text-lg">close</span>
               </button>
             </div>
 
@@ -467,7 +467,7 @@ export default function XiaomiMimoAuthModal({ isOpen, onSuccess, onClose }: Xiao
                   onClick={() => startSessionLogin(c.id)}
                   className="p-3 rounded-lg border border-border hover:border-primary hover:bg-primary/5 transition-all text-left flex items-start gap-3 group cursor-pointer"
                 >
-                  <span className="material-symbols-outlined text-primary mt-0.5">public</span>
+                  <span aria-hidden="true" className="material-symbols-outlined text-primary mt-0.5">public</span>
                   <div className="flex-1 min-w-0">
                     <div className="text-sm font-semibold group-hover:text-primary transition-colors">
                       {c.name}

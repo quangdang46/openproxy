@@ -258,7 +258,7 @@ export default function ToolDetailClient() {
     return (
       <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-1 sm:px-0">
         <a href="/dashboard/cli-tools" className="inline-flex items-center gap-1 text-sm text-text-muted hover:text-primary w-fit">
-          <span className="material-symbols-outlined text-[18px]">arrow_back</span>
+          <span aria-hidden="true" className="material-symbols-outlined text-[18px]">arrow_back</span>
           Back to CLI Tools
         </a>
         <p className="text-sm text-text-muted">Tool not found or disabled.</p>
@@ -269,7 +269,7 @@ export default function ToolDetailClient() {
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-1 sm:px-0">
       <a href="/dashboard/cli-tools" className="inline-flex items-center gap-1 text-sm text-text-muted hover:text-primary w-fit">
-        <span className="material-symbols-outlined text-[18px]">arrow_back</span>
+        <span aria-hidden="true" className="material-symbols-outlined text-[18px]">arrow_back</span>
         Back to CLI Tools
       </a>
       <div className="flex flex-col gap-1">

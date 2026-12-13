@@ -141,7 +141,7 @@ export default function SmartPolicyModal({
                       )}
                     </span>
                     <span className="size-5 rounded flex items-center justify-center shrink-0 text-text-muted">
-                      <span className="material-symbols-outlined text-[15px] leading-none select-none inline-block">
+                      <span aria-hidden="true" className="material-symbols-outlined text-[15px] leading-none select-none inline-block">
                         {p.icon}
                       </span>
                     </span>
@@ -216,7 +216,7 @@ export default function SmartPolicyModal({
 
         {/* Prompt Cache Benefit Callout */}
         <div className="rounded-xl border border-primary/20 bg-primary/[0.03] p-3 text-xs flex items-start gap-2.5">
-          <span className="material-symbols-outlined text-primary text-[18px] shrink-0 mt-0.5">
+          <span aria-hidden="true" className="material-symbols-outlined text-primary text-[18px] shrink-0 mt-0.5">
             bolt
           </span>
           <div className="text-text-muted leading-relaxed">

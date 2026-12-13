@@ -45,7 +45,7 @@ export default function Select({
       {label && (
         <label htmlFor={selectId} className="text-sm font-medium text-text-main">
           {label}
-          {required && <span className="text-red-500 ml-1">*</span>}
+          {required && <span className="text-[color:var(--color-danger)] ml-1">*</span>}
         </label>
       )}
       <div className="relative">
@@ -82,7 +82,7 @@ export default function Select({
         </div>
       </div>
       {error && (
-        <p id={errorId} role="alert" className="text-xs text-red-500 flex items-center gap-1">
+        <p id={errorId} role="alert" className="text-xs text-[color:var(--color-danger)] flex items-center gap-1">
           <span aria-hidden="true" className="material-symbols-outlined text-[14px]">error</span>
           {error}
         </p>

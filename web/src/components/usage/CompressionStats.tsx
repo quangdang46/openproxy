@@ -33,7 +33,7 @@ function KpiCard({
         <span className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
           {label}
         </span>
-        <span className="material-symbols-outlined text-[18px] text-text-muted">{icon}</span>
+        <span aria-hidden="true" className="material-symbols-outlined text-[18px] text-text-muted">{icon}</span>
       </div>
       <span className="text-2xl font-bold tabular-nums sm:text-3xl text-text">{value}</span>
       {sub && <span className="text-xs text-text-muted">{sub}</span>}
@@ -160,7 +160,7 @@ export default function CompressionStats({ period = "30d" }: { period?: string }
 
       {loading ? (
         <div className="flex items-center justify-center py-16 text-text-muted">
-          <span className="material-symbols-outlined animate-spin text-3xl">progress_activity</span>
+          <span aria-hidden="true" className="material-symbols-outlined animate-spin text-3xl">progress_activity</span>
         </div>
       ) : (
         <>

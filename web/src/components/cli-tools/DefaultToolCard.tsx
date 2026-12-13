@@ -1,5 +1,6 @@
 "use client";
 
+import { disclosureKeyDown } from "@/shared/utils/disclosure";
 import { useState } from "react";
 import type { ChangeEvent } from "react";
 import { Card, ModelSelectModal } from "@/shared/components";
@@ -124,7 +125,7 @@ export default function DefaultToolCard({
               onClick={() => handleCopy(selectedApiKey, "apiKey")}
               className="shrink-0 px-3 py-2 bg-bg-secondary hover:bg-bg-tertiary rounded-lg border border-border transition-colors"
             >
-              <span className="material-symbols-outlined text-lg">
+              <span aria-hidden="true" className="material-symbols-outlined text-lg">
                 {copiedField === "apiKey" ? "check" : "content_copy"}
               </span>
             </button>
@@ -165,7 +166,7 @@ export default function DefaultToolCard({
               onClick={() => handleCopy(modelValue, "model")}
               className="shrink-0 px-3 py-2 bg-bg-secondary hover:bg-bg-tertiary rounded-lg border border-border transition-colors"
             >
-              <span className="material-symbols-outlined text-lg">
+              <span aria-hidden="true" className="material-symbols-outlined text-lg">
                 {copiedField === "model" ? "check" : "content_copy"}
               </span>
             </button>
@@ -174,7 +175,7 @@ export default function DefaultToolCard({
               className="p-2 text-text-muted hover:text-red-500 rounded transition-colors"
               title="Clear"
             >
-              <span className="material-symbols-outlined text-lg">close</span>
+              <span aria-hidden="true" className="material-symbols-outlined text-lg">close</span>
             </button>
           </>
         )}
@@ -203,7 +204,7 @@ export default function DefaultToolCard({
           
           if (isWarning) {
             bgClass = "bg-yellow-500/10 border-yellow-500/30";
-            textClass = "text-yellow-600 dark:text-yellow-400";
+            textClass = "text-yellow-700 dark:text-yellow-400";
             iconClass = "text-yellow-500";
             icon = "warning";
           } else if (isError) {
@@ -215,7 +216,7 @@ export default function DefaultToolCard({
           
           return (
             <div key={index} className={`flex items-start gap-3 p-3 rounded-lg border ${bgClass}`}>
-              <span className={`material-symbols-outlined text-lg ${iconClass}`}>{icon}</span>
+              <span aria-hidden="true" className={`material-symbols-outlined text-lg ${iconClass}`}>{icon}</span>
               <p className={`text-sm ${textClass}`}>{note.text}</p>
             </div>
           );
@@ -259,7 +260,7 @@ export default function DefaultToolCard({
                       onClick={() => handleCopy(item.value, `${item.step}-${item.title}`)}
                       className="shrink-0 px-3 py-2 bg-bg-secondary hover:bg-bg-tertiary rounded-lg border border-border transition-colors"
                     >
-                      <span className="material-symbols-outlined text-lg">
+                      <span aria-hidden="true" className="material-symbols-outlined text-lg">
                         {copiedField === `${item.step}-${item.title}` ? "check" : "content_copy"}
                       </span>
                     </button>
@@ -278,7 +279,7 @@ export default function DefaultToolCard({
                 onClick={() => handleCopy(tool.codeBlock.code, "codeblock")}
                 className="flex items-center gap-1 px-2 py-1 text-xs bg-bg-secondary hover:bg-bg-tertiary rounded border border-border transition-colors"
               >
-                <span className="material-symbols-outlined text-sm">
+                <span aria-hidden="true" className="material-symbols-outlined text-sm">
                   {copiedField === "codeblock" ? "check" : "content_copy"}
                 </span>
                 {copiedField === "codeblock" ? "Copied!" : "Copy"}
@@ -308,7 +309,7 @@ export default function DefaultToolCard({
       );
     }
     if (tool.icon) {
-      return <span className="material-symbols-outlined text-xl" style={{ color: tool.color }}>{tool.icon}</span>;
+      return <span aria-hidden="true" className="material-symbols-outlined text-xl" style={{ color: tool.color }}>{tool.icon}</span>;
     }
     return (
       <img
@@ -325,7 +326,7 @@ export default function DefaultToolCard({
 
   return (
     <Card padding="xs" className="overflow-hidden overflow-x-hidden">
-      <div className="flex items-center justify-between hover:cursor-pointer" onClick={onToggle}>
+      <div className="flex items-center justify-between hover:cursor-pointer" onClick={onToggle} role="button" tabIndex={0} aria-expanded={isExpanded} onKeyDown={disclosureKeyDown(onToggle)}>
         <div className="flex items-center gap-3">
           <div className="size-8 rounded-lg flex items-center justify-center shrink-0">
             {renderIcon()}
@@ -335,7 +336,7 @@ export default function DefaultToolCard({
             <p className="text-xs text-text-muted truncate">{tool.description}</p>
           </div>
         </div>
-        <span className={`material-symbols-outlined text-text-muted text-[20px] transition-transform ${isExpanded ? "rotate-180" : ""}`}>expand_more</span>
+        <span aria-hidden="true" className={`material-symbols-outlined text-text-muted text-[20px] transition-transform ${isExpanded ? "rotate-180" : ""}`}>expand_more</span>
       </div>
 
       {isExpanded && (

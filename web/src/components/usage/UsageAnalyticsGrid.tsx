@@ -74,7 +74,7 @@ function KpiCard({
         <span className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
           {label}
         </span>
-        <span className="material-symbols-outlined text-[18px] text-text-muted">
+        <span aria-hidden="true" className="material-symbols-outlined text-[18px] text-text-muted">
           {icon}
         </span>
       </div>
@@ -292,14 +292,14 @@ export default function UsageAnalyticsGrid({ period = "30d" }: { period?: string
       {/* Top bar */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-2">
-          <span className="material-symbols-outlined text-[22px] text-text">insights</span>
+          <span aria-hidden="true" className="material-symbols-outlined text-[22px] text-text">insights</span>
           <h2 className="text-lg font-semibold text-text">Usage Analytics</h2>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <button className="flex items-center gap-1.5 rounded-mini-md border border-border bg-surface-2 px-3 py-1.5 text-xs font-medium text-text-muted hover:text-text">
-            <span className="material-symbols-outlined text-[16px]">key</span>
+            <span aria-hidden="true" className="material-symbols-outlined text-[16px]">key</span>
             All Keys
-            <span className="material-symbols-outlined text-[16px]">expand_more</span>
+            <span aria-hidden="true" className="material-symbols-outlined text-[16px]">expand_more</span>
           </button>
           <div className="flex items-center gap-1">
             {ANALYTICS_PERIODS.map((p) => {
@@ -319,14 +319,14 @@ export default function UsageAnalyticsGrid({ period = "30d" }: { period?: string
                 </button>
               );
             })}
-            <span className="material-symbols-outlined text-[16px] text-text-muted">calendar_today</span>
+            <span aria-hidden="true" className="material-symbols-outlined text-[16px] text-text-muted">calendar_today</span>
           </div>
         </div>
       </div>
 
       {loading ? (
         <div className="flex items-center justify-center py-16 text-text-muted">
-          <span className="material-symbols-outlined animate-spin text-3xl">progress_activity</span>
+          <span aria-hidden="true" className="material-symbols-outlined animate-spin text-3xl">progress_activity</span>
         </div>
       ) : (
         <>

@@ -27,7 +27,7 @@ interface ProviderTopologyWrapperProps {
 function LoadingFallback() {
   return (
     <div className="h-[320px] w-full min-w-0 rounded-lg border border-border bg-bg-subtle/30 flex items-center justify-center">
-      <span className="material-symbols-outlined animate-spin text-2xl text-text-muted">progress_activity</span>
+      <span aria-hidden="true" className="material-symbols-outlined animate-spin text-2xl text-text-muted">progress_activity</span>
     </div>
   );
 }

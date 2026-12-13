@@ -111,7 +111,7 @@ function ComboList({ combos }: { combos: any[] }) {
         <a key={combo.id} href={`/dashboard/media-providers/combo/${combo.id}`}>
           <Card padding="xs" className="hover:bg-black/[0.02] dark:hover:bg-white/[0.02] transition-colors cursor-pointer">
             <div className="flex min-w-0 items-center gap-3">
-              <span className="material-symbols-outlined text-brand-coral text-[18px]">layers</span>
+              <span aria-hidden="true" className="material-symbols-outlined text-brand-coral text-[18px]">layers</span>
               <code className="text-sm font-mono font-medium flex-1 truncate">{combo.name}</code>
               <div className="flex flex-wrap items-center gap-1 sm:shrink-0">
                 {(combo.models || []).slice(0, 6).map((entry: any, i: number) => {
@@ -136,7 +136,7 @@ function ComboList({ combos }: { combos: any[] }) {
                 )}
               </div>
               <span className="text-[11px] text-text-muted shrink-0">{(combo.models || []).length}</span>
-              <span className="material-symbols-outlined text-text-muted text-[16px]">chevron_right</span>
+              <span aria-hidden="true" className="material-symbols-outlined text-text-muted text-[16px]">chevron_right</span>
             </div>
           </Card>
         </a>

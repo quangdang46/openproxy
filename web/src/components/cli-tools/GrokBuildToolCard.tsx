@@ -1,5 +1,6 @@
 "use client";
 
+import { disclosureKeyDown } from "@/shared/utils/disclosure";
 import { useState, useEffect, useRef } from "react";
 import type { ChangeEvent } from "react";
 import { Card, Button, ModelSelectModal, ManualConfigModal } from "@/shared/components";
@@ -261,7 +262,7 @@ api_key = "${keyToUse}"
     <Card padding="xs" className="overflow-hidden">
       <div
         className="flex items-start justify-between gap-3 hover:cursor-pointer sm:items-center"
-        onClick={onToggle}
+        onClick={onToggle} role="button" tabIndex={0} aria-expanded={isExpanded} onKeyDown={disclosureKeyDown(onToggle)}
       >
         <div className="flex min-w-0 items-center gap-3">
           <div className="size-8 flex items-center justify-center shrink-0">
@@ -281,12 +282,12 @@ api_key = "${keyToUse}"
             <div className="flex min-w-0 flex-wrap items-center gap-2">
               <h3 className="font-medium text-sm">{tool.name}</h3>
               {configStatus === "configured" && (
-                <span className="px-1.5 py-0.5 text-[10px] font-medium bg-green-500/10 text-green-600 dark:text-green-400 rounded-full">
+                <span className="px-1.5 py-0.5 text-[10px] font-medium bg-green-500/10 text-green-700 dark:text-green-400 rounded-full">
                   Connected
                 </span>
               )}
               {configStatus === "not_configured" && (
-                <span className="px-1.5 py-0.5 text-[10px] font-medium bg-yellow-500/10 text-yellow-600 dark:text-yellow-400 rounded-full">
+                <span className="px-1.5 py-0.5 text-[10px] font-medium bg-yellow-500/10 text-yellow-700 dark:text-yellow-400 rounded-full">
                   Not configured
                 </span>
               )}
@@ -299,7 +300,7 @@ api_key = "${keyToUse}"
             <p className="text-xs text-text-muted truncate">{tool.description}</p>
           </div>
         </div>
-        <span
+        <span aria-hidden="true"
           className={`material-symbols-outlined text-text-muted text-[20px] transition-transform ${isExpanded ? "rotate-180" : ""}`}
         >
           expand_more
@@ -310,7 +311,7 @@ api_key = "${keyToUse}"
         <div className="mt-4 pt-4 border-t border-border flex flex-col gap-4">
           {checking && (
             <div className="flex items-center gap-2 text-text-muted">
-              <span className="material-symbols-outlined animate-spin">progress_activity</span>
+              <span aria-hidden="true" className="material-symbols-outlined animate-spin">progress_activity</span>
               <span>Checking Grok Build...</span>
             </div>
           )}
@@ -319,9 +320,9 @@ api_key = "${keyToUse}"
             <div className="flex flex-col gap-4">
               <div className="flex flex-col gap-3 p-4 bg-yellow-500/10 border border-yellow-500/30 rounded-lg">
                 <div className="flex items-start gap-3">
-                  <span className="material-symbols-outlined text-yellow-500">warning</span>
+                  <span aria-hidden="true" className="material-symbols-outlined text-yellow-500">warning</span>
                   <div className="flex-1">
-                    <p className="font-medium text-yellow-600 dark:text-yellow-400">
+                    <p className="font-medium text-yellow-700 dark:text-yellow-400">
                       Grok Build not detected locally
                     </p>
                     <p className="text-sm text-text-muted mt-1">Install:</p>
@@ -341,7 +342,7 @@ api_key = "${keyToUse}"
                     onClick={() => setShowManualConfigModal(true)}
                     className="w-full sm:w-auto !bg-yellow-500/20 !border-yellow-500/40 !text-yellow-700 dark:!text-yellow-300 hover:!bg-yellow-500/30"
                   >
-                    <span className="material-symbols-outlined text-[18px] mr-1">content_copy</span>
+                    <span aria-hidden="true" className="material-symbols-outlined text-[18px] mr-1">content_copy</span>
                     Manual Config
                   </Button>
                 </div>
@@ -359,13 +360,13 @@ api_key = "${keyToUse}"
                         key={idx}
                         className={`flex items-start gap-2 p-2 rounded text-xs ${
                           note.type === "warning"
-                            ? "bg-yellow-500/10 text-yellow-600 dark:text-yellow-400"
+                            ? "bg-yellow-500/10 text-yellow-700 dark:text-yellow-400"
                             : note.type === "error"
                               ? "bg-red-500/10 text-red-600 dark:text-red-400"
                               : "bg-blue-500/10 text-blue-600 dark:text-blue-400"
                         }`}
                       >
-                        <span className="material-symbols-outlined text-[14px] mt-0.5">
+                        <span aria-hidden="true" className="material-symbols-outlined text-[14px] mt-0.5">
                           {note.type === "warning"
                             ? "warning"
                             : note.type === "error"
@@ -383,7 +384,7 @@ api_key = "${keyToUse}"
                     <span className="text-xs font-semibold text-text-main sm:text-right sm:text-sm">
                       Current
                     </span>
-                    <span className="material-symbols-outlined hidden text-text-muted text-[14px] sm:inline">
+                    <span aria-hidden="true" className="material-symbols-outlined hidden text-text-muted text-[14px] sm:inline">
                       arrow_forward
                     </span>
                     <span className="min-w-0 truncate rounded bg-surface/40 px-2 py-2 text-xs text-text-muted sm:py-1.5">
@@ -406,7 +407,7 @@ api_key = "${keyToUse}"
                   <span className="text-xs font-semibold text-text-main sm:text-right sm:text-sm pt-1.5">
                     Select Endpoint
                   </span>
-                  <span className="material-symbols-outlined hidden text-text-muted text-[14px] sm:inline mt-1.5">
+                  <span aria-hidden="true" className="material-symbols-outlined hidden text-text-muted text-[14px] sm:inline mt-1.5">
                     arrow_forward
                   </span>
                   <BaseUrlSelect
@@ -425,7 +426,7 @@ api_key = "${keyToUse}"
                   <span className="text-xs font-semibold text-text-main sm:text-right sm:text-sm pt-1.5">
                     API Key
                   </span>
-                  <span className="material-symbols-outlined hidden text-text-muted text-[14px] sm:inline mt-1.5">
+                  <span aria-hidden="true" className="material-symbols-outlined hidden text-text-muted text-[14px] sm:inline mt-1.5">
                     arrow_forward
                   </span>
                   <ApiKeySelect
@@ -440,7 +441,7 @@ api_key = "${keyToUse}"
                   <span className="text-xs font-semibold text-text-main sm:text-right sm:text-sm">
                     Default Model
                   </span>
-                  <span className="material-symbols-outlined hidden text-text-muted text-[14px] sm:inline">
+                  <span aria-hidden="true" className="material-symbols-outlined hidden text-text-muted text-[14px] sm:inline">
                     arrow_forward
                   </span>
                   <div className="relative w-full min-w-0">
@@ -459,7 +460,7 @@ api_key = "${keyToUse}"
                         className="absolute right-1 top-1/2 -translate-y-1/2 p-0.5 text-text-muted hover:text-red-500 rounded transition-colors"
                         title="Clear"
                       >
-                        <span className="material-symbols-outlined text-[14px]">close</span>
+                        <span aria-hidden="true" className="material-symbols-outlined text-[14px]">close</span>
                       </button>
                     )}
                   </div>
@@ -496,7 +497,7 @@ api_key = "${keyToUse}"
                       : "bg-red-500/10 text-red-600"
                   }`}
                 >
-                  <span className="material-symbols-outlined text-[14px]">
+                  <span aria-hidden="true" className="material-symbols-outlined text-[14px]">
                     {message.type === "success" ? "check_circle" : "error"}
                   </span>
                   <span>{message.text}</span>
@@ -511,7 +512,7 @@ api_key = "${keyToUse}"
                   disabled={!selectedModel}
                   loading={applying}
                 >
-                  <span className="material-symbols-outlined text-[14px] mr-1">save</span>Apply
+                  <span aria-hidden="true" className="material-symbols-outlined text-[14px] mr-1">save</span>Apply
                 </Button>
                 <Button
                   variant="outline"
@@ -520,14 +521,14 @@ api_key = "${keyToUse}"
                   disabled={!grokStatus?.hasOpenProxy}
                   loading={restoring}
                 >
-                  <span className="material-symbols-outlined text-[14px] mr-1">restore</span>Reset
+                  <span aria-hidden="true" className="material-symbols-outlined text-[14px] mr-1">restore</span>Reset
                 </Button>
                 <Button
                   variant="ghost"
                   size="sm"
                   onClick={() => setShowManualConfigModal(true)}
                 >
-                  <span className="material-symbols-outlined text-[14px] mr-1">content_copy</span>
+                  <span aria-hidden="true" className="material-symbols-outlined text-[14px] mr-1">content_copy</span>
                   Manual Config
                 </Button>
               </div>

@@ -161,7 +161,7 @@ export default function PxpipePageClient() {
     <div className="space-y-6 p-6">
       <div className="flex items-center justify-between flex-wrap gap-3">
         <h2 className="text-lg font-semibold flex items-center gap-2">
-          <span className="material-symbols-outlined text-primary">image</span>
+          <span aria-hidden="true" className="material-symbols-outlined text-primary">image</span>
           PXPIPE Dashboard
         </h2>
         <div className="flex items-center gap-2">

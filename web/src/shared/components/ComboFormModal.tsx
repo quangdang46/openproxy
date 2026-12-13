@@ -217,7 +217,7 @@ function ModelItem({
           className="inline-flex items-center gap-0.5 rounded bg-emerald-500/10 px-1 py-0.5 text-[10px] font-medium text-emerald-600 dark:text-emerald-400 shrink-0"
           title={`Last test ok in ${testResult.latencyMs}ms`}
         >
-          <span className="material-symbols-outlined text-[10px]">check_circle</span>
+          <span aria-hidden="true" className="material-symbols-outlined text-[10px]">check_circle</span>
           {testResult.latencyMs}ms
         </span>
       )}
@@ -226,7 +226,7 @@ function ModelItem({
           className="inline-flex items-center gap-0.5 rounded bg-red-500/10 px-1 py-0.5 text-[10px] font-medium text-red-500 shrink-0 max-w-[160px] truncate"
           title={testResult.error || "Test failed"}
         >
-          <span className="material-symbols-outlined text-[10px]">error</span>
+          <span aria-hidden="true" className="material-symbols-outlined text-[10px]">error</span>
           {testResult.error ? testResult.error.slice(0, 24) : "failed"}
         </span>
       )}
@@ -234,10 +234,10 @@ function ModelItem({
       {/* Auto-quarantine indicator (server-driven) */}
       {!disabled && quarantineSeconds !== undefined && quarantineSeconds > 0 && (
         <span
-          className="inline-flex items-center gap-0.5 rounded bg-amber-500/10 px-1 py-0.5 text-[10px] font-medium text-amber-600 dark:text-amber-400 shrink-0"
+          className="inline-flex items-center gap-0.5 rounded bg-amber-500/10 px-1 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-400 shrink-0"
           title={`Auto-quarantined after recent failure. Retries unlock in ${quarantineSeconds}s.`}
         >
-          <span className="material-symbols-outlined text-[10px]">schedule</span>
+          <span aria-hidden="true" className="material-symbols-outlined text-[10px]">schedule</span>
           {quarantineSeconds}s
         </span>
       )}
@@ -250,7 +250,7 @@ function ModelItem({
           className={`p-0.5 rounded ${isFirst ? "text-text-muted/20 cursor-not-allowed" : "text-text-muted hover:text-primary hover:bg-black/5 dark:hover:bg-white/5"}`}
           title="Move up"
         >
-          <span className="material-symbols-outlined text-[12px]">arrow_upward</span>
+          <span aria-hidden="true" className="material-symbols-outlined text-[12px]">arrow_upward</span>
         </button>
         <button aria-label="Move down"
           onClick={onMoveDown}
@@ -258,7 +258,7 @@ function ModelItem({
           className={`p-0.5 rounded ${isLast ? "text-text-muted/20 cursor-not-allowed" : "text-text-muted hover:text-primary hover:bg-black/5 dark:hover:bg-white/5"}`}
           title="Move down"
         >
-          <span className="material-symbols-outlined text-[12px]">arrow_downward</span>
+          <span aria-hidden="true" className="material-symbols-outlined text-[12px]">arrow_downward</span>
         </button>
       </div>
 
@@ -276,7 +276,7 @@ function ModelItem({
         }`}
         title={testResult.status === "testing" ? "Testing…" : "Test this model"}
       >
-        <span className="material-symbols-outlined text-[12px]">
+        <span aria-hidden="true" className="material-symbols-outlined text-[12px]">
           {testResult.status === "testing" ? "progress_activity" : "speed"}
         </span>
       </button>
@@ -298,7 +298,7 @@ function ModelItem({
             : "Disable — keep in list but never dispatch to it"
         }
       >
-        <span className="material-symbols-outlined text-[12px]">
+        <span aria-hidden="true" className="material-symbols-outlined text-[12px]">
           {disabled ? "block" : "visibility"}
         </span>
       </button>
@@ -309,7 +309,7 @@ function ModelItem({
         className="p-0.5 hover:bg-red-500/10 rounded text-text-muted hover:text-red-500 transition-all"
         title="Remove"
       >
-        <span className="material-symbols-outlined text-[12px]">close</span>
+        <span aria-hidden="true" className="material-symbols-outlined text-[12px]">close</span>
       </button>
     </div>
   );
@@ -544,7 +544,7 @@ export function ComboFormModal({ isOpen, combo, onClose, onSave, activeProviders
                       className="inline-flex items-center gap-1 rounded-md border border-amber-500/30 bg-amber-500/5 px-2 py-1 text-[11px] font-medium text-amber-700 hover:bg-amber-500/10 dark:text-amber-400"
                       title="Clear the auto-quarantine cooldowns so the dispatcher retries those members on the next request."
                     >
-                      <span className="material-symbols-outlined text-[12px]">refresh</span>
+                      <span aria-hidden="true" className="material-symbols-outlined text-[12px]">refresh</span>
                       Clear cooldowns
                     </button>
                   )}
@@ -554,7 +554,7 @@ export function ComboFormModal({ isOpen, combo, onClose, onSave, activeProviders
                     className="inline-flex items-center gap-1 rounded-md border border-primary/30 bg-primary/5 px-2 py-1 text-[11px] font-medium text-primary hover:bg-primary/10"
                     title="Ping every member with max_tokens=1 to spot broken ones quickly."
                   >
-                    <span className="material-symbols-outlined text-[12px]">speed</span>
+                    <span aria-hidden="true" className="material-symbols-outlined text-[12px]">speed</span>
                     Test all
                   </button>
                 </div>
@@ -563,7 +563,7 @@ export function ComboFormModal({ isOpen, combo, onClose, onSave, activeProviders
 
             {models.length === 0 ? (
               <div className="text-center py-4 border border-dashed border-black/10 dark:border-white/10 rounded-lg bg-black/[0.01] dark:bg-white/[0.01]">
-                <span className="material-symbols-outlined text-text-muted text-xl mb-1">layers</span>
+                <span aria-hidden="true" className="material-symbols-outlined text-text-muted text-xl mb-1">layers</span>
                 <p className="text-xs text-text-muted">No models added yet</p>
               </div>
             ) : (
@@ -617,7 +617,7 @@ export function ComboFormModal({ isOpen, combo, onClose, onSave, activeProviders
               onClick={() => setShowModelSelect(true)}
               className="w-full mt-2 py-2 border border-dashed border-black/10 dark:border-white/10 rounded-lg text-xs text-primary font-medium hover:text-primary hover:border-primary/50 transition-colors flex items-center justify-center gap-1"
             >
-              <span className="material-symbols-outlined text-[16px]">add</span>
+              <span aria-hidden="true" className="material-symbols-outlined text-[16px]">add</span>
               Add Model
             </button>
           </div>

@@ -182,18 +182,19 @@ export default function Sidebar({ onClose }: SidebarProps) {
         </div>
 
         {/* Navigation */}
-        <nav className="flex-1 px-4 py-2 space-y-0.5 overflow-y-auto custom-scrollbar">
+        <nav aria-label="Dashboard" className="flex-1 px-4 py-2 space-y-0.5 overflow-y-auto custom-scrollbar">
           {navItems.map((item) => (
             <a
               key={item.href}
               href={item.href}
               onClick={onClose}
+              aria-current={isActive(item.href) ? "page" : undefined}
               className={cn(
                 NAV_ITEM_BASE,
                 isActive(item.href) ? NAV_ITEM_ACTIVE : NAV_ITEM_INACTIVE,
               )}
             >
-              <span
+              <span aria-hidden="true"
                 className={cn(
                   "material-symbols-outlined text-[18px]",
                   isActive(item.href) ? "fill-1" : "group-hover:text-primary transition-colors"
@@ -213,6 +214,7 @@ export default function Sidebar({ onClose }: SidebarProps) {
 
             {/* Media Providers accordion */}
             <button
+              type="button"
               onClick={() => setMediaOpen((v) => !v)}
               aria-expanded={mediaOpen}
               className={cn(
@@ -223,9 +225,9 @@ export default function Sidebar({ onClose }: SidebarProps) {
                   : NAV_ITEM_INACTIVE,
               )}
             >
-              <span className="material-symbols-outlined text-[18px]">perm_media</span>
+              <span aria-hidden="true" className="material-symbols-outlined text-[18px]">perm_media</span>
               <span className="text-[13px] font-medium flex-1 text-left">Media Providers</span>
-              <span className="material-symbols-outlined text-[14px] transition-transform" style={{ transform: mediaOpen ? "rotate(180deg)" : "rotate(0deg)" }}>
+              <span aria-hidden="true" className="material-symbols-outlined text-[14px] transition-transform" style={{ transform: mediaOpen ? "rotate(180deg)" : "rotate(0deg)" }}>
                 expand_more
               </span>
             </button>
@@ -236,6 +238,7 @@ export default function Sidebar({ onClose }: SidebarProps) {
                     key={kind.id}
                     href={`/dashboard/media-providers/${kind.id}`}
                     onClick={onClose}
+                    aria-current={pathname.startsWith(`/dashboard/media-providers/${kind.id}`) ? "page" : undefined}
                     className={cn(
                       NAV_ITEM_NESTED_BASE,
                       pathname.startsWith(`/dashboard/media-providers/${kind.id}`)
@@ -243,7 +246,7 @@ export default function Sidebar({ onClose }: SidebarProps) {
                         : NAV_ITEM_INACTIVE,
                     )}
                   >
-                    <span className="material-symbols-outlined text-[16px]">{kind.icon}</span>
+                    <span aria-hidden="true" className="material-symbols-outlined text-[16px]">{kind.icon}</span>
                     <span className="text-[13px]">{kind.label}</span>
                   </a>
                 ))}
@@ -251,6 +254,7 @@ export default function Sidebar({ onClose }: SidebarProps) {
                   key={COMBINED_WEB_ITEM.id}
                   href={COMBINED_WEB_ITEM.href}
                   onClick={onClose}
+                  aria-current={pathname.startsWith(COMBINED_WEB_ITEM.href) ? "page" : undefined}
                   className={cn(
                     NAV_ITEM_NESTED_BASE,
                     pathname.startsWith(COMBINED_WEB_ITEM.href)
@@ -258,7 +262,7 @@ export default function Sidebar({ onClose }: SidebarProps) {
                       : NAV_ITEM_INACTIVE,
                   )}
                 >
-                  <span className="material-symbols-outlined text-[16px]">{COMBINED_WEB_ITEM.icon}</span>
+                  <span aria-hidden="true" className="material-symbols-outlined text-[16px]">{COMBINED_WEB_ITEM.icon}</span>
                   <span className="text-[13px]">{COMBINED_WEB_ITEM.label}</span>
                 </a>
               </div>
@@ -269,12 +273,13 @@ export default function Sidebar({ onClose }: SidebarProps) {
                 key={item.href}
                 href={item.href}
                 onClick={onClose}
+                aria-current={isActive(item.href) ? "page" : undefined}
                 className={cn(
                   NAV_ITEM_BASE,
                   isActive(item.href) ? NAV_ITEM_ACTIVE : NAV_ITEM_INACTIVE,
                 )}
               >
-                <span
+                <span aria-hidden="true"
                   className={cn(
                     "material-symbols-outlined text-[18px]",
                     isActive(item.href) ? "fill-1" : "group-hover:text-primary transition-colors"
@@ -294,12 +299,13 @@ export default function Sidebar({ onClose }: SidebarProps) {
                   key={item.href}
                   href={item.href}
                   onClick={onClose}
+                  aria-current={isActive(item.href) ? "page" : undefined}
                   className={cn(
                     NAV_ITEM_BASE,
                     isActive(item.href) ? NAV_ITEM_ACTIVE : NAV_ITEM_INACTIVE,
                   )}
                 >
-                  <span
+                  <span aria-hidden="true"
                     className={cn(
                       "material-symbols-outlined text-[18px]",
                       isActive(item.href) ? "fill-1" : "group-hover:text-primary transition-colors"
@@ -321,7 +327,7 @@ export default function Sidebar({ onClose }: SidebarProps) {
                 NAV_ITEM_INACTIVE,
               )}
             >
-              <span className="material-symbols-outlined text-[18px] group-hover:text-primary transition-colors">
+              <span aria-hidden="true" className="material-symbols-outlined text-[18px] group-hover:text-primary transition-colors">
                 computer
               </span>
               <span className="text-[13px] font-medium">9Remote</span>
@@ -339,7 +345,7 @@ export default function Sidebar({ onClose }: SidebarProps) {
                 NAV_ITEM_INACTIVE,
               )}
             >
-              <span className="material-symbols-outlined text-[18px] group-hover:text-primary transition-colors">
+              <span aria-hidden="true" className="material-symbols-outlined text-[18px] group-hover:text-primary transition-colors">
                 translate
               </span>
               <span className="text-[13px] font-medium">9English</span>
@@ -349,12 +355,13 @@ export default function Sidebar({ onClose }: SidebarProps) {
             <a
               href="/dashboard/profile"
               onClick={onClose}
+              aria-current={isActive("/dashboard/profile") ? "page" : undefined}
               className={cn(
                 NAV_ITEM_BASE,
                 isActive("/dashboard/profile") ? NAV_ITEM_ACTIVE : NAV_ITEM_INACTIVE,
               )}
             >
-              <span
+              <span aria-hidden="true"
                 className={cn(
                   "material-symbols-outlined text-[18px]",
                   isActive("/dashboard/profile") ? "fill-1" : "group-hover:text-primary transition-colors"

@@ -17,7 +17,7 @@ export default function Navigation() {
           aria-label="Navigate to home"
         >
           <div className="size-8 rounded bg-linear-to-br from-[#f97815] to-orange-700 flex items-center justify-center text-white">
-            <span className="material-symbols-outlined text-[20px]">hub</span>
+            <span aria-hidden="true" className="material-symbols-outlined text-[20px]">hub</span>
           </div>
           <p className="text-white text-xl font-bold tracking-tight">OpenProxy</p>
         </button>
@@ -28,7 +28,7 @@ export default function Navigation() {
           <a className="text-gray-300 hover:text-white text-sm font-medium transition-colors" href="#how-it-works">How it Works</a>
           <a className="text-gray-300 hover:text-white text-sm font-medium transition-colors" href="https://github.com/quangdang46/openproxy#readme" target="_blank" rel="noopener noreferrer">Docs</a>
           <a className="text-gray-300 hover:text-white text-sm font-medium transition-colors flex items-center gap-1" href="https://github.com/quangdang46/openproxy" target="_blank" rel="noopener noreferrer">
-            GitHub <span className="material-symbols-outlined text-[14px]">open_in_new</span>
+            GitHub <span aria-hidden="true" className="material-symbols-outlined text-[14px]">open_in_new</span>
           </a>
         </div>
 
@@ -47,7 +47,7 @@ export default function Navigation() {
             className="md:hidden text-white"
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
           >
-            <span className="material-symbols-outlined">{mobileMenuOpen ? "close" : "menu"}</span>
+            <span aria-hidden="true" className="material-symbols-outlined">{mobileMenuOpen ? "close" : "menu"}</span>
           </button>
         </div>
       </div>

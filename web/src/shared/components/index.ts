@@ -13,7 +13,9 @@ export { default as SmartPolicyModal } from "./SmartPolicyModal";
 export { ComboFormModal } from "./ComboFormModal";
 export { default as CapacityBadges } from "./CapacityBadges";
 export { default as ManualConfigModal } from "./ManualConfigModal";
-export { default as UsageStats } from "./UsageStats";
+// UsageStats is intentionally not re-exported here: it pulls the xyflow
+// topology (and its CSS) into every page that imports this barrel.
+// Import it directly from "@/shared/components/UsageStats".
 export { default as LanguageSwitcher } from "./LanguageSwitcher";
 export { default as RequestLogger } from "./RequestLogger";
 export { default as KiroOAuthWrapper } from "./KiroOAuthWrapper";

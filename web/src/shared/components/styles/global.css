@@ -1,5 +1,15 @@
-/* Local Material Symbols (no Google Fonts) — vendored via `material-symbols` */
-@import url('material-symbols/outlined.css');
+/* Local Material Symbols (no Google Fonts). Subset + axis-pinned from the
+   `material-symbols` package by scripts/subset-material-symbols.py:
+   3.96 MB full variable font -> 46.7 KB covering the icons referenced in
+   src at wght 400 / GRAD 0 / opsz 24, FILL 0-1. Re-run that script after
+   adding an icon name that is not already in the subset. */
+@font-face {
+  font-family: 'Material Symbols Outlined';
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+  src: url('./material-symbols-outlined.subset.woff2') format('woff2');
+}
 /*
  * Claude.com warm-editorial type system — NO remote font loading.
  * The stacks below name Instrument Serif / Inter / JetBrains Mono first so a
@@ -96,10 +106,10 @@
   --color-body-strong: #252523;
   --color-body: #3D3D3A;
   --color-slate: #3D3D3A;
-  --color-steel: #6C6A64;
-  --color-stone: #6C6A64;
-  --color-muted: #6C6A64;
-  --color-muted-soft: #75726A; /* 4.56:1 on canvas (was #8E8B82, 3.23:1) */
+  --color-steel: #64625B; /* 4.66:1 on cream-strong (was #6C6A64, 4.13:1) */
+  --color-stone: #64625B;
+  --color-muted: #64625B;
+  --color-muted-soft: #6A675F; /* 4.67:1 on surface-card, 5.36:1 on canvas (was #75726A, 3.98/4.56:1) */
   --color-on-primary: #FFFFFF;
   --color-on-dark: #FAF9F5;
   --color-on-dark-soft: #A09D96;
@@ -119,8 +129,8 @@
      Status — warm semantic colors
      ------------------------------------------------------------ */
   --color-success-bg: #E9F2EA;
-  --color-success-text: #2F7A4A;
-  --color-danger: #C64545;
+  --color-success-text: #2B7144; /* 4.52:1 on cream-strong, 5.17:1 on success-bg (was #2F7A4A, 4.0/4.58:1) */
+  --color-danger: #B93E3E; /* 4.55:1 on surface-card, white-on 5.5:1 (was #C64545, 4.01/4.84:1) */
   --color-success: #5DB872;
   --color-warning: #D4A017;
   --color-info: var(--color-brand-blue);
@@ -250,7 +260,7 @@
   --color-steel: #A09D96;
   --color-stone: #A09D96;
   --color-muted: #A09D96;
-  --color-muted-soft: #8E8B82; /* 5.26:1 on dark canvas (was #807D77, 4.37:1) */
+  --color-muted-soft: #97948B; /* 4.65:1 on dark cream-strong, 5.91:1 on dark canvas (was #8E8B82, 4.14/5.26:1) */
   --color-on-primary: #FFFFFF;
   --color-on-dark: #FAF9F5;
   --color-on-dark-soft: #A09D96;
@@ -463,7 +473,7 @@ code, pre, kbd, samp {
 /* Visible keyboard focus everywhere. Many icon buttons/links relied on the
    browser default, which Tailwind preflight + outline-none utilities could
    erase; :focus-visible keeps mouse interaction unchanged. */
-:where(a, button, [role="button"], [role="switch"], [tabindex]):focus-visible {
+:where(a, button, input, select, textarea, [role="button"], [role="switch"], [role="menuitem"], [tabindex]):focus-visible {
   outline: 2px solid var(--color-brand-coral);
   outline-offset: 2px;
 }

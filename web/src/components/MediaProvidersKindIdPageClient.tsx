@@ -124,7 +124,7 @@ function MediaProviderDetailPage({ kind, id }: { kind: string; id: string }) {
           href={`/dashboard/media-providers/${kind}`}
           className="inline-flex items-center gap-1 text-sm text-text-muted hover:text-brand-coral transition-colors mb-4"
         >
-          <span className="material-symbols-outlined text-lg">arrow_back</span>
+          <span aria-hidden="true" className="material-symbols-outlined text-lg">arrow_back</span>
           {kindConfig.label}
         </a>
 
@@ -150,7 +150,7 @@ function MediaProviderDetailPage({ kind, id }: { kind: string; id: string }) {
                   rel="noopener noreferrer"
                   className="text-xs text-brand-coral hover:underline inline-flex items-center gap-1"
                 >
-                  <span className="material-symbols-outlined text-sm">open_in_new</span>
+                  <span aria-hidden="true" className="material-symbols-outlined text-sm">open_in_new</span>
                   Get API Key
                 </a>
               )}
@@ -179,14 +179,14 @@ function MediaProviderDetailPage({ kind, id }: { kind: string; id: string }) {
 
       {!isCustom && (provider as any)?.kindNotice?.[kind] && (
         <div className="flex items-start gap-3 px-4 py-3 rounded-mini-lg bg-amber-500/10 border border-amber-500/30 text-amber-700 dark:text-amber-400">
-          <span className="material-symbols-outlined text-[20px] mt-0.5">warning</span>
+          <span aria-hidden="true" className="material-symbols-outlined text-[20px] mt-0.5">warning</span>
           <p className="text-sm">{(provider as any).kindNotice[kind]}</p>
         </div>
       )}
 
       {!isCustom && (provider as any)?.notice?.text && !(provider as any)?.deprecated && (
         <div className="flex flex-col gap-2 rounded-mini-lg border border-blue-500/30 bg-blue-500/10 px-3 py-2 sm:flex-row sm:items-center">
-          <span className="material-symbols-outlined text-[16px] text-blue-500 shrink-0">info</span>
+          <span aria-hidden="true" className="material-symbols-outlined text-[16px] text-blue-500 shrink-0">info</span>
           <p className="min-w-0 flex-1 text-xs leading-relaxed text-blue-600 dark:text-blue-400">{(provider as any).notice.text}</p>
           {(provider as any).notice.apiKeyUrl && (
             <a

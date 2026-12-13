@@ -18,7 +18,7 @@ function CopyButton({ value, label = "Copy link" }: { value: string; label?: str
       className="px-2 py-1 rounded-lg bg-surface-soft text-ink text-[11px] font-medium hover:bg-surface-card transition-colors cursor-pointer shrink-0 inline-flex items-center gap-1"
       title={value}
     >
-      <span className="material-symbols-outlined text-[12px]">
+      <span aria-hidden="true" className="material-symbols-outlined text-[12px]">
         {copied ? "check" : "content_copy"}
       </span>
       {copied ? "Copied!" : label}
@@ -43,7 +43,7 @@ function SkillRow({ skill }: { skill: Skill }) {
             : "bg-brand-coral/10 text-brand-coral"
         }`}
       >
-        <span className="material-symbols-outlined text-[18px]">{skill.icon}</span>
+        <span aria-hidden="true" className="material-symbols-outlined text-[18px]">{skill.icon}</span>
       </div>
 
       <div className="min-w-0 flex-1">
@@ -66,7 +66,7 @@ function SkillRow({ skill }: { skill: Skill }) {
           className="text-[11px] text-body hover:text-brand-coral mt-1 inline-flex items-center gap-1 break-all"
         >
           {url}
-          <span className="material-symbols-outlined text-[12px]">open_in_new</span>
+          <span aria-hidden="true" className="material-symbols-outlined text-[12px]">open_in_new</span>
         </a>
       </div>
 
@@ -105,7 +105,7 @@ export default function SkillsPageClient() {
             rel="noreferrer"
             className="text-sm text-brand-coral hover:underline inline-flex items-center gap-1"
           >
-            <span className="material-symbols-outlined text-[16px]">open_in_new</span>
+            <span aria-hidden="true" className="material-symbols-outlined text-[16px]">open_in_new</span>
             View on GitHub
           </a>
         </div>

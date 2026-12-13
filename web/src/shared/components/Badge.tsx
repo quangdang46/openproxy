@@ -92,7 +92,7 @@ export default function Badge({
           )}
         />
       )}
-      {icon && <span className="material-symbols-outlined text-[14px]">{icon}</span>}
+      {icon && <span aria-hidden="true" className="material-symbols-outlined text-[14px]">{icon}</span>}
       {children}
     </span>
   );

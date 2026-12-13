@@ -139,11 +139,11 @@ export default function CustomHeadersCard({ providerId }: { providerId: string }
         className="flex w-full items-center justify-between text-left"
       >
         <div className="flex items-center gap-2">
-          <span className="material-symbols-outlined text-primary text-[20px]">tune</span>
+          <span aria-hidden="true" className="material-symbols-outlined text-primary text-[20px]">tune</span>
           <span className="text-sm font-semibold">Custom Headers</span>
           {hasOverride && <Badge variant="success" size="sm">Active</Badge>}
         </div>
-        <span className="material-symbols-outlined text-text-muted">
+        <span aria-hidden="true" className="material-symbols-outlined text-text-muted">
           {expanded ? "expand_less" : "expand_more"}
         </span>
       </button>
@@ -181,7 +181,7 @@ export default function CustomHeadersCard({ providerId }: { providerId: string }
                     className="text-text-muted hover:text-danger"
                     title="Remove row"
                   >
-                    <span className="material-symbols-outlined text-sm">close</span>
+                    <span aria-hidden="true" className="material-symbols-outlined text-sm">close</span>
                   </button>
                 </div>
               );

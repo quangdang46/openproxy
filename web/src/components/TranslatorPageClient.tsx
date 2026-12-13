@@ -270,7 +270,7 @@ export default function TranslatorPageClient() {
         {meta && (
           <div className="flex items-center gap-2 flex-wrap justify-end">
             <MetaBadge label="src" value={meta.sourceFormat} color="blue" />
-            <span className="material-symbols-outlined text-body text-[14px]">arrow_forward</span>
+            <span aria-hidden="true" className="material-symbols-outlined text-body text-[14px]">arrow_forward</span>
             <MetaBadge label="dst" value={meta.targetFormat} color="orange" />
             <MetaBadge label="provider" value={meta.provider} color="green" />
             <MetaBadge label="model" value={meta.model} color="purple" />
@@ -292,7 +292,7 @@ export default function TranslatorPageClient() {
                   onClick={() => toggle(step.id)}
                   className="flex items-center gap-2 flex-1 text-left group"
                 >
-                  <span className="material-symbols-outlined text-[20px] text-body group-hover:text-ink transition-colors">
+                  <span aria-hidden="true" className="material-symbols-outlined text-[20px] text-body group-hover:text-ink transition-colors">
                     {isExpanded ? "expand_more" : "chevron_right"}
                   </span>
                   <span className="text-xs font-mono text-body/60 w-4">{step.id}</span>
@@ -310,6 +310,7 @@ export default function TranslatorPageClient() {
                       size="sm"
                       variant="ghost"
                       icon="folder_open"
+                      aria-label="Load from file"
                       loading={loading[`load-${step.id}`]}
                       onClick={() => handleLoad(step.id)}
                     />
@@ -345,6 +346,7 @@ export default function TranslatorPageClient() {
                       size="sm"
                       variant="outline"
                       icon="folder_open"
+                      aria-label="Load from file"
                       loading={loading[`load-${step.id}`]}
                       onClick={() => handleLoad(step.id)}
                     >

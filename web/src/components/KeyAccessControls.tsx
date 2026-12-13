@@ -103,7 +103,7 @@ export default function KeyAccessControls({
                 title={`Remove ${entry}`}
                 aria-label={`Remove ${entry}`}
               >
-                <span
+                <span aria-hidden="true"
                   className="material-symbols-outlined leading-none"
                   style={{ fontSize: "12px" }}
                 >
@@ -116,7 +116,7 @@ export default function KeyAccessControls({
             onClick={openPicker}
             className="flex items-center gap-0.5 rounded-xl border border-dashed border-black/10 px-2 py-0.5 text-xs font-medium text-primary hover:border-primary/50 dark:border-white/10"
           >
-            <span
+            <span aria-hidden="true"
               className="material-symbols-outlined leading-none"
               style={{ fontSize: "14px" }}
             >

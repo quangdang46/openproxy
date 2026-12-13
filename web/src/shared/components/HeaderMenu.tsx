@@ -1,8 +1,10 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, lazy, Suspense } from "react";
 import { useTheme } from "@/shared/hooks/useTheme";
-import ChangelogModal from "./ChangelogModal";
+// Lazy: ChangelogModal pulls in `marked`, which otherwise ships in the
+// shared bundle of every dashboard page for a rarely-opened dialog.
+const ChangelogModal = lazy(() => import("./ChangelogModal"));
 import { ConfirmModal } from "./Modal";
 import React from "react";
 
@@ -17,6 +19,8 @@ interface MenuItemProps {
 function MenuItem({ icon, label, onClick, trailing, danger }: MenuItemProps) {
   return (
     <button
+      type="button"
+      role="menuitem"
       onClick={onClick}
       className={`flex items-center gap-3 w-full px-4 py-2.5 text-sm transition-colors ${
         danger
@@ -24,7 +28,7 @@ function MenuItem({ icon, label, onClick, trailing, danger }: MenuItemProps) {
           : "text-text-main hover:bg-black/5 dark:hover:bg-white/5"
       }`}
     >
-      <span className={`material-symbols-outlined text-[20px] ${danger ? "" : "text-text-muted"}`}>
+      <span aria-hidden="true" className={`material-symbols-outlined text-[20px] ${danger ? "" : "text-text-muted"}`}>
         {icon}
       </span>
       <span className="flex-1 text-left">{label}</span>
@@ -44,6 +48,7 @@ export default function HeaderMenu({ onLogout }: HeaderMenuProps) {
   const [isShuttingDown, setIsShuttingDown] = useState(false);
   const { toggleTheme, isDark } = useTheme();
   const menuRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
 
   const handleShutdown = async () => {
     setIsShuttingDown(true);
@@ -57,15 +62,38 @@ export default function HeaderMenu({ onLogout }: HeaderMenuProps) {
   };
 
   useEffect(() => {
+    if (!isOpen) return;
     const handleClickOutside = (e: MouseEvent) => {
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
         setIsOpen(false);
       }
     };
-    if (isOpen) {
-      document.addEventListener("mousedown", handleClickOutside);
-      return () => document.removeEventListener("mousedown", handleClickOutside);
-    }
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setIsOpen(false);
+        triggerRef.current?.focus();
+        return;
+      }
+      if (e.key !== "ArrowDown" && e.key !== "ArrowUp" && e.key !== "Home" && e.key !== "End") return;
+      const items = Array.from(
+        menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [],
+      );
+      if (items.length === 0) return;
+      e.preventDefault();
+      const idx = items.indexOf(document.activeElement as HTMLElement);
+      const next =
+        e.key === "Home" ? 0
+        : e.key === "End" ? items.length - 1
+        : e.key === "ArrowDown" ? (idx + 1) % items.length
+        : (idx - 1 + items.length) % items.length;
+      items[next].focus();
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
   }, [isOpen]);
 
   const close = () => setIsOpen(false);
@@ -74,15 +102,20 @@ export default function HeaderMenu({ onLogout }: HeaderMenuProps) {
     <>
       <div className="relative" ref={menuRef}>
         <button
+          ref={triggerRef}
+          type="button"
           onClick={() => setIsOpen((v) => !v)}
           className="flex items-center justify-center p-2 rounded-lg text-text-muted hover:text-text-main hover:bg-black/5 dark:hover:bg-white/5 transition-all"
           title="Menu"
+          aria-label="Menu"
+          aria-haspopup="menu"
+          aria-expanded={isOpen}
         >
-          <span className="material-symbols-outlined">grid_view</span>
+          <span aria-hidden="true" className="material-symbols-outlined">grid_view</span>
         </button>
 
         {isOpen && (
-          <div className="absolute right-0 top-full mt-2 w-60 bg-surface border border-black/10 dark:border-white/10 rounded-xl shadow-2xl z-50 animate-in fade-in zoom-in-95 duration-150 overflow-hidden py-1">
+          <div role="menu" aria-label="Menu" className="absolute right-0 top-full mt-2 w-60 bg-surface border border-black/10 dark:border-white/10 rounded-xl shadow-2xl z-50 animate-in fade-in zoom-in-95 duration-150 overflow-hidden py-1">
             <MenuItem
               icon="history"
               label="Change Log"
@@ -109,7 +142,11 @@ export default function HeaderMenu({ onLogout }: HeaderMenuProps) {
         )}
       </div>
 
-      <ChangelogModal isOpen={changelogOpen} onClose={() => setChangelogOpen(false)} />
+      {changelogOpen && (
+        <Suspense fallback={null}>
+          <ChangelogModal isOpen={changelogOpen} onClose={() => setChangelogOpen(false)} />
+        </Suspense>
+      )}
       <ConfirmModal
         isOpen={shutdownOpen}
         onClose={() => setShutdownOpen(false)}

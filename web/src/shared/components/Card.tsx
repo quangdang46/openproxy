@@ -151,7 +151,7 @@ export default function Card({
           <div className="flex items-center gap-3">
             {icon && (
               <div className={cn("p-2 rounded-mini-md", toneIconBg[tone])}>
-                <span className="material-symbols-outlined text-[20px]">{icon}</span>
+                <span aria-hidden="true" className="material-symbols-outlined text-[20px]">{icon}</span>
               </div>
             )}
             <div>

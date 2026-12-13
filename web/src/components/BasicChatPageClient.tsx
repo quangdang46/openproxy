@@ -858,7 +858,7 @@ export default function BasicChatPageClient() {
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
                   <span className="text-sm font-semibold text-white">{modelLabel}</span>
-                  <span className="material-symbols-outlined text-[18px] text-white/70">expand_more</span>
+                  <span aria-hidden="true" className="material-symbols-outlined text-[18px] text-white/70">expand_more</span>
                 </div>
                 <p className="truncate text-xs text-white/55">{modelSubLabel}</p>
               </div>
@@ -892,7 +892,7 @@ export default function BasicChatPageClient() {
                                   <p className="truncate text-sm font-medium text-white">{model.name}</p>
                                   <p className="truncate text-[11px] text-white/45">{model.requestModel}</p>
                                 </div>
-                                {isActive ? <span className="material-symbols-outlined text-[18px] text-blue-300">check_circle</span> : null}
+                                {isActive ? <span aria-hidden="true" className="material-symbols-outlined text-[18px] text-blue-300">check_circle</span> : null}
                               </div>
                             </button>
                           );
@@ -956,7 +956,7 @@ export default function BasicChatPageClient() {
         {loadError ? (
           <div className="mt-4 rounded-[18px] border border-rose-500/20 bg-rose-500/10 px-4 py-3 text-rose-100">
             <div className="flex items-start gap-3">
-              <span className="material-symbols-outlined text-[20px]">error</span>
+              <span aria-hidden="true" className="material-symbols-outlined text-[20px]">error</span>
               <p className="text-sm leading-6">{loadError}</p>
             </div>
           </div>
@@ -965,7 +965,7 @@ export default function BasicChatPageClient() {
         {storageError ? (
           <div className="mt-4 rounded-[18px] border border-amber-500/20 bg-amber-500/10 px-4 py-3 text-amber-100">
             <div className="flex items-start gap-3">
-              <span className="material-symbols-outlined text-[20px]">warning</span>
+              <span aria-hidden="true" className="material-symbols-outlined text-[20px]">warning</span>
               <p className="text-sm leading-6">{storageError}</p>
             </div>
           </div>
@@ -977,7 +977,7 @@ export default function BasicChatPageClient() {
               <div className="flex min-h-[50vh] items-center justify-center px-4 text-center">
                 <div className="max-w-xl space-y-4">
                   <div className="mx-auto flex size-16 items-center justify-center rounded-[20px] border border-white/10 bg-white/5 text-white/80">
-                    <span className="material-symbols-outlined text-[30px]">chat</span>
+                    <span aria-hidden="true" className="material-symbols-outlined text-[30px]">chat</span>
                   </div>
                   <div className="space-y-2">
                     <h2 className="text-2xl font-semibold text-white">Start a conversation</h2>
@@ -1031,7 +1031,7 @@ export default function BasicChatPageClient() {
                   <div key={attachment.id} className="flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-2">
                     <span className="text-xs text-white/80 max-w-[12rem] truncate">{attachment.name}</span>
                     <button type="button" onClick={() => removeAttachment(attachment.id)} className="text-white/55 hover:text-white" aria-label="Remove attachment">
-                      <span className="material-symbols-outlined text-[18px]">close</span>
+                      <span aria-hidden="true" className="material-symbols-outlined text-[18px]">close</span>
                     </button>
                   </div>
                 ))}
@@ -1046,26 +1046,26 @@ export default function BasicChatPageClient() {
                   onKeyDown={handleKeyDown}
                   placeholder="Message AI"
                   rows={1}
-                  className="w-full resize-none bg-transparent px-2 text-[15px] leading-6 text-white outline-none placeholder:text-white/40 custom-scrollbar max-h-[25vh] overflow-y-auto"
+                  className="w-full resize-none bg-transparent px-2 text-[15px] leading-6 text-white outline-none placeholder:text-white/55 custom-scrollbar max-h-[25vh] overflow-y-auto"
                 />
 
                 <div className="mt-2 flex items-center justify-between gap-3">
                   <div className="flex items-center gap-2">
                     <button aria-label="Attach image" type="button" onClick={() => fileInputRef.current?.click()} disabled={!activeModel || loadingData} className="p-2 text-white/50 hover:text-white transition rounded-full hover:bg-white/5">
-                      <span className="material-symbols-outlined text-[20px]">attach_file</span>
+                      <span aria-hidden="true" className="material-symbols-outlined text-[20px]">attach_file</span>
                     </button>
                     <input ref={fileInputRef} type="file" accept="image/*" multiple className="hidden" onChange={handleAttachFiles} />
-                    <span className="text-xs font-medium text-white/30 truncate max-w-[120px]">{activeModel ? activeModel.name : "No model"}</span>
+                    <span className="text-xs font-medium text-white/55 truncate max-w-[120px]">{activeModel ? activeModel.name : "No model"}</span>
                   </div>
 
                   <div className="flex items-center gap-2">
                     {isSending ? (
                       <button aria-label="Stop generating" type="button" onClick={handleStop} className="p-2 text-white bg-white/10 hover:bg-white/20 transition rounded-full h-8 w-8 flex items-center justify-center">
-                        <span className="material-symbols-outlined text-[16px]">stop</span>
+                        <span aria-hidden="true" className="material-symbols-outlined text-[16px]">stop</span>
                       </button>
                     ) : null}
                     <button aria-label="Send message" onClick={sendMessage} disabled={!canSend} className={`h-8 w-8 rounded-full flex items-center justify-center transition ${canSend ? 'bg-white text-black hover:opacity-90' : 'bg-white/10 text-white/30 cursor-not-allowed'}`}>
-                      <span className="material-symbols-outlined text-[16px]">arrow_upward</span>
+                      <span aria-hidden="true" className="material-symbols-outlined text-[16px]">arrow_upward</span>
                     </button>
                   </div>
                 </div>

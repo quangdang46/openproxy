@@ -254,7 +254,7 @@ export default function Header({ onMenuClick, showMenuButton = true }: HeaderPro
             onClick={onMenuClick}
             className="text-ink hover:opacity-70 transition-opacity"
           >
-            <span className="material-symbols-outlined">menu</span>
+            <span aria-hidden="true" className="material-symbols-outlined">menu</span>
           </button>
         )}
       </div>
@@ -269,7 +269,7 @@ export default function Header({ onMenuClick, showMenuButton = true }: HeaderPro
                 className="flex items-center gap-2"
               >
                 {index > 0 && (
-                  <span className="material-symbols-outlined text-text-muted text-base">
+                  <span aria-hidden="true" className="material-symbols-outlined text-text-muted text-base">
                     chevron_right
                   </span>
                 )}
@@ -303,7 +303,7 @@ export default function Header({ onMenuClick, showMenuButton = true }: HeaderPro
           <div>
             <div className="flex items-center gap-2">
               {icon && (
-                <span className="material-symbols-outlined text-brand-coral text-xl lg:text-2xl">
+                <span aria-hidden="true" className="material-symbols-outlined text-brand-coral text-xl lg:text-2xl">
                   {icon}
                 </span>
               )}
@@ -327,7 +327,7 @@ export default function Header({ onMenuClick, showMenuButton = true }: HeaderPro
             className="hidden sm:flex items-center max-w-[220px] px-3 py-1.5 rounded-full border border-border bg-surface/70 text-xs text-text-muted truncate"
             title={displayName}
           >
-            <span className="material-symbols-outlined text-primary mr-1.5 text-[16px]">
+            <span aria-hidden="true" className="material-symbols-outlined text-primary mr-1.5 text-[16px]">
               person
             </span>
             <span className="truncate">{displayName}</span>
@@ -358,7 +358,7 @@ function HeaderSearchInput() {
   if (!visible) return null;
   return (
     <div className="relative hidden sm:flex items-center mr-1">
-      <span className="material-symbols-outlined absolute left-2 top-1/2 -translate-y-1/2 text-text-muted text-[16px] pointer-events-none">
+      <span aria-hidden="true" className="material-symbols-outlined absolute left-2 top-1/2 -translate-y-1/2 text-text-muted text-[16px] pointer-events-none">
         search
       </span>
       <input
@@ -375,7 +375,7 @@ function HeaderSearchInput() {
           className="absolute right-1 top-1/2 -translate-y-1/2 text-text-muted hover:text-ink"
           aria-label="Clear search"
         >
-          <span className="material-symbols-outlined text-[16px]">close</span>
+          <span aria-hidden="true" className="material-symbols-outlined text-[16px]">close</span>
         </button>
       )}
     </div>

@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect } from "react";
+import { useId } from "react";
+import { useDialogFocus } from "@/shared/hooks/useDialogFocus";
 import { createPortal } from "react-dom";
 
 const FEATURES = [
@@ -23,13 +24,8 @@ interface NineRemotePromoModalProps {
 }
 
 export default function NineRemotePromoModal({ isOpen, onClose }: NineRemotePromoModalProps) {
-  useEffect(() => {
-    if (!isOpen) return;
-    document.body.style.overflow = "hidden";
-    const onEsc = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
-    document.addEventListener("keydown", onEsc);
-    return () => { document.body.style.overflow = ""; document.removeEventListener("keydown", onEsc); };
-  }, [isOpen, onClose]);
+  const panelRef = useDialogFocus(isOpen, onClose);
+  const titleId = useId();
 
   if (!isOpen) return null;
 
@@ -37,12 +33,12 @@ export default function NineRemotePromoModal({ isOpen, onClose }: NineRemoteProm
     <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-black/50 backdrop-blur-[2px] fade-in" onClick={onClose} />
 
-      <div className="relative w-full max-w-sm rounded-[14px] overflow-hidden shadow-[var(--shadow-elev)] fade-in flex flex-col bg-surface border border-border-subtle">
+      <div ref={panelRef} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} className="relative w-full max-w-sm rounded-[14px] overflow-hidden shadow-[var(--shadow-elev)] fade-in flex flex-col bg-surface border border-border-subtle">
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-3 border-b border-border-subtle">
           <div className="flex items-center gap-3">
             <div className="w-7 h-7 rounded-[8px] flex items-center justify-center bg-primary">
-              <span className="material-symbols-outlined text-white text-base">terminal</span>
+              <span aria-hidden="true" className="material-symbols-outlined text-white text-base">terminal</span>
             </div>
             <span className="text-xs font-bold uppercase tracking-wider text-primary font-mono">9Remote</span>
           </div>
@@ -50,7 +46,7 @@ export default function NineRemotePromoModal({ isOpen, onClose }: NineRemoteProm
             onClick={onClose}
             className="p-1.5 rounded-[10px] text-text-muted hover:bg-surface-2 hover:text-text-main transition-colors"
           >
-            <span className="material-symbols-outlined text-base">close</span>
+            <span aria-hidden="true" className="material-symbols-outlined text-base">close</span>
           </button>
         </div>
 
@@ -59,9 +55,9 @@ export default function NineRemotePromoModal({ isOpen, onClose }: NineRemoteProm
           {/* Hero */}
           <div className="flex flex-col items-center gap-2 text-center mt-2">
             <div className="w-14 h-14 rounded-[14px] flex items-center justify-center mb-1 bg-primary shadow-[var(--shadow-warm)]">
-              <span className="material-symbols-outlined text-white text-[30px]">terminal</span>
+              <span aria-hidden="true" className="material-symbols-outlined text-white text-[30px]">terminal</span>
             </div>
-            <h1 className="text-lg font-bold text-text-main tracking-tight">9Remote</h1>
+            <h1 id={titleId} className="text-lg font-bold text-text-main tracking-tight">9Remote</h1>
             <p className="text-xs text-text-muted leading-5 max-w-[220px]">
               Access your terminal, desktop &amp; files from anywhere
             </p>
@@ -71,7 +67,7 @@ export default function NineRemotePromoModal({ isOpen, onClose }: NineRemoteProm
           <div className="flex gap-2 w-full">
             {FEATURES.map(({ icon, label, desc }) => (
               <div key={label} className="flex-1 flex flex-col items-center gap-1.5 py-4 px-1 rounded-[10px] border border-border-subtle bg-surface-2">
-                <span className="material-symbols-outlined text-primary text-[22px]">{icon}</span>
+                <span aria-hidden="true" className="material-symbols-outlined text-primary text-[22px]">{icon}</span>
                 <p className="text-xs font-semibold text-text-main">{label}</p>
                 <p className="text-[10px] text-text-muted text-center leading-4">{desc}</p>
               </div>
@@ -82,7 +78,7 @@ export default function NineRemotePromoModal({ isOpen, onClose }: NineRemoteProm
           <div className="flex flex-col gap-3 w-full">
             {BULLETS.map(({ icon, text }) => (
               <div key={icon} className="flex items-center gap-2.5">
-                <span className="material-symbols-outlined flex-shrink-0 text-primary text-[16px]">{icon}</span>
+                <span aria-hidden="true" className="material-symbols-outlined flex-shrink-0 text-primary text-[16px]">{icon}</span>
                 <span className="text-xs text-text-muted">{text}</span>
               </div>
             ))}
@@ -93,7 +89,7 @@ export default function NineRemotePromoModal({ isOpen, onClose }: NineRemoteProm
             onClick={() => window.open(NINE_REMOTE_URL, "_blank")}
             className="w-full py-3 flex items-center justify-center gap-2 text-sm font-semibold text-white rounded-[10px] bg-primary hover:bg-primary-hover shadow-[var(--shadow-warm)] active:scale-[0.98] transition-all"
           >
-            <span className="material-symbols-outlined text-base">open_in_new</span>
+            <span aria-hidden="true" className="material-symbols-outlined text-base">open_in_new</span>
             Get 9Remote
           </button>
         </div>

@@ -180,7 +180,7 @@ export default function BaseUrlSelect({
         </select>
         {isSaved && (
           <button aria-label="Delete" type="button" onClick={handleDeleteSaved} className="p-1 text-text-muted hover:text-red-500 rounded transition-colors shrink-0" title="Delete saved endpoint">
-            <span className="material-symbols-outlined text-[14px]">delete</span>
+            <span aria-hidden="true" className="material-symbols-outlined text-[14px]">delete</span>
           </button>
         )}
       </div>

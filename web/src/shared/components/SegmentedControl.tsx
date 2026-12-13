@@ -54,6 +54,8 @@ export default function SegmentedControl({
           return (
             <button
               key={option.value}
+              type="button"
+              aria-pressed={active}
               onClick={() => onChange(option.value)}
               className={cn(
                 "shrink-0 px-4 py-2.5 type-body-sm-medium relative transition-colors",
@@ -64,7 +66,7 @@ export default function SegmentedControl({
               )}
             >
               {option.icon && (
-                <span className="material-symbols-outlined text-[16px] mr-1.5 align-middle">
+                <span aria-hidden="true" className="material-symbols-outlined text-[16px] mr-1.5 align-middle">
                   {option.icon}
                 </span>
               )}
@@ -84,6 +86,8 @@ export default function SegmentedControl({
           return (
             <button
               key={option.value}
+              type="button"
+              aria-pressed={active}
               onClick={() => onChange(option.value)}
               className={cn(
                 "shrink-0 px-4 rounded-full font-semibold transition-colors leading-none",
@@ -98,7 +102,7 @@ export default function SegmentedControl({
               )}
             >
               {option.icon && (
-                <span className="material-symbols-outlined text-[16px] mr-1.5 align-middle">
+                <span aria-hidden="true" className="material-symbols-outlined text-[16px] mr-1.5 align-middle">
                   {option.icon}
                 </span>
               )}
@@ -124,6 +128,8 @@ export default function SegmentedControl({
         return (
           <button
             key={option.value}
+            type="button"
+            aria-pressed={active}
             onClick={() => onChange(option.value)}
             className={cn(
               "shrink-0 px-4 rounded-[8px] font-medium transition-all",
@@ -134,7 +140,7 @@ export default function SegmentedControl({
             )}
           >
             {option.icon && (
-              <span className="material-symbols-outlined text-[16px] mr-1.5 align-middle">
+              <span aria-hidden="true" className="material-symbols-outlined text-[16px] mr-1.5 align-middle">
                 {option.icon}
               </span>
             )}

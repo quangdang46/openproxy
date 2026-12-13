@@ -155,7 +155,7 @@ export default function AutoPingScheduleModal({
                     : "text-text-muted hover:text-text-main",
                 )}
               >
-                <span className="material-symbols-outlined text-[15px] leading-none">
+                <span aria-hidden="true" className="material-symbols-outlined text-[15px] leading-none">
                   {option.icon}
                 </span>
                 <span>{option.label}</span>

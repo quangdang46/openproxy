@@ -9,7 +9,7 @@ export default function Footer() {
           <div className="col-span-2 lg:col-span-2">
             <div className="flex items-center gap-3 mb-6">
               <div className="size-6 rounded bg-[#f97815] flex items-center justify-center text-white">
-                <span className="material-symbols-outlined text-[16px]">hub</span>
+                <span aria-hidden="true" className="material-symbols-outlined text-[16px]">hub</span>
               </div>
               <h3 className="text-white text-lg font-bold">OpenProxy</h3>
             </div>
@@ -18,7 +18,7 @@ export default function Footer() {
             </p>
             <div className="flex gap-4">
               <a className="text-gray-400 hover:text-white transition-colors" href="https://github.com/quangdang46/openproxy" target="_blank" rel="noopener noreferrer" aria-label="OpenProxy on GitHub">
-                <span className="material-symbols-outlined">code</span>
+                <span aria-hidden="true" className="material-symbols-outlined">code</span>
               </a>
             </div>
           </div>

@@ -82,7 +82,7 @@ export default function UsageChartInner({ period = "7d" }: UsageChartInnerProps)
     return (
       <Card padding="lg">
         <div className="flex items-center justify-center h-64">
-          <span className="material-symbols-outlined animate-spin text-2xl">progress_activity</span>
+          <span aria-hidden="true" className="material-symbols-outlined animate-spin text-2xl">progress_activity</span>
         </div>
       </Card>
     );

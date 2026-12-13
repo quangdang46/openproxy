@@ -1,5 +1,6 @@
 "use client";
 
+import { disclosureKeyDown } from "@/shared/utils/disclosure";
 import { useState, useEffect, useMemo } from "react";
 import type { ChangeEvent } from "react";
 import {
@@ -387,7 +388,7 @@ export default function CoworkToolCard({
     <Card padding="xs" className="overflow-hidden">
       <div
         className="flex items-start justify-between gap-3 hover:cursor-pointer sm:items-center"
-        onClick={onToggle}
+        onClick={onToggle} role="button" tabIndex={0} aria-expanded={isExpanded} onKeyDown={disclosureKeyDown(onToggle)}
       >
         <div className="flex min-w-0 items-center gap-3">
           <div className="size-8 flex items-center justify-center shrink-0">
@@ -407,12 +408,12 @@ export default function CoworkToolCard({
             <div className="flex min-w-0 flex-wrap items-center gap-2">
               <h3 className="font-medium text-sm">{tool.name}</h3>
               {configStatus === "configured" && (
-                <span className="px-1.5 py-0.5 text-[10px] font-medium bg-green-500/10 text-green-600 dark:text-green-400 rounded-full">
+                <span className="px-1.5 py-0.5 text-[10px] font-medium bg-green-500/10 text-green-700 dark:text-green-400 rounded-full">
                   Connected
                 </span>
               )}
               {configStatus === "not_configured" && (
-                <span className="px-1.5 py-0.5 text-[10px] font-medium bg-yellow-500/10 text-yellow-600 dark:text-yellow-400 rounded-full">
+                <span className="px-1.5 py-0.5 text-[10px] font-medium bg-yellow-500/10 text-yellow-700 dark:text-yellow-400 rounded-full">
                   Not configured
                 </span>
               )}
@@ -430,7 +431,7 @@ export default function CoworkToolCard({
             <p className="text-xs text-text-muted truncate">{tool.description}</p>
           </div>
         </div>
-        <span
+        <span aria-hidden="true"
           className={`material-symbols-outlined text-text-muted text-[20px] transition-transform ${isExpanded ? "rotate-180" : ""}`}
         >
           expand_more
@@ -440,7 +441,7 @@ export default function CoworkToolCard({
       {isExpanded && (
         <div className="mt-4 pt-4 border-t border-border flex flex-col gap-4">
           <div className="flex items-start gap-2 p-3 bg-blue-500/10 border border-blue-500/30 rounded-lg text-xs text-blue-700 dark:text-blue-300">
-            <span className="material-symbols-outlined text-[16px] mt-0.5">info</span>
+            <span aria-hidden="true" className="material-symbols-outlined text-[16px] mt-0.5">info</span>
             <span>
               Claude Cowork runs in a sandboxed VM and <b>cannot reach localhost</b>. Use Tunnel,
               Tailscale, or VPS public URL.
@@ -449,7 +450,7 @@ export default function CoworkToolCard({
 
           {checking && (
             <div className="flex items-center gap-2 text-text-muted">
-              <span className="material-symbols-outlined animate-spin">progress_activity</span>
+              <span aria-hidden="true" className="material-symbols-outlined animate-spin">progress_activity</span>
               <span>Checking Claude Cowork...</span>
             </div>
           )}
@@ -457,9 +458,9 @@ export default function CoworkToolCard({
           {!checking && status && !status.installed && (
             <div className="flex flex-col gap-3 p-4 bg-yellow-500/10 border border-yellow-500/30 rounded-lg">
               <div className="flex items-start gap-3">
-                <span className="material-symbols-outlined text-yellow-500">warning</span>
+                <span aria-hidden="true" className="material-symbols-outlined text-yellow-500">warning</span>
                 <div className="flex-1">
-                  <p className="font-medium text-yellow-600 dark:text-yellow-400">
+                  <p className="font-medium text-yellow-700 dark:text-yellow-400">
                     Claude Desktop (Cowork mode) not detected
                   </p>
                   <p className="text-sm text-text-muted">
@@ -475,7 +476,7 @@ export default function CoworkToolCard({
                   onClick={() => setShowManualConfigModal(true)}
                   className="!bg-yellow-500/20 !border-yellow-500/40 !text-yellow-700 dark:!text-yellow-300 hover:!bg-yellow-500/30"
                 >
-                  <span className="material-symbols-outlined text-[18px] mr-1">content_copy</span>
+                  <span aria-hidden="true" className="material-symbols-outlined text-[18px] mr-1">content_copy</span>
                   Manual Config
                 </Button>
               </div>
@@ -490,7 +491,7 @@ export default function CoworkToolCard({
                     <span className="text-xs font-semibold text-text-main sm:text-right sm:text-sm">
                       Current
                     </span>
-                    <span className="material-symbols-outlined hidden text-text-muted text-[14px] sm:inline">
+                    <span aria-hidden="true" className="material-symbols-outlined hidden text-text-muted text-[14px] sm:inline">
                       arrow_forward
                     </span>
                     <span className="min-w-0 truncate rounded bg-surface/40 px-2 py-2 text-xs text-text-muted sm:py-1.5">
@@ -503,7 +504,7 @@ export default function CoworkToolCard({
                   <span className="text-xs font-semibold text-text-main sm:text-right sm:text-sm">
                     Endpoint Mode
                   </span>
-                  <span className="material-symbols-outlined hidden text-text-muted text-[14px] sm:inline">
+                  <span aria-hidden="true" className="material-symbols-outlined hidden text-text-muted text-[14px] sm:inline">
                     arrow_forward
                   </span>
                   <select aria-label="Endpoint mode"
@@ -525,7 +526,7 @@ export default function CoworkToolCard({
                   <span className="text-xs font-semibold text-text-main sm:text-right sm:text-sm">
                     Base URL
                   </span>
-                  <span className="material-symbols-outlined hidden text-text-muted text-[14px] sm:inline">
+                  <span aria-hidden="true" className="material-symbols-outlined hidden text-text-muted text-[14px] sm:inline">
                     arrow_forward
                   </span>
                   <input
@@ -543,7 +544,7 @@ export default function CoworkToolCard({
                   <span className="text-xs font-semibold text-text-main sm:text-right sm:text-sm">
                     API Key
                   </span>
-                  <span className="material-symbols-outlined hidden text-text-muted text-[14px] sm:inline">
+                  <span aria-hidden="true" className="material-symbols-outlined hidden text-text-muted text-[14px] sm:inline">
                     arrow_forward
                   </span>
                   {apiKeys.length > 0 || selectedApiKey ? (
@@ -576,7 +577,7 @@ export default function CoworkToolCard({
                   <span className="w-32 shrink-0 text-sm font-semibold text-text-main text-right pt-1">
                     Models
                   </span>
-                  <span className="material-symbols-outlined text-text-muted text-[14px] mt-1.5">
+                  <span aria-hidden="true" className="material-symbols-outlined text-text-muted text-[14px] mt-1.5">
                     arrow_forward
                   </span>
                   <div className="flex-1 flex flex-col gap-2">
@@ -597,7 +598,7 @@ export default function CoworkToolCard({
                               }
                               className="ml-0.5 hover:text-red-500"
                             >
-                              <span className="material-symbols-outlined text-[12px]">close</span>
+                              <span aria-hidden="true" className="material-symbols-outlined text-[12px]">close</span>
                             </button>
                           </span>
                         ))
@@ -623,7 +624,7 @@ export default function CoworkToolCard({
                   <span className="w-32 shrink-0 text-sm font-semibold text-text-main text-right pt-2">
                     MCP
                   </span>
-                  <span className="material-symbols-outlined text-text-muted text-[14px] mt-2">
+                  <span aria-hidden="true" className="material-symbols-outlined text-text-muted text-[14px] mt-2">
                     arrow_forward
                   </span>
                   <div className="flex-1 flex flex-col gap-1">
@@ -664,7 +665,7 @@ export default function CoworkToolCard({
                             onClick={() => removePlugin(p.name)}
                             className="shrink-0 hover:text-red-500 ml-auto"
                           >
-                            <span className="material-symbols-outlined text-[12px]">close</span>
+                            <span aria-hidden="true" className="material-symbols-outlined text-[12px]">close</span>
                           </button>
                         </div>
                       ))}
@@ -689,7 +690,7 @@ export default function CoworkToolCard({
                           }
                           className="shrink-0 hover:text-red-500 ml-auto"
                         >
-                          <span className="material-symbols-outlined text-[12px]">close</span>
+                          <span aria-hidden="true" className="material-symbols-outlined text-[12px]">close</span>
                         </button>
                       </div>
                     ))}
@@ -734,7 +735,7 @@ export default function CoworkToolCard({
                   <span className="w-32 shrink-0 text-sm font-semibold text-text-main text-right pt-1">
                     Tools
                   </span>
-                  <span className="material-symbols-outlined text-text-muted text-[14px] mt-1.5">
+                  <span aria-hidden="true" className="material-symbols-outlined text-text-muted text-[14px] mt-1.5">
                     arrow_forward
                   </span>
                   <div className="flex-1 flex flex-col gap-1.5">
@@ -819,7 +820,7 @@ export default function CoworkToolCard({
                     <span className="w-32 shrink-0 text-sm font-semibold text-text-main text-right pt-1">
                       Local Plugins
                     </span>
-                    <span className="material-symbols-outlined text-text-muted text-[14px] mt-1.5">
+                    <span aria-hidden="true" className="material-symbols-outlined text-text-muted text-[14px] mt-1.5">
                       arrow_forward
                     </span>
                     <div className="flex-1 flex flex-col gap-2">
@@ -884,7 +885,7 @@ export default function CoworkToolCard({
                       : "bg-red-500/10 text-red-600"
                   }`}
                 >
-                  <span className="material-symbols-outlined text-[14px]">
+                  <span aria-hidden="true" className="material-symbols-outlined text-[14px]">
                     {message.type === "success" ? "check_circle" : "error"}
                   </span>
                   <span>{message.text}</span>
@@ -900,7 +901,7 @@ export default function CoworkToolCard({
                   loading={applying}
                   className="w-full sm:w-auto"
                 >
-                  <span className="material-symbols-outlined text-[14px] mr-1">save</span>Apply
+                  <span aria-hidden="true" className="material-symbols-outlined text-[14px] mr-1">save</span>Apply
                 </Button>
                 <Button
                   variant="outline"
@@ -910,7 +911,7 @@ export default function CoworkToolCard({
                   loading={restoring}
                   className="w-full sm:w-auto"
                 >
-                  <span className="material-symbols-outlined text-[14px] mr-1">restore</span>Reset
+                  <span aria-hidden="true" className="material-symbols-outlined text-[14px] mr-1">restore</span>Reset
                 </Button>
                 <Button
                   variant="ghost"
@@ -918,7 +919,7 @@ export default function CoworkToolCard({
                   onClick={() => setShowManualConfigModal(true)}
                   className="w-full sm:w-auto"
                 >
-                  <span className="material-symbols-outlined text-[14px] mr-1">content_copy</span>
+                  <span aria-hidden="true" className="material-symbols-outlined text-[14px] mr-1">content_copy</span>
                   Manual Config
                 </Button>
               </div>
@@ -972,7 +973,7 @@ export default function CoworkToolCard({
                 onClick={() => setAddMcpOpen(false)}
                 className="text-text-muted hover:text-text-main"
               >
-                <span className="material-symbols-outlined text-[18px]">close</span>
+                <span aria-hidden="true" className="material-symbols-outlined text-[18px]">close</span>
               </button>
             </div>
 

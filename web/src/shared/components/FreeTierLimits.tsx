@@ -66,7 +66,7 @@ export default function FreeTierLimits({ info }: { info: FreeTierInfo }) {
                 key={i}
                 className="flex items-start gap-1.5 text-xs leading-relaxed text-body"
               >
-                <span className="material-symbols-outlined mt-0.5 text-[14px] text-accent-amber shrink-0">
+                <span aria-hidden="true" className="material-symbols-outlined mt-0.5 text-[14px] text-accent-amber shrink-0">
                   warning
                 </span>
                 <span>{c}</span>

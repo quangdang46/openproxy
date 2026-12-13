@@ -431,7 +431,7 @@ export function TtsExampleCard({ providerId }: { providerId: string }) {
                       : "border-hairline text-text-muted hover:text-brand-coral"
                   }`}
                 >
-                  <span className="material-symbols-outlined text-[14px]">wifi_tethering</span>
+                  <span aria-hidden="true" className="material-symbols-outlined text-[14px]">wifi_tethering</span>
                   Tunnel
                 </button>
               )}
@@ -513,7 +513,7 @@ export function TtsExampleCard({ providerId }: { providerId: string }) {
                   onClick={openModal}
                   className="flex w-full items-center justify-center gap-1 text-xs px-2.5 py-1.5 rounded-mini-md border border-hairline text-text-muted hover:text-brand-coral hover:border-brand-coral/40 transition-colors sm:w-auto sm:shrink-0"
                 >
-                  <span className="material-symbols-outlined text-[14px]">language</span>
+                  <span aria-hidden="true" className="material-symbols-outlined text-[14px]">language</span>
                   Select language
                 </button>
               </div>
@@ -581,7 +581,7 @@ export function TtsExampleCard({ providerId }: { providerId: string }) {
                     }}
                     className="absolute right-2 top-1/2 -translate-y-1/2 text-text-muted hover:text-brand-coral transition-colors"
                   >
-                    <span className="material-symbols-outlined text-[14px]">close</span>
+                    <span aria-hidden="true" className="material-symbols-outlined text-[14px]">close</span>
                   </button>
                 )}
               </div>
@@ -626,7 +626,7 @@ export function TtsExampleCard({ providerId }: { providerId: string }) {
                   onClick={() => setInput("")}
                   className="absolute right-2 top-1/2 -translate-y-1/2 text-text-muted hover:text-brand-coral transition-colors"
                 >
-                  <span className="material-symbols-outlined text-[14px]">close</span>
+                  <span aria-hidden="true" className="material-symbols-outlined text-[14px]">close</span>
                 </button>
               )}
             </div>
@@ -649,7 +649,7 @@ export function TtsExampleCard({ providerId }: { providerId: string }) {
                     onClick={() => setStyle("")}
                     className="absolute right-2 top-1/2 -translate-y-1/2 text-text-muted hover:text-brand-coral transition-colors"
                   >
-                    <span className="material-symbols-outlined text-[14px]">close</span>
+                    <span aria-hidden="true" className="material-symbols-outlined text-[14px]">close</span>
                   </button>
                 )}
               </div>
@@ -680,7 +680,7 @@ export function TtsExampleCard({ providerId }: { providerId: string }) {
                   onClick={() => copyCurl(curlSnippet)}
                   className="inline-flex items-center gap-1 text-xs text-text-muted hover:text-brand-coral transition-colors"
                 >
-                  <span className="material-symbols-outlined text-[14px]">
+                  <span aria-hidden="true" className="material-symbols-outlined text-[14px]">
                     {copiedCurl ? "check" : "content_copy"}
                   </span>
                   {copiedCurl ? "Copied" : "Copy"}
@@ -690,7 +690,7 @@ export function TtsExampleCard({ providerId }: { providerId: string }) {
                   disabled={running || !input.trim() || !modelFull}
                   className="flex w-full sm:w-auto items-center justify-center gap-1.5 px-3 py-1 rounded-mini-md bg-brand-coral text-white text-xs font-medium hover:bg-brand-coral/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  <span
+                  <span aria-hidden="true"
                     className="material-symbols-outlined text-[14px]"
                     style={running ? { animation: "spin 1s linear infinite" } : undefined}
                   >
@@ -727,7 +727,7 @@ export function TtsExampleCard({ providerId }: { providerId: string }) {
                   download={`speech.${outputExt}`}
                   className="inline-flex items-center gap-1 text-xs text-text-muted hover:text-brand-coral transition-colors"
                 >
-                  <span className="material-symbols-outlined text-[14px]">download</span>
+                  <span aria-hidden="true" className="material-symbols-outlined text-[14px]">download</span>
                   Download
                 </a>
               </div>
@@ -781,7 +781,7 @@ export function TtsExampleCard({ providerId }: { providerId: string }) {
                 onClick={() => setModalOpen(false)}
                 className="text-text-muted hover:text-brand-coral transition-colors"
               >
-                <span className="material-symbols-outlined text-[20px]">close</span>
+                <span aria-hidden="true" className="material-symbols-outlined text-[20px]">close</span>
               </button>
             </div>
 
@@ -816,7 +816,7 @@ export function TtsExampleCard({ providerId }: { providerId: string }) {
                         <div className="flex items-center gap-2 shrink-0">
                           <span className="text-xs text-text-muted">{voiceCount} voices</span>
                           {selectedLang === c.code && (
-                            <span className="material-symbols-outlined text-[16px] text-brand-coral">
+                            <span aria-hidden="true" className="material-symbols-outlined text-[16px] text-brand-coral">
                               check
                             </span>
                           )}

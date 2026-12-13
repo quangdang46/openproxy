@@ -119,7 +119,7 @@ export default function SimulationModeToggle({ providerId, connectionId, onChang
         </div>
       </div>
       {showBanner && (
-        <p className="text-xs text-yellow-600 dark:text-yellow-400">
+        <p className="text-xs text-yellow-700 dark:text-yellow-400">
           Effective: {mode.effective.toUpperCase()} via {mode.reason}
           {mode.reason === "OPENPROXY_DEV_MOCK" ? " (env)" : ""}
           {mode.reason === "settings-force" ? " (settings)" : ""}

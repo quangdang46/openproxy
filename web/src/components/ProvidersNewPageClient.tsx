@@ -288,7 +288,7 @@ export default function ProvidersNewPageClient() {
           href="/dashboard/providers"
           className="mb-4 inline-flex items-center gap-1 text-sm text-text-muted transition-colors hover:text-primary"
         >
-          <span className="material-symbols-outlined text-lg">arrow_back</span>
+          <span aria-hidden="true" className="material-symbols-outlined text-lg">arrow_back</span>
           Back to Providers
         </a>
         <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">

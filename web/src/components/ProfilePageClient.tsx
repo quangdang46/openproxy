@@ -54,7 +54,7 @@ function StatusAlert({ status }: { status: StatusMessage | null }) {
   if (!status) return null;
   const cls =
     status.type === "success"
-      ? "text-green-600 dark:text-green-400"
+      ? "text-green-700 dark:text-green-400"
       : status.type === "error"
         ? "text-red-500"
         : "text-blue-600 dark:text-blue-400";
@@ -850,7 +850,7 @@ export default function ProfilePageClient() {
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-4">
             <div className="flex items-center gap-3 sm:gap-4">
               <div className="size-10 sm:size-12 rounded-lg bg-green-500/10 text-green-500 flex items-center justify-center shrink-0">
-                <span className="material-symbols-outlined text-xl sm:text-2xl">computer</span>
+                <span aria-hidden="true" className="material-symbols-outlined text-xl sm:text-2xl">computer</span>
               </div>
               <div>
                 <h2 className="text-lg sm:text-xl font-semibold">Appearance</h2>
@@ -871,7 +871,7 @@ export default function ProfilePageClient() {
                       : "text-muted-soft hover:text-ink",
                   )}
                 >
-                  <span className="material-symbols-outlined text-[18px]">
+                  <span aria-hidden="true" className="material-symbols-outlined text-[18px]">
                     {option === "light" ? "light_mode" : option === "dark" ? "dark_mode" : "contrast"}
                   </span>
                   <span className="capitalize text-xs sm:text-sm">{option}</span>
@@ -896,7 +896,7 @@ export default function ProfilePageClient() {
         <Card>
           <div className="flex items-center gap-3 mb-4">
             <div className="size-10 rounded-lg bg-blue-500/10 text-blue-500 flex items-center justify-center shrink-0">
-              <span className="material-symbols-outlined text-[20px]">language</span>
+              <span aria-hidden="true" className="material-symbols-outlined text-[20px]">language</span>
             </div>
             <h3 className="text-base sm:text-lg font-semibold">Language</h3>
           </div>
@@ -914,7 +914,7 @@ export default function ProfilePageClient() {
         <Card>
           <div className="flex items-center gap-3 mb-4">
             <div className="size-10 rounded-lg bg-amber-500/10 text-amber-500 flex items-center justify-center shrink-0">
-              <span className="material-symbols-outlined text-[20px]">shield</span>
+              <span aria-hidden="true" className="material-symbols-outlined text-[20px]">shield</span>
             </div>
             <h3 className="text-base sm:text-lg font-semibold">Security</h3>
           </div>
@@ -996,7 +996,7 @@ export default function ProfilePageClient() {
             className="w-full flex items-center gap-3 text-left"
           >
             <div className="size-10 rounded-lg bg-indigo-500/10 text-indigo-500 flex items-center justify-center shrink-0">
-              <span className="material-symbols-outlined text-[20px]">lock_open</span>
+              <span aria-hidden="true" className="material-symbols-outlined text-[20px]">lock_open</span>
             </div>
             <div className="flex-1 min-w-0">
               <h3 className="text-base sm:text-lg font-semibold">Single Sign-On (SSO)</h3>
@@ -1010,7 +1010,7 @@ export default function ProfilePageClient() {
                     : "Optional SSO via Okta, Entra ID, Keycloak, or OIDC"}
               </p>
             </div>
-            <span className="material-symbols-outlined text-muted-soft shrink-0">
+            <span aria-hidden="true" className="material-symbols-outlined text-muted-soft shrink-0">
               {oidcExpanded ? "expand_less" : "expand_more"}
             </span>
           </button>
@@ -1177,13 +1177,13 @@ export default function ProfilePageClient() {
               <StatusAlert status={oidcStatus} />
 
               {(settings.authMode === "oidc" || settings.authMode === "sso") && (
-                <p className="text-xs sm:text-sm text-amber-600 dark:text-amber-400">
+                <p className="text-xs sm:text-sm text-amber-700 dark:text-amber-400">
                   OIDC login is currently active. Password login is disabled until
                   you switch back.
                 </p>
               )}
               {settings.authMode === "both" && (
-                <p className="text-xs sm:text-sm text-amber-600 dark:text-amber-400">
+                <p className="text-xs sm:text-sm text-amber-700 dark:text-amber-400">
                   Password and{" "}
                   {settings.ssoType === "saml" ? "SAML SSO" : "OIDC"} login are both
                   active.
@@ -1351,13 +1351,13 @@ export default function ProfilePageClient() {
                   <StatusAlert status={samlStatus} />
 
                   {(settings.authMode === "saml" || settings.authMode === "sso") && (
-                    <p className="text-xs sm:text-sm text-amber-600 dark:text-amber-400">
+                    <p className="text-xs sm:text-sm text-amber-700 dark:text-amber-400">
                       SAML SSO login is currently active. Password login is disabled
                       until you switch back.
                     </p>
                   )}
                   {settings.authMode === "both" && (
-                    <p className="text-xs sm:text-sm text-amber-600 dark:text-amber-400">
+                    <p className="text-xs sm:text-sm text-amber-700 dark:text-amber-400">
                       Password and SAML SSO login are both active.
                     </p>
                   )}
@@ -1371,7 +1371,7 @@ export default function ProfilePageClient() {
         <Card>
           <div className="flex items-center gap-3 mb-4">
             <div className="size-10 rounded-lg bg-blue-500/10 text-blue-500 flex items-center justify-center shrink-0">
-              <span className="material-symbols-outlined text-[20px]">route</span>
+              <span aria-hidden="true" className="material-symbols-outlined text-[20px]">route</span>
             </div>
             <h3 className="text-base sm:text-lg font-semibold">Routing Strategy</h3>
           </div>
@@ -1461,7 +1461,7 @@ export default function ProfilePageClient() {
         <Card>
           <div className="flex items-center gap-3 mb-4">
             <div className="size-10 rounded-lg bg-purple-500/10 text-purple-500 flex items-center justify-center shrink-0">
-              <span className="material-symbols-outlined text-[20px]">wifi</span>
+              <span aria-hidden="true" className="material-symbols-outlined text-[20px]">wifi</span>
             </div>
             <h3 className="text-base sm:text-lg font-semibold">Network</h3>
           </div>
@@ -1538,7 +1538,7 @@ export default function ProfilePageClient() {
         <Card className="p-4 sm:p-5">
           <div className="flex items-center gap-3 mb-3">
             <div className="size-9 rounded-lg bg-primary/10 flex items-center justify-center text-primary shrink-0">
-              <span className="material-symbols-outlined text-[20px]">payments</span>
+              <span aria-hidden="true" className="material-symbols-outlined text-[20px]">payments</span>
             </div>
             <h3 className="text-base sm:text-lg font-semibold">Pricing</h3>
           </div>
@@ -1550,7 +1550,7 @@ export default function ProfilePageClient() {
             className="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline"
           >
             Open Pricing Settings
-            <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
+            <span aria-hidden="true" className="material-symbols-outlined text-[16px]">arrow_forward</span>
           </a>
         </Card>
 
@@ -1558,7 +1558,7 @@ export default function ProfilePageClient() {
         <Card>
           <div className="flex items-center gap-3 mb-4">
             <div className="size-10 rounded-lg bg-orange-500/10 text-orange-500 flex items-center justify-center shrink-0">
-              <span className="material-symbols-outlined text-[20px]">monitoring</span>
+              <span aria-hidden="true" className="material-symbols-outlined text-[20px]">monitoring</span>
             </div>
             <h3 className="text-base sm:text-lg font-semibold">Observability</h3>
           </div>
@@ -1577,7 +1577,7 @@ export default function ProfilePageClient() {
         <Card>
           <div className="flex items-center gap-3 mb-4">
             <div className="size-10 rounded-lg bg-teal-500/10 text-teal-500 flex items-center justify-center shrink-0">
-              <span className="material-symbols-outlined text-[20px]">database</span>
+              <span aria-hidden="true" className="material-symbols-outlined text-[20px]">database</span>
             </div>
             <h3 className="text-base sm:text-lg font-semibold">Database</h3>
           </div>

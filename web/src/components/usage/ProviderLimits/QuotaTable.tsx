@@ -65,7 +65,7 @@ function formatResetTimeDisplay(resetTime: string | null | undefined) {
 function getColorClasses(remainingPercentage: number) {
   if (remainingPercentage > 70) {
     return {
-      text: "text-green-600 dark:text-green-400",
+      text: "text-green-700 dark:text-green-400",
       bg: "bg-green-500",
       bgLight: "bg-green-500/10",
       emoji: "🟢"
@@ -74,7 +74,7 @@ function getColorClasses(remainingPercentage: number) {
 
   if (remainingPercentage >= 30) {
     return {
-      text: "text-yellow-600 dark:text-yellow-400",
+      text: "text-yellow-700 dark:text-yellow-400",
       bg: "bg-yellow-500",
       bgLight: "bg-yellow-500/10",
       emoji: "🟡"
@@ -220,7 +220,7 @@ export default function QuotaTable({
                       ? `${quota.used.toLocaleString()} used · Unlimited`
                       : `${quota.used.toLocaleString()} / ${quota.total > 0 ? quota.total.toLocaleString() : "∞"}`}
                   </span>
-                  <span className={`font-medium ${isUnlimited ? "text-green-600 dark:text-green-400" : colors.text} shrink-0`}>
+                  <span className={`font-medium ${isUnlimited ? "text-green-700 dark:text-green-400" : colors.text} shrink-0`}>
                     {isUnlimited ? "Unlimited" : `${quota.remaining}%`}
                   </span>
                 </div>
@@ -264,7 +264,7 @@ export default function QuotaTable({
                   title="Hide this quota row"
                   aria-label={`Hide quota ${quota.name}`}
                 >
-                  <span className="material-symbols-outlined text-[15px]">
+                  <span aria-hidden="true" className="material-symbols-outlined text-[15px]">
                     visibility_off
                   </span>
                 </button>

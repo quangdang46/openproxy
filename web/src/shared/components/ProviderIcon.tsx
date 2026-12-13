@@ -44,7 +44,9 @@ export default function ProviderIcon({
   return (
     <img
       src={src}
-      alt={alt}
+      alt={alt ?? ""}
+      loading="lazy"
+      decoding="async"
       width={size}
       height={size}
       className={className}

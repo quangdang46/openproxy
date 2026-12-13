@@ -264,7 +264,7 @@ export function GenericExampleCard({ providerId, kind }: { providerId: string; k
                   useTunnel ? "border-brand-coral/40 bg-brand-coral/10 text-brand-coral" : "border-hairline text-text-muted hover:text-brand-coral"
                 }`}
               >
-                <span className="material-symbols-outlined text-[14px]">wifi_tethering</span>
+                <span aria-hidden="true" className="material-symbols-outlined text-[14px]">wifi_tethering</span>
                 Tunnel
               </button>
             )}
@@ -312,7 +312,7 @@ export function GenericExampleCard({ providerId, kind }: { providerId: string; k
                 onClick={() => setInput("")}
                 className="absolute right-2 top-1/2 -translate-y-1/2 text-text-muted hover:text-brand-coral transition-colors"
               >
-                <span className="material-symbols-outlined text-[14px]">close</span>
+                <span aria-hidden="true" className="material-symbols-outlined text-[14px]">close</span>
               </button>
             )}
           </div>
@@ -334,7 +334,7 @@ export function GenericExampleCard({ providerId, kind }: { providerId: string; k
                     onClick={() => setRefImage("")}
                     className="absolute right-2 top-1/2 -translate-y-1/2 text-text-muted hover:text-brand-coral transition-colors"
                   >
-                    <span className="material-symbols-outlined text-[14px]">close</span>
+                    <span aria-hidden="true" className="material-symbols-outlined text-[14px]">close</span>
                   </button>
                 )}
               </div>
@@ -367,7 +367,7 @@ export function GenericExampleCard({ providerId, kind }: { providerId: string; k
                     onClick={() => setMaskImage("")}
                     className="absolute right-2 top-1/2 -translate-y-1/2 text-text-muted hover:text-brand-coral transition-colors"
                   >
-                    <span className="material-symbols-outlined text-[14px]">close</span>
+                    <span aria-hidden="true" className="material-symbols-outlined text-[14px]">close</span>
                   </button>
                 )}
               </div>
@@ -440,7 +440,7 @@ export function GenericExampleCard({ providerId, kind }: { providerId: string; k
                 onClick={() => copyCurl(curlSnippet)}
                 className="inline-flex items-center gap-1 text-xs text-text-muted hover:text-brand-coral transition-colors"
               >
-                <span className="material-symbols-outlined text-[14px]">{copiedCurl ? "check" : "content_copy"}</span>
+                <span aria-hidden="true" className="material-symbols-outlined text-[14px]">{copiedCurl ? "check" : "content_copy"}</span>
                 {copiedCurl ? "Copied" : "Copy"}
               </button>
               <button
@@ -448,7 +448,7 @@ export function GenericExampleCard({ providerId, kind }: { providerId: string; k
                 disabled={running || !input.trim() || !modelFull}
                 className="flex w-full sm:w-auto items-center justify-center gap-1.5 px-3 py-1 rounded-mini-md bg-brand-coral text-white text-xs font-medium hover:bg-brand-coral/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                <span className="material-symbols-outlined text-[14px]" style={running ? { animation: "spin 1s linear infinite" } : undefined}>
+                <span aria-hidden="true" className="material-symbols-outlined text-[14px]" style={running ? { animation: "spin 1s linear infinite" } : undefined}>
                   play_arrow
                 </span>
                 {running ? "Running..." : "Run"}
@@ -460,7 +460,7 @@ export function GenericExampleCard({ providerId, kind }: { providerId: string; k
 
         {(running || progress) && useStreaming && (
           <div className="flex flex-col gap-2 px-3 py-2 rounded-mini-md bg-surface-card border border-hairline sm:flex-row sm:items-center sm:gap-3">
-            <span className="material-symbols-outlined text-[16px] text-brand-coral" style={running ? { animation: "spin 1s linear infinite" } : undefined}>
+            <span aria-hidden="true" className="material-symbols-outlined text-[16px] text-brand-coral" style={running ? { animation: "spin 1s linear infinite" } : undefined}>
               {running ? "progress_activity" : "check_circle"}
             </span>
             <span className="text-xs text-text-muted">
@@ -493,7 +493,7 @@ export function GenericExampleCard({ providerId, kind }: { providerId: string; k
                 onClick={() => copyRes(resultJson)}
                 className="inline-flex items-center gap-1 text-xs text-text-muted hover:text-brand-coral transition-colors"
               >
-                <span className="material-symbols-outlined text-[14px]">{copiedRes ? "check" : "content_copy"}</span>
+                <span aria-hidden="true" className="material-symbols-outlined text-[14px]">{copiedRes ? "check" : "content_copy"}</span>
                 {copiedRes ? "Copied" : "Copy"}
               </button>
             )}
@@ -509,7 +509,7 @@ export function GenericExampleCard({ providerId, kind }: { providerId: string; k
                   download="image.png"
                   className="inline-flex items-center gap-1 text-xs text-text-muted hover:text-brand-coral transition-colors"
                 >
-                  <span className="material-symbols-outlined text-[14px]">download</span>
+                  <span aria-hidden="true" className="material-symbols-outlined text-[14px]">download</span>
                   Download
                 </a>
               </div>

@@ -53,7 +53,7 @@ export default function CacheStatsCard() {
   return (
     <Card>
       <h2 className="text-lg font-semibold mb-4 flex items-center gap-2">
-        <span className="material-symbols-outlined text-primary">dns</span>
+        <span aria-hidden="true" className="material-symbols-outlined text-primary">dns</span>
         Response Cache
       </h2>
       {error ? (

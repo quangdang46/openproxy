@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useId } from "react";
+import { useDialogFocus } from "@/shared/hooks/useDialogFocus";
 import { getDefaultPricing } from "@/shared/constants/pricing";
 import { useNotificationStore } from "@/store/notificationStore";
 import { ConfirmModal } from "./Modal";
@@ -17,6 +18,8 @@ export default function PricingModal({ isOpen, onClose, onSave }: PricingModalPr
   const [saving, setSaving] = useState(false);
   const [resetOpen, setResetOpen] = useState(false);
   const notify = useNotificationStore();
+  const panelRef = useDialogFocus(isOpen, onClose);
+  const titleId = useId();
 
   useEffect(() => {
     if (isOpen) {
@@ -111,12 +114,14 @@ export default function PricingModal({ isOpen, onClose, onSave }: PricingModalPr
 
   return (
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-      <div className="bg-bg-base border border-border rounded-lg shadow-xl max-w-6xl w-full max-h-[90vh] overflow-hidden flex flex-col">
+      <div ref={panelRef} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} className="bg-bg-base border border-border rounded-lg shadow-xl max-w-6xl w-full max-h-[90vh] overflow-hidden flex flex-col">
         {/* Header */}
         <div className="p-4 border-b border-border flex items-center justify-between">
-          <h2 className="text-xl font-semibold">Pricing Configuration</h2>
+          <h2 id={titleId} className="text-xl font-semibold">Pricing Configuration</h2>
           <button
+            type="button"
             onClick={onClose}
+            aria-label="Close"
             className="text-text-muted hover:text-text text-2xl leading-none"
           >
             ×
