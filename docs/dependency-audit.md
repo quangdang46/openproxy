@@ -343,3 +343,157 @@ full verify. API changes required:
   `rsa::Pss::<D>::new()`, `rsa::Oaep::<D,M>::new_with_mgf_hash()`,
   `…::new_with_mgf_hash_and_label(l.as_bytes().to_vec())`.
   `Pkcs1v15Sign::new::<D>()` unchanged.
+
+## chrono unmaintained warning (RUSTSEC-2026-0543) — evaluated 2026-12-13, kept for now
+
+Re-audit at `76bd7fb` (`cargo audit --no-fetch`, cached DB, 1641
+advisories, 341 crate dependencies): **0 vulnerabilities, 1 allowed
+warning** — `chrono 0.4.45`, unmaintained, "No fixed upgrade is
+available!". The advisory (`crates/chrono/RUSTSEC-2026-0543.md`,
+2026-09-14) is informational only, `patched = []`, all versions
+affected, and recommends jiff/time. No version bump clears it, so
+clearing the warning means replacing or removing chrono. This round
+evaluated that and deliberately did **not** swap it: every available
+replacement changes observable behavior at existing call sites
+(probe evidence below), and a partial removal from one crate would
+not clear the warning while still taking the behavior risk. The
+migration is planned below as its own change with an owner decision
+on which divergences are acceptable.
+
+### Usage map
+
+Direct dependency only (no transitive consumer; `cargo tree -i
+chrono` shows exactly the four workspace crates). All four declare
+the identical minimal feature set — `default-features = false`,
+features `std`, `alloc`, `clock` (no `serde`, no `oldtime`):
+`crates/auth/Cargo.toml`, `crates/core/Cargo.toml`,
+`crates/gateway/Cargo.toml`, `crates/usage/Cargo.toml`. Lockfile:
+chrono 0.4.45, pulling `iana-time-zone 0.1.65` (via `clock`; also a
+direct dep of usage), `num-traits 0.2.19`, `windows-link 0.2.1`.
+
+Call sites (11 files; grouped by what chrono actually provides):
+
+| Capability | Sites |
+|---|---|
+| Host-local UTC offset at an instant (`from_timestamp_millis` + `with_timezone(&Local).offset().local_minus_utc()`, fallback 0 outside chrono's range) | `auth/src/date_parse.rs` `local_offset_seconds`; `gateway/src/chat_core_file/time.rs` and `gateway/src/sse_quota/time.rs` (same helper, copied); `usage/src/account.rs` (same helper, copied) — all feeding JS `Date.parse` host-local semantics |
+| Host-local wall-clock fields + offset + `%Z` (V8 `Date.prototype.toString`) | `core/src/openai_format.rs` `v8_date_to_string`; `auth/src/oauth/providers.rs` (copy of the same renderer) |
+| `Local::now()` wall time | `core/src/debug_log.rs` (`%H/%M/%S`); `gateway/src/chat_core.rs` (`%H:%M:%S` log line) |
+| UTC now / epoch-ms → RFC 3339 with millis + `Z` | `gateway/src/chat_core.rs` usage-detail `timestamp`; `core/src/xiaomi_key.rs` `expiresAt` from payload `expiresAtMs` (empty string outside chrono's range) |
+| RFC 3339 parse → UTC | `gateway/src/stream_helpers.rs` `$date` marker revival (unparseable → `null`); `core/src/aws_sigv4.rs` `parse_rfc3339` + `$date` signing date (unparseable → epoch / `InvalidDate`) |
+| Public API type | `core/src/aws_sigv4.rs` `SigningTime::Utc(chrono::DateTime<chrono::Utc>)` — chrono is part of core's public surface (workspace-internal only, `publish = false`; sole constructor outside the module is `core/tests/unit.rs`) |
+
+Reachability / risk of keeping it: this is an unmaintained warning,
+not a vulnerability — no known flaw in 0.4.45 is being carried. The
+exposure is that a future chrono flaw would have no upstream fix.
+Inputs reaching chrono are bounded: RFC 3339 strings from provider
+payloads / `$date` markers (fixed-shape parse, no format-string
+surface — all format strings are literals), epoch-ms integers, and
+the host timezone. The feature set is already minimal, which limits
+the compiled surface. Keeping it is safe short-term; it should not
+be kept indefinitely.
+
+### Options evaluated (scratch probe, chrono 0.4.45 vs jiff 0.2.38)
+
+A throwaway crate (outside the repo) ran both libraries over the
+exact operations above, under `TZ=Etc/UTC`, `TZ=America/New_York`,
+`TZ=EST5EDT,M3.2.0,M11.1.0`, and `TZ=Asia/Ho_Chi_Minh`. Local offsets
+and wall-clock fields agreed everywhere probed (including the 1900
+LMT offset `+07:06:30` and POSIX-string `TZ`). The divergences are
+in range, zone naming, and parse leniency:
+
+- **jiff** (advisory-recommended; 0.2.38 is in the local cargo
+  cache, builds offline with `std` + `tz-system` +
+  `tzdb-zoneinfo`):
+  - *Range*: `Timestamp::from_millisecond` accepts only
+    `-377705023201000..=253402207200000` ms (≈ years −9999..9999,
+    trimmed for offset conversion). Chrono accepts far beyond:
+    e.g. `253402300800000` → `+10000-01-01T00:00:00.000Z`. Swapping
+    changes behavior for instants outside ±9999, which the JS-parity
+    code explicitly handles: `v8_date_to_string` renders local time
+    for years 10000..~262000 today (UTC fallback only beyond
+    chrono's range; test at `+275760` in `openai_format.rs`), the
+    four `local_offset_seconds` copies would return 0 instead of the
+    host offset for such dates, and `xiaomi_key.rs` would emit
+    `expiresAt: ""` for `expiresAtMs` past 9999 instead of an ISO
+    string.
+  - *Zone name*: chrono's `Local` `%Z` on Linux is the numeric
+    offset (`-05:00`, `+07:00`, `+07:06:30`), not an abbreviation —
+    so the parenthetical in `v8_date_to_string` on non-UTC hosts is
+    currently e.g. `(GMT-0500 (-05:00))`-shaped, despite the code
+    comment claiming `EST`. jiff's `%Z` gives the real abbreviation
+    (`EST`, `+07`, `LMT`). Arguably closer to V8, but it is an
+    observable output change on every non-UTC host.
+  - *RFC 3339 leniency*: jiff accepts `2015-08-30T12:36Z` (no
+    seconds) where chrono rejects it — `$date` revival in
+    `stream_helpers.rs` would revive instead of emitting `null`.
+    Leap second `12:36:60Z`: chrono rolls to `12:37:00`, jiff
+    clamps to `12:36:59` (1s difference in SigV4/`$date` paths).
+    Lowercase `t`/`z`, space separator, fractional seconds, and
+    invalid dates agree.
+  - Feature choice also needs a decision: `tz-system` reads the
+    host zoneinfo (matching chrono/libc behavior incl. POSIX `TZ`
+    strings, verified above); bundling (`tzdb-bundle-always`) adds
+    an embedded database the binary does not currently carry for
+    this purpose (usage already embeds one via `tzdb` for quota
+    schedules, a separate copy).
+- **time** (0.3.55 in cache): no IANA zone database, no zone
+  abbreviation, and local-offset-at-instant is a platform call
+  (`UtcOffset::local_offset_at`, `local-offset` feature) rather
+  than rule evaluation; range is likewise ±9999 (with
+  `large-dates`). It cannot replace the local-zone rendering or
+  offset-at-instant uses on its own. Rejected as a sole replacement.
+- **Internal code**: the repo already owns most of the machinery —
+  TZif parsing + `TimeZone::local()`/`offset_secs_at`/`parts_at` in
+  `crates/usage/src/quota_schedule.rs`, POSIX footer expansion in
+  `crates/core/src/tz_posix.rs`, embedded `tzdb` + `iana-time-zone`
+  in usage (the Windows story). This route can preserve the ±262000
+  year range and the numeric-offset `%Z` exactly, but it is not a
+  drop-in: the `TimeZone` type lives in usage, which depends on
+  core, so it must move down into core (auth/gateway/core cannot
+  depend on usage); `TimeZone::local()` semantics differ from
+  chrono/libc `Local` (invalid `TZ` falls back to the OS zone
+  instead of UTC, `TZ=:/absolute/path` is not honored, an
+  `/etc/localtime` that is a copy rather than a symlink may resolve
+  to UTC); pre-first-transition type selection (first standard
+  type) can differ from libc's LMT choice; per-call zone resolution
+  re-reads tz files where chrono caches, so a cache is needed on
+  the `date_parse` path; and `SigningTime` needs a new payload type
+  (epoch ms is sufficient). That is a multi-crate refactor touching
+  the same files other work is editing — not a smallest-safe change
+  to fold into a warning cleanup.
+- **Upgrade / fork**: no patched or maintained chrono release
+  exists per the advisory; a fork would trade an unmaintained
+  upstream for a self-maintained one. Rejected.
+
+### Migration plan (separate change, owner decision first)
+
+1. Owner picks the target semantics: (a) jiff, accepting the three
+   divergences above as intentional changes (documented in the
+   `v8_date_to_string` residual-divergence comment, which also needs
+   its `EST` claim corrected either way), or (b) internal core
+   timezone module, preserving current output exactly at the cost
+   of owning TZif/POSIX/local-zone detection in core.
+2. Either way, first pin current behavior with tests at the call
+   sites above: `TZ=UTC`, `America/New_York` across both DST
+   transitions, `Asia/Ho_Chi_Minh` (LMT + modern), POSIX-string
+   `TZ`, invalid `TZ`; years 0999 / 9999 / 10000 / 275760 / −0001;
+   `$date` inputs with no-seconds and leap-second forms;
+   `expiresAtMs` at/past the 9999 boundary; SigV4 known-answer
+   vectors unchanged.
+3. Replace per capability, not per crate: UTC format/parse and
+   `SigningTime` first (no timezone risk), then `Local::now()`
+   logging, then offset-at-instant (deduplicating the four copied
+   `local_offset_seconds` helpers into the replacement), then
+   `v8_date_to_string` last.
+4. Drop chrono from all four manifests in the same change that
+   removes the last call site (a partial drop does not clear the
+   audit warning), regenerate `Cargo.lock`, and confirm
+   `cargo audit` reports 0 vulnerabilities and 0 warnings;
+   `iana-time-zone`/`num-traits`/`windows-link` should leave the
+   lockfile except where usage still needs `iana-time-zone`
+   directly.
+
+Until then: chrono 0.4.45 stays, warning accepted and tracked here.
+Revisit if a chrono vulnerability is ever published (then this
+becomes a security fix, not a cleanup) or when the date/time code
+is next touched for another reason.
