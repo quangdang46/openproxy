@@ -480,8 +480,62 @@ pub async fn auth_login(
         .into_response()
 }
 
-pub async fn auth_logout() -> Response {
-    let mut resp = Json(json!({"success": true})).into_response();
+pub async fn auth_logout(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    // Revoke server-side, not just clear cookies: the JS oracle's
+    // logout only deletes cookies, so a copied JWT stayed valid
+    // until its 24h expiry. This follows the parity-plus precedent
+    // already set by password change/reset (`auth_extra_routes`
+    // module docs): bump `settings.tokenEpoch`, and every existing
+    // enforcement point (guard `has_jwt`, `session_from`, Xiaomi
+    // session check) rejects pre-bump tokens immediately.
+    //
+    // Tradeoff (documented, deliberate): the epoch is global to
+    // this single-admin dashboard — there are no per-user/per-device
+    // sessions — so logout revokes ALL sessions (other browsers,
+    // OIDC/SAML-minted ones too), not only the caller's. A
+    // per-token denylist would preserve other sessions but needs
+    // new persistent storage, pruning, and a check at every
+    // enforcement point; the epoch is the minimal mechanism
+    // consistent with password rotation.
+    //
+    // `/api/auth/logout` is a public path (oracle
+    // `PUBLIC_API_PATHS`), so the bump must be gated on presenting
+    // a currently-valid session: an unauthenticated, garbage, or
+    // already-revoked token is a no-op success (cookie clearing
+    // only), never a way for anyone to force-logout every session
+    // or inflate the epoch. SameSite=Lax also means a cross-site
+    // POST arrives without the cookie and cannot trigger a bump.
+    let mut revoke_error: Option<String> = None;
+    if let Some(token) = cookie_value(&headers, "auth_token").filter(|t| !t.is_empty()) {
+        let session = openproxy_core::lib_auth::get_dashboard_auth_session(Value::String(token))
+            .await
+            .unwrap_or(Value::Null);
+        if !session.is_null() {
+            match state.store.get_settings() {
+                Ok(settings)
+                    if crate::auth_extra_routes::session_epoch_valid(&session, &settings) =>
+                {
+                    let update = json!({
+                        crate::auth_extra_routes::TOKEN_EPOCH_SETTING:
+                            crate::auth_extra_routes::current_token_epoch(&settings) + 1,
+                    });
+                    if let Err(e) = state.store.update_settings(&update) {
+                        revoke_error = Some(e);
+                    }
+                }
+                // Already-revoked (stale epoch) token: nothing to do.
+                Ok(_) => {}
+                // Cannot tell whether this session is current, so
+                // cannot claim it was revoked — surface the error
+                // instead of a silent success (cookies still clear).
+                Err(e) => revoke_error = Some(e),
+            }
+        }
+    }
+    let mut resp = match &revoke_error {
+        Some(e) => err(StatusCode::INTERNAL_SERVER_ERROR, e),
+        None => Json(json!({"success": true})).into_response(),
+    };
     no_store(resp.headers_mut());
     // Next `cookies().delete()` emits an expired cookie for each name.
     for name in [
@@ -662,6 +716,89 @@ mod tests {
         let cookie2 = session_cookie(&headers);
         let (_, _, body) = call(&app, "GET", "/api/auth/status", Some(&cookie2), None).await;
         assert_eq!(body["authenticated"], json!(true), "{body}");
+    }
+
+    #[tokio::test]
+    async fn logout_revokes_token_and_new_login_and_reset_still_work() {
+        let (app, store) = app();
+        let epoch = |store: &std::sync::Arc<openproxy_db::sqlite_store::SqliteStore>| {
+            crate::auth_extra_routes::current_token_epoch(&store.get_settings().unwrap())
+        };
+        let login = |app: axum::Router| async move {
+            let (status, headers, body) = call(
+                &app,
+                "POST",
+                "/api/auth/login",
+                None,
+                Some(r#"{"password":"123456"}"#),
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "{body}");
+            session_cookie(&headers)
+        };
+        let authenticated = |app: axum::Router, cookie: String| async move {
+            let (_, _, body) = call(&app, "GET", "/api/auth/status", Some(&cookie), None).await;
+            body["authenticated"] == json!(true)
+        };
+
+        // Login → authenticated on status and a guarded API route.
+        let cookie = login(app.clone()).await;
+        assert!(authenticated(app.clone(), cookie.clone()).await);
+        let (status, _, _) = call(&app, "GET", "/api/settings", Some(&cookie), None).await;
+        assert_eq!(status, StatusCode::OK);
+        let epoch_before = epoch(&store);
+
+        // Unauthenticated / garbage-token logout is a public-path
+        // no-op: success + cookie clear, but no epoch bump and the
+        // real session survives (no forced global logout).
+        for bad in [None, Some("auth_token=garbage")] {
+            let (status, headers, body) = call(&app, "POST", "/api/auth/logout", bad, None).await;
+            assert_eq!(status, StatusCode::OK, "{body}");
+            assert_eq!(body, json!({"success": true}));
+            assert!(headers.contains_key(axum::http::header::SET_COOKIE));
+        }
+        assert_eq!(epoch(&store), epoch_before);
+        assert!(authenticated(app.clone(), cookie.clone()).await);
+
+        // Logout with the real token revokes it server-side: the
+        // same cookie no longer authenticates anywhere, even
+        // though the JWT itself is unexpired and well-signed.
+        let (status, _, body) = call(&app, "POST", "/api/auth/logout", Some(&cookie), None).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body, json!({"success": true}));
+        assert_eq!(epoch(&store), epoch_before + 1);
+        assert!(!authenticated(app.clone(), cookie.clone()).await);
+        let (status, _, _) = call(&app, "GET", "/api/settings", Some(&cookie), None).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+        // Replaying logout with the now-stale token does not bump
+        // again.
+        let (status, _, _) = call(&app, "POST", "/api/auth/logout", Some(&cookie), None).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(epoch(&store), epoch_before + 1);
+
+        // A fresh login mints a token at the new epoch and works.
+        let cookie2 = login(app.clone()).await;
+        assert!(authenticated(app.clone(), cookie2.clone()).await);
+        let (status, _, _) = call(&app, "GET", "/api/settings", Some(&cookie2), None).await;
+        assert_eq!(status, StatusCode::OK);
+
+        // Reset-password still works after logout bumps: it
+        // rotates the epoch again, killing the current session,
+        // and the default password logs in once more.
+        let (status, _, _) = call(
+            &app,
+            "POST",
+            "/api/auth/reset-password",
+            Some(&cookie2),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(epoch(&store), epoch_before + 2);
+        assert!(!authenticated(app.clone(), cookie2.clone()).await);
+        let cookie3 = login(app.clone()).await;
+        assert!(authenticated(app.clone(), cookie3).await);
     }
 
     #[tokio::test]
