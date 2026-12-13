@@ -58,8 +58,8 @@ the complete list; anything else under `/api/` requires auth.
 | `/api/auth/saml/start` | GET | SSO start must be reachable pre-auth | Signed AuthnRequest redirect to the **operator-configured** IdP entry point | guard (same) |
 | `/api/auth/saml/acs` | POST | IdP assertion consumer | Login limiter, `InResponseTo` vs `saml_state` cookie, XML-DSig validation against configured IdP cert; session minted only on verified assertion | allow-list unit test; auth round-3 tests |
 | `/api/auth/saml/metadata` | GET | IdPs fetch SP metadata to configure trust | SP entityID, ACS URL, SP **public** cert (public by SAML design) | allow-list unit test; `missing_api_routes` metadata test |
-| `/api/version` | GET | Update banner, incl. on login page | Current/latest version + `hasUpdate`; no download URL. Triggers the 1h-cached update check against the operator-configured feed (see residual R2) | allow-list unit test; smoke guard test |
-| `/api/settings/require-login` | GET | Shell must know whether to show login | `requireLogin`, `tunnelDashboardAccess`, plus `tunnelUrl`/`tailscaleUrl` (see residual R1) | guard (same); smoke `init_require_login_locale_public_contracts` |
+| `/api/version` | GET | Update banner, incl. on login page | Current/latest version + `hasUpdate`; no download URL. Triggers the update check against the operator-configured feed (success cached 1h, failure negative-cached 5m, single-flight; R2 closed round 26) | allow-list unit test; smoke guard test |
+| `/api/settings/require-login` | GET | Shell must know whether to show login | `requireLogin`, `tunnelDashboardAccess` only (R1 closed round 26; tunnel URLs only on authenticated `/api/tunnel/status`) | guard (same); smoke `init_require_login_locale_public_contracts` |
 | `/api/catalog` | GET | Web catalog store auto-loads on module import, pre-login pages included | Static provider/model metadata snapshot; no credentials, no per-user data | guard (same) |
 
 Explicitly **not** public (regression-pinned): `POST
@@ -149,20 +149,15 @@ classification record but no longer decide `/api/*` access.
 
 ### Accepted / residual
 
-- **R1 — `require-login` discloses tunnel/tailscale URLs.**
-  Oracle-parity payload; the tunnel URL is a shareable API endpoint
-  and the tailscale URL is only resolvable inside the tailnet, but
-  disclosure does defeat hostname obscurity for anyone who can reach
-  the dashboard port. No web client consumes these fields from this
-  route. Recommend trimming to `requireLogin` +
-  `tunnelDashboardAccess` in a follow-up that can update the oracle
-  contract tests; not changed here to keep this change guard-only.
-- **R2 — `/api/version` triggers an outbound update check.**
-  Unauthenticated, but only to the operator-configured feed URL
-  (default: the product's GitHub releases), success cached 1h.
-  Failures are not cached, so repeated calls while offline repeat
-  the fetch (bounded by the fetch timeout). Recommend negative
-  caching in the version handler.
+- **R1 — CLOSED round 26.** `require-login` trimmed to
+  `requireLogin` + `tunnelDashboardAccess`; tunnel/tailscale URLs
+  remain only on authenticated `/api/tunnel/status`. Contract tests
+  assert neither keys nor seeded values appear pre-auth.
+- **R2 — CLOSED round 26.** `/api/version` update check: success
+  cached 1h, failures negative-cached 5m, single-flight lock across
+  the fetch; response shapes unchanged. Authenticated
+  `GET /api/version/update` shares the cache (may report cached
+  failure up to 5m after feed recovery); apply path uncached.
 - **R3 — dead `/api/v1*` public-LLM prefixes** (see §D). Fail-closed
   (key check, then 404); removing them would change the 401 envelope
   for those spellings. Kept for parity.

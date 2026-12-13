@@ -344,27 +344,56 @@ pub const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const DEFAULT_UPDATE_CHECK_URL: &str =
     "https://api.github.com/repos/quangdang46/openproxy/releases/latest";
 
-/// 1h-cached update check shared by `GET /api/version` and
+/// How long a successful update check is reused.
+const UPDATE_CHECK_SUCCESS_TTL_MS: i64 = 3_600_000;
+/// How long a failed update check is reused (negative caching,
+/// public-routes audit R2): `GET /api/version` is unauthenticated,
+/// so without this every call while the feed is unreachable would
+/// trigger a fresh outbound fetch. Shorter than the success TTL so
+/// recovery is noticed promptly.
+const UPDATE_CHECK_FAILURE_TTL_MS: i64 = 300_000;
+
+/// Cached update check shared by `GET /api/version` and
 /// `GET /api/version/update` so both report the same latest version.
-/// Only successful lookups are cached.
+/// Successes are cached 1h, failures 5m. The lock is held across the
+/// fetch (single-flight) so a concurrent burst on the public route
+/// cannot stampede the feed before the first result lands in cache;
+/// waiters then read the cached outcome.
 async fn check_for_update_cached() -> Result<UpdateInfo, String> {
-    static CACHE: std::sync::Mutex<Option<(i64, UpdateInfo)>> = std::sync::Mutex::new(None);
+    static CACHE: tokio::sync::Mutex<Option<(i64, Result<UpdateInfo, String>)>> =
+        tokio::sync::Mutex::const_new(None);
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_millis() as i64)
         .unwrap_or(0);
-    if let Ok(cache) = CACHE.lock() {
-        if let Some((at, info)) = &*cache {
-            if now - at < 3_600_000 {
-                return Ok(info.clone());
-            }
+    check_for_update_cached_with(&CACHE, now, check_for_update).await
+}
+
+/// Cache core of [`check_for_update_cached`], split out so tests can
+/// inject the clock and the fetch (no network, no global state).
+async fn check_for_update_cached_with<F, Fut>(
+    cache: &tokio::sync::Mutex<Option<(i64, Result<UpdateInfo, String>)>>,
+    now_ms: i64,
+    fetch: F,
+) -> Result<UpdateInfo, String>
+where
+    F: FnOnce() -> Fut,
+    Fut: std::future::Future<Output = Result<UpdateInfo, String>>,
+{
+    let mut cache = cache.lock().await;
+    if let Some((at, outcome)) = &*cache {
+        let ttl = if outcome.is_ok() {
+            UPDATE_CHECK_SUCCESS_TTL_MS
+        } else {
+            UPDATE_CHECK_FAILURE_TTL_MS
+        };
+        if now_ms - at < ttl {
+            return outcome.clone();
         }
     }
-    let info = check_for_update().await?;
-    if let Ok(mut cache) = CACHE.lock() {
-        *cache = Some((now, info.clone()));
-    }
-    Ok(info)
+    let outcome = fetch().await;
+    *cache = Some((now_ms, outcome.clone()));
+    outcome
 }
 
 /// GET /api/version — oracle response shape (`version/route.js:62-69`:
@@ -391,8 +420,8 @@ pub async fn version_get() -> Response {
     }
 }
 
-/// GET /api/version/update — update *check* (1h cache, shared with
-/// `/api/version`). Check URL configurable via
+/// GET /api/version/update — update *check* (cached, shared with
+/// `/api/version`: successes 1h, failures 5m). Check URL configurable via
 /// `OPENPROXY_UPDATE_CHECK_URL` (legacy `OPENPROXY_NPM_REGISTRY_URL`
 /// still honored as an override); payload may carry
 /// `downloadUrl`+`sha256` for the Rust binary artifact.
@@ -907,6 +936,109 @@ mod version_tests {
         let body2 = json!({"version": "9.9.9", "downloadUrl": "https://example.com/openproxy", "sha256": "abc"});
         let info2 = parse_update_payload("0.1.0", &body2);
         assert!(info2.download_url.is_some());
+    }
+
+    fn cached_info(latest: &str) -> UpdateInfo {
+        UpdateInfo {
+            current: "0.3.0".to_string(),
+            latest: Some(latest.to_string()),
+            has_update: true,
+            download_url: None,
+            sha256: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn update_check_cache_negative_caches_failures() {
+        // Audit R2: a failed check is reused for the failure TTL
+        // instead of re-fetching on every unauthenticated
+        // /api/version call; successes keep the 1h TTL.
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let cache = tokio::sync::Mutex::new(None);
+        let fetches = std::sync::Arc::new(AtomicUsize::new(0));
+        let fetch = |outcome: Result<UpdateInfo, String>| {
+            let fetches = fetches.clone();
+            move || async move {
+                fetches.fetch_add(1, Ordering::SeqCst);
+                outcome
+            }
+        };
+
+        // t=0: fetch fails.
+        let out = check_for_update_cached_with(&cache, 0, fetch(Err("offline".to_string()))).await;
+        assert_eq!(out.unwrap_err(), "offline");
+        assert_eq!(fetches.load(Ordering::SeqCst), 1);
+
+        // Within the failure TTL: cached error, no new fetch even
+        // though the feed would now succeed.
+        let out = check_for_update_cached_with(
+            &cache,
+            UPDATE_CHECK_FAILURE_TTL_MS - 1,
+            fetch(Ok(cached_info("9.9.9"))),
+        )
+        .await;
+        assert_eq!(out.unwrap_err(), "offline");
+        assert_eq!(fetches.load(Ordering::SeqCst), 1);
+
+        // At the failure TTL boundary: refetch, now succeeds.
+        let t_ok = UPDATE_CHECK_FAILURE_TTL_MS;
+        let out = check_for_update_cached_with(&cache, t_ok, fetch(Ok(cached_info("9.9.9"))))
+            .await
+            .unwrap();
+        assert_eq!(out.latest.as_deref(), Some("9.9.9"));
+        assert_eq!(fetches.load(Ordering::SeqCst), 2);
+
+        // Within the success TTL: cached success, no new fetch.
+        let out = check_for_update_cached_with(
+            &cache,
+            t_ok + UPDATE_CHECK_SUCCESS_TTL_MS - 1,
+            fetch(Err("down".to_string())),
+        )
+        .await
+        .unwrap();
+        assert_eq!(out.latest.as_deref(), Some("9.9.9"));
+        assert_eq!(fetches.load(Ordering::SeqCst), 2);
+
+        // At the success TTL boundary: refetch.
+        let out = check_for_update_cached_with(
+            &cache,
+            t_ok + UPDATE_CHECK_SUCCESS_TTL_MS,
+            fetch(Err("down".to_string())),
+        )
+        .await;
+        assert_eq!(out.unwrap_err(), "down");
+        assert_eq!(fetches.load(Ordering::SeqCst), 3);
+    }
+
+    #[tokio::test]
+    async fn update_check_cache_single_flight() {
+        // Concurrent callers share one fetch: the second waits on
+        // the cache lock, then reads the first caller's outcome.
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let cache = tokio::sync::Mutex::new(None);
+        let fetches = std::sync::Arc::new(AtomicUsize::new(0));
+        let slow_fetch = {
+            let fetches = fetches.clone();
+            move || async move {
+                fetches.fetch_add(1, Ordering::SeqCst);
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+                Ok(cached_info("9.9.9"))
+            }
+        };
+        let must_not_fetch = {
+            let fetches = fetches.clone();
+            move || async move {
+                fetches.fetch_add(1, Ordering::SeqCst);
+                Err("second caller fetched".to_string())
+            }
+        };
+        let (a, b) = tokio::join!(
+            check_for_update_cached_with(&cache, 0, slow_fetch),
+            check_for_update_cached_with(&cache, 0, must_not_fetch),
+        );
+        assert_eq!(a.unwrap().latest.as_deref(), Some("9.9.9"));
+        assert_eq!(b.unwrap().latest.as_deref(), Some("9.9.9"));
+        assert_eq!(fetches.load(Ordering::SeqCst), 1);
     }
 
     #[tokio::test]

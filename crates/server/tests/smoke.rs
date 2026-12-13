@@ -798,7 +798,8 @@ async fn init_require_login_locale_public_contracts() {
     assert_eq!(status, axum::http::StatusCode::OK, "body: {text}");
     assert_eq!(text, "Initialized");
 
-    // /api/settings/require-login: public, defaults true.
+    // /api/settings/require-login: public, defaults true. Trimmed
+    // payload (public-routes audit R1): no tunnel/tailscale URLs.
     let (status, text) = call(&app, "GET", "/api/settings/require-login", None).await;
     assert_eq!(status, axum::http::StatusCode::OK, "body: {text}");
     assert!(text.contains("\"requireLogin\":true"), "body: {text}");
@@ -806,6 +807,8 @@ async fn init_require_login_locale_public_contracts() {
         text.contains("\"tunnelDashboardAccess\":true"),
         "body: {text}"
     );
+    assert!(!text.contains("tunnelUrl"), "body: {text}");
+    assert!(!text.contains("tailscaleUrl"), "body: {text}");
 
     // /api/locale: valid -> normalized + cookie; invalid -> 400.
     let (status, text) = call(&app, "POST", "/api/locale", Some(r#"{"locale":"en"}"#)).await;
@@ -814,6 +817,36 @@ async fn init_require_login_locale_public_contracts() {
     let (status, text) = call(&app, "POST", "/api/locale", Some(r#"{"locale":"xx"}"#)).await;
     assert_eq!(status, axum::http::StatusCode::BAD_REQUEST, "body: {text}");
     assert!(text.contains("Invalid locale"), "body: {text}");
+}
+
+#[tokio::test]
+async fn require_login_public_route_omits_tunnel_urls() {
+    // Audit R1: even with tunnel/tailscale URLs persisted, the
+    // unauthenticated require-login payload must not disclose them
+    // (keys or values); the two shell flags remain.
+    let app = open_app().await;
+    let (status, text) = call(
+        &app,
+        "PATCH",
+        "/api/settings",
+        Some(
+            r#"{"tunnelEnabled":true,"tunnelUrl":"https://secret-tunnel.trycloudflare.com","tailscaleEnabled":true,"tailscaleUrl":"https://secret-host.ts.net"}"#,
+        ),
+    )
+    .await;
+    assert_eq!(status, axum::http::StatusCode::OK, "body: {text}");
+    let (status, text) = call(&app, "GET", "/api/settings/require-login", None).await;
+    assert_eq!(status, axum::http::StatusCode::OK, "body: {text}");
+    // open_app flips requireLogin off; tunnelDashboardAccess defaults on.
+    assert!(text.contains("\"requireLogin\":false"), "body: {text}");
+    assert!(
+        text.contains("\"tunnelDashboardAccess\":true"),
+        "body: {text}"
+    );
+    assert!(!text.contains("tunnelUrl"), "body: {text}");
+    assert!(!text.contains("tailscaleUrl"), "body: {text}");
+    assert!(!text.contains("secret-tunnel"), "body: {text}");
+    assert!(!text.contains("secret-host"), "body: {text}");
 }
 
 #[tokio::test]

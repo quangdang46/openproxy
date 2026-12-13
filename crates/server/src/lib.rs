@@ -92,9 +92,10 @@ async fn tags_get() -> Response {
 }
 
 // GET /api/version — misc_routes::version_get (workspace product
-// version vs this product's GitHub-release update feed, 1h cache;
-// oracle response shape). Not the oracle npm lookup: that compares
-// against a different product's version line.
+// version vs this product's GitHub-release update feed, cached:
+// success 1h, failure 5m — audit R2; oracle response shape). Not
+// the oracle npm lookup: that compares against a different
+// product's version line.
 
 async fn version_get() -> Response {
     misc_routes::version_get().await
@@ -884,9 +885,14 @@ async fn init_get() -> Response {
     "Initialized".into_response()
 }
 
-/// GET /api/settings/require-login — mirrors
-/// `js/9router/src/app/api/settings/require-login/route.js`. On store
-/// error the JS catch returns `{requireLogin:true}` with 200.
+/// GET /api/settings/require-login — public (pre-login) route, so the
+/// payload is deliberately trimmed vs the oracle
+/// `js/9router/src/app/api/settings/require-login/route.js`: only
+/// `requireLogin` + `tunnelDashboardAccess`, never the tunnel /
+/// tailscale URLs (public-routes audit R1; no web client consumed
+/// them from this route, and the authenticated `/api/tunnel/status`
+/// still exposes them to the dashboard). On store error the JS catch
+/// returns `{requireLogin:true}` with 200.
 async fn settings_require_login_get(
     axum::extract::State(state): axum::extract::State<AppState>,
 ) -> Response {
@@ -894,8 +900,6 @@ async fn settings_require_login_get(
         Ok(settings) => Json(json!({
             "requireLogin": settings.get("requireLogin") != Some(&Value::Bool(false)),
             "tunnelDashboardAccess": settings.get("tunnelDashboardAccess") != Some(&Value::Bool(false)),
-            "tunnelUrl": settings.get("tunnelUrl").and_then(Value::as_str).unwrap_or(""),
-            "tailscaleUrl": settings.get("tailscaleUrl").and_then(Value::as_str).unwrap_or(""),
         }))
         .into_response(),
         Err(_) => Json(json!({"requireLogin": true})).into_response(),
