@@ -5,6 +5,7 @@ import Card from "@/shared/components/Card";
 import Button from "@/shared/components/Button";
 import Drawer from "@/shared/components/Drawer";
 import Pagination from "@/shared/components/Pagination";
+import LoadError from "@/shared/components/LoadError";
 import { cn } from "@/shared/utils/cn";
 import { AI_PROVIDERS, getProviderByAlias } from "@/shared/constants/providers";
 
@@ -160,6 +161,8 @@ export default function RequestDetailsTab() {
     totalPages: 0
   });
   const [loading, setLoading] = useState<boolean>(false);
+  // A failed fetch used to render as "No request details found".
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [selectedDetail, setSelectedDetail] = useState<RequestDetail | null>(null);
   const [isDrawerOpen, setIsDrawerOpen] = useState<boolean>(false);
   const [providers, setProviders] = useState<Provider[]>([]);
@@ -195,12 +198,15 @@ export default function RequestDetailsTab() {
       if (filters.endDate) params.append("endDate", filters.endDate);
 
       const res = await fetch(`/api/usage/request-details?${params}`);
+      if (!res.ok) throw new Error(`request details ${res.status}`);
       const data = await res.json();
 
       setDetails(data.details || []);
       setPagination(prev => ({ ...prev, ...data.pagination }));
+      setLoadError(null);
     } catch (error) {
       console.error("Failed to fetch request details:", error);
+      setLoadError("Failed to load usage statistics.");
     } finally {
       setLoading(false);
     }
@@ -298,6 +304,10 @@ export default function RequestDetailsTab() {
         </div>
       </Card>
 
+      {loadError && !loading && (
+        <LoadError message={loadError} onRetry={() => void fetchDetails()} />
+      )}
+
       <Card padding="none">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[880px]">
@@ -325,7 +335,7 @@ export default function RequestDetailsTab() {
               ) : details.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="p-8 text-center text-text-muted">
-                    No request details found
+                    {loadError ? "Error" : "No request details found"}
                   </td>
                 </tr>
               ) : (

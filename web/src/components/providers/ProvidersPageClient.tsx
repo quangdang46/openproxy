@@ -187,7 +187,13 @@ export default function ProvidersPageClient() {
           throw new Error(describeFailure(connectionsRes, "load connections"));
         }
         setConnections(connectionsData.connections || []);
-        if (nodesRes.ok) setProviderNodes(nodesData.nodes || []);
+        if (nodesRes.ok) {
+          setProviderNodes(nodesData.nodes || []);
+        } else {
+          // Without nodes the custom-provider sections silently vanish,
+          // which reads as "none configured".
+          notify.error(`Failed to load provider nodes (${nodesRes.status}).`);
+        }
         if (proxyPoolsRes.ok)
           setProxyPools(proxyPoolsData.proxyPools || []);
         if (mockRes.ok) {

@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, lazy, Suspense } from "react";
-import { Card, Button } from "@/shared/components";
+import { Card, Button, LoadError } from "@/shared/components";
+import { useNotificationStore } from "@/store/notificationStore";
 import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
 
 const Editor = lazy(() => import("./MonacoEditor"));
@@ -37,6 +38,10 @@ export default function TranslatorPageClient() {
   const [expanded, setExpanded] = useState<Record<number, boolean>>({ 1: true });
   const [loading, setLoading] = useState<Record<string, boolean>>({});
   const [meta, setMeta] = useState<MetaData | null>(null);
+  // Errors used to go through a blocking browser dialog that cannot be
+  // re-read; show them inline instead.
+  const [error, setError] = useState<string | null>(null);
+  const notify = useNotificationStore();
 
   const setLoad = (key: string, val: boolean) =>
     setLoading((prev) => ({ ...prev, [key]: val }));
@@ -58,6 +63,7 @@ export default function TranslatorPageClient() {
   const handleLoad = async (stepId: number) => {
     const step = STEPS.find((s) => s.id === stepId);
     if (!step) return;
+    setError(null);
     setLoad(`load-${stepId}`, true);
     try {
       const res = await fetch(`/api/translator/load?file=${step.file}`);
@@ -66,12 +72,13 @@ export default function TranslatorPageClient() {
         setContent(stepId, data.content);
         if (stepId === 1) await detectMeta(data.content);
       } else {
-        alert(data.error || "File not found");
+        setError(data.error || "File not found");
       }
     } catch (e: unknown) {
-      alert(e instanceof Error ? e.message : String(e));
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setLoad(`load-${stepId}`, false);
     }
-    setLoad(`load-${stepId}`, false);
   };
 
   // Step 1: detect provider/format from model field
@@ -95,15 +102,23 @@ export default function TranslatorPageClient() {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ file, content }),
-    }).catch(() => {});
+    })
+      .then((res) => {
+        if (!res.ok) throw new Error(`translator save ${res.status}`);
+      })
+      .catch(() => notify.error("An error occurred. Please try again."));
   };
 
   // Step 1 → Step 3: source → OpenAI intermediate
   const handleToOpenAI = async () => {
+    setError(null);
     setLoad("toOpenAI", true);
     try {
       const raw = contents[1];
-      if (!raw) return;
+      if (!raw) {
+        setError("An error occurred. Please try again.");
+        return;
+      }
       const body = JSON.parse(raw);
       // Save input: 1_req_client.json + 2_req_source.json (body only)
       save("1_req_client.json", raw);
@@ -122,20 +137,24 @@ export default function TranslatorPageClient() {
         body: JSON.stringify({ step: 2, body }),
       });
       const data = await res.json();
-      if (!data.success) { alert(data.error); return; }
+      if (!data.success) { setError(data.error || "An error occurred. Please try again."); return; }
       const str = JSON.stringify(data.result.body, null, 2);
       setContent(3, str);
       openNext(3);
-    } catch (e: unknown) { alert(e instanceof Error ? e.message : String(e)); }
-    setLoad("toOpenAI", false);
+    } catch (e: unknown) { setError(e instanceof Error ? e.message : String(e)); }
+    finally { setLoad("toOpenAI", false); }
   };
 
   // Step 3 → Step 4: OpenAI → target + build URL/headers
   const handleToTarget = async () => {
+    setError(null);
     setLoad("toTarget", true);
     try {
       const raw = contents[3];
-      if (!raw) return;
+      if (!raw) {
+        setError("An error occurred. Please try again.");
+        return;
+      }
       const openaiBody = JSON.parse(raw);
       // Save input: 3_req_openai.json
       save("3_req_openai.json", raw);
@@ -149,7 +168,7 @@ export default function TranslatorPageClient() {
         }),
       });
       const data = await res.json();
-      if (!data.success) { alert(data.error); return; }
+      if (!data.success) { setError(data.error || "An error occurred. Please try again."); return; }
       // Embed provider + model so Send works even without meta
       const step4Content = {
         ...data.result,
@@ -158,16 +177,20 @@ export default function TranslatorPageClient() {
       };
       setContent(4, JSON.stringify(step4Content, null, 2));
       openNext(4);
-    } catch (e: unknown) { alert(e instanceof Error ? e.message : String(e)); }
-    setLoad("toTarget", false);
+    } catch (e: unknown) { setError(e instanceof Error ? e.message : String(e)); }
+    finally { setLoad("toTarget", false); }
   };
 
   // Step 4 → Step 5: send to provider via executor
   const handleSend = async () => {
+    setError(null);
     setLoad("send", true);
     try {
       const raw = contents[4];
-      if (!raw) return;
+      if (!raw) {
+        setError("An error occurred. Please try again.");
+        return;
+      }
       const step4 = JSON.parse(raw);
       // Save input: 4_req_target.json
       save("4_req_target.json", raw);
@@ -177,7 +200,7 @@ export default function TranslatorPageClient() {
       const model = step4.model || meta?.model;
 
       if (!provider || !model) {
-        alert("Missing provider or model. Please run step 1 first to detect them.");
+        setError("Missing provider or model. Please run step 1 first to detect them.");
         return;
       }
 
@@ -189,7 +212,7 @@ export default function TranslatorPageClient() {
 
       if (!res.ok) {
         const err = await res.json().catch(() => ({ error: res.statusText }));
-        alert(err.error || "Send failed");
+        setError(err.error || "Send failed");
         return;
       }
 
@@ -213,7 +236,7 @@ export default function TranslatorPageClient() {
         body: JSON.stringify({ file: "5_res_provider.txt", content: full }),
       });
     } catch (e: unknown) {
-      alert(e instanceof Error ? e.message : String(e));
+      setError(e instanceof Error ? e.message : String(e));
     } finally {
       setLoad("send", false);
     }
@@ -277,6 +300,8 @@ export default function TranslatorPageClient() {
           </div>
         )}
       </div>
+
+      {error && <LoadError message={error} />}
 
       {STEPS.map((step) => {
         const action = getAction(step.id);

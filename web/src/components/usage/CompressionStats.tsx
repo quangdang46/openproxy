@@ -8,6 +8,7 @@ import {
   USAGE_COLORS,
   periodToBackend,
 } from "./usageFormat";
+import LoadError from "@/shared/components/LoadError";
 
 const COMPRESSION_PERIODS = [
   { value: "today", label: "Last 24h" },
@@ -46,6 +47,9 @@ export default function CompressionStats({ period = "30d" }: { period?: string }
   const [compression, setCompression] = useState<any>(null);
   const [daily, setDaily] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  // A failed stats fetch used to render as all-zero KPI cards.
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [retryCount, setRetryCount] = useState(0);
   const [localPeriod, setLocalPeriod] = useState(period);
 
   useEffect(() => setLocalPeriod(period), [period]);
@@ -66,18 +70,26 @@ export default function CompressionStats({ period = "30d" }: { period?: string }
     ])
       .then(([s, d, c]) => {
         if (cancelled) return;
-        if (s) setStats(s);
+        if (s) {
+          setStats(s);
+          setLoadError(null);
+        } else if (!c) {
+          // Both sources absent: the zeros below are not real data.
+          setLoadError("Failed to load usage statistics.");
+        }
         if (Array.isArray(d)) setDaily(d);
         if (c) setCompression(c);
       })
-      .catch(() => {})
+      .catch(() => {
+        if (!cancelled) setLoadError("Failed to load usage statistics.");
+      })
       .finally(() => {
         if (!cancelled) setLoading(false);
       });
     return () => {
       cancelled = true;
     };
-  }, [localPeriod]);
+  }, [localPeriod, retryCount]);
 
   // Receipt-level metrics come from /api/compression/stats (aggregated
   // from recorded usage rows: one receipt per row, tokensSaved from
@@ -157,6 +169,13 @@ export default function CompressionStats({ period = "30d" }: { period?: string }
         <span className="text-text">Tokens Saved</span> counts prompt-cache read
         tokens; Avg Duration covers rows that recorded a duration.
       </div>
+
+      {loadError && !loading && (
+        <LoadError
+          message={loadError}
+          onRetry={() => setRetryCount((n) => n + 1)}
+        />
+      )}
 
       {loading ? (
         <div className="flex items-center justify-center py-16 text-text-muted">

@@ -10,6 +10,7 @@ import {
   USAGE_COLORS,
   periodToBackend,
 } from "./usageFormat";
+import LoadError from "@/shared/components/LoadError";
 
 interface StatsPayload {
   totalRequests?: number;
@@ -179,6 +180,9 @@ export default function UsageAnalyticsGrid({ period = "30d" }: { period?: string
   const [daily, setDaily] = useState<DailyDay[]>([]);
   const [infra, setInfra] = useState({ accounts: 0, providers: 0, keys: 0, models: 0 });
   const [loading, setLoading] = useState(true);
+  // A failed stats fetch used to render as all-zero KPI cards.
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [retryCount, setRetryCount] = useState(0);
   const [localPeriod, setLocalPeriod] = useState(period);
 
   useEffect(() => setLocalPeriod(period), [period]);
@@ -199,7 +203,12 @@ export default function UsageAnalyticsGrid({ period = "30d" }: { period?: string
     ])
       .then(([s, d, p, k, m]) => {
         if (cancelled) return;
-        if (s) setStats(s);
+        if (s) {
+          setStats(s);
+          setLoadError(null);
+        } else {
+          setLoadError("Failed to load usage statistics.");
+        }
         if (Array.isArray(d)) setDaily(d);
         // infra
         const connections = p?.connections || [];
@@ -213,14 +222,16 @@ export default function UsageAnalyticsGrid({ period = "30d" }: { period?: string
           models: modelsArr.length,
         });
       })
-      .catch(() => {})
+      .catch(() => {
+        if (!cancelled) setLoadError("Failed to load usage statistics.");
+      })
       .finally(() => {
         if (!cancelled) setLoading(false);
       });
     return () => {
       cancelled = true;
     };
-  }, [localPeriod]);
+  }, [localPeriod, retryCount]);
 
   const totals = useMemo(() => {
     const prompt = stats?.totalPromptTokens || 0;
@@ -323,6 +334,13 @@ export default function UsageAnalyticsGrid({ period = "30d" }: { period?: string
           </div>
         </div>
       </div>
+
+      {loadError && !loading && (
+        <LoadError
+          message={loadError}
+          onRetry={() => setRetryCount((n) => n + 1)}
+        />
+      )}
 
       {loading ? (
         <div className="flex items-center justify-center py-16 text-text-muted">

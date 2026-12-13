@@ -2,10 +2,13 @@
 
 import { useState, useEffect } from "react";
 import Card from "./Card";
+import LoadError from "./LoadError";
 
 export default function RequestLogger() {
   const [logs, setLogs] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
+  // A failed fetch used to render as "No logs recorded yet."
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [autoRefresh, setAutoRefresh] = useState(true);
 
   useEffect(() => {
@@ -26,12 +29,13 @@ export default function RequestLogger() {
     if (showLoading) setLoading(true);
     try {
       const res = await fetch("/api/usage/request-logs");
-      if (res.ok) {
-        const data = await res.json();
-        setLogs(data);
-      }
+      if (!res.ok) throw new Error(`request logs ${res.status}`);
+      const data = await res.json();
+      setLogs(data);
+      setLoadError(null);
     } catch (error) {
       console.error("Failed to fetch logs:", error);
+      setLoadError("Failed to load usage statistics.");
     } finally {
       if (showLoading) setLoading(false);
     }
@@ -58,12 +62,18 @@ export default function RequestLogger() {
         </div>
       </div>
 
+      {loadError && logs.length === 0 && (
+        <LoadError message={loadError} onRetry={() => void fetchLogs()} />
+      )}
+
       <Card className="overflow-hidden bg-black/5 dark:bg-black/20">
         <div className="p-0 overflow-x-auto max-h-[600px] overflow-y-auto font-mono text-xs">
           {loading && logs.length === 0 ? (
             <div className="p-8 text-center text-text-muted">Loading logs...</div>
           ) : logs.length === 0 ? (
-            <div className="p-8 text-center text-text-muted">No logs recorded yet.</div>
+            <div className="p-8 text-center text-text-muted">
+              {loadError ? "Error" : "No logs recorded yet."}
+            </div>
           ) : (
             <table className="w-full text-left border-collapse whitespace-nowrap">
               <thead className="sticky top-0 bg-bg-subtle border-b border-border z-10">

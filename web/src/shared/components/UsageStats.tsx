@@ -3,6 +3,7 @@
 import { useState, useEffect, useMemo, useCallback, lazy, Suspense } from "react";
 import { AI_PROVIDERS, FREE_PROVIDERS } from "@/shared/constants/providers";
 import Badge from "./Badge";
+import LoadError from "./LoadError";
 import Card from "./Card";
 import OverviewCards from "@/components/usage/OverviewCards";
 import UsageTable, { fmt, fmtTime } from "@/components/usage/UsageTable";
@@ -252,6 +253,11 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
 
   const [stats, setStats] = useState<StatsData | null>(null);
   const [loading, setLoading] = useState(true);
+  // A failed REST stats fetch used to be swallowed: the SSE stream still
+  // sets a partial stats object, so the page rendered zeroed cards as if
+  // there were simply no usage, and the error branch below was unreachable.
+  const [statsError, setStatsError] = useState<string | null>(null);
+  const [retryCount, setRetryCount] = useState(0);
   const [fetching, setFetching] = useState(false);
   const [tableView, setTableView] = useState("model");
   const [viewMode, setViewMode] = useState("costs");
@@ -291,16 +297,20 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
     else setFetching(true);
 
     fetch(`/api/usage/stats?period=${period}`)
-      .then((r) => r.ok ? r.json() : null)
+      .then((r) => {
+        if (!r.ok) throw new Error(`usage stats ${r.status}`);
+        return r.json();
+      })
       .then((data) => {
         if (data) setStats((prev) => ({ ...prev, ...data }));
+        setStatsError(null);
       })
-      .catch(() => {})
+      .catch(() => setStatsError("Failed to load usage statistics."))
       .finally(() => {
         setLoading(false);
         setFetching(false);
       });
-  }, [period]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [period, retryCount]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // SSE connection - real-time updates for activeRequests + recentRequests only
   useEffect(() => {
@@ -459,7 +469,13 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
     }
   }, [stats, tableView, sortBy, sortOrder]);
 
-  if (!stats && !loading) return <div className="text-text-muted">Failed to load usage statistics.</div>;
+  if (!stats && !loading)
+    return (
+      <LoadError
+        message="Failed to load usage statistics."
+        onRetry={() => setRetryCount((n) => n + 1)}
+      />
+    );
 
   const spinner = (
     <div className="flex items-center justify-center py-12 text-text-muted">
@@ -488,6 +504,13 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
             <span aria-hidden="true" className="material-symbols-outlined text-[16px] text-text-muted animate-spin">progress_activity</span>
           )}
         </div>
+      )}
+
+      {statsError && !loading && (
+        <LoadError
+          message={statsError}
+          onRetry={() => setRetryCount((n) => n + 1)}
+        />
       )}
 
       {/* Overview cards */}

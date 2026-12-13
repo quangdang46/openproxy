@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, useEffect, useRef, useCallback } from "react";
-import { Card, Button, Toggle, Input, LanguageSwitcher } from "@/shared/components";
+import { Card, Button, Toggle, Input, LanguageSwitcher, LoadError } from "@/shared/components";
+import { useNotificationStore } from "@/store/notificationStore";
 import Modal, { ConfirmModal } from "@/shared/components/Modal";
 import { useSettingsStore } from "@/store/settingsStore";
 import { useTheme } from "@/shared/hooks/useTheme";
@@ -81,6 +82,11 @@ export default function ProfilePageClient() {
   const [isShuttingDown, setIsShuttingDown] = useState(false);
   const [settings, setSettings] = useState<Settings>({});
   const [loading, setLoading] = useState(true);
+  // A failed settings fetch used to render every default (require-login
+  // off, empty SSO forms) as if it were the saved configuration, with
+  // the controls enabled.
+  const [settingsLoadError, setSettingsLoadError] = useState<string | null>(null);
+  const notify = useNotificationStore();
   const [currentVersion, setCurrentVersion] = useState(APP_CONFIG.version);
 
   const [passwords, setPasswords] = useState({ current: "", newPass: "", confirm: "" });
@@ -163,9 +169,11 @@ export default function ProfilePageClient() {
   }, []);
 
   const fetchSettings = useCallback(async ({ force = false }: { force?: boolean } = {}) => {
+    setLoading(true);
     try {
       const data = (await useSettingsStore.getState().fetchSettings({ force })) as Settings | null;
       if (!data) throw new Error("Failed to load settings");
+      setSettingsLoadError(null);
       setSettings(data);
       setProxyForm({
         outboundProxyUrl: data.outboundProxyUrl ?? "",
@@ -205,6 +213,7 @@ export default function ProfilePageClient() {
       }
     } catch (err) {
       console.error("Failed to fetch settings:", err);
+      setSettingsLoadError("An error occurred. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -246,6 +255,7 @@ export default function ProfilePageClient() {
       if (data) setSettings((prev) => ({ ...prev, ...data }));
     } catch (err) {
       console.error("Failed to update requireLogin:", err);
+      notify.error("Failed to apply settings");
     }
   };
 
@@ -305,6 +315,7 @@ export default function ProfilePageClient() {
       if (data) setSettings((prev) => ({ ...prev, ...data }));
     } catch (err) {
       console.error("Failed to update observability:", err);
+      notify.error("Failed to apply settings");
     }
   };
 
@@ -314,6 +325,7 @@ export default function ProfilePageClient() {
       if (data) setSettings((prev) => ({ ...prev, ...data }));
     } catch (err) {
       console.error("Failed to update fallback strategy:", err);
+      notify.error("Failed to apply settings");
     }
   };
 
@@ -328,6 +340,7 @@ export default function ProfilePageClient() {
       }
     } catch (err) {
       console.error("Failed to update sticky limit:", err);
+      notify.error("Failed to apply settings");
     }
   };
 
@@ -337,6 +350,7 @@ export default function ProfilePageClient() {
       if (data) setSettings((prev) => ({ ...prev, ...data }));
     } catch (err) {
       console.error("Failed to update combo strategy:", err);
+      notify.error("Failed to apply settings");
     }
   };
 
@@ -351,6 +365,7 @@ export default function ProfilePageClient() {
       }
     } catch (err) {
       console.error("Failed to update combo sticky limit:", err);
+      notify.error("Failed to apply settings");
     }
   };
 
@@ -823,12 +838,16 @@ export default function ProfilePageClient() {
       });
       if (res.ok) {
         window.location.href = "/login";
+      } else {
+        notify.error("An error occurred. Please try again.");
       }
     } catch (err) {
       console.error("Failed to logout:", err);
+      notify.error("An error occurred. Please try again.");
     }
   };
 
+  const settingsUnavailable = loading || settingsLoadError !== null;
   const requireLogin = settings.requireLogin === true;
   const hasPassword = settings.hasPassword === true;
   const observabilityEnabled = settings.observabilityEnabled === true;
@@ -845,6 +864,23 @@ export default function ProfilePageClient() {
   return (
     <div className="max-w-2xl mx-auto">
       <div className="flex flex-col gap-6">
+        {loading && (
+          <div
+            role="status"
+            className="flex items-center gap-2 rounded-xl border border-border bg-surface-2 px-4 py-3 text-sm text-text-muted"
+          >
+            <span aria-hidden="true" className="material-symbols-outlined animate-spin text-[18px]">
+              progress_activity
+            </span>
+            Loading...
+          </div>
+        )}
+        {settingsLoadError && !loading && (
+          <LoadError
+            message={settingsLoadError}
+            onRetry={() => void fetchSettings({ force: true })}
+          />
+        )}
         {/* ── Theme / Local Mode Info ─────────────────────────────── */}
         <Card>
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-4">
@@ -929,7 +965,7 @@ export default function ProfilePageClient() {
               <Toggle
                 checked={requireLogin}
                 onChange={() => updateRequireLogin(!requireLogin)}
-                disabled={loading}
+                disabled={settingsUnavailable}
               />
             </div>
 
@@ -1083,7 +1119,7 @@ export default function ProfilePageClient() {
                             ? "border-ink bg-ink/5"
                             : "border-hairline bg-surface-card hover:bg-surface-2",
                         )}
-                        disabled={loading || oidcLoading || samlLoading}
+                        disabled={settingsUnavailable || oidcLoading || samlLoading}
                       >
                         <p className="font-medium text-sm">{option.title}</p>
                         <p className="text-xs text-muted-soft mt-1">{option.desc}</p>
@@ -1101,7 +1137,7 @@ export default function ProfilePageClient() {
                   placeholder="https://auth.example.com/application/o/openproxy/"
                   value={oidcForm.oidcIssuerUrl}
                   onChange={(e) => updateOidcForm("oidcIssuerUrl", e.target.value)}
-                  disabled={loading || oidcLoading}
+                  disabled={settingsUnavailable || oidcLoading}
                 />
               </div>
 
@@ -1111,7 +1147,7 @@ export default function ProfilePageClient() {
                   placeholder="openproxy-dashboard"
                   value={oidcForm.oidcClientId}
                   onChange={(e) => updateOidcForm("oidcClientId", e.target.value)}
-                  disabled={loading || oidcLoading}
+                  disabled={settingsUnavailable || oidcLoading}
                 />
               </div>
 
@@ -1122,7 +1158,7 @@ export default function ProfilePageClient() {
                   placeholder="Leave blank to keep existing secret"
                   value={oidcClientSecret}
                   onChange={(e) => setOidcClientSecret(e.target.value)}
-                  disabled={loading || oidcLoading}
+                  disabled={settingsUnavailable || oidcLoading}
                 />
                 <p className="text-xs text-muted-soft">This value is write-only after saving.</p>
               </div>
@@ -1133,7 +1169,7 @@ export default function ProfilePageClient() {
                   placeholder="openid profile email"
                   value={oidcForm.oidcScopes}
                   onChange={(e) => updateOidcForm("oidcScopes", e.target.value)}
-                  disabled={loading || oidcLoading}
+                  disabled={settingsUnavailable || oidcLoading}
                 />
               </div>
 
@@ -1143,7 +1179,7 @@ export default function ProfilePageClient() {
                   placeholder="Sign in with OIDC"
                   value={oidcForm.oidcLoginLabel}
                   onChange={(e) => updateOidcForm("oidcLoginLabel", e.target.value)}
-                  disabled={loading || oidcLoading}
+                  disabled={settingsUnavailable || oidcLoading}
                 />
               </div>
 
@@ -1199,7 +1235,7 @@ export default function ProfilePageClient() {
                       placeholder="https://idp.example.com/sso/saml"
                       value={samlForm.samlEntryPoint}
                       onChange={(e) => updateSamlForm("samlEntryPoint", e.target.value)}
-                      disabled={loading || samlLoading}
+                      disabled={settingsUnavailable || samlLoading}
                     />
                   </div>
 
@@ -1209,7 +1245,7 @@ export default function ProfilePageClient() {
                       placeholder="urn:9router:sp"
                       value={samlForm.samlIssuer}
                       onChange={(e) => updateSamlForm("samlIssuer", e.target.value)}
-                      disabled={loading || samlLoading}
+                      disabled={settingsUnavailable || samlLoading}
                     />
                   </div>
 
@@ -1220,7 +1256,7 @@ export default function ProfilePageClient() {
                       placeholder="Paste PEM or base64 certificate…"
                       value={samlForm.samlCert}
                       onChange={(e) => updateSamlForm("samlCert", e.target.value)}
-                      disabled={loading || samlLoading}
+                      disabled={settingsUnavailable || samlLoading}
                     />
                     <div className="flex flex-wrap gap-2">
                       <Button
@@ -1265,7 +1301,7 @@ export default function ProfilePageClient() {
                       placeholder="Sign in with SAML SSO"
                       value={samlForm.samlLoginLabel}
                       onChange={(e) => updateSamlForm("samlLoginLabel", e.target.value)}
-                      disabled={loading || samlLoading}
+                      disabled={settingsUnavailable || samlLoading}
                     />
                   </div>
 
@@ -1278,7 +1314,7 @@ export default function ProfilePageClient() {
                         onChange={(e) =>
                           updateSamlForm("samlAttributeEmail", e.target.value)
                         }
-                        disabled={loading || samlLoading}
+                        disabled={settingsUnavailable || samlLoading}
                       />
                     </div>
                     <div className="flex flex-col gap-2">
@@ -1289,7 +1325,7 @@ export default function ProfilePageClient() {
                         onChange={(e) =>
                           updateSamlForm("samlAttributeName", e.target.value)
                         }
-                        disabled={loading || samlLoading}
+                        disabled={settingsUnavailable || samlLoading}
                       />
                     </div>
                   </div>
@@ -1389,7 +1425,7 @@ export default function ProfilePageClient() {
                 onChange={() =>
                   updateFallbackStrategy(accountRoundRobin ? "fill-first" : "round-robin")
                 }
-                disabled={loading}
+                disabled={settingsUnavailable}
               />
             </div>
 
@@ -1406,7 +1442,7 @@ export default function ProfilePageClient() {
                   value={accountStickyLimitInput}
                   onChange={(e) => setAccountStickyLimitInput(e.target.value)}
                   onBlur={() => updateAccountStickyLimit(accountStickyLimitInput)}
-                  disabled={loading}
+                  disabled={settingsUnavailable}
                   className="w-16 sm:w-20 text-center shrink-0"
                 />
               </div>
@@ -1423,7 +1459,7 @@ export default function ProfilePageClient() {
               <Toggle
                 checked={comboRoundRobin}
                 onChange={() => updateComboStrategy(comboRoundRobin ? "fallback" : "round-robin")}
-                disabled={loading}
+                disabled={settingsUnavailable}
               />
             </div>
 
@@ -1440,7 +1476,7 @@ export default function ProfilePageClient() {
                   value={comboStickyLimitInput}
                   onChange={(e) => setComboStickyLimitInput(e.target.value)}
                   onBlur={() => updateComboStickyLimit(comboStickyLimitInput)}
-                  disabled={loading}
+                  disabled={settingsUnavailable}
                   className="w-16 sm:w-20 text-center shrink-0"
                 />
               </div>
@@ -1477,7 +1513,7 @@ export default function ProfilePageClient() {
               <Toggle
                 checked={outboundProxyEnabled}
                 onChange={() => updateProxyEnabled(!outboundProxyEnabled)}
-                disabled={loading || proxyLoading}
+                disabled={settingsUnavailable || proxyLoading}
               />
             </div>
 
@@ -1492,7 +1528,7 @@ export default function ProfilePageClient() {
                     placeholder="http://127.0.0.1:7897"
                     value={proxyForm.outboundProxyUrl}
                     onChange={(e) => setProxyForm((p) => ({ ...p, outboundProxyUrl: e.target.value }))}
-                    disabled={loading || proxyLoading}
+                    disabled={settingsUnavailable || proxyLoading}
                   />
                   <p className="text-xs text-muted-soft">
                     Leave empty to inherit the existing environment proxy (if any).
@@ -1505,7 +1541,7 @@ export default function ProfilePageClient() {
                     placeholder="localhost,127.0.0.1"
                     value={proxyForm.outboundNoProxy}
                     onChange={(e) => setProxyForm((p) => ({ ...p, outboundNoProxy: e.target.value }))}
-                    disabled={loading || proxyLoading}
+                    disabled={settingsUnavailable || proxyLoading}
                   />
                   <p className="text-xs text-muted-soft">
                     Comma-separated hostnames or domains to bypass the proxy.
@@ -1517,7 +1553,7 @@ export default function ProfilePageClient() {
                     type="button"
                     variant="secondary"
                     loading={proxyTestLoading}
-                    disabled={loading || proxyLoading}
+                    disabled={settingsUnavailable || proxyLoading}
                     onClick={testOutboundProxy}
                     className="w-full sm:w-auto"
                   >
@@ -1569,7 +1605,7 @@ export default function ProfilePageClient() {
                 Record request details for inspection in the console log view
               </p>
             </div>
-            <Toggle checked={observabilityEnabled} onChange={updateObservability} disabled={loading} />
+            <Toggle checked={observabilityEnabled} onChange={updateObservability} disabled={settingsUnavailable} />
           </div>
         </Card>
 

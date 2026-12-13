@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Card, Button, CardSkeleton, ModelSelectModal, SmartPolicyModal, Select, CapacityBadges, ComboFormModal, Toggle, Badge } from "@/shared/components";
+import { Card, Button, CardSkeleton, LoadError, ModelSelectModal, SmartPolicyModal, Select, CapacityBadges, ComboFormModal, Toggle, Badge } from "@/shared/components";
 import { ConfirmModal } from "@/shared/components/Modal";
 import { useNotificationStore } from "@/store/notificationStore";
 import { useSettingsStore } from "@/store/settingsStore";
@@ -140,6 +140,11 @@ function getRouterModelStatus(
 export default function CombosPage() {
   const [combos, setCombos] = useState<Combo[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
+  // A failed mount fetch used to leave combos = [], which rendered the
+  // confident "No combos yet" empty state (401 expired session is the
+  // routine trigger). Distinguish "could not load" from "none exist",
+  // as the providers page does.
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [showCreateModal, setShowCreateModal] = useState<boolean>(false);
   const [editingCombo, setEditingCombo] = useState<Combo | null>(null);
   const [activeProviders, setActiveProviders] = useState<Provider[]>([]);
@@ -174,11 +179,14 @@ export default function CombosPage() {
   const [capacityAdapter, setCapacityAdapter] = useState<Record<string, CapacityAdapterEntry>>(EMPTY_CAPACITY_ADAPTER);
 
   const handleSetCapacityAdapter = async (next: Record<string, CapacityAdapterEntry>) => {
+    const previous = capacityAdapter;
     setCapacityAdapter(next);
-    try {
-      await useSettingsStore.getState().patchSettings({ capacityAdapter: next });
-    } catch (error) {
-      console.log("Error updating capacity adapter:", error);
+    // patchSettings resolves null on failure (it never throws), so the
+    // old try/catch could not fire and a rejected save looked applied.
+    const saved = await useSettingsStore.getState().patchSettings({ capacityAdapter: next });
+    if (!saved) {
+      setCapacityAdapter(previous);
+      notify.error("Failed to apply settings");
     }
   };
 
@@ -199,15 +207,17 @@ export default function CombosPage() {
         fetch("/api/providers"),
         useSettingsStore.getState().fetchSettings(),
       ]);
+      // Check status before .json(): a 401 returns an HTML login page.
+      if (!combosRes.ok) throw new Error(`Failed to load combos (${combosRes.status}).`);
+      if (!providersRes.ok) throw new Error(`Failed to load providers (${providersRes.status}).`);
       const combosData = await combosRes.json();
       const providersData = await providersRes.json();
       const settingsSafe = settingsData || {};
 
       // Only LLM combos here — webSearch/webFetch combos belong to media-providers/web
-      if (combosRes.ok) setCombos((combosData.combos || []).filter(c => !c.kind || c.kind === "llm"));
-      if (providersRes.ok) {
-        setActiveProviders(providersData.connections || []);
-      }
+      setCombos((combosData.combos || []).filter(c => !c.kind || c.kind === "llm"));
+      setActiveProviders(providersData.connections || []);
+      setLoadError(null);
       setComboStrategies(settingsSafe.comboStrategies || {});
       setComboStrategiesLoaded(Boolean(settingsData));
       const rawAdapter = settingsSafe.capacityAdapter || {};
@@ -218,6 +228,9 @@ export default function CombosPage() {
       setCapacityAdapter(normalized);
     } catch (error) {
       console.log("Error fetching data:", error);
+      setLoadError(
+        error instanceof Error ? error.message : "An error occurred. Please try again.",
+      );
     } finally {
       setLoading(false);
     }
@@ -344,15 +357,17 @@ export default function CombosPage() {
         updated[comboName] = next;
       }
 
-      await fetch("/api/settings", {
+      const res = await fetch("/api/settings", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ comboStrategies: updated }),
       });
+      if (!res.ok) throw new Error(`settings PATCH ${res.status}`);
 
       setComboStrategies(updated);
     } catch (error) {
       console.log("Error updating combo strategy:", error);
+      notify.error("Failed to apply settings");
     }
   };
 
@@ -455,14 +470,16 @@ export default function CombosPage() {
     const updated = { ...comboStrategies };
     for (const name of names) delete updated[name];
     try {
-      await fetch("/api/settings", {
+      const res = await fetch("/api/settings", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ comboStrategies: updated }),
       });
+      if (!res.ok) throw new Error(`settings PATCH ${res.status}`);
       setComboStrategies(updated);
     } catch (error) {
       console.log("Error pruning combo strategies:", error);
+      notify.error("Failed to apply settings");
     }
   };
 
@@ -512,11 +529,12 @@ export default function CombosPage() {
           };
         }
       }
-      await fetch("/api/settings", {
+      const res = await fetch("/api/settings", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ comboStrategies: updated }),
       });
+      if (!res.ok) throw new Error(`settings PATCH ${res.status}`);
       setComboStrategies(updated);
       notify.success(
         `Strategy updated for ${selectedCombos.length} combo${selectedCombos.length === 1 ? "" : "s"}`,
@@ -624,7 +642,16 @@ export default function CombosPage() {
       </div>
 
       {/* Combos List */}
-      {combos.length === 0 ? (
+      {loadError && (
+        <LoadError
+          message={loadError}
+          onRetry={() => {
+            setLoading(true);
+            void fetchData();
+          }}
+        />
+      )}
+      {combos.length === 0 && loadError ? null : combos.length === 0 ? (
         <Card>
           <div className="text-center py-12">
             <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-primary/10 text-primary mb-4">

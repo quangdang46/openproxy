@@ -305,6 +305,9 @@ export default function BasicChatPageClient() {
 
       try {
         const providersRes = await fetch("/api/providers", { cache: "no-store" });
+        if (!providersRes.ok) {
+          throw new Error(`Failed to load providers (${providersRes.status}).`);
+        }
         const providersData = await providersRes.json().catch(() => ({}));
         const connections = Array.isArray(providersData.connections)
           ? providersData.connections.filter((connection) => connection?.isActive !== false)
@@ -313,7 +316,7 @@ export default function BasicChatPageClient() {
         if (connections.length === 0) {
           if (!cancelled) {
             setProviderGroups([]);
-            setLoadError("Chưa có provider nào được connect.");
+            setLoadError("No Providers Connected");
           }
           return;
         }
@@ -404,12 +407,12 @@ export default function BasicChatPageClient() {
         if (!cancelled) {
           setProviderGroups(normalized);
           if (normalized.length === 0) {
-            setLoadError("Đã có provider connect nhưng chưa lấy được model nào.");
+            setLoadError("No models found");
           }
         }
       } catch (error) {
         if (!cancelled) {
-          setLoadError(textValue(error?.message) || "Không thể tải danh sách provider/model.");
+          setLoadError(textValue(error?.message) || "An error occurred. Please try again.");
           setProviderGroups([]);
         }
       } finally {
@@ -825,7 +828,7 @@ export default function BasicChatPageClient() {
           messages: currentSession.messages.map((message) => (message.id === assistantMessageId ? { ...message, content: message.content || `Error: ${errorText}`, status: "error" } : message)),
           updatedAt: new Date().toISOString(),
         }));
-        setLoadError(errorText || "Không thể gửi tin nhắn.");
+        setLoadError(errorText || "An error occurred. Please try again.");
       }
     } finally {
       setIsSending(false);
@@ -842,8 +845,16 @@ export default function BasicChatPageClient() {
     }
   };
 
-  const modelLabel = activeModel ? `${activeModel.name}` : "Select model";
-  const modelSubLabel = activeModel ? activeModel.requestModel : "Choose from connected providers";
+  const modelLabel = activeModel
+    ? `${activeModel.name}`
+    : loadingData
+      ? "Loading..."
+      : "Select model";
+  const modelSubLabel = activeModel
+    ? activeModel.requestModel
+    : loadingData
+      ? "Loading models from provider..."
+      : "Choose from connected providers";
 
   return (
     <div className="relative flex-1 flex flex-col h-full min-h-0 min-w-0 bg-[#212121] text-white overflow-hidden">
@@ -868,9 +879,19 @@ export default function BasicChatPageClient() {
               <div className="absolute left-0 top-[calc(100%+10px)] z-30 w-[min(520px,calc(100vw-2rem))] overflow-hidden rounded-[20px] border border-white/10 bg-[#262626] shadow-2xl shadow-black/50">
                 <div className="border-b border-white/10 px-4 py-3">
                   <p className="text-xs uppercase tracking-[0.22em] text-white/60">Models</p>
-                  <p className="text-sm text-white/75">Chỉ lấy từ provider đã connect</p>
+                  <p className="text-sm text-white/75">Only from connected providers</p>
                 </div>
                 <div className="max-h-[60vh] overflow-y-auto p-2 custom-scrollbar">
+                  {loadingData ? (
+                    <div className="flex items-center gap-2 rounded-[16px] border border-dashed border-white/10 bg-white/5 p-4 text-sm text-white/55">
+                      <span aria-hidden="true" className="material-symbols-outlined animate-spin text-[18px]">progress_activity</span>
+                      Loading...
+                    </div>
+                  ) : providerGroups.length === 0 ? (
+                    <div className="rounded-[16px] border border-dashed border-white/10 bg-white/5 p-4 text-sm text-white/55">
+                      No models found
+                    </div>
+                  ) : null}
                   {providerGroups.map((group) => (
                     <div key={group.providerId} className="mb-2 rounded-[16px] border border-white/10 bg-black/20 p-2">
                       <div className="flex items-center justify-between px-2 py-2">
@@ -927,7 +948,7 @@ export default function BasicChatPageClient() {
             <div className="max-h-[48vh] space-y-2 overflow-y-auto p-1 custom-scrollbar">
               {sessionItems.length === 0 ? (
                 <div className="rounded-[16px] border border-dashed border-white/10 bg-white/5 p-4 text-sm text-white/55">
-                  Chưa có cuộc trò chuyện nào.
+                  No conversations yet.
                 </div>
               ) : sessionItems.map((session) => {
                 const isActive = session.id === activeSessionId;
@@ -954,7 +975,7 @@ export default function BasicChatPageClient() {
         ) : null}
 
         {loadError ? (
-          <div className="mt-4 rounded-[18px] border border-rose-500/20 bg-rose-500/10 px-4 py-3 text-rose-100">
+          <div role="alert" className="mt-4 rounded-[18px] border border-rose-500/20 bg-rose-500/10 px-4 py-3 text-rose-100">
             <div className="flex items-start gap-3">
               <span aria-hidden="true" className="material-symbols-outlined text-[20px]">error</span>
               <p className="text-sm leading-6">{loadError}</p>

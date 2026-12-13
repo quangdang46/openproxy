@@ -5,6 +5,7 @@ export { default as Select } from "./Select";
 export { default as Card } from "./Card";
 export { default as Modal, ConfirmModal } from "./Modal";
 export { CardSkeleton } from "./Loading";
+export { default as LoadError } from "./LoadError";
 export { default as Badge } from "./Badge";
 export { default as Toggle } from "./Toggle";
 export { default as OAuthModal } from "./OAuthModal";

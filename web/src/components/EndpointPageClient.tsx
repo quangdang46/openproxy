@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef, useCallback } from "react";
 import type { ChangeEvent, MutableRefObject, ReactNode, MouseEvent } from "react";
-import { Card, Button, Input, Modal, CardSkeleton, Toggle } from "@/shared/components";
+import { Card, Button, Input, Modal, CardSkeleton, LoadError, Toggle } from "@/shared/components";
 import { ConfirmModal } from "@/shared/components/Modal";
 import { useNotificationStore } from "@/store/notificationStore";
 import { useSettingsStore } from "@/store/settingsStore";
@@ -114,6 +114,10 @@ async function clientPingAny(...urls: Array<string | undefined | null>): Promise
 export default function APIPageClient({ machineId }: APIPageClientProps) {
   const [keys, setKeys] = useState<ApiKey[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
+  // Failed mount fetches used to render as real state: keys = [] showed
+  // "No API keys yet" and settings defaults showed as the saved values.
+  const [keysLoadError, setKeysLoadError] = useState<string | null>(null);
+  const [settingsLoadError, setSettingsLoadError] = useState<string | null>(null);
   const [showAddModal, setShowAddModal] = useState<boolean>(false);
   const [newKeyName, setNewKeyName] = useState<string>("");
   const [newKeyBudget, setNewKeyBudget] = useState<string>("");
@@ -378,7 +382,10 @@ export default function APIPageClient({ machineId }: APIPageClientProps) {
         useSettingsStore.getState().fetchSettings(),
         fetch("/api/tunnel/status", { cache: "no-store" }),
       ]);
-      if (settingsData) {
+      if (!settingsData) {
+        setSettingsLoadError("An error occurred. Please try again.");
+      } else {
+        setSettingsLoadError(null);
         const data = settingsData;
         setRequireApiKey(data.requireApiKey ?? true);
         setRequireLogin(data.requireLogin !== false);
@@ -387,6 +394,9 @@ export default function APIPageClient({ machineId }: APIPageClientProps) {
         setRtkEnabledState(data.rtkEnabled !== false);
         setCavemanEnabled(!!data.cavemanEnabled);
         setCavemanLevel(data.cavemanLevel || "full");
+      }
+      if (!statusRes.ok) {
+        setSettingsLoadError(`Failed to load tunnel status (${statusRes.status}).`);
       }
       if (statusRes.ok) {
         const data = await statusRes.json();
@@ -405,6 +415,7 @@ export default function APIPageClient({ machineId }: APIPageClientProps) {
       }
     } catch (error) {
       console.log("Error loading settings:", error);
+      setSettingsLoadError("An error occurred. Please try again.");
     } finally {
       setTunnelChecking(false);
     }
@@ -418,8 +429,10 @@ export default function APIPageClient({ machineId }: APIPageClientProps) {
         body: JSON.stringify({ tunnelDashboardAccess: value }),
       });
       if (res.ok) setTunnelDashboardAccess(value);
+      else notify.error("Failed to apply settings");
     } catch (error) {
       console.log("Error updating tunnelDashboardAccess:", error);
+      notify.error("Failed to apply settings");
     }
   };
 
@@ -431,8 +444,10 @@ export default function APIPageClient({ machineId }: APIPageClientProps) {
         body: JSON.stringify({ requireApiKey: value }),
       });
       if (res.ok) setRequireApiKey(value);
+      else notify.error("Failed to apply settings");
     } catch (error) {
       console.log("Error updating requireApiKey:", error);
+      notify.error("Failed to apply settings");
     }
   };
 
@@ -444,38 +459,54 @@ export default function APIPageClient({ machineId }: APIPageClientProps) {
         body: JSON.stringify({ rtkEnabled: value }),
       });
       if (res.ok) setRtkEnabledState(value);
+      else notify.error("Failed to apply settings");
     } catch (error) {
       console.log("Error updating rtkEnabled:", error);
+      notify.error("Failed to apply settings");
     }
   };
 
-  const patchSetting = async (patch: Record<string, unknown>): Promise<void> => {
+  const patchSetting = async (patch: Record<string, unknown>): Promise<boolean> => {
     try {
-      await fetch("/api/settings", {
+      const res = await fetch("/api/settings", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(patch),
       });
+      if (!res.ok) throw new Error(`settings PATCH ${res.status}`);
+      return true;
     } catch (error) {
       console.log("Error updating setting:", error);
+      notify.error("Failed to apply settings");
+      return false;
     }
   };
 
   const handleCavemanEnabled = (value: boolean): void => {
+    const previous = cavemanEnabled;
     setCavemanEnabled(value);
-    patchSetting({ cavemanEnabled: value });
+    void patchSetting({ cavemanEnabled: value }).then((ok) => {
+      if (!ok) setCavemanEnabled(previous);
+    });
   };
 
   const handleCavemanLevel = (level: string): void => {
+    const previous = cavemanLevel;
     setCavemanLevel(level);
-    patchSetting({ cavemanLevel: level });
+    void patchSetting({ cavemanLevel: level }).then((ok) => {
+      if (!ok) setCavemanLevel(previous);
+    });
   };
 
   const fetchData = async (): Promise<void> => {
     try {
       const keysRes = await fetch("/api/keys");
+      // Check status before .json(): a 401 returns an HTML login page,
+      // and keys = [] would render as "No API keys yet".
+      if (!keysRes.ok) throw new Error(`Failed to load API keys (${keysRes.status}).`);
       const keysData = await keysRes.json();
       if (keysRes.ok) {
+        setKeysLoadError(null);
         let keys = keysData.keys || [];
         // 9router parity: auto-provision a default key for first-time users so
         // the endpoint works out of the box.
@@ -499,6 +530,9 @@ export default function APIPageClient({ machineId }: APIPageClientProps) {
       }
     } catch (error) {
       console.log("Error fetching data:", error);
+      setKeysLoadError(
+        error instanceof Error ? error.message : "An error occurred. Please try again.",
+      );
     } finally {
       setLoading(false);
     }
@@ -903,9 +937,12 @@ export default function APIPageClient({ machineId }: APIPageClientProps) {
         setNewKeyName("");
         setNewKeyBudget("");
         setShowAddModal(false);
+      } else {
+        notify.error(data?.error || "An error occurred. Please try again.");
       }
     } catch (error) {
       console.log("Error creating key:", error);
+      notify.error("An error occurred. Please try again.");
     }
   };
 
@@ -1007,6 +1044,9 @@ export default function APIPageClient({ machineId }: APIPageClientProps) {
 
   return (
     <div className="flex flex-col gap-8">
+      {settingsLoadError && (
+        <LoadError message={settingsLoadError} onRetry={() => void loadSettings()} />
+      )}
       {/* Endpoint Card */}
       <Card>
         <h2 className="text-lg font-semibold mb-4 flex items-center gap-2">
@@ -1357,7 +1397,12 @@ export default function APIPageClient({ machineId }: APIPageClientProps) {
           />
         </div>
 
-        {keys.length === 0 ? (
+        {keysLoadError && (
+          <div className="pb-4">
+            <LoadError message={keysLoadError} onRetry={() => void fetchData()} />
+          </div>
+        )}
+        {keys.length === 0 && keysLoadError ? null : keys.length === 0 ? (
           <div className="text-center py-12">
             <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-primary/10 text-primary mb-4">
               <span aria-hidden="true" className="material-symbols-outlined text-[32px]">vpn_key</span>
