@@ -21,8 +21,9 @@ pub struct SqliteStore {
 }
 
 fn parse_local_date_key_from_ts(ts: &str) -> String {
-    if ts.len() >= 10 {
-        let cand = &ts[0..10];
+    // `get`, not slicing: a multibyte timestamp can split a UTF-8
+    // boundary at byte 10 and panic the usage-write path.
+    if let Some(cand) = ts.get(0..10) {
         let b = cand.as_bytes();
         if b.len() == 10
             && b[4] == b'-'

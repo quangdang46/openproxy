@@ -90,7 +90,9 @@ pub fn order_combo_models(
         .chain(models[..current].iter())
         .cloned()
         .collect();
-    let next_use = state.consecutive_use_count + 1;
+    // Saturating: a state seeded at usize::MAX (or a sticky limit
+    // of usize::MAX reached after ~never calls) must not overflow.
+    let next_use = state.consecutive_use_count.saturating_add(1);
     if next_use >= sticky {
         state.index = (current + 1) % models.len();
         state.consecutive_use_count = 0;
@@ -124,9 +126,15 @@ pub fn order_combo_models_global(
 /// not inherit stale round-robin state. Empty names are skipped
 /// (they key the `__default__` bucket, which CRUD never owns).
 pub fn reset_combo_rotation_names<'a>(names: impl IntoIterator<Item = &'a str>) {
-    for name in names {
-        if !name.is_empty() {
-            reset_combo_rotation(Some(name));
+    // One lock acquisition for the whole batch: a concurrent
+    // rotation must not interleave between the old-name and
+    // new-name resets of a rename and repopulate stale state.
+    let mut guard = ROTATION.lock().unwrap_or_else(|p| p.into_inner());
+    if let Some(map) = guard.as_mut() {
+        for name in names {
+            if !name.is_empty() {
+                map.remove(name);
+            }
         }
     }
 }

@@ -175,7 +175,7 @@ pub async fn database_get(State(state): State<AppState>, headers: HeaderMap) -> 
                 return err_msg(
                     StatusCode::INTERNAL_SERVER_ERROR,
                     "Failed to export database",
-                )
+                );
             }
         };
         if !verify_dashboard_password(&settings, password_header(&headers).as_deref()) {
@@ -211,7 +211,7 @@ pub async fn database_post(
                 return err_msg(
                     StatusCode::INTERNAL_SERVER_ERROR,
                     "Failed to import database",
-                )
+                );
             }
         };
         if !verify_dashboard_password(&settings, candidate.as_deref()) {
@@ -232,6 +232,15 @@ pub async fn database_post(
         obj.remove("password");
     }
     let snapshot = crate::db_backups_routes::settings_import_to_snapshot(&payload);
+    // Same integrity gate as db-backups restore/import:
+    // replace_snapshot deletes every table and re-inserts whatever
+    // buckets are present, so a truncated/corrupt payload (`{}`,
+    // missing arrays, duplicate ids/keys/names) would wipe the
+    // store and report success. A real exportDb payload always
+    // carries settings + all five row arrays.
+    if crate::db_backups_routes::validate_snapshot_shape(&snapshot).is_err() {
+        return err_msg(StatusCode::BAD_REQUEST, "Invalid database payload");
+    }
     match state.store.replace_snapshot(&snapshot) {
         Ok(()) => Json(json!({ "success": true })).into_response(),
         Err(_) => err_msg(
@@ -365,7 +374,7 @@ pub async fn payload_rules_get(State(state): State<AppState>) -> Response {
             return err_msg(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "Failed to fetch payload rules",
-            )
+            );
         }
     };
     let config = shape_payload_rules(settings.get(PAYLOAD_RULES_KEY));
@@ -456,7 +465,7 @@ pub async fn system_prompt_get(State(state): State<AppState>) -> Response {
             return err_msg(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "Failed to fetch system prompt",
-            )
+            );
         }
     };
     let (mode, content) = stored_system_prompt(&settings);

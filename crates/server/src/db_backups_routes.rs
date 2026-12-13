@@ -39,7 +39,7 @@ const SNAPSHOT_SCHEMA_VERSION: u64 = 1;
 /// store and report success. A real dump always carries a settings
 /// object plus all five row arrays; require exactly that shape
 /// before anything is touched.
-fn validate_snapshot_shape(snapshot: &Value) -> Result<(), String> {
+pub(crate) fn validate_snapshot_shape(snapshot: &Value) -> Result<(), String> {
     let obj = snapshot
         .as_object()
         .ok_or_else(|| "invalid backup: snapshot is not a JSON object".to_string())?;
@@ -49,7 +49,7 @@ fn validate_snapshot_shape(snapshot: &Value) -> Result<(), String> {
             _ => {
                 return Err(format!(
                     "invalid backup: unsupported schemaVersion {version}"
-                ))
+                ));
             }
         }
     }
@@ -79,12 +79,62 @@ fn validate_snapshot_shape(snapshot: &Value) -> Result<(), String> {
             }
         }
     }
+    // Secondary UNIQUE columns: `INSERT OR REPLACE` silently
+    // collapses rows that collide on apiKeys.key / combos.name
+    // (and rows missing them collapse onto the empty string), so
+    // duplicates there are the same silent-loss shape as duplicate
+    // ids. A real dump always carries both fields.
+    for (bucket, field) in [("apiKeys", "key"), ("combos", "name")] {
+        let rows = obj[bucket].as_array().expect("checked above");
+        let mut seen = std::collections::HashSet::new();
+        for row in rows {
+            let value = row
+                .get(field)
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty())
+                .ok_or_else(|| format!("invalid backup: {bucket} row without a {field}"))?;
+            if !seen.insert(value) {
+                return Err(format!(
+                    "invalid backup: duplicate {bucket} {field} {value:?}"
+                ));
+            }
+        }
+    }
     if let Some(kv) = obj.get("kv") {
-        if !kv.is_object() {
-            return Err("invalid backup: kv is not an object".into());
+        let scopes = kv
+            .as_object()
+            .ok_or_else(|| "invalid backup: kv is not an object".to_string())?;
+        // replace_snapshot silently drops non-object scopes; a
+        // corrupt scope would wipe that kv data and report success.
+        for (scope, entries) in scopes {
+            if !entries.is_object() {
+                return Err(format!(
+                    "invalid backup: kv scope {scope:?} is not an object"
+                ));
+            }
         }
     }
     Ok(())
+}
+
+/// Largest backup snapshot accepted on restore/import, aligned with
+/// the guard's client-body cap. A real dump is settings + tokens
+/// (KBs to a few MB); the cap bounds the read of a planted or
+/// corrupt multi-GB file in the backup directory.
+const MAX_BACKUP_BYTES: u64 = 128 * 1024 * 1024;
+
+/// Parse a backup snapshot from raw bytes: size + JSON-depth caps
+/// run *before* serde_json, whose workspace-wide `unbounded_depth`
+/// would otherwise recurse (parser, then `Value` drop) on a
+/// `[[[[…]]]]` payload and abort the process. The guard's depth
+/// check does not cover multipart import or on-disk restore files.
+fn parse_snapshot_bytes(bytes: &[u8]) -> Result<Value, String> {
+    if bytes.len() as u64 > MAX_BACKUP_BYTES {
+        return Err("invalid backup: snapshot too large".into());
+    }
+    openproxy_core::json_depth::check_json_depth(bytes)
+        .map_err(|_| "invalid backup: JSON nesting too deep".to_string())?;
+    serde_json::from_slice(bytes).map_err(|e| format!("invalid backup json: {e}"))
 }
 
 /// Adapt the settings exportDb payload (JS `db/index.js:77-96` shape:
@@ -315,11 +365,17 @@ fn describe_backup(path: &std::path::Path, filename: &str) -> Option<serde_json:
     let mmm = t % 1000;
     let created_at = format!("{y:04}-{m:02}-{d:02}T{hh:02}:{mm:02}:{ss:02}.{mmm:03}Z");
     let reason = parse_reason_from_filename(filename);
-    let (provider_count, combo_count, api_key_count) = std::fs::read(path)
-        .ok()
-        .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
-        .map(|v| count_objects(&v))
-        .unwrap_or((0, 0, 0));
+    // Counts only: never read an oversized or deeply-nested file
+    // just to list it (see parse_snapshot_bytes).
+    let (provider_count, combo_count, api_key_count) = if meta.len() > MAX_BACKUP_BYTES {
+        (0, 0, 0)
+    } else {
+        std::fs::read(path)
+            .ok()
+            .and_then(|b| parse_snapshot_bytes(&b).ok())
+            .map(|v| count_objects(&v))
+            .unwrap_or((0, 0, 0))
+    };
     Some(
         json!({"id":filename,"filename":filename,"createdAt":created_at,"size":meta.len(),"reason":reason,"providerCount":provider_count,"comboCount":combo_count,"apiKeyCount":api_key_count}),
     )
@@ -400,7 +456,7 @@ pub async fn create_handler(State(state): State<AppState>, _headers: HeaderMap) 
     let snapshot = match dump_store_snapshot(&state.store) {
         Ok(v) => v,
         Err(e) => {
-            return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({"error": e}))).into_response()
+            return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({"error": e}))).into_response();
         }
     };
     let bytes = match serde_json::to_vec_pretty(&snapshot) {
@@ -410,7 +466,7 @@ pub async fn create_handler(State(state): State<AppState>, _headers: HeaderMap) 
                 StatusCode::INTERNAL_SERVER_ERROR,
                 Json(json!({"error": e.to_string()})),
             )
-                .into_response()
+                .into_response();
         }
     };
     if bytes.len() < 3 {
@@ -453,7 +509,7 @@ pub async fn restore_handler(
                 StatusCode::BAD_REQUEST,
                 Json(json!({ "error": "Missing or invalid backupId" })),
             )
-                .into_response()
+                .into_response();
         }
     };
     let id = payload.backup_id.trim();
@@ -465,24 +521,28 @@ pub async fn restore_handler(
             .into_response();
     }
     let path = backup_dir(&state).join(id);
-    let bytes = match std::fs::read(&path) {
-        Ok(b) => b,
-        Err(_) => {
-            return (
-                StatusCode::NOT_FOUND,
-                Json(json!({ "error": "backup not found" })),
-            )
-                .into_response()
+    let bytes = {
+        use std::io::Read as _;
+        let read = std::fs::File::open(&path).and_then(|f| {
+            let mut buf = Vec::new();
+            f.take(MAX_BACKUP_BYTES + 1).read_to_end(&mut buf)?;
+            Ok(buf)
+        });
+        match read {
+            Ok(b) => b,
+            Err(_) => {
+                return (
+                    StatusCode::NOT_FOUND,
+                    Json(json!({ "error": "backup not found" })),
+                )
+                    .into_response();
+            }
         }
     };
-    let snapshot: Value = match serde_json::from_slice(&bytes) {
+    let snapshot: Value = match parse_snapshot_bytes(&bytes) {
         Ok(v) => v,
         Err(e) => {
-            return (
-                StatusCode::BAD_REQUEST,
-                Json(json!({ "error": format!("invalid backup json: {e}") })),
-            )
-                .into_response()
+            return (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))).into_response();
         }
     };
     if let Err(e) = validate_snapshot_shape(&snapshot) {
@@ -600,7 +660,7 @@ pub async fn export_handler(State(state): State<AppState>, headers: HeaderMap) -
     let snapshot = match dump_store_snapshot(&state.store) {
         Ok(v) => v,
         Err(e) => {
-            return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({"error": e}))).into_response()
+            return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({"error": e}))).into_response();
         }
     };
     let bytes = match serde_json::to_vec_pretty(&snapshot) {
@@ -610,7 +670,7 @@ pub async fn export_handler(State(state): State<AppState>, headers: HeaderMap) -
                 StatusCode::INTERNAL_SERVER_ERROR,
                 Json(json!({"error": e.to_string()})),
             )
-                .into_response()
+                .into_response();
         }
     };
     let ts = iso_now_utc().replace([':', '.'], "-");
@@ -646,7 +706,7 @@ pub async fn import_handler(
                 StatusCode::BAD_REQUEST,
                 Json(json!({"error":"no file part or invalid json"})),
             )
-                .into_response()
+                .into_response();
         }
     };
     if let Err(e) = validate_snapshot_shape(&snapshot) {
@@ -672,7 +732,7 @@ fn extract_import_json(headers: &HeaderMap, body: &[u8]) -> Option<Value> {
         .unwrap_or("");
     // raw JSON fallback
     if ct.contains("application/json") {
-        if let Ok(v) = serde_json::from_slice(body) {
+        if let Ok(v) = parse_snapshot_bytes(body) {
             return Some(v);
         }
     }
@@ -689,7 +749,7 @@ fn extract_import_json(headers: &HeaderMap, body: &[u8]) -> Option<Value> {
             if let Some(pos) = part.find("\r\n\r\n") {
                 let payload = &part[pos + 4..];
                 let trimmed = payload.trim_end_matches("\r\n");
-                if let Ok(v) = serde_json::from_str::<Value>(trimmed) {
+                if let Ok(v) = parse_snapshot_bytes(trimmed.as_bytes()) {
                     return Some(v);
                 }
             }
@@ -927,6 +987,84 @@ mod tests {
             assert_eq!(resp.status(), StatusCode::BAD_REQUEST, "{id}");
             assert_eq!(state.store.get_api_keys().unwrap().len(), 1);
         }
+        let _ = std::fs::remove_dir_all(&td);
+    }
+
+    #[test]
+    fn validate_snapshot_shape_rejects_secondary_unique_collisions() {
+        // Duplicate apiKeys.key / combos.name (distinct ids) would
+        // silently collapse under INSERT OR REPLACE.
+        let mut dup_key = valid_snapshot();
+        dup_key["apiKeys"] = json!([
+            {"id": "k1", "key": "sk-same"},
+            {"id": "k2", "key": "sk-same"},
+        ]);
+        assert!(validate_snapshot_shape(&dup_key).is_err());
+        let mut dup_name = valid_snapshot();
+        dup_name["combos"] = json!([
+            {"id": "c1", "name": "same", "models": []},
+            {"id": "c2", "name": "same", "models": []},
+        ]);
+        assert!(validate_snapshot_shape(&dup_name).is_err());
+        // Missing key/name collapses onto "" the same way.
+        let mut no_key = valid_snapshot();
+        no_key["apiKeys"] = json!([{"id": "k1"}]);
+        assert!(validate_snapshot_shape(&no_key).is_err());
+        let mut no_name = valid_snapshot();
+        no_name["combos"] = json!([{"id": "c1", "models": []}]);
+        assert!(validate_snapshot_shape(&no_name).is_err());
+        // Non-object kv scope would be silently dropped on replace.
+        let mut bad_kv = valid_snapshot();
+        bad_kv["kv"] = json!({"modelAliases": "garbage"});
+        assert!(validate_snapshot_shape(&bad_kv).is_err());
+    }
+
+    #[tokio::test]
+    async fn import_and_restore_deep_nesting_is_400_and_store_survives() {
+        // serde_json unbounded_depth: a deeply nested snapshot must
+        // be rejected by the pre-parse depth scan, not recurse in
+        // the parser/drop and abort. Multipart import and on-disk
+        // restore bypass the guard's JSON depth check.
+        let (state, td) = temp_state("deep");
+        let deep = format!("{}{}", "[".repeat(100_000), "]".repeat(100_000));
+        let boundary = "fuzzboundary";
+        let multipart = format!(
+            "--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"b.json\"\r\n\r\n{deep}\r\n--{boundary}--\r\n"
+        );
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            "content-type",
+            format!("multipart/form-data; boundary={boundary}")
+                .parse()
+                .unwrap(),
+        );
+        let resp = import_handler(
+            State(state.clone()),
+            headers,
+            axum::body::Bytes::from(multipart),
+        )
+        .await;
+        assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(state.store.get_api_keys().unwrap().len(), 1);
+
+        let dir = td.join("db_backups");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("db_deep_manual.json"), &deep).unwrap();
+        let resp = restore_handler(
+            State(state.clone()),
+            HeaderMap::new(),
+            Ok(Json(RestoreBody {
+                backup_id: "db_deep_manual.json".to_string(),
+            })),
+        )
+        .await;
+        assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(state.store.get_api_keys().unwrap().len(), 1);
+        // Listing a directory containing the deep file must not
+        // parse it either (counts read as 0).
+        let listed = list_backups(&dir);
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0]["apiKeyCount"], json!(0));
         let _ = std::fs::remove_dir_all(&td);
     }
 

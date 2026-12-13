@@ -276,7 +276,7 @@ pub async fn node_put(
             return err(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "Failed to update provider node",
-            )
+            );
         }
     };
     let name = trimmed_str(body.get("name"));
@@ -320,7 +320,7 @@ pub async fn node_put(
             return err(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "Failed to update provider node",
-            )
+            );
         }
     };
     // Fan-out to connections of this provider (route.js:63-74). JS
@@ -333,7 +333,7 @@ pub async fn node_put(
             return err(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "Failed to update provider node",
-            )
+            );
         }
     };
     for conn in &connections {
@@ -381,7 +381,7 @@ pub async fn node_delete(State(state): State<AppState>, Path(id): Path<String>) 
             return err(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "Failed to delete provider node",
-            )
+            );
         }
     }
     if state
@@ -883,7 +883,7 @@ pub async fn pricing_patch(State(state): State<AppState>, Json(body): Json<Value
                     return err(
                         StatusCode::INTERNAL_SERVER_ERROR,
                         "Failed to update pricing",
-                    )
+                    );
                 }
             };
             let mut merged: Map<String, Value> = match current.as_object() {
@@ -1011,7 +1011,7 @@ pub async fn filters_put(State(state): State<AppState>, Json(body): Json<Value>)
             return err(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "Failed to update provider filters",
-            )
+            );
         }
     };
     filters.insert(alias, json!({"freeOnly": free_only}));
@@ -1129,7 +1129,7 @@ pub async fn overrides_put(
             return err(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "Failed to save overrides",
-            )
+            );
         }
     };
     let saved_headers = if override_value.is_null() {
@@ -1687,7 +1687,7 @@ pub async fn providers_validate(
                 return err(
                     StatusCode::INTERNAL_SERVER_ERROR,
                     "Failed to validate API key",
-                )
+                );
             }
         };
         let base = node
@@ -1714,7 +1714,7 @@ pub async fn providers_validate(
                 return err(
                     StatusCode::INTERNAL_SERVER_ERROR,
                     "Failed to validate API key",
-                )
+                );
             }
         };
         let base = strip_one_slash(
@@ -1729,10 +1729,10 @@ pub async fn providers_validate(
             .await
         {
             Ok(status) if (200..300).contains(&status) => {
-                return Json(json!({"valid": true})).into_response()
+                return Json(json!({"valid": true})).into_response();
             }
             Ok(status) if status == 401 || status == 403 => {
-                return Json(json!({"valid": false, "error": "Invalid API key"})).into_response()
+                return Json(json!({"valid": false, "error": "Invalid API key"})).into_response();
             }
             Ok(_) => {
                 // fallback: POST /embeddings
@@ -1768,7 +1768,7 @@ pub async fn providers_validate(
                 return err(
                     StatusCode::INTERNAL_SERVER_ERROR,
                     "Failed to validate API key",
-                )
+                );
             }
         };
         let mut normalized_base = strip_one_slash(
@@ -2377,7 +2377,9 @@ pub async fn providers_validate(
                     .is_some_and(|s| !s.is_empty());
             return Json(json!({"valid": valid, "error": if valid { Value::Null } else { Value::String("Invalid API key".to_string()) }})).into_response();
         }
-        let url = format!("https://aiplatform.googleapis.com/v1/publishers/google/models/__probe__:generateContent?key={api_key}");
+        let url = format!(
+            "https://aiplatform.googleapis.com/v1/publishers/google/models/__probe__:generateContent?key={api_key}"
+        );
         let status = match validate_probe_post_status(
             &client,
             &url,

@@ -889,7 +889,7 @@ pub async fn disabled_get(
             return err(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "Failed to fetch disabled models",
-            )
+            );
         }
     };
     Json(m::shape_get_disabled(&all, q.provider_alias.as_deref())).into_response()

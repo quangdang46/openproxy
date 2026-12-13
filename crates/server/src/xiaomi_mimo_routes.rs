@@ -342,7 +342,7 @@ pub async fn xiaomi_mimo_login_start(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 Json(json!({ "error": e })),
             )
-                .into_response()
+                .into_response();
         }
     };
 
@@ -356,7 +356,7 @@ pub async fn xiaomi_mimo_login_start(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 Json(json!({ "error": e })),
             )
-                .into_response()
+                .into_response();
         }
     };
     let Some(sso_url) = sso_loc
@@ -381,7 +381,7 @@ pub async fn xiaomi_mimo_login_start(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 Json(json!({ "error": e })),
             )
-                .into_response()
+                .into_response();
         }
     };
     let Some(page_url_abs) = page_loc

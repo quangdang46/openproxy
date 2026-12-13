@@ -1298,6 +1298,9 @@ pub fn try_parse_json_value(str: serde_json::Value) -> Result<serde_json::Value,
     let Some(text) = js_string(&str) else {
         return Ok(str);
     };
+    if openproxy_core::json_depth::check_json_depth(text.as_bytes()).is_err() {
+        return Ok(Value::Null);
+    }
     match serde_json::from_str::<Value>(&text) {
         Ok(v) => Ok(v),
         Err(_) => {

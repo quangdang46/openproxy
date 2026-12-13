@@ -500,7 +500,7 @@ pub async fn claude_settings_delete() -> Response {
         Some(t) => t,
         None => {
             return Json(json!({"success": true, "message": "No settings file to reset"}))
-                .into_response()
+                .into_response();
         }
     };
     let mut current: Value = match serde_json::from_str(&text) {
@@ -631,7 +631,7 @@ pub async fn cline_settings_delete() -> Response {
         Some(Value::Object(m)) => m,
         None => {
             return Json(json!({"success": true, "message": "No settings file to reset"}))
-                .into_response()
+                .into_response();
         }
         Some(_) => Map::new(),
     };
@@ -1023,7 +1023,7 @@ pub async fn codex_profiles_post(Json(body): Json<Value>) -> Response {
         None => {
             return bad_request(
                 "Profile name can only contain alphanumeric characters, dashes, underscores and cannot be 'config'",
-            )
+            );
         }
     };
     let clean_model = body
@@ -1200,7 +1200,7 @@ pub async fn copilot_settings_delete() -> Response {
         Some(Value::Array(arr)) => arr,
         None => {
             return Json(json!({"success": true, "message": "No config file to reset"}))
-                .into_response()
+                .into_response();
         }
         Some(_) => Vec::new(),
     };
@@ -1348,7 +1348,7 @@ pub async fn droid_settings_delete() -> Response {
         Some(Value::Object(m)) => m,
         None => {
             return Json(json!({"success": true, "message": "No settings file to reset"}))
-                .into_response()
+                .into_response();
         }
         Some(_) => Map::new(),
     };
@@ -1609,7 +1609,7 @@ pub async fn antigravity_mitm_alias_get(
             Ok(None) => return Json(json!({"aliases": {}})).into_response(),
             Err(e) => {
                 return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({"error": e})))
-                    .into_response()
+                    .into_response();
             }
         }
     }
@@ -1645,7 +1645,7 @@ pub async fn antigravity_mitm_alias_put(
                 StatusCode::BAD_REQUEST,
                 Json(json!({"error":"tool and mappings required"})),
             )
-                .into_response()
+                .into_response();
         }
     };
     if tool.is_empty() {
@@ -1987,7 +1987,7 @@ pub async fn kilo_settings_delete() -> Response {
         Some(Value::Object(m)) => m,
         None => {
             return Json(json!({"success": true, "message": "No settings file to reset"}))
-                .into_response()
+                .into_response();
         }
         Some(_) => Map::new(),
     };
@@ -2239,7 +2239,7 @@ pub async fn openclaw_settings_delete() -> Response {
         Some(Value::Object(m)) => m,
         None => {
             return Json(json!({"success": true, "message": "No settings file to reset"}))
-                .into_response()
+                .into_response();
         }
         Some(_) => Map::new(),
     };
@@ -2471,7 +2471,7 @@ pub async fn opencode_settings_patch(Json(body): Json<Value>) -> Response {
         Some(Value::Object(m)) => m,
         None => {
             return Json(json!({"success": true, "message": "No config file found"}))
-                .into_response()
+                .into_response();
         }
         Some(_) => Map::new(),
     };
@@ -2497,7 +2497,7 @@ pub async fn opencode_settings_delete(Query(q): Query<OpencodeDeleteQuery>) -> R
         Some(Value::Object(m)) => m,
         None => {
             return Json(json!({"success": true, "message": "No config file to reset"}))
-                .into_response()
+                .into_response();
         }
         Some(_) => Map::new(),
     };
@@ -4091,8 +4091,22 @@ fn uuid_v4() -> String {
     bytes[8] = (bytes[8] & 0x3f) | 0x80;
     format!(
         "{:02x}{:02x}{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}",
-        bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7],
-        bytes[8], bytes[9], bytes[10], bytes[11], bytes[12], bytes[13], bytes[14], bytes[15]
+        bytes[0],
+        bytes[1],
+        bytes[2],
+        bytes[3],
+        bytes[4],
+        bytes[5],
+        bytes[6],
+        bytes[7],
+        bytes[8],
+        bytes[9],
+        bytes[10],
+        bytes[11],
+        bytes[12],
+        bytes[13],
+        bytes[14],
+        bytes[15]
     )
 }
 

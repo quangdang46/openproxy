@@ -174,7 +174,7 @@ pub async fn pools_get(State(state): State<AppState>, Query(q): Query<PoolsQuery
             return err_msg(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "Failed to fetch proxy pools",
-            )
+            );
         }
     };
 
@@ -188,7 +188,7 @@ pub async fn pools_get(State(state): State<AppState>, Query(q): Query<PoolsQuery
             return err_msg(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "Failed to fetch proxy pools",
-            )
+            );
         }
     };
     let usage = bound_connection_counts(&connections);
@@ -248,7 +248,7 @@ pub async fn pool_put(
             return err_msg(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "Failed to update proxy pool",
-            )
+            );
         }
     }
     let updates = match normalize_proxy_pool_update(&body) {
@@ -275,7 +275,7 @@ pub async fn pool_delete(State(state): State<AppState>, Path(id): Path<String>) 
             return err_msg(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "Failed to delete proxy pool",
-            )
+            );
         }
     }
     let connections = match state.store.get_provider_connections(None, None) {
@@ -284,7 +284,7 @@ pub async fn pool_delete(State(state): State<AppState>, Path(id): Path<String>) 
             return err_msg(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "Failed to delete proxy pool",
-            )
+            );
         }
     };
     let bound = connections
@@ -1126,7 +1126,7 @@ pub async fn pool_test(State(state): State<AppState>, Path(id): Path<String>) ->
             return err_msg(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "Failed to test proxy pool",
-            )
+            );
         }
     };
     let proxy_url = pool

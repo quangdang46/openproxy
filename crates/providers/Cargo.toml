@@ -15,6 +15,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip", "unbounded_depth"] }
 js-values = { path = "../js-values" }
 openproxy-db = { path = "../db" }
+openproxy-core = { path = "../core" }
 regex = "1"
 sha2 = "0.10"
 base64 = "0.22"

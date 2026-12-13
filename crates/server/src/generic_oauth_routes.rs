@@ -329,8 +329,22 @@ fn random_uuid() -> String {
     b[8] = (b[8] & 0x3f) | 0x80;
     format!(
         "{:02x}{:02x}{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}",
-        b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7], b[8], b[9], b[10], b[11], b[12], b[13],
-        b[14], b[15]
+        b[0],
+        b[1],
+        b[2],
+        b[3],
+        b[4],
+        b[5],
+        b[6],
+        b[7],
+        b[8],
+        b[9],
+        b[10],
+        b[11],
+        b[12],
+        b[13],
+        b[14],
+        b[15]
     )
 }
 
@@ -1705,7 +1719,7 @@ async fn request_device_code(
         _ => {
             return Err(format!(
                 "Provider {provider} does not support device code flow"
-            ))
+            ));
         }
     };
     Ok(DeviceStart {
@@ -3326,19 +3340,19 @@ async fn poll_token(
                     return Ok(poll_err(
                         "access_denied",
                         Some("Authorization denied by user"),
-                    ))
+                    ));
                 }
                 410 => {
                     return Ok(poll_err(
                         "expired_token",
                         Some("Authorization code expired"),
-                    ))
+                    ));
                 }
                 _ if !resp.ok() => {
                     return Ok(poll_err(
                         "poll_failed",
                         Some(&format!("Poll failed: {}", resp.status)),
-                    ))
+                    ));
                 }
                 _ => {}
             }
@@ -3531,7 +3545,7 @@ async fn poll_token(
                         Some(&format!(
                             "Qoder device token poll: invalid JSON response ({e})"
                         )),
-                    ))
+                    ));
                 }
             };
             if !js_truthy(body.get("token")) {
@@ -3729,14 +3743,14 @@ async fn glm_poll(device_code: &str, extra: &Map<String, Value>) -> Result<PollR
             return Ok(poll_ok(json!({
                 "error": "access_denied",
                 "error_description": "ZCode authorization failed or was cancelled"
-            })))
+            })));
         }
         Some("ready") => {}
         other => {
             return Ok(poll_ok(json!({
                 "error": "authorization_pending",
                 "error_description": format!("Unknown status: {}", other.unwrap_or("undefined"))
-            })))
+            })));
         }
     }
     let provider_data = data

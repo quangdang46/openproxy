@@ -867,6 +867,10 @@ pub fn safe_parse_json(
     let Some(text) = js_str(&str) else {
         return Ok(str);
     };
+    // Depth cap: see js_json_parse copies (unbounded_depth).
+    if openproxy_core::json_depth::check_json_depth(text.as_bytes()).is_err() {
+        return Ok(fallback);
+    }
     match serde_json::from_str::<Value>(&text) {
         Ok(v) => Ok(v),
         Err(_) => {
@@ -2310,11 +2314,14 @@ fn reserve_tool_id(
 fn normalize_tool_input(input: Option<&Value>) -> Option<Value> {
     match input {
         Some(v) if matches!(v, Value::Object(_)) => json_clone(v).ok(),
-        Some(Value::String(s)) => match serde_json::from_str::<Value>(s) {
-            Ok(parsed) if matches!(parsed, Value::Object(_)) => Some(parsed),
-            Ok(_) => None,
-            Err(_) => None,
-        },
+        Some(Value::String(s))
+            if openproxy_core::json_depth::check_json_depth(s.as_bytes()).is_ok() =>
+        {
+            match serde_json::from_str::<Value>(s) {
+                Ok(parsed) if matches!(parsed, Value::Object(_)) => Some(parsed),
+                _ => None,
+            }
+        }
         Some(v) if is_nullish(v) => Some(json!({})),
         Some(_) => None,
         None => Some(json!({})),
@@ -2956,6 +2963,9 @@ fn parse_tool_arguments(value: &Value) -> Value {
     }
     // JSON.parse coerces its argument with ToString first.
     let text = js_to_string(value);
+    if openproxy_core::json_depth::check_json_depth(text.as_bytes()).is_err() {
+        return json!({});
+    }
     match serde_json::from_str::<Value>(&text) {
         Ok(v) => v,
         Err(_) => json!({}),

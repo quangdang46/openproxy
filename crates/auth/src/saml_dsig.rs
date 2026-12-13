@@ -25,6 +25,9 @@
 //!   and aborted the process instead of returning an error — the
 //!   ACS endpoint is unauthenticated, so that was a remote crash.
 
+use std::borrow::Cow;
+use std::collections::HashMap;
+
 use serde_json::{Map, Value};
 use sha2::Digest as _;
 
@@ -46,6 +49,14 @@ pub const MAX_SAML_XML_DEPTH: usize = 128;
 /// Most attributes accepted on one element (duplicate-attribute
 /// detection is O(n^2) without this bound in reach of a flood).
 pub const MAX_SAML_XML_ATTRS: usize = 256;
+/// Most namespace declarations accepted in one document. Real SAML
+/// declares a handful (saml/samlp/ds/xenc, occasionally redeclared
+/// per element); an unbounded count let a few hundred KB of unique
+/// `xmlns:pN="u"` declarations inflate the in-scope namespace set
+/// to tens of thousands of entries that every following sibling
+/// then had to clone/scan during parse and canonicalization —
+/// allocation amplification on the unauthenticated ACS endpoint.
+pub const MAX_SAML_XML_NS_DECLS: usize = 1024;
 
 // ---------------------------------------------------------------------------
 // Minimal XML DOM
@@ -114,6 +125,7 @@ impl XmlNode {
 struct Parser<'a> {
     s: &'a [u8],
     pos: usize,
+    ns_decls_total: usize,
 }
 
 impl<'a> Parser<'a> {
@@ -204,7 +216,7 @@ impl<'a> Parser<'a> {
                 break;
             }
         }
-        let root = self.parse_element(&[], 0)?;
+        let root = self.parse_element(&HashMap::new(), 0)?;
         loop {
             self.skip_ws();
             if self.starts_with("<!--") {
@@ -245,7 +257,7 @@ impl<'a> Parser<'a> {
 
     fn parse_element(
         &mut self,
-        parent_ns: &[(String, String)],
+        parent_ns: &HashMap<String, String>,
         depth: usize,
     ) -> Result<XmlNode, String> {
         if depth > MAX_SAML_XML_DEPTH {
@@ -314,6 +326,9 @@ impl<'a> Parser<'a> {
         };
 
         // Namespace declarations + in-scope set for this element.
+        // The scope map is shared (Cow) when this element declares
+        // nothing: cloning it per element made many siblings under
+        // a namespace-rich ancestor quadratic in allocations.
         let mut ns_decls: Vec<(String, String)> = Vec::new();
         for (n, v) in &raw_attrs {
             if n == "xmlns" {
@@ -322,23 +337,26 @@ impl<'a> Parser<'a> {
                 ns_decls.push((p.to_string(), v.clone()));
             }
         }
-        let mut in_scope: Vec<(String, String)> = parent_ns.to_vec();
-        for (p, uri) in &ns_decls {
-            if let Some(slot) = in_scope.iter_mut().find(|(pp, _)| pp == p) {
-                slot.1 = uri.clone();
-            } else {
-                in_scope.push((p.clone(), uri.clone()));
-            }
+        self.ns_decls_total += ns_decls.len();
+        if self.ns_decls_total > MAX_SAML_XML_NS_DECLS {
+            return Err(format!(
+                "more than {MAX_SAML_XML_NS_DECLS} namespace declarations is not accepted in SAML messages"
+            ));
         }
+        let in_scope: Cow<'_, HashMap<String, String>> = if ns_decls.is_empty() {
+            Cow::Borrowed(parent_ns)
+        } else {
+            let mut scope = parent_ns.clone();
+            for (p, uri) in &ns_decls {
+                scope.insert(p.clone(), uri.clone());
+            }
+            Cow::Owned(scope)
+        };
         let resolve = |pfx: &str| -> String {
             if pfx == "xml" {
                 return "http://www.w3.org/XML/1998/namespace".to_string();
             }
-            in_scope
-                .iter()
-                .find(|(p, _)| p == pfx)
-                .map(|(_, u)| u.clone())
-                .unwrap_or_default()
+            in_scope.get(pfx).cloned().unwrap_or_default()
         };
         let ns_uri = resolve(&prefix);
         if !prefix.is_empty() && ns_uri.is_empty() {
@@ -471,6 +489,7 @@ pub fn parse_xml(xml: &str) -> Result<XmlNode, String> {
     let mut p = Parser {
         s: normalized.as_bytes(),
         pos: 0,
+        ns_decls_total: 0,
     };
     p.parse_document()
 }
@@ -550,34 +569,51 @@ fn escape_attr(s: &str, out: &mut String) {
 fn canonicalize(
     node: &XmlNode,
     spec: &C14nSpec,
-    ancestor_ns: &[(String, String)],
+    ancestor_ns: &HashMap<String, String>,
     omit: Option<*const XmlNode>,
 ) -> Vec<u8> {
     let mut out = String::new();
-    c14n_element(node, spec, ancestor_ns, &[], omit, &mut out);
+    c14n_element(
+        node,
+        spec,
+        ancestor_ns,
+        &HashMap::new(),
+        false,
+        omit,
+        &mut out,
+    );
     out.into_bytes()
 }
 
 fn c14n_element(
     node: &XmlNode,
     spec: &C14nSpec,
-    in_scope: &[(String, String)],
-    rendered: &[(String, String)],
+    in_scope: &HashMap<String, String>,
+    rendered: &HashMap<String, String>,
+    // Inclusive c14n only: every renderable in-scope prefix was
+    // already rendered by an ancestor, so an element that declares
+    // nothing new renders no namespace nodes. Without this, each
+    // of potentially millions of leaf elements rescanned the whole
+    // scope (quadratic in scope size per leaf).
+    inclusive_covered: bool,
     omit: Option<*const XmlNode>,
     out: &mut String,
 ) {
-    // In-scope set including this element's declarations.
-    let mut scope: Vec<(String, String)> = in_scope.to_vec();
-    for (p, uri) in &node.ns_decls {
-        if let Some(slot) = scope.iter_mut().find(|(pp, _)| pp == p) {
-            slot.1 = uri.clone();
-        } else {
-            scope.push((p.clone(), uri.clone()));
+    // In-scope set including this element's declarations, shared
+    // (Cow) when this element declares nothing — cloning the scope
+    // and rendered sets per element was the same amplification as
+    // in the parser, reachable pre-signature-verification via the
+    // digest canonicalization of a crafted assertion.
+    let scope: Cow<'_, HashMap<String, String>> = if node.ns_decls.is_empty() {
+        Cow::Borrowed(in_scope)
+    } else {
+        let mut scope = in_scope.clone();
+        for (p, uri) in &node.ns_decls {
+            scope.insert(p.clone(), uri.clone());
         }
-    }
-    let lookup = |pfx: &str| -> Option<String> {
-        scope.iter().find(|(p, _)| p == pfx).map(|(_, u)| u.clone())
+        Cow::Owned(scope)
     };
+    let lookup = |pfx: &str| -> Option<String> { scope.get(pfx).cloned() };
 
     // Which namespace nodes to render.
     let mut to_render: Vec<(String, String)> = Vec::new();
@@ -589,9 +625,8 @@ fn c14n_element(
         // Skip if an ancestor already rendered the same binding, except
         // the default-namespace undeclaration case (uri empty while an
         // ancestor rendered a non-empty default).
-        let already = rendered.iter().find(|(p, _)| p == pfx);
-        match already {
-            Some((_, rendered_uri)) if *rendered_uri == uri => {}
+        match rendered.get(pfx) {
+            Some(rendered_uri) if *rendered_uri == uri => {}
             None if uri.is_empty() => {}
             _ => {
                 if !to_render.iter().any(|(p, _)| p == pfx) {
@@ -602,8 +637,10 @@ fn c14n_element(
     };
     match spec.kind {
         C14nKind::Inclusive => {
-            for (p, _) in &scope {
-                consider(p, &mut to_render);
+            if !(inclusive_covered && node.ns_decls.is_empty()) {
+                for p in scope.keys() {
+                    consider(p, &mut to_render);
+                }
             }
         }
         C14nKind::Exclusive => {
@@ -646,14 +683,19 @@ fn c14n_element(
     }
     out.push('>');
 
-    let mut child_rendered: Vec<(String, String)> = rendered.to_vec();
-    for (p, uri) in &to_render {
-        if let Some(slot) = child_rendered.iter_mut().find(|(pp, _)| pp == p) {
-            slot.1 = uri.clone();
-        } else {
-            child_rendered.push((p.clone(), uri.clone()));
+    let child_rendered: Cow<'_, HashMap<String, String>> = if to_render.is_empty() {
+        Cow::Borrowed(rendered)
+    } else {
+        let mut child_rendered = rendered.clone();
+        for (p, uri) in &to_render {
+            child_rendered.insert(p.clone(), uri.clone());
         }
-    }
+        Cow::Owned(child_rendered)
+    };
+    // After an inclusive element, everything renderable from its
+    // scope has been rendered; children that declare nothing new
+    // inherit that coverage.
+    let child_inclusive_covered = spec.kind == C14nKind::Inclusive;
     for child in &node.children {
         match child {
             XmlChild::Text(t) => escape_text(t, out),
@@ -661,7 +703,15 @@ fn c14n_element(
                 if omit.is_some_and(|o| std::ptr::eq(o, n)) {
                     continue;
                 }
-                c14n_element(n, spec, &scope, &child_rendered, omit, out);
+                c14n_element(
+                    n,
+                    spec,
+                    &scope,
+                    &child_rendered,
+                    child_inclusive_covered,
+                    omit,
+                    out,
+                );
             }
         }
     }
@@ -719,15 +769,11 @@ fn verify_signature_bytes(
 }
 
 /// In-scope namespaces contributed by `ancestors` (root → parent order).
-fn ancestor_scope(ancestors: &[&XmlNode]) -> Vec<(String, String)> {
-    let mut scope: Vec<(String, String)> = Vec::new();
+fn ancestor_scope(ancestors: &[&XmlNode]) -> HashMap<String, String> {
+    let mut scope: HashMap<String, String> = HashMap::new();
     for anc in ancestors {
         for (p, uri) in &anc.ns_decls {
-            if let Some(slot) = scope.iter_mut().find(|(pp, _)| pp == p) {
-                slot.1 = uri.clone();
-            } else {
-                scope.push((p.clone(), uri.clone()));
-            }
+            scope.insert(p.clone(), uri.clone());
         }
     }
     scope
@@ -870,12 +916,21 @@ fn collect_assertions<'a>(
     ancestors: &mut Vec<&'a XmlNode>,
     out: &mut Vec<(Vec<&'a XmlNode>, &'a XmlNode)>,
 ) {
+    // Callers only distinguish 0 / 1 / more-than-1; stop at 2 so a
+    // document with millions of Assertion elements does not clone
+    // the ancestor chain millions of times before being rejected.
+    if out.len() >= 2 {
+        return;
+    }
     if node.local == "Assertion" && node.ns_uri == ASSERTION_NS {
         out.push((ancestors.clone(), node));
     }
     ancestors.push(node);
     for child in node.child_elements() {
         collect_assertions(child, ancestors, out);
+        if out.len() >= 2 {
+            break;
+        }
     }
     ancestors.pop();
 }
@@ -885,8 +940,13 @@ fn collect_assertions<'a>(
 pub fn parse_xs_datetime(s: &str) -> Option<i64> {
     let s = s.trim();
     let (date, rest) = s.split_once('T')?;
+    // xs:dateTime years may carry a leading '-' (year 0 and before).
+    let (year_sign, date) = match date.strip_prefix('-') {
+        Some(d) => (-1i64, d),
+        None => (1i64, date),
+    };
     let mut dparts = date.split('-');
-    let year: i64 = dparts.next()?.parse().ok()?;
+    let year: i64 = year_sign.saturating_mul(dparts.next()?.parse().ok()?);
     let month: i64 = dparts.next()?.parse().ok()?;
     let day: i64 = dparts.next()?.parse().ok()?;
     let (time, offset_secs) = if let Some(t) = rest.strip_suffix('Z') {
@@ -896,11 +956,17 @@ pub fn parse_xs_datetime(s: &str) -> Option<i64> {
             return None;
         }
         let (t, off) = rest.split_at(idx);
-        let sign = if off.starts_with('-') { -1 } else { 1 };
+        let sign: i64 = if off.starts_with('-') { -1 } else { 1 };
         let mut oparts = off[1..].split(':');
         let oh: i64 = oparts.next()?.parse().ok()?;
         let om: i64 = oparts.next().unwrap_or("0").parse().ok()?;
-        (t, sign * (oh * 3600 + om * 60))
+        (
+            t,
+            sign.saturating_mul(
+                oh.saturating_mul(3600)
+                    .saturating_add(om.saturating_mul(60)),
+            ),
+        )
     } else {
         (rest, 0)
     };
@@ -909,15 +975,37 @@ pub fn parse_xs_datetime(s: &str) -> Option<i64> {
     let h: i64 = tparts.next()?.parse().ok()?;
     let m: i64 = tparts.next()?.parse().ok()?;
     let sec: i64 = tparts.next().unwrap_or("0").parse().ok()?;
-    // Days from civil (Howard Hinnant's algorithm).
-    let y = if month <= 2 { year - 1 } else { year };
-    let era = if y >= 0 { y } else { y - 399 } / 400;
-    let yoe = y - era * 400;
-    let mp = (month + 9) % 12;
-    let doy = (153 * mp + 2) / 5 + day - 1;
-    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    let days = era * 146_097 + doe - 719_468;
-    Some(days * 86_400 + h * 3600 + m * 60 + sec - offset_secs)
+    // Days from civil (Howard Hinnant's algorithm). Saturating
+    // throughout: absurd field magnitudes (a signed assertion with
+    // year 999999999999999999, say) must saturate to a far-future /
+    // far-past instant that Conditions checks order correctly, not
+    // overflow-panic in debug or wrap to the opposite sign in
+    // release and flip an expiry decision.
+    let y = if month <= 2 {
+        year.saturating_sub(1)
+    } else {
+        year
+    };
+    let era = if y >= 0 { y } else { y.saturating_sub(399) } / 400;
+    let yoe = y.saturating_sub(era.saturating_mul(400));
+    let mp = month.saturating_add(9) % 12;
+    let doy = ((153 * mp + 2) / 5).saturating_add(day.saturating_sub(1));
+    let doe = yoe
+        .saturating_mul(365)
+        .saturating_add(yoe / 4)
+        .saturating_sub(yoe / 100)
+        .saturating_add(doy);
+    let days = era
+        .saturating_mul(146_097)
+        .saturating_add(doe)
+        .saturating_sub(719_468);
+    Some(
+        days.saturating_mul(86_400)
+            .saturating_add(h.saturating_mul(3600))
+            .saturating_add(m.saturating_mul(60))
+            .saturating_add(sec)
+            .saturating_sub(offset_secs),
+    )
 }
 
 pub struct SamlValidationOptions<'a> {
@@ -1013,10 +1101,12 @@ pub fn validate_saml_response_xml(
     let mut assertions = Vec::new();
     collect_assertions(&root, &mut Vec::new(), &mut assertions);
     if assertions.len() != 1 {
-        return Err(format!(
-            "expected exactly one SAML Assertion, found {}",
-            assertions.len()
-        ));
+        return Err(if assertions.is_empty() {
+            "expected exactly one SAML Assertion, found 0".to_string()
+        } else {
+            // collect_assertions caps at 2 (see there).
+            "expected exactly one SAML Assertion, found at least 2".to_string()
+        });
     }
     let (assertion_ancestors, assertion) = &assertions[0];
 
@@ -1040,13 +1130,13 @@ fn check_conditions(assertion: &XmlNode, opts: &SamlValidationOptions<'_>) -> Re
     if let Some(conditions) = assertion.find_child(ASSERTION_NS, "Conditions") {
         if let Some(nb) = conditions.attr("NotBefore")
             && let Some(t) = parse_xs_datetime(nb)
-            && now + skew < t
+            && now.saturating_add(skew) < t
         {
             return Err("SAML assertion is not yet valid (Conditions NotBefore)".into());
         }
         if let Some(noa) = conditions.attr("NotOnOrAfter")
             && let Some(t) = parse_xs_datetime(noa)
-            && now - skew >= t
+            && now.saturating_sub(skew) >= t
         {
             return Err("SAML assertion has expired (Conditions NotOnOrAfter)".into());
         }
@@ -1074,7 +1164,7 @@ fn check_conditions(assertion: &XmlNode, opts: &SamlValidationOptions<'_>) -> Re
             if let Some(data) = sc.find_child(ASSERTION_NS, "SubjectConfirmationData") {
                 if let Some(noa) = data.attr("NotOnOrAfter")
                     && let Some(t) = parse_xs_datetime(noa)
-                    && now - skew >= t
+                    && now.saturating_sub(skew) >= t
                 {
                     return Err("SAML SubjectConfirmationData has expired".into());
                 }
@@ -1572,7 +1662,7 @@ pub fn sign_saml_response_for_test(
     let assertion = parse_xml(assertion_xml_unsigned)?;
     let assertion_id = assertion.attr("ID").unwrap_or("_assertion").to_string();
     let digest_spec = parse_c14n_algorithm(EXC_C14N, None)?;
-    let canonical = canonicalize(&assertion, &digest_spec, &[], None);
+    let canonical = canonicalize(&assertion, &digest_spec, &HashMap::new(), None);
     let digest = sha2::Sha256::digest(&canonical);
     let signed_info = format!(
         "<ds:SignedInfo xmlns:ds=\"{DSIG_NS}\">\
@@ -1588,7 +1678,7 @@ pub fn sign_saml_response_for_test(
             .replace('_', "/")
     );
     let si_node = parse_xml(&signed_info)?;
-    let si_canonical = canonicalize(&si_node, &digest_spec, &[], None);
+    let si_canonical = canonicalize(&si_node, &digest_spec, &HashMap::new(), None);
     let signature = rsa_keys::sign_sha256(key, &si_canonical)?;
     let sig_b64 = {
         use base64::Engine as _;

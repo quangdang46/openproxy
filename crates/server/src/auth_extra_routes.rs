@@ -227,9 +227,12 @@ async fn fetch_oidc_discovery(issuer_url: &str) -> Result<Value, String> {
             "Failed to load OIDC discovery document from {discovery_url}"
         ));
     }
-    res.json::<Value>()
-        .await
-        .map_err(|e| format!("Failed to parse OIDC discovery document from {discovery_url}: {e}"))
+    openproxy_core::lib_auth::read_response_json_capped(
+        res,
+        openproxy_core::lib_auth::MAX_OIDC_JSON_BYTES,
+    )
+    .await
+    .map_err(|e| format!("Failed to parse OIDC discovery document from {discovery_url}: {e}"))
 }
 
 fn oidc_secret_probe_skipped() -> (bool, Option<bool>, String) {
@@ -286,7 +289,12 @@ async fn probe_oidc_client_secret(
         .await
         .map_err(|e| format!("Failed to probe OIDC token endpoint: {e}"))?;
     let status = res.status();
-    let data: Value = res.json().await.unwrap_or(Value::Null);
+    let data: Value = openproxy_core::lib_auth::read_response_json_capped(
+        res,
+        openproxy_core::lib_auth::MAX_OIDC_JSON_BYTES,
+    )
+    .await
+    .unwrap_or(Value::Null);
     let error = data
         .get("error")
         .and_then(Value::as_str)
@@ -1022,16 +1030,18 @@ async fn oidc_callback_inner(
     // Remote JWKS fetch + ID-token verification (kid/iss/aud/azp/
     // exp/nbf/nonce). Algs: RS/PS/ES via JWKS, HS via client secret;
     // discovery-advertised algs enforced when present.
-    let jwks: Value = client
+    let jwks_res = client
         .get(&jwks_uri)
         .send()
         .await
         .map_err(|e| e.to_string())?
         .error_for_status()
-        .map_err(|e| e.to_string())?
-        .json()
-        .await
         .map_err(|e| e.to_string())?;
+    let jwks: Value = openproxy_core::lib_auth::read_response_json_capped(
+        jwks_res,
+        openproxy_core::lib_auth::MAX_OIDC_JSON_BYTES,
+    )
+    .await?;
     let allowed_algs: Vec<String> = discovery
         .get("id_token_signing_alg_values_supported")
         .and_then(Value::as_array)
@@ -1406,6 +1416,13 @@ pub async fn saml_acs_post(
     .unwrap_or(false);
     if !configured {
         return fail("saml_not_configured");
+    }
+    // Bound before decoding: parse_xml caps the XML at
+    // MAX_SAML_XML_BYTES, but decoding an unbounded base64 field
+    // first would allocate ~3/4 of the (128 MiB-capped) body.
+    // 2x the XML cap covers base64 expansion plus line wrapping.
+    if saml_response.len() > openproxy_auth::saml_dsig::MAX_SAML_XML_BYTES * 2 {
+        return fail("SAMLResponse is too large");
     }
     let decoded = match openproxy_auth::rsa_keys::b64_decode_flexible(&saml_response) {
         Some(d) => d,

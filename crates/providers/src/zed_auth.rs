@@ -676,6 +676,13 @@ fn js_trim_units(units: &[u16]) -> &[u16] {
 /// `JSON.parse` allows and serde_json rejects), emitting `$utf16` markers so
 /// the surrogates survive to the output.
 fn js_json_parse(text: &str) -> Result<Value, String> {
+    // Depth cap before serde_json (workspace-wide unbounded_depth):
+    // V8 JSON.parse throws past its stack limit, so a client string
+    // of 100k brackets (e.g. tool-call arguments) must error here,
+    // not overflow the stack in the parser / Value drop.
+    if openproxy_core::json_depth::check_json_depth(text.as_bytes()).is_err() {
+        return Err("SyntaxError: Unexpected token in JSON".to_string());
+    }
     if let Ok(v) = serde_json::from_str::<Value>(text) {
         return Ok(v);
     }

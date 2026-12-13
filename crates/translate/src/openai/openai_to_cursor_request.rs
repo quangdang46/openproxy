@@ -233,12 +233,21 @@ fn v8_date_to_string_utc(iso: &str) -> String {
     if b.len() < 20 {
         return iso.to_string();
     }
-    let y: i32 = iso[0..4].parse().unwrap_or(0);
-    let mo: u32 = iso[5..7].parse().unwrap_or(1);
-    let d: u32 = iso[8..10].parse().unwrap_or(1);
-    let h: u32 = iso[11..13].parse().unwrap_or(0);
-    let mi: u32 = iso[14..16].parse().unwrap_or(0);
-    let se: u32 = iso[17..19].parse().unwrap_or(0);
+    // Fixed-offset fields via `get`: a malformed $date marker with
+    // multibyte padding must not split a UTF-8 boundary, and an
+    // out-of-range month/day must not index past the name tables
+    // or underflow below. Such input renders as-is, like the
+    // short-input path above.
+    let field = |i: usize, n: usize| iso.get(i..i + n);
+    let y: i32 = field(0, 4).and_then(|s| s.parse().ok()).unwrap_or(0);
+    let mo: u32 = field(5, 2).and_then(|s| s.parse().ok()).unwrap_or(1);
+    let d: u32 = field(8, 2).and_then(|s| s.parse().ok()).unwrap_or(1);
+    let h: u32 = field(11, 2).and_then(|s| s.parse().ok()).unwrap_or(0);
+    let mi: u32 = field(14, 2).and_then(|s| s.parse().ok()).unwrap_or(0);
+    let se: u32 = field(17, 2).and_then(|s| s.parse().ok()).unwrap_or(0);
+    if !(1..=12).contains(&mo) || d == 0 {
+        return iso.to_string();
+    }
     let days = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
     let leap = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
     let mut days_since_epoch: i64 = 0;
@@ -801,6 +810,13 @@ fn json_parse_ok(s: &str) -> bool {
 /// only divergence is out-of-range numbers (`1e999` → ±Infinity), handled by
 /// a placeholder pass that emits `$num` markers.
 fn js_json_parse(text: &str) -> Result<Value, String> {
+    // Depth cap before serde_json (workspace-wide unbounded_depth):
+    // V8 JSON.parse throws past its stack limit, so a client string
+    // of 100k brackets (e.g. tool-call arguments) must error here,
+    // not overflow the stack in the parser / Value drop.
+    if openproxy_core::json_depth::check_json_depth(text.as_bytes()).is_err() {
+        return Err("SyntaxError: Unexpected token in JSON".to_string());
+    }
     if let Ok(v) = serde_json::from_str::<Value>(text) {
         return Ok(v);
     }

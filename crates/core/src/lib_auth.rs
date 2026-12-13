@@ -1146,6 +1146,39 @@ pub async fn exchange_oidc_code(arg0: serde_json::Value) -> Result<serde_json::V
     exchange_oidc_code_with(&client, arg0).await
 }
 
+/// Read a JSON response body under a hard size cap, with the
+/// JSON-depth scan before parsing. OIDC discovery/JWKS/token
+/// endpoints are admin-configured but fetched on unauthenticated
+/// callback paths; `Response::json()` buffers unboundedly and
+/// serde_json's workspace-wide `unbounded_depth` recurses on a
+/// deeply nested body — a hostile or compromised IdP endpoint
+/// could OOM/abort the process. Real discovery/JWKS/token
+/// documents are a few KB.
+pub async fn read_response_json_capped(
+    mut res: reqwest::Response,
+    max_bytes: usize,
+) -> Result<Value, String> {
+    if res
+        .content_length()
+        .is_some_and(|len| len > max_bytes as u64)
+    {
+        return Err(format!("response body larger than {max_bytes} bytes"));
+    }
+    let mut bytes: Vec<u8> = Vec::new();
+    while let Some(chunk) = res.chunk().await.map_err(|e| e.to_string())? {
+        if bytes.len() + chunk.len() > max_bytes {
+            return Err(format!("response body larger than {max_bytes} bytes"));
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    crate::json_depth::check_json_depth(&bytes)
+        .map_err(|_| "response JSON nesting too deep".to_string())?;
+    serde_json::from_slice(&bytes).map_err(|e| e.to_string())
+}
+
+/// Cap for OIDC discovery/JWKS/token JSON documents.
+pub const MAX_OIDC_JSON_BYTES: usize = 1024 * 1024;
+
 /// `exchangeOidcCode` over an injected HTTP client.
 pub async fn exchange_oidc_code_with(
     client: &reqwest::Client,
@@ -1178,8 +1211,11 @@ pub async fn exchange_oidc_code_with(
         .await
         .map_err(|e| e.to_string())?;
     let status = res.status();
-    // `res.json().catch(() => ({}))`.
-    let data: Value = res.json().await.unwrap_or_else(|_| json!({}));
+    // `res.json().catch(() => ({}))`, bounded (see
+    // read_response_json_capped).
+    let data: Value = read_response_json_capped(res, MAX_OIDC_JSON_BYTES)
+        .await
+        .unwrap_or_else(|_| json!({}));
     if !status.is_success() {
         let message = data
             .get("error_description")

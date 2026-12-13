@@ -1073,7 +1073,7 @@ fn read_zed_linux_credentials(url: &str) -> Result<(String, String), String> {
     let timeout = std::time::Duration::from_secs(8);
     match run_capture("secret-tool", &["search", "--all", "url", url], timeout) {
         Err(std::io::ErrorKind::NotFound) => {
-            return Err("secret-tool not found (install libsecret / secret-tools)".into())
+            return Err("secret-tool not found (install libsecret / secret-tools)".into());
         }
         Err(e) => return Err(format!("Failed to read Linux keyring: {e:?}")),
         Ok((stdout, stderr, _)) => {
@@ -1537,7 +1537,7 @@ pub async fn gitlab_pat(State(state): State<AppState>, body: axum::body::Bytes) 
                 StatusCode::INTERNAL_SERVER_ERROR,
                 Json(json!({ "error": e.to_string() })),
             )
-                .into_response()
+                .into_response();
         }
     };
     let resp = match client
@@ -1553,7 +1553,7 @@ pub async fn gitlab_pat(State(state): State<AppState>, body: axum::body::Bytes) 
                 StatusCode::INTERNAL_SERVER_ERROR,
                 Json(json!({ "error": e.to_string() })),
             )
-                .into_response()
+                .into_response();
         }
     };
     if !resp.status().is_success() {
@@ -1571,7 +1571,7 @@ pub async fn gitlab_pat(State(state): State<AppState>, body: axum::body::Bytes) 
                 StatusCode::INTERNAL_SERVER_ERROR,
                 Json(json!({ "error": e.to_string() })),
             )
-                .into_response()
+                .into_response();
         }
     };
     let email = user
@@ -1653,7 +1653,7 @@ pub async fn iflow_cookie(State(state): State<AppState>, body: axum::body::Bytes
                 StatusCode::INTERNAL_SERVER_ERROR,
                 Json(json!({"error": e.to_string()})),
             )
-                .into_response()
+                .into_response();
         }
     };
     let ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36";
@@ -1677,7 +1677,7 @@ pub async fn iflow_cookie(State(state): State<AppState>, body: axum::body::Bytes
                 StatusCode::INTERNAL_SERVER_ERROR,
                 Json(json!({"error": e.to_string()})),
             )
-                .into_response()
+                .into_response();
         }
     };
     if !get_resp.status().is_success() {
@@ -1696,7 +1696,7 @@ pub async fn iflow_cookie(State(state): State<AppState>, body: axum::body::Bytes
                 StatusCode::INTERNAL_SERVER_ERROR,
                 Json(json!({"error": e.to_string()})),
             )
-                .into_response()
+                .into_response();
         }
     };
     if get_result.get("success") != Some(&Value::Bool(true)) {
@@ -1735,7 +1735,7 @@ pub async fn iflow_cookie(State(state): State<AppState>, body: axum::body::Bytes
                 StatusCode::INTERNAL_SERVER_ERROR,
                 Json(json!({"error": e.to_string()})),
             )
-                .into_response()
+                .into_response();
         }
     };
     if !post_resp.status().is_success() {
@@ -1754,7 +1754,7 @@ pub async fn iflow_cookie(State(state): State<AppState>, body: axum::body::Bytes
                 StatusCode::INTERNAL_SERVER_ERROR,
                 Json(json!({"error": e.to_string()})),
             )
-                .into_response()
+                .into_response();
         }
     };
     if post_result.get("success") != Some(&Value::Bool(true)) {
@@ -1845,7 +1845,7 @@ pub async fn kiro_api_key(State(state): State<AppState>, body: axum::body::Bytes
                 StatusCode::INTERNAL_SERVER_ERROR,
                 Json(json!({"error":"API key validation failed"})),
             )
-                .into_response()
+                .into_response();
         }
     };
     let resp = match client
@@ -1864,7 +1864,7 @@ pub async fn kiro_api_key(State(state): State<AppState>, body: axum::body::Bytes
                 StatusCode::INTERNAL_SERVER_ERROR,
                 Json(json!({"error":"API key validation failed"})),
             )
-                .into_response()
+                .into_response();
         }
     };
     if !resp.status().is_success() {
@@ -1945,7 +1945,7 @@ pub async fn kiro_import(State(state): State<AppState>, body: axum::body::Bytes)
                 StatusCode::INTERNAL_SERVER_ERROR,
                 Json(json!({"error": e.to_string()})),
             )
-                .into_response()
+                .into_response();
         }
     };
     // refresh
@@ -1964,7 +1964,7 @@ pub async fn kiro_import(State(state): State<AppState>, body: axum::body::Bytes)
     let token_data = match token_res {
         Ok(v) => v,
         Err(e) => {
-            return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({"error": e}))).into_response()
+            return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({"error": e}))).into_response();
         }
     };
     let access_token = token_data
@@ -2125,7 +2125,7 @@ pub async fn kiro_social_exchange(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 Json(json!({"error": e.to_string()})),
             )
-                .into_response()
+                .into_response();
         }
     };
     let resp = match client.post("https://prod.us-east-1.auth.desktop.kiro.dev/oauth/token")
@@ -2146,7 +2146,7 @@ pub async fn kiro_social_exchange(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 Json(json!({"error": e.to_string()})),
             )
-                .into_response()
+                .into_response();
         }
     };
     let access_token = token_data
@@ -2526,7 +2526,7 @@ pub async fn zed_import(State(state): State<AppState>, body: axum::body::Bytes) 
                 StatusCode::INTERNAL_SERVER_ERROR,
                 Json(json!({"error": e.to_string()})),
             )
-                .into_response()
+                .into_response();
         }
     };
     let user_url = std::env::var("ZED_USER_URL")
@@ -2546,7 +2546,7 @@ pub async fn zed_import(State(state): State<AppState>, body: axum::body::Bytes) 
                 StatusCode::UNAUTHORIZED,
                 Json(json!({"error": format!("Zed token validation failed: {e}")})),
             )
-                .into_response()
+                .into_response();
         }
     };
     if !resp.status().is_success() {
@@ -3776,8 +3776,22 @@ fn random_uuid() -> String {
     b[8] = (b[8] & 0x3f) | 0x80;
     format!(
         "{:02x}{:02x}{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}",
-        b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7], b[8], b[9], b[10], b[11], b[12],
-        b[13], b[14], b[15]
+        b[0],
+        b[1],
+        b[2],
+        b[3],
+        b[4],
+        b[5],
+        b[6],
+        b[7],
+        b[8],
+        b[9],
+        b[10],
+        b[11],
+        b[12],
+        b[13],
+        b[14],
+        b[15]
     )
 }
 

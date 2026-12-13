@@ -1698,6 +1698,7 @@ dependencies = [
  "http2",
  "js-values",
  "md-5",
+ "openproxy-core",
  "openproxy-db",
  "regex",
  "reqwest",
