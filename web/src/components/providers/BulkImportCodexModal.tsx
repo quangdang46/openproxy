@@ -110,14 +110,14 @@ export default function BulkImportCodexModal({ isOpen, onClose, onSuccess }: Bul
         />
 
         {parseError && (
-          <p className="text-xs text-red-500 break-words">{parseError}</p>
+          <p className="text-xs text-red-700 dark:text-red-400 break-words">{parseError}</p>
         )}
 
         {result && (
           <div className="flex flex-col gap-2">
             <div
               className={`text-sm font-medium ${
-                result.failed > 0 ? "text-yellow-400" : "text-green-400"
+                result.failed > 0 ? "text-yellow-800 dark:text-yellow-400" : "text-green-800 dark:text-green-400"
               }`}
             >
               {result.success > 0 && `✓ ${result.success} added`}
@@ -126,7 +126,7 @@ export default function BulkImportCodexModal({ isOpen, onClose, onSuccess }: Bul
             {failedItems.length > 0 && (
               <ul className="rounded border border-accent/20 bg-sidebar/50 p-2 text-xs font-mono max-h-40 overflow-y-auto">
                 {failedItems.map((item) => (
-                  <li key={item.index} className="text-red-400">
+                  <li key={item.index} className="text-red-700 dark:text-red-400">
                     [{item.index}] {item.error}
                   </li>
                 ))}

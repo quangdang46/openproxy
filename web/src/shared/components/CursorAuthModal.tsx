@@ -118,7 +118,7 @@ export default function CursorAuthModal({ isOpen, onSuccess, onClose }: CursorAu
             {autoDetected && (
               <div className="bg-green-50 dark:bg-green-900/20 p-3 rounded-lg border border-green-200 dark:border-green-800">
                 <div className="flex gap-2">
-                  <span aria-hidden="true" className="material-symbols-outlined text-green-700 dark:text-green-400">check_circle</span>
+                  <span aria-hidden="true" className="material-symbols-outlined text-green-800 dark:text-green-400">check_circle</span>
                   <p className="text-sm text-green-800 dark:text-green-200">
                     Tokens auto-detected from Cursor IDE successfully!
                   </p>
@@ -130,12 +130,12 @@ export default function CursorAuthModal({ isOpen, onSuccess, onClose }: CursorAu
             {windowsManual && (
               <div className="bg-amber-50 dark:bg-amber-900/20 p-3 rounded-lg border border-amber-200 dark:border-amber-800 flex flex-col gap-2">
                 <div className="flex gap-2 items-center">
-                  <span aria-hidden="true" className="material-symbols-outlined text-amber-700 dark:text-amber-400">info</span>
+                  <span aria-hidden="true" className="material-symbols-outlined text-amber-800 dark:text-amber-400">info</span>
                   <p className="text-sm font-medium text-amber-800 dark:text-amber-200">
                     Could not read Cursor database automatically.
                   </p>
                 </div>
-                <p className="text-xs text-amber-700 dark:text-amber-300">
+                <p className="text-xs text-amber-800 dark:text-amber-300">
                   Make sure Cursor IDE has been opened at least once, then click <strong>Retry</strong>. If the problem persists, paste your tokens manually below.
                 </p>
                 <Button onClick={runAutoDetect} variant="outline" fullWidth>
@@ -148,7 +148,7 @@ export default function CursorAuthModal({ isOpen, onSuccess, onClose }: CursorAu
             {!autoDetected && !windowsManual && !error && (
               <div className="bg-blue-50 dark:bg-blue-900/20 p-3 rounded-lg border border-blue-200 dark:border-blue-800">
                 <div className="flex gap-2">
-                  <span aria-hidden="true" className="material-symbols-outlined text-blue-600 dark:text-blue-400">info</span>
+                  <span aria-hidden="true" className="material-symbols-outlined text-blue-700 dark:text-blue-400">info</span>
                   <p className="text-sm text-blue-800 dark:text-blue-200">
                     Cursor IDE not detected. Please paste your tokens manually.
                   </p>
@@ -159,7 +159,7 @@ export default function CursorAuthModal({ isOpen, onSuccess, onClose }: CursorAu
             {/* Access Token Input */}
             <div>
               <label className="block text-sm font-medium mb-2">
-                Access Token <span className="text-red-500">*</span>
+                Access Token <span className="text-red-700 dark:text-red-400">*</span>
               </label>
               <textarea aria-label="Access token"
                 value={accessToken}
@@ -173,7 +173,7 @@ export default function CursorAuthModal({ isOpen, onSuccess, onClose }: CursorAu
             {/* Machine ID Input */}
             <div>
               <label className="block text-sm font-medium mb-2">
-                Machine ID <span className="text-red-500">*</span>
+                Machine ID <span className="text-red-700 dark:text-red-400">*</span>
               </label>
               <Input
                 value={machineId}
@@ -186,7 +186,7 @@ export default function CursorAuthModal({ isOpen, onSuccess, onClose }: CursorAu
             {/* Error Display */}
             {error && (
               <div className="bg-red-50 dark:bg-red-900/20 p-3 rounded-lg border border-red-200 dark:border-red-800">
-                <p className="text-sm text-red-600 dark:text-red-400">{error}</p>
+                <p className="text-sm text-red-700 dark:text-red-400">{error}</p>
               </div>
             )}
 

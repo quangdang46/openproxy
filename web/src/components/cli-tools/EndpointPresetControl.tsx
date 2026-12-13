@@ -132,7 +132,7 @@ export default function EndpointPresetControl({
         <button aria-label="Delete"
           type="button"
           onClick={handleDelete}
-          className="p-1 text-text-muted hover:text-red-500 rounded transition-colors"
+          className="p-1 text-text-muted hover:text-red-700 dark:hover:text-red-400 rounded transition-colors"
           title="Delete selected preset"
         >
           <span aria-hidden="true" className="material-symbols-outlined text-[14px]">delete</span>

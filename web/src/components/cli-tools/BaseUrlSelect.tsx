@@ -179,7 +179,7 @@ export default function BaseUrlSelect({
           {canSave && <option value={SAVE_VALUE}>+ Save current as...</option>}
         </select>
         {isSaved && (
-          <button aria-label="Delete" type="button" onClick={handleDeleteSaved} className="p-1 text-text-muted hover:text-red-500 rounded transition-colors shrink-0" title="Delete saved endpoint">
+          <button aria-label="Delete" type="button" onClick={handleDeleteSaved} className="p-1 text-text-muted hover:text-red-700 dark:hover:text-red-400 rounded transition-colors shrink-0" title="Delete saved endpoint">
             <span aria-hidden="true" className="material-symbols-outlined text-[14px]">delete</span>
           </button>
         )}

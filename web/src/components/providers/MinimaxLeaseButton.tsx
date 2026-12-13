@@ -60,7 +60,7 @@ export default function MinimaxLeaseButton({
         {busy ? "Connecting..." : "Use Desktop App"}
       </Button>
       {error && (
-        <p className="w-full text-xs text-red-500 break-words">{error}</p>
+        <p className="w-full text-xs text-red-700 dark:text-red-400 break-words">{error}</p>
       )}
     </>
   );

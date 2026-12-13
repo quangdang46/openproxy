@@ -34,7 +34,7 @@ export default function CooldownTimer({ until }: CooldownTimerProps): React.Reac
   if (!remaining) return null;
 
   return (
-    <span className="text-xs text-orange-500 font-mono">
+    <span className="text-xs text-orange-800 dark:text-orange-400 font-mono">
       ⏱ {remaining}
     </span>
   );

@@ -178,7 +178,7 @@ function MediaProviderDetailPage({ kind, id }: { kind: string; id: string }) {
       </div>
 
       {!isCustom && (provider as any)?.kindNotice?.[kind] && (
-        <div className="flex items-start gap-3 px-4 py-3 rounded-mini-lg bg-amber-500/10 border border-amber-500/30 text-amber-700 dark:text-amber-400">
+        <div className="flex items-start gap-3 px-4 py-3 rounded-mini-lg bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-400">
           <span aria-hidden="true" className="material-symbols-outlined text-[20px] mt-0.5">warning</span>
           <p className="text-sm">{(provider as any).kindNotice[kind]}</p>
         </div>
@@ -186,14 +186,14 @@ function MediaProviderDetailPage({ kind, id }: { kind: string; id: string }) {
 
       {!isCustom && (provider as any)?.notice?.text && !(provider as any)?.deprecated && (
         <div className="flex flex-col gap-2 rounded-mini-lg border border-blue-500/30 bg-blue-500/10 px-3 py-2 sm:flex-row sm:items-center">
-          <span aria-hidden="true" className="material-symbols-outlined text-[16px] text-blue-500 shrink-0">info</span>
-          <p className="min-w-0 flex-1 text-xs leading-relaxed text-blue-600 dark:text-blue-400">{(provider as any).notice.text}</p>
+          <span aria-hidden="true" className="material-symbols-outlined text-[16px] text-blue-700 dark:text-blue-400 shrink-0">info</span>
+          <p className="min-w-0 flex-1 text-xs leading-relaxed text-blue-700 dark:text-blue-400">{(provider as any).notice.text}</p>
           {(provider as any).notice.apiKeyUrl && (
             <a
               href={(provider as any).notice.apiKeyUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex justify-center rounded bg-blue-500 px-2 py-1 text-xs font-medium text-white transition-colors hover:bg-blue-600 sm:py-0.5"
+              className="inline-flex justify-center rounded bg-blue-700 px-2 py-1 text-xs font-medium text-white transition-colors hover:bg-blue-800 sm:py-0.5"
             >
               Get API Key &rarr;
             </a>

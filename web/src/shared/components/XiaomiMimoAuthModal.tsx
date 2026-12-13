@@ -293,7 +293,7 @@ export default function XiaomiMimoAuthModal({ isOpen, onSuccess, onClose }: Xiao
           {sessBusy ? "Starting..." : "Choose cluster & sign in"}
         </Button>
       )}
-      {sessError && <p className="text-[11px] text-red-500">{sessError}</p>}
+      {sessError && <p className="text-[11px] text-red-700 dark:text-red-400">{sessError}</p>}
     </div>
   );
 
@@ -320,7 +320,7 @@ export default function XiaomiMimoAuthModal({ isOpen, onSuccess, onClose }: Xiao
           <>
             <div className="bg-green-50 dark:bg-green-900/20 p-3 rounded-lg border border-green-200 dark:border-green-800">
               <div className="flex gap-2">
-                <span aria-hidden="true" className="material-symbols-outlined text-green-700 dark:text-green-400">check_circle</span>
+                <span aria-hidden="true" className="material-symbols-outlined text-green-800 dark:text-green-400">check_circle</span>
                 <div className="text-sm text-green-800 dark:text-green-200">
                   <p className="font-medium">Xiaomi MiMo Desktop credentials found!</p>
                   <p className="mt-1 opacity-80">
@@ -332,7 +332,7 @@ export default function XiaomiMimoAuthModal({ isOpen, onSuccess, onClose }: Xiao
 
             {error && (
               <div className="bg-red-50 dark:bg-red-900/20 p-3 rounded-lg border border-red-200 dark:border-red-800">
-                <p className="text-sm text-red-600 dark:text-red-400">{error}</p>
+                <p className="text-sm text-red-700 dark:text-red-400">{error}</p>
               </div>
             )}
 
@@ -375,7 +375,7 @@ export default function XiaomiMimoAuthModal({ isOpen, onSuccess, onClose }: Xiao
           <>
             <div className="bg-amber-50 dark:bg-amber-900/20 p-3 rounded-lg border border-amber-200 dark:border-amber-800">
               <div className="flex gap-2 items-start">
-                <span aria-hidden="true" className="material-symbols-outlined text-amber-700 dark:text-amber-400">info</span>
+                <span aria-hidden="true" className="material-symbols-outlined text-amber-800 dark:text-amber-400">info</span>
                 <div className="text-sm text-amber-800 dark:text-amber-200">
                   <p className="font-medium">Local credentials not found</p>
                   <p className="mt-1 opacity-80">{error}</p>

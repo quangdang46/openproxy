@@ -639,7 +639,7 @@ export default function ProxyPoolsPageClient() {
                   }}
                   className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-text-main transition-colors hover:bg-black/5 dark:hover:bg-white/5"
                 >
-                  <span aria-hidden="true" className="material-symbols-outlined text-[20px] text-orange-500">cloud</span>
+                  <span aria-hidden="true" className="material-symbols-outlined text-[20px] text-orange-800 dark:text-orange-400">cloud</span>
                   Cloudflare Relay
                 </button>
                 <button
@@ -649,7 +649,7 @@ export default function ProxyPoolsPageClient() {
                   }}
                   className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-text-main transition-colors hover:bg-black/5 dark:hover:bg-white/5"
                 >
-                  <span aria-hidden="true" className="material-symbols-outlined text-[20px] text-blue-500">cloud_upload</span>
+                  <span aria-hidden="true" className="material-symbols-outlined text-[20px] text-blue-700 dark:text-blue-400">cloud_upload</span>
                   Vercel Relay
                 </button>
                 <button
@@ -659,7 +659,7 @@ export default function ProxyPoolsPageClient() {
                   }}
                   className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-text-main transition-colors hover:bg-black/5 dark:hover:bg-white/5"
                 >
-                  <span aria-hidden="true" className="material-symbols-outlined text-[20px] text-green-500">terminal</span>
+                  <span aria-hidden="true" className="material-symbols-outlined text-[20px] text-green-800 dark:text-green-400">terminal</span>
                   Deno Relay
                 </button>
                 <button
@@ -669,7 +669,7 @@ export default function ProxyPoolsPageClient() {
                   }}
                   className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-text-main transition-colors hover:bg-black/5 dark:hover:bg-white/5"
                 >
-                  <span aria-hidden="true" className="material-symbols-outlined text-[20px] text-teal-500">deployed_code</span>
+                  <span aria-hidden="true" className="material-symbols-outlined text-[20px] text-teal-800 dark:text-teal-400">deployed_code</span>
                   Netlify Relay
                 </button>
               </div>
@@ -819,7 +819,7 @@ export default function ProxyPoolsPageClient() {
                   </button>
                   <button aria-label="Delete"
                     onClick={() => handleDelete(pool)}
-                    className="p-2 rounded hover:bg-red-500/10 text-red-500"
+                    className="p-2 rounded hover:bg-red-500/10 text-red-700 dark:text-red-400"
                     title="Delete"
                   >
                     <span aria-hidden="true" className="material-symbols-outlined text-[18px]">delete</span>

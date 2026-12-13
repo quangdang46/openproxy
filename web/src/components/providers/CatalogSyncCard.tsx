@@ -94,12 +94,12 @@ export default function CatalogSyncCard() {
             </p>
           )}
           {failed && (
-            <p className="mt-1 text-xs text-red-600 dark:text-red-400">
+            <p className="mt-1 text-xs text-red-700 dark:text-red-400">
               Last sync failed: {state?.lastError}
             </p>
           )}
           {error && !failed && (
-            <p className="mt-1 text-xs text-red-600 dark:text-red-400">{error}</p>
+            <p className="mt-1 text-xs text-red-700 dark:text-red-400">{error}</p>
           )}
         </div>
         <div className="flex shrink-0 gap-2">

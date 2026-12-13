@@ -107,7 +107,7 @@ export default function SimulationModeToggle({ providerId, connectionId, onChang
               className={`px-2.5 py-1 text-xs font-medium transition-colors ${
                 mode.configured === m
                   ? m === "mock"
-                    ? "bg-purple-500/20 text-purple-600 dark:text-purple-400"
+                    ? "bg-purple-500/20 text-purple-700 dark:text-purple-400"
                     : "bg-primary/10 text-primary"
                   : "bg-surface text-text-muted hover:text-primary"
               }`}
@@ -119,7 +119,7 @@ export default function SimulationModeToggle({ providerId, connectionId, onChang
         </div>
       </div>
       {showBanner && (
-        <p className="text-xs text-yellow-700 dark:text-yellow-400">
+        <p className="text-xs text-yellow-800 dark:text-yellow-400">
           Effective: {mode.effective.toUpperCase()} via {mode.reason}
           {mode.reason === "OPENPROXY_DEV_MOCK" ? " (env)" : ""}
           {mode.reason === "settings-force" ? " (settings)" : ""}

@@ -13,7 +13,10 @@ a-z0-9_ component glyphs ligatures are formed from) and pins the unused
 variation axes, keeping FILL. Result: ~47 KB.
 
 Re-run after adding an icon whose name is not already in the subset
-(a missing icon renders as its literal ligature text, e.g. "expand_more"):
+(a missing icon renders as its literal ligature text, e.g. "expand_more").
+`scripts/check-icon-subset.mjs` (wired into `pnpm build` / `pnpm test`)
+fails the build when source references an icon outside the subset, so a
+stale subset cannot ship silently:
 
     pip install fonttools brotli   # brotli for woff2
     python3 web/scripts/subset-material-symbols.py

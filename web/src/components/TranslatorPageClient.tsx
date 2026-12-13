@@ -299,7 +299,7 @@ export default function TranslatorPageClient() {
                   <h3 className="text-sm font-semibold text-ink">{step.label}</h3>
                   <span className="text-xs text-body/60 font-mono">{step.file}</span>
                   {content && (
-                    <span className="text-xs text-green-500">
+                    <span className="text-xs text-green-800 dark:text-green-400">
                       ({content.length} chars)
                     </span>
                   )}
@@ -388,10 +388,10 @@ interface MetaBadgeProps {
 
 function MetaBadge({ label, value, color }: MetaBadgeProps) {
   const colors: Record<string, string> = {
-    blue: "bg-blue-500/10 text-blue-500",
-    orange: "bg-orange-500/10 text-orange-500",
-    green: "bg-green-500/10 text-green-500",
-    purple: "bg-purple-500/10 text-purple-500",
+    blue: "bg-blue-500/10 text-blue-700 dark:text-blue-400",
+    orange: "bg-orange-500/10 text-orange-800 dark:text-orange-400",
+    green: "bg-green-500/10 text-green-800 dark:text-green-400",
+    purple: "bg-purple-500/10 text-purple-700 dark:text-purple-400",
   };
   return (
     <span

@@ -175,7 +175,7 @@ export default function PxpipePageClient() {
       </div>
 
       {error && (
-        <div className="rounded-md border border-red-500/40 bg-red-500/10 p-3 text-sm text-red-500">
+        <div className="rounded-md border border-red-500/40 bg-red-500/10 p-3 text-sm text-red-700 dark:text-red-400">
           {error}
         </div>
       )}
@@ -200,17 +200,17 @@ export default function PxpipePageClient() {
           <Card.Section>
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-medium">Health</h2>
-              <span className={health.healthy ? "text-green-500" : "text-red-500"}>
+              <span className={health.healthy ? "text-green-800 dark:text-green-400" : "text-red-700 dark:text-red-400"}>
                 {health.healthy ? "Healthy" : "Not healthy"}
               </span>
             </div>
             {health.error && (
-              <p className="mt-2 text-sm text-red-500">{health.error}</p>
+              <p className="mt-2 text-sm text-red-700 dark:text-red-400">{health.error}</p>
             )}
             <ul className="mt-2 space-y-1 text-sm">
               {(health.checks ?? []).map((c: any) => (
                 <li key={c.id} className="flex items-center gap-2">
-                  <span className={c.ok ? "text-green-500" : "text-red-500"}>
+                  <span className={c.ok ? "text-green-800 dark:text-green-400" : "text-red-700 dark:text-red-400"}>
                     {c.ok ? "✓" : "✗"}
                   </span>
                   <span>{c.label}</span>

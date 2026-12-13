@@ -541,12 +541,12 @@ export function TtsExampleCard({ providerId }: { providerId: string }) {
                     {v.language ? ` · ${v.language}` : ""}
                     {v.gender ? ` · ${v.gender[0].toUpperCase()}` : ""}
                     {v.free_users_allowed === true && (
-                      <span className="ml-1.5 px-1 py-0.5 text-[9px] font-semibold rounded bg-green-500/15 text-green-600 border border-green-500/20">
+                      <span className="ml-1.5 px-1 py-0.5 text-[9px] font-semibold rounded bg-green-500/15 text-green-800 dark:text-green-400 border border-green-500/20">
                         Free
                       </span>
                     )}
                     {v.free_users_allowed === false && (
-                      <span className="ml-1.5 px-1 py-0.5 text-[9px] font-semibold rounded bg-amber-500/15 text-amber-600 border border-amber-500/20">
+                      <span className="ml-1.5 px-1 py-0.5 text-[9px] font-semibold rounded bg-amber-500/15 text-amber-800 dark:text-amber-400 border border-amber-500/20">
                         Paid
                       </span>
                     )}
@@ -705,7 +705,7 @@ export function TtsExampleCard({ providerId }: { providerId: string }) {
             </pre>
           </div>
 
-          {error && <p className="text-xs text-red-500 break-words">{error}</p>}
+          {error && <p className="text-xs text-red-700 dark:text-red-400 break-words">{error}</p>}
 
           {audioUrl ? (
             <div>
@@ -796,7 +796,7 @@ export function TtsExampleCard({ providerId }: { providerId: string }) {
             </div>
 
             <div className="overflow-y-auto flex-1 p-2">
-              {modalError && <p className="text-xs text-red-500 px-2 py-1">{modalError}</p>}
+              {modalError && <p className="text-xs text-red-700 dark:text-red-400 px-2 py-1">{modalError}</p>}
               {modalLoading ? (
                 <p className="text-xs text-text-muted px-2 py-3">Loading...</p>
               ) : (

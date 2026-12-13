@@ -605,10 +605,10 @@ export default function ProvidersPageClient() {
         role="alert"
         className="flex flex-col items-center gap-3 border border-red-500/40 bg-red-500/5 rounded-xl py-12"
       >
-        <span aria-hidden="true" className="material-symbols-outlined text-[32px] text-red-500">
+        <span aria-hidden="true" className="material-symbols-outlined text-[32px] text-red-700 dark:text-red-400">
           cloud_off
         </span>
-        <p className="text-sm text-red-600 dark:text-red-400 text-center px-4">
+        <p className="text-sm text-red-700 dark:text-red-400 text-center px-4">
           {loadError}
         </p>
         <p className="text-xs text-text-muted text-center px-4 max-w-md">
@@ -1135,7 +1135,7 @@ function ProviderCard({ providerId, provider, stats, authType, onToggle, mockMod
             <div className="min-w-0">
               <h3 className="truncate font-semibold">{provider.name}</h3>
               {AI_PROVIDERS[providerId]?.freeTierInfo?.rateLimit && (
-                <p className="truncate text-[11px] text-green-700 dark:text-green-400">
+                <p className="truncate text-[11px] text-green-800 dark:text-green-400">
                   {AI_PROVIDERS[providerId].freeTierInfo.rateLimit}
                 </p>
               )}
@@ -1161,7 +1161,7 @@ function ProviderCard({ providerId, provider, stats, authType, onToggle, mockMod
                 )}
                 {mockMode && (
                   <Badge variant="default" size="sm" title="Mock mode: simulated locally, no API key used">
-                    <span className="flex items-center gap-1 text-purple-600 dark:text-purple-400">
+                    <span className="flex items-center gap-1 text-purple-700 dark:text-purple-400">
                       🧪 mock
                     </span>
                   </Badge>
@@ -1273,7 +1273,7 @@ function ApiKeyProviderCard({
             <div className="min-w-0">
               <h3 className="truncate font-semibold">{provider.name}</h3>
               {AI_PROVIDERS[providerId]?.freeTierInfo?.rateLimit && (
-                <p className="truncate text-[11px] text-green-700 dark:text-green-400">
+                <p className="truncate text-[11px] text-green-800 dark:text-green-400">
                   {AI_PROVIDERS[providerId].freeTierInfo.rateLimit}
                 </p>
               )}
@@ -1309,14 +1309,14 @@ function ApiKeyProviderCard({
                 )}
                 {mockMode && (
                   <Badge variant="default" size="sm" title="Mock mode: simulated locally, no API key used">
-                    <span className="flex items-center gap-1 text-purple-600 dark:text-purple-400">
+                    <span className="flex items-center gap-1 text-purple-700 dark:text-purple-400">
                       🧪 mock
                     </span>
                   </Badge>
                 )}
                 {mockMode && (
                   <Badge variant="default" size="sm" title="Mock mode: simulated locally, no API key used">
-                    <span className="flex items-center gap-1 text-purple-600 dark:text-purple-400">
+                    <span className="flex items-center gap-1 text-purple-700 dark:text-purple-400">
                       🧪 mock
                     </span>
                   </Badge>
@@ -1480,7 +1480,7 @@ function AddOpenAICompatibleModal({ isOpen, onClose, onCreated }) {
     return (
       <div className="flex flex-col gap-1">
         <Badge variant="error">Invalid</Badge>
-        {error && <span className="text-sm text-red-500">{error}</span>}
+        {error && <span className="text-sm text-red-700 dark:text-red-400">{error}</span>}
       </div>
     );
   };
@@ -1670,7 +1670,7 @@ function AddAnthropicCompatibleModal({ isOpen, onClose, onCreated }) {
     return (
       <div className="flex flex-col gap-1">
         <Badge variant="error">Invalid</Badge>
-        {error && <span className="text-sm text-red-500">{error}</span>}
+        {error && <span className="text-sm text-red-700 dark:text-red-400">{error}</span>}
       </div>
     );
   };
@@ -1757,10 +1757,10 @@ function ProviderTestResultsView({ results }) {
   if (results.error && !results.results) {
     return (
       <div className="text-center py-6">
-        <span aria-hidden="true" className="material-symbols-outlined text-red-500 text-[32px] mb-2 block">
+        <span aria-hidden="true" className="material-symbols-outlined text-red-700 dark:text-red-400 text-[32px] mb-2 block">
           error
         </span>
-        <p className="text-sm text-red-400">{results.error}</p>
+        <p className="text-sm text-red-700 dark:text-red-400">{results.error}</p>
       </div>
     );
   }
@@ -1780,11 +1780,11 @@ function ProviderTestResultsView({ results }) {
       {summary && (
         <div className="flex flex-wrap items-center gap-2 text-xs mb-1 sm:gap-3">
           <span className="text-text-muted">{modeLabel} Test</span>
-          <span className="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-medium">
+          <span className="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-800 dark:text-emerald-400 font-medium">
             {summary.passed} passed
           </span>
           {summary.failed > 0 && (
-            <span className="px-2 py-0.5 rounded bg-red-500/15 text-red-400 font-medium">
+            <span className="px-2 py-0.5 rounded bg-red-500/15 text-red-800 dark:text-red-400 font-medium">
               {summary.failed} failed
             </span>
           )}
@@ -1799,7 +1799,7 @@ function ProviderTestResultsView({ results }) {
           className="flex min-w-0 flex-wrap items-center gap-2 rounded-lg bg-black/[0.03] px-3 py-2 text-xs dark:bg-white/[0.03] sm:flex-nowrap"
         >
           <span aria-hidden="true"
-            className={`material-symbols-outlined text-[16px] ${r.valid ? "text-emerald-500" : "text-red-500"}`}
+            className={`material-symbols-outlined text-[16px] ${r.valid ? "text-emerald-800 dark:text-emerald-400" : "text-red-700 dark:text-red-400"}`}
           >
             {r.valid ? "check_circle" : "error"}
           </span>
@@ -1819,8 +1819,8 @@ function ProviderTestResultsView({ results }) {
           <span
             className={`shrink-0 text-[10px] uppercase font-bold px-1.5 py-0.5 rounded ${
               r.valid
-                ? "bg-emerald-500/15 text-emerald-400"
-                : "bg-red-500/15 text-red-400"
+                ? "bg-emerald-500/15 text-emerald-800 dark:text-emerald-400"
+                : "bg-red-500/15 text-red-800 dark:text-red-400"
             }`}
           >
             {r.valid ? "OK" : r.diagnosis?.type || "ERROR"}

@@ -53,7 +53,7 @@ export default function ModelRow({ model, fullModel, alias, copied, onCopy, test
             title={isFavorite ? "Remove from favorites" : "Add to favorites"}
             aria-label={isFavorite ? "Remove from favorites" : "Add to favorites"}
           >
-            <span aria-hidden="true" className={`material-symbols-outlined text-[16px] ${isFavorite ? "text-yellow-400" : "text-text-muted"}`}>
+            <span aria-hidden="true" className={`material-symbols-outlined text-[16px] ${isFavorite ? "text-yellow-800 dark:text-yellow-400" : "text-text-muted"}`}>
               {isFavorite ? "star" : "star_outline"}
             </span>
           </button>
@@ -103,7 +103,7 @@ export default function ModelRow({ model, fullModel, alias, copied, onCopy, test
         {isCustom && onDeleteAlias && (
           <button aria-label="Remove"
             onClick={onDeleteAlias}
-            className="ml-auto rounded p-0.5 text-text-muted opacity-100 transition-opacity hover:bg-red-500/10 hover:text-red-500 sm:opacity-0 sm:group-hover:opacity-100"
+            className="ml-auto rounded p-0.5 text-text-muted opacity-100 transition-opacity hover:bg-red-500/10 hover:text-red-700 dark:hover:text-red-400 sm:opacity-0 sm:group-hover:opacity-100"
             title="Remove custom model"
           >
             <span aria-hidden="true" className="material-symbols-outlined text-sm">close</span>
@@ -112,7 +112,7 @@ export default function ModelRow({ model, fullModel, alias, copied, onCopy, test
         {onDisable && (
           <button
             onClick={onDisable}
-            className="ml-auto rounded p-0.5 text-text-muted opacity-100 transition-opacity hover:bg-red-500/10 hover:text-red-500 sm:opacity-0 sm:group-hover:opacity-100"
+            className="ml-auto rounded p-0.5 text-text-muted opacity-100 transition-opacity hover:bg-red-500/10 hover:text-red-700 dark:hover:text-red-400 sm:opacity-0 sm:group-hover:opacity-100"
             title="Disable model"
           >
             <span aria-hidden="true" className="material-symbols-outlined text-sm">block</span>

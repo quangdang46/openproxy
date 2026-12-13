@@ -472,12 +472,12 @@ export default function GenericCliToolCard({
             <div className="flex min-w-0 flex-wrap items-center gap-2">
               <h3 className="font-medium text-sm">{tool.name}</h3>
               {configStatus === "configured" && (
-                <span className="px-1.5 py-0.5 text-[10px] font-medium bg-green-500/10 text-green-700 dark:text-green-400 rounded-full">
+                <span className="px-1.5 py-0.5 text-[10px] font-medium bg-green-500/10 text-green-800 dark:text-green-400 rounded-full">
                   Connected
                 </span>
               )}
               {configStatus === "not_configured" && (
-                <span className="px-1.5 py-0.5 text-[10px] font-medium bg-yellow-500/10 text-yellow-700 dark:text-yellow-400 rounded-full">
+                <span className="px-1.5 py-0.5 text-[10px] font-medium bg-yellow-500/10 text-yellow-800 dark:text-yellow-400 rounded-full">
                   Not configured
                 </span>
               )}
@@ -503,9 +503,9 @@ export default function GenericCliToolCard({
             <div className="flex flex-col gap-4">
               <div className="flex flex-col gap-3 p-4 bg-yellow-500/10 border border-yellow-500/30 rounded-lg">
                 <div className="flex items-start gap-3">
-                  <span aria-hidden="true" className="material-symbols-outlined text-yellow-500">warning</span>
+                  <span aria-hidden="true" className="material-symbols-outlined text-yellow-800 dark:text-yellow-400">warning</span>
                   <div className="flex-1">
-                    <p className="font-medium text-yellow-700 dark:text-yellow-400">{tool.name} not detected locally</p>
+                    <p className="font-medium text-yellow-800 dark:text-yellow-400">{tool.name} not detected locally</p>
                     <p className="text-sm text-text-muted">Manual configuration is still available if OpenProxy is deployed on a remote server.</p>
                   </div>
                 </div>
@@ -514,7 +514,7 @@ export default function GenericCliToolCard({
                     variant="secondary"
                     size="sm"
                     onClick={() => setShowManualConfigModal(true)}
-                    className="!bg-yellow-500/20 !border-yellow-500/40 !text-yellow-700 dark:!text-yellow-300 hover:!bg-yellow-500/30"
+                    className="!bg-yellow-500/20 !border-yellow-500/40 !text-yellow-800 dark:!text-yellow-300 hover:!bg-yellow-500/30"
                   >
                     <span aria-hidden="true" className="material-symbols-outlined text-[18px] mr-1">content_copy</span>
                     Manual Config
@@ -624,7 +624,7 @@ export default function GenericCliToolCard({
                                 <button aria-label="Remove model"
                                   type="button"
                                   onClick={() => handleRemoveModel(modelId)}
-                                  className="text-text-muted hover:text-red-500 rounded p-0.5"
+                                  className="text-text-muted hover:text-red-700 dark:hover:text-red-400 rounded p-0.5"
                                 >
                                   <span aria-hidden="true" className="material-symbols-outlined text-[12px]">close</span>
                                 </button>
@@ -659,7 +659,7 @@ export default function GenericCliToolCard({
                           <button
                             type="button"
                             onClick={() => setSelectedModels([])}
-                            className="text-xs text-text-muted hover:text-red-500 ml-auto"
+                            className="text-xs text-text-muted hover:text-red-700 dark:hover:text-red-400 ml-auto"
                           >
                             Clear all
                           </button>
@@ -685,7 +685,7 @@ export default function GenericCliToolCard({
                       {selectedModel && (
                         <button aria-label="Clear"
                           onClick={() => setSelectedModel("")}
-                          className="absolute right-1 top-1/2 -translate-y-1/2 p-0.5 text-text-muted hover:text-red-500 rounded transition-colors"
+                          className="absolute right-1 top-1/2 -translate-y-1/2 p-0.5 text-text-muted hover:text-red-700 dark:hover:text-red-400 rounded transition-colors"
                           title="Clear"
                         >
                           <span aria-hidden="true" className="material-symbols-outlined text-[14px]">close</span>
@@ -712,8 +712,8 @@ export default function GenericCliToolCard({
                 <div
                   className={`p-3 rounded-lg text-sm ${
                     message.type === "success"
-                      ? "bg-green-500/10 text-green-700 dark:text-green-400 border border-green-500/20"
-                      : "bg-red-500/10 text-red-600 dark:text-red-400 border border-red-500/20"
+                      ? "bg-green-500/10 text-green-800 dark:text-green-400 border border-green-500/20"
+                      : "bg-red-500/10 text-red-700 dark:text-red-400 border border-red-500/20"
                   }`}
                 >
                   {message.text}
@@ -737,7 +737,7 @@ export default function GenericCliToolCard({
                       size="sm"
                       onClick={() => void handleRestore()}
                       disabled={restoring || checking}
-                      className="text-red-500 hover:text-red-600 hover:border-red-500/50"
+                      className="text-red-700 dark:text-red-400 hover:text-red-700 dark:hover:text-red-400 hover:border-red-500/50"
                     >
                       {restoring ? "Removing..." : "Remove from Tool"}
                     </Button>

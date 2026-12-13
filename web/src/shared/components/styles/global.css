@@ -2,7 +2,8 @@
    `material-symbols` package by scripts/subset-material-symbols.py:
    3.96 MB full variable font -> 46.7 KB covering the icons referenced in
    src at wght 400 / GRAD 0 / opsz 24, FILL 0-1. Re-run that script after
-   adding an icon name that is not already in the subset. */
+   adding an icon name that is not already in the subset;
+   scripts/check-icon-subset.mjs fails the build until you do. */
 @font-face {
   font-family: 'Material Symbols Outlined';
   font-style: normal;

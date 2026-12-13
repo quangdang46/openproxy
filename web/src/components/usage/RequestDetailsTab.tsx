@@ -415,7 +415,7 @@ export default function RequestDetailsTab() {
                 <span className="text-text-muted">Status:</span>{" "}
                 <span className={cn(
                   "font-medium",
-                  selectedDetail.status === "success" ? "text-green-600" : "text-red-600"
+                  selectedDetail.status === "success" ? "text-green-800 dark:text-green-400" : "text-red-700 dark:text-red-400"
                 )}>
                   {selectedDetail.status}
                 </span>

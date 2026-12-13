@@ -923,9 +923,9 @@ function ComboCard({
                       key={`${model}-${index}`}
                       className={`inline-flex max-w-full items-center gap-1 rounded px-1.5 py-0.5 font-mono text-[10px] sm:max-w-[220px] ${
                         isDisabled
-                          ? "bg-red-500/10 text-red-500 line-through"
+                          ? "bg-red-500/10 text-red-700 dark:text-red-400 line-through"
                           : isQuarantined
-                            ? "bg-amber-500/10 text-amber-700 dark:text-amber-400"
+                            ? "bg-amber-500/10 text-amber-800 dark:text-amber-400"
                             : "bg-black/5 text-text-muted dark:bg-white/5"
                       }`}
                       title={
@@ -952,7 +952,7 @@ function ComboCard({
                 <div className="ml-1 flex items-center gap-1">
                   {disabled.length > 0 && (
                     <span
-                      className="inline-flex items-center gap-0.5 rounded bg-red-500/10 px-1 py-0.5 text-[10px] font-medium text-red-500"
+                      className="inline-flex items-center gap-0.5 rounded bg-red-500/10 px-1 py-0.5 text-[10px] font-medium text-red-700 dark:text-red-400"
                       title={`${disabled.length} model(s) muted by you`}
                     >
                       <span aria-hidden="true" className="material-symbols-outlined text-[10px]">block</span>
@@ -961,7 +961,7 @@ function ComboCard({
                   )}
                   {quarantined.length > 0 && (
                     <span
-                      className="inline-flex items-center gap-0.5 rounded bg-amber-500/10 px-1 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-400"
+                      className="inline-flex items-center gap-0.5 rounded bg-amber-500/10 px-1 py-0.5 text-[10px] font-medium text-amber-800 dark:text-amber-400"
                       title={`${quarantined.length} model(s) cooling down after recent failure`}
                     >
                       <span aria-hidden="true" className="material-symbols-outlined text-[10px]">schedule</span>
@@ -1000,7 +1000,7 @@ function ComboCard({
                   <button aria-label="Clear"
                     type="button"
                     onClick={() => onSetStrategy({ judgeModel: "" })}
-                    className="p-0.5 rounded text-text-muted hover:text-red-500 hover:bg-red-500/10 transition-colors"
+                    className="p-0.5 rounded text-text-muted hover:text-red-700 dark:hover:text-red-400 hover:bg-red-500/10 transition-colors"
                     title="Reset judge to Auto"
                   >
                     <span aria-hidden="true" className="material-symbols-outlined text-[13px]">close</span>
@@ -1054,7 +1054,7 @@ function ComboCard({
                     <button aria-label="Clear"
                       type="button"
                       onClick={() => onSetStrategy({ routerModel: "" })}
-                      className="p-0.5 rounded text-text-muted hover:text-red-500 hover:bg-red-500/10 transition-colors"
+                      className="p-0.5 rounded text-text-muted hover:text-red-700 dark:hover:text-red-400 hover:bg-red-500/10 transition-colors"
                       title="Reset router to Auto"
                     >
                       <span aria-hidden="true" className="material-symbols-outlined text-[13px]">close</span>
@@ -1099,7 +1099,7 @@ function ComboCard({
             </button>
             <button
               onClick={onDelete}
-              className="flex flex-col items-center rounded px-2 py-1 text-red-500 transition-colors hover:bg-red-500/10"
+              className="flex flex-col items-center rounded px-2 py-1 text-red-700 dark:text-red-400 transition-colors hover:bg-red-500/10"
               title="Delete"
             >
               <span aria-hidden="true" className="material-symbols-outlined text-[18px]">delete</span>
@@ -1314,7 +1314,7 @@ function CapacityAdapterCap({
                       <span className="truncate">{model}</span>
                       <CapacityBadges caps={getCaps?.(model)} />
                       {model === DEFAULT_FALLBACK_MODEL && (
-                        <span className="rounded bg-emerald-500/10 px-1.5 py-0.5 font-sans text-[10px] font-medium text-emerald-600 dark:text-emerald-400">
+                        <span className="rounded bg-emerald-500/10 px-1.5 py-0.5 font-sans text-[10px] font-medium text-emerald-800 dark:text-emerald-400">
                           free default
                         </span>
                       )}
@@ -1362,7 +1362,7 @@ function CapacityAdapterCap({
                       className={`rounded p-1 transition-colors ${
                         !enabled
                           ? "cursor-not-allowed text-text-muted/20"
-                          : "text-text-muted hover:bg-red-500/10 hover:text-red-500"
+                          : "text-text-muted hover:bg-red-500/10 hover:text-red-700 dark:hover:text-red-400"
                       }`}
                       title="Remove model"
                     >

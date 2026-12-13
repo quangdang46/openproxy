@@ -203,7 +203,7 @@ export default function McpMarketplaceModal({
         </div>
 
         {error && (
-          <div className="px-2 py-1.5 rounded text-xs bg-red-500/10 text-red-600">{error}</div>
+          <div className="px-2 py-1.5 rounded text-xs bg-red-500/10 text-red-700 dark:text-red-400">{error}</div>
         )}
 
         {loading && (
@@ -245,11 +245,11 @@ export default function McpMarketplaceModal({
                       <div className="flex items-center gap-1.5 flex-wrap">
                         <span className="font-medium text-xs">{s.title || s.name}</span>
                         {s.oauth ? (
-                          <span className="px-1 py-0.5 text-[9px] rounded bg-amber-500/10 text-amber-600">
+                          <span className="px-1 py-0.5 text-[9px] rounded bg-amber-500/10 text-amber-800 dark:text-amber-400">
                             OAuth
                           </span>
                         ) : (
-                          <span className="px-1 py-0.5 text-[9px] rounded bg-green-500/10 text-green-600">
+                          <span className="px-1 py-0.5 text-[9px] rounded bg-green-500/10 text-green-800 dark:text-green-400">
                             Authless
                           </span>
                         )}
@@ -269,7 +269,7 @@ export default function McpMarketplaceModal({
                       disabled={added}
                       className={`shrink-0 px-2 py-1 rounded text-[10px] font-medium transition-colors ${
                         added
-                          ? "bg-green-500/10 text-green-600 cursor-default"
+                          ? "bg-green-500/10 text-green-800 dark:text-green-400 cursor-default"
                           : expanded
                             ? "bg-surface border border-border text-text-muted hover:bg-black/5"
                             : "bg-primary/10 border border-primary/40 text-primary hover:bg-primary/20"
@@ -289,13 +289,13 @@ export default function McpMarketplaceModal({
                         </div>
                       )}
                       {!isLoadingTools && cache?.requiresAuth && (
-                        <p className="text-[10px] text-amber-600 bg-amber-500/10 px-2 py-1 rounded">
+                        <p className="text-[10px] text-amber-800 dark:text-amber-400 bg-amber-500/10 px-2 py-1 rounded">
                           OAuth required. Add now and authenticate after Apply; tool list will be
                           discovered after first connect.
                         </p>
                       )}
                       {!isLoadingTools && cache?.error && !cache?.requiresAuth && (
-                        <p className="text-[10px] text-red-600 bg-red-500/10 px-2 py-1 rounded">
+                        <p className="text-[10px] text-red-700 dark:text-red-400 bg-red-500/10 px-2 py-1 rounded">
                           Probe failed: {cache.error}
                         </p>
                       )}

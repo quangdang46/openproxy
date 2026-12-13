@@ -87,7 +87,7 @@ export default function KeyAccessControls({
       {access.restricted && (
         <div className="mt-2 flex flex-wrap items-center gap-1.5">
           {access.allow.length === 0 && (
-            <span className="text-xs text-orange-500">
+            <span className="text-xs text-orange-800 dark:text-orange-400">
               No combos or models allowed — this key can call nothing.
             </span>
           )}
@@ -99,7 +99,7 @@ export default function KeyAccessControls({
               {entry}
               <button
                 onClick={() => remove(entry)}
-                className="rounded text-text-muted hover:text-red-500"
+                className="rounded text-text-muted hover:text-red-700 dark:hover:text-red-400"
                 title={`Remove ${entry}`}
                 aria-label={`Remove ${entry}`}
               >

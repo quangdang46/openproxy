@@ -14,24 +14,24 @@ interface DashboardLayoutProps {
 function getToastStyle(type: string) {
   if (type === "success") {
     return {
-      wrapper: "border-green-500/30 bg-green-500/10 text-green-700 dark:text-green-400",
+      wrapper: "border-green-500/30 bg-green-500/10 text-green-800 dark:text-green-400",
       icon: "check_circle",
     };
   }
   if (type === "error") {
     return {
-      wrapper: "border-red-500/30 bg-red-500/10 text-red-600 dark:text-red-400",
+      wrapper: "border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-400",
       icon: "error",
     };
   }
   if (type === "warning") {
     return {
-      wrapper: "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400",
+      wrapper: "border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-400",
       icon: "warning",
     };
   }
   return {
-    wrapper: "border-blue-500/30 bg-blue-500/10 text-blue-600 dark:text-blue-400",
+    wrapper: "border-blue-500/30 bg-blue-500/10 text-blue-700 dark:text-blue-400",
     icon: "info",
   };
 }

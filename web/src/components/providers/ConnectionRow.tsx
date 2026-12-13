@@ -330,7 +330,7 @@ export default function ConnectionRow({
             {isCooldown && connection.isActive !== false && <CooldownTimer until={modelLockUntil} />}
             {connection.lastError && connection.isActive !== false && (
               <span
-                className="max-w-full truncate text-xs text-red-500 sm:max-w-[300px]"
+                className="max-w-full truncate text-xs text-red-700 dark:text-red-400 sm:max-w-[300px]"
                 title={connection.lastError}
               >
                 {connection.lastError}
@@ -434,7 +434,7 @@ export default function ConnectionRow({
           </button>
           <button
             onClick={onDelete}
-            className="flex flex-col items-center rounded px-2 py-1 text-red-500 hover:bg-red-500/10"
+            className="flex flex-col items-center rounded px-2 py-1 text-red-700 dark:text-red-400 hover:bg-red-500/10"
           >
             <span aria-hidden="true" className="material-symbols-outlined text-[18px]">delete</span>
             <span className="text-[10px] leading-tight">Delete</span>

@@ -328,7 +328,7 @@ export default function LoginPageClient() {
         <Card padding="xl" radius="xl" tone="cream" className="shadow-none">
           {mustChange ? (
             <form onSubmit={handleSetNewPassword} className="flex flex-col gap-5">
-              <p className="text-[13px] text-center text-amber-700 dark:text-amber-400 bg-amber-500/10 border border-amber-500/20 rounded-mini-md px-3 py-2">
+              <p className="text-[13px] text-center text-amber-800 dark:text-amber-400 bg-amber-500/10 border border-amber-500/20 rounded-mini-md px-3 py-2">
                 You signed in with the default password from a remote client. Set a new
                 password before accessing the dashboard.
               </p>
@@ -394,7 +394,7 @@ export default function LoginPageClient() {
               {passwordAvailable ? (
                 <form onSubmit={handleLogin} className="flex flex-col gap-5">
                   {isSsoEnabled && !ssoAvailable && (
-                    <p className="text-[12px] text-center text-amber-700 dark:text-amber-400 bg-amber-500/10 border border-amber-500/20 rounded-mini-md px-3 py-2">
+                    <p className="text-[12px] text-center text-amber-800 dark:text-amber-400 bg-amber-500/10 border border-amber-500/20 rounded-mini-md px-3 py-2">
                       {activeSsoType === "saml" ? "SAML SSO" : "OIDC"} login is
                       enabled, but configuration is incomplete. Password login is
                       still available for recovery.
@@ -427,7 +427,7 @@ export default function LoginPageClient() {
                   )}
 
                   {retryAfter > 0 && (
-                    <p className="text-[12px] text-center text-amber-700 dark:text-amber-400">
+                    <p className="text-[12px] text-center text-amber-800 dark:text-amber-400">
                       Locked. Retry in{" "}
                       <span className="font-mono font-medium">{retryAfter}s</span>.
                     </p>
@@ -454,7 +454,7 @@ export default function LoginPageClient() {
                   </Button>
 
                   {hasPassword === false && (
-                    <p className="text-[12px] text-center text-amber-700 dark:text-amber-400">
+                    <p className="text-[12px] text-center text-amber-800 dark:text-amber-400">
                       Security risk: no password set. You will be asked to set one when
                       logging in remotely.
                     </p>

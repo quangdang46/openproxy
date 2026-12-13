@@ -274,17 +274,17 @@ export default function WebLoginButton({
           {phase !== "idle" && (
             <div className="rounded border border-accent/20 bg-sidebar/50 p-3">
               {phase === "success" ? (
-                <div className="flex items-center gap-2 text-sm font-medium text-green-400">
+                <div className="flex items-center gap-2 text-sm font-medium text-green-800 dark:text-green-400">
                   <span aria-hidden="true" className="material-symbols-outlined text-[18px]">check_circle</span>
                   ✓ {message || translate("Connection saved")}
                 </div>
               ) : phase === "error" ? (
                 <div className="flex flex-col gap-1">
-                  <div className="flex items-center gap-2 text-sm font-medium text-yellow-400">
+                  <div className="flex items-center gap-2 text-sm font-medium text-yellow-800 dark:text-yellow-400">
                     <span aria-hidden="true" className="material-symbols-outlined text-[18px]">error</span>
                     {translate("Login failed")}
                   </div>
-                  {message && <p className="pl-6 text-xs text-red-500 break-words">{message}</p>}
+                  {message && <p className="pl-6 text-xs text-red-700 dark:text-red-400 break-words">{message}</p>}
                 </div>
               ) : (
                 <ol className="flex flex-col gap-2">
@@ -295,7 +295,7 @@ export default function WebLoginButton({
                       <li
                         key={stage.key}
                         className={`flex items-center gap-2 text-sm ${
-                          done ? "text-green-400" : active ? "text-primary" : "text-text-muted opacity-50"
+                          done ? "text-green-800 dark:text-green-400" : active ? "text-primary" : "text-text-muted opacity-50"
                         }`}
                       >
                         <span aria-hidden="true" className={`material-symbols-outlined text-[18px] ${active ? "animate-pulse" : ""}`}>

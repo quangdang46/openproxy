@@ -13,7 +13,7 @@ export default function Footer() {
               </div>
               <h3 className="text-white text-lg font-bold">OpenProxy</h3>
             </div>
-            <p className="text-gray-500 text-sm max-w-xs mb-6">
+            <p className="text-gray-400 text-sm max-w-xs mb-6">
               The unified endpoint for AI generation. Connect, route, and manage your AI providers with ease.
             </p>
             <div className="flex gap-4">

@@ -331,7 +331,7 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
             {bulkResult && (
               <div
                 className={`text-sm font-medium ${
-                  bulkResult.failed > 0 ? "text-yellow-400" : "text-green-400"
+                  bulkResult.failed > 0 ? "text-yellow-800 dark:text-yellow-400" : "text-green-800 dark:text-green-400"
                 }`}
               >
                 ✓ {bulkResult.success} added
@@ -339,7 +339,7 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
               </div>
             )}
             {bulkResult?.error && (
-              <p className="text-xs text-red-500 break-words">{bulkResult.error}</p>
+              <p className="text-xs text-red-700 dark:text-red-400 break-words">{bulkResult.error}</p>
             )}
             <div className="flex gap-2">
               <Button onClick={() => void handleBulkSubmit()} fullWidth disabled={saving || !bulkText.trim()}>
@@ -381,7 +381,7 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
             <div>
               <div className="text-xs font-medium text-text">Command Code CLI detected?</div>
               <div className="text-xs text-text-muted">Import API key directly from ~/.commandcode/auth.json</div>
-              {cliDetectError && <div className="text-xs text-red-400 mt-1">{cliDetectError}</div>}
+              {cliDetectError && <div className="text-xs text-red-700 dark:text-red-400 mt-1">{cliDetectError}</div>}
             </div>
             <Button
               size="sm"
@@ -572,7 +572,7 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
         )}
 
         {error && (
-          <p className="text-xs text-red-500 break-words">{error}</p>
+          <p className="text-xs text-red-700 dark:text-red-400 break-words">{error}</p>
         )}
 
         <p className="text-xs text-text-muted">

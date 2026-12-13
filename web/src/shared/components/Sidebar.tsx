@@ -157,13 +157,13 @@ export default function Sidebar({ onClose }: SidebarProps) {
           </a>
           {updateInfo && (
             <div className="flex flex-col gap-1.5 rounded p-1 -m-1">
-              <span className="text-xs font-semibold text-green-600 dark:text-amber-500">
+              <span className="text-xs font-semibold text-green-800 dark:text-amber-500">
                 ↑ New version available: v{updateInfo.latestVersion}
               </span>
               <div className="flex items-center gap-2">
                 <button
                   onClick={() => setShowUpdateModal(true)}
-                  className="px-2 py-1 rounded bg-green-600 hover:bg-green-700 dark:bg-amber-500 dark:hover:bg-amber-600 text-white text-[11px] font-semibold transition-colors cursor-pointer"
+                  className="px-2 py-1 rounded bg-green-700 hover:bg-green-800 dark:bg-amber-400 dark:hover:bg-amber-300 text-white dark:text-amber-950 text-[11px] font-semibold transition-colors cursor-pointer"
                 >
                   How to update
                 </button>
@@ -172,7 +172,7 @@ export default function Sidebar({ onClose }: SidebarProps) {
                   title="Copy install command"
                   className="flex-1 text-left hover:opacity-80 transition-opacity cursor-pointer min-w-0"
                 >
-                  <code className="block text-[10px] text-green-600/80 dark:text-amber-400/70 font-mono truncate">
+                  <code className="block text-[10px] text-green-800 dark:text-amber-400 font-mono truncate">
                     {copied ? "✓ copied!" : INSTALL_CMD}
                   </code>
                 </button>

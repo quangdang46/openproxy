@@ -23,10 +23,10 @@ interface ToolSummaryCardProps {
 
 // Derive simple connected/configured/not-installed status from API payload
 function getStatus(status?: Status | null): { label: string; cls: string } {
-  if (!status) return { label: "Unknown", cls: "bg-gray-500/10 text-gray-500" };
-  if (!status.installed) return { label: "Not installed", cls: "bg-gray-500/10 text-gray-500" };
-  if (status.hasOpenProxy) return { label: "Connected", cls: "bg-green-500/10 text-green-700 dark:text-green-400" };
-  return { label: "Not configured", cls: "bg-yellow-500/10 text-yellow-700 dark:text-yellow-400" };
+  if (!status) return { label: "Unknown", cls: "bg-gray-500/10 text-gray-600 dark:text-gray-400" };
+  if (!status.installed) return { label: "Not installed", cls: "bg-gray-500/10 text-gray-600 dark:text-gray-400" };
+  if (status.hasOpenProxy) return { label: "Connected", cls: "bg-green-500/10 text-green-800 dark:text-green-400" };
+  return { label: "Not configured", cls: "bg-yellow-500/10 text-yellow-800 dark:text-yellow-400" };
 }
 
 export default function ToolSummaryCard({ toolId, tool, status }: ToolSummaryCardProps): React.ReactNode {

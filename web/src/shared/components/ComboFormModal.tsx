@@ -214,7 +214,7 @@ function ModelItem({
       {/* Test status badge (only shown after a test run) */}
       {testResult.status === "ok" && (
         <span
-          className="inline-flex items-center gap-0.5 rounded bg-emerald-500/10 px-1 py-0.5 text-[10px] font-medium text-emerald-600 dark:text-emerald-400 shrink-0"
+          className="inline-flex items-center gap-0.5 rounded bg-emerald-500/10 px-1 py-0.5 text-[10px] font-medium text-emerald-800 dark:text-emerald-400 shrink-0"
           title={`Last test ok in ${testResult.latencyMs}ms`}
         >
           <span aria-hidden="true" className="material-symbols-outlined text-[10px]">check_circle</span>
@@ -223,7 +223,7 @@ function ModelItem({
       )}
       {testResult.status === "failed" && (
         <span
-          className="inline-flex items-center gap-0.5 rounded bg-red-500/10 px-1 py-0.5 text-[10px] font-medium text-red-500 shrink-0 max-w-[160px] truncate"
+          className="inline-flex items-center gap-0.5 rounded bg-red-500/10 px-1 py-0.5 text-[10px] font-medium text-red-700 dark:text-red-400 shrink-0 max-w-[160px] truncate"
           title={testResult.error || "Test failed"}
         >
           <span aria-hidden="true" className="material-symbols-outlined text-[10px]">error</span>
@@ -234,7 +234,7 @@ function ModelItem({
       {/* Auto-quarantine indicator (server-driven) */}
       {!disabled && quarantineSeconds !== undefined && quarantineSeconds > 0 && (
         <span
-          className="inline-flex items-center gap-0.5 rounded bg-amber-500/10 px-1 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-400 shrink-0"
+          className="inline-flex items-center gap-0.5 rounded bg-amber-500/10 px-1 py-0.5 text-[10px] font-medium text-amber-800 dark:text-amber-400 shrink-0"
           title={`Auto-quarantined after recent failure. Retries unlock in ${quarantineSeconds}s.`}
         >
           <span aria-hidden="true" className="material-symbols-outlined text-[10px]">schedule</span>
@@ -289,8 +289,8 @@ function ModelItem({
         }}
         className={`p-0.5 rounded transition-all ${
           disabled
-            ? "text-red-500 hover:bg-red-500/10"
-            : "text-text-muted hover:text-amber-600 hover:bg-amber-500/10"
+            ? "text-red-700 dark:text-red-400 hover:bg-red-500/10"
+            : "text-text-muted hover:text-amber-800 dark:hover:text-amber-400 hover:bg-amber-500/10"
         }`}
         title={
           disabled
@@ -306,7 +306,7 @@ function ModelItem({
       {/* Remove */}
       <button aria-label="Remove"
         onClick={onRemove}
-        className="p-0.5 hover:bg-red-500/10 rounded text-text-muted hover:text-red-500 transition-all"
+        className="p-0.5 hover:bg-red-500/10 rounded text-text-muted hover:text-red-700 dark:hover:text-red-400 transition-all"
         title="Remove"
       >
         <span aria-hidden="true" className="material-symbols-outlined text-[12px]">close</span>
@@ -515,7 +515,7 @@ export function ComboFormModal({ isOpen, combo, onClose, onSave, activeProviders
                   <input value={name} onChange={handleNameChange} placeholder="my-combo"
                     className="flex-1 min-w-0 rounded-r border border-black/10 dark:border-white/10 bg-white dark:bg-black/20 px-2 py-1.5 font-mono text-sm outline-none focus:border-primary" />
                 </div>
-                {nameError && <p className="text-[11px] text-red-500 mt-0.5">{nameError}</p>}
+                {nameError && <p className="text-[11px] text-red-700 dark:text-red-400 mt-0.5">{nameError}</p>}
               </>
             ) : (
               <Input
@@ -541,7 +541,7 @@ export function ComboFormModal({ isOpen, combo, onClose, onSave, activeProviders
                     <button
                       type="button"
                       onClick={clearQuarantine}
-                      className="inline-flex items-center gap-1 rounded-md border border-amber-500/30 bg-amber-500/5 px-2 py-1 text-[11px] font-medium text-amber-700 hover:bg-amber-500/10 dark:text-amber-400"
+                      className="inline-flex items-center gap-1 rounded-md border border-amber-500/30 bg-amber-500/5 px-2 py-1 text-[11px] font-medium text-amber-800 hover:bg-amber-500/10 dark:text-amber-400"
                       title="Clear the auto-quarantine cooldowns so the dispatcher retries those members on the next request."
                     >
                       <span aria-hidden="true" className="material-symbols-outlined text-[12px]">refresh</span>

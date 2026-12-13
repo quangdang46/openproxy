@@ -706,7 +706,7 @@ export default function ModelSelectModal({
               </span>
             )}
             {parsedQuery.negativeTerms.length > 0 && !parsedQuery.isRegex && (
-              <span className="text-[10px] px-1 py-0.2 rounded bg-amber-500/10 text-amber-500 font-mono font-medium">
+              <span className="text-[10px] px-1 py-0.2 rounded bg-amber-500/10 text-amber-800 dark:text-amber-400 font-mono font-medium">
                 !exclude
               </span>
             )}
@@ -839,7 +839,7 @@ export default function ModelSelectModal({
               </span>
               {mockByAlias[providerId] && (
                 <span
-                  className="text-[10px] font-medium text-purple-600 dark:text-purple-400"
+                  className="text-[10px] font-medium text-purple-700 dark:text-purple-400"
                   title="This provider is in Mock mode (simulated locally, no API key used)"
                 >
                   🧪 mock
@@ -878,7 +878,7 @@ export default function ModelSelectModal({
                         title={fav ? "Remove from favorites" : "Add to favorites"}
                         aria-label={fav ? "Remove from favorites" : "Add to favorites"}
                       >
-                        <span aria-hidden="true" className={`material-symbols-outlined text-[14px] ${fav ? "text-yellow-400" : "text-text-muted"}`}>
+                        <span aria-hidden="true" className={`material-symbols-outlined text-[14px] ${fav ? "text-yellow-800 dark:text-yellow-400" : "text-text-muted"}`}>
                           {fav ? "star" : "star_outline"}
                         </span>
                       </button>

@@ -60,18 +60,18 @@ export const CAPACITY_META: Record<CapacityKey, CapacityMetaEntry> = {
     icon: "visibility",
     label: "Vision",
     desc: "Supports image input",
-    color: "text-blue-500",
+    color: "text-blue-700 dark:text-blue-400",
   },
   search: {
     icon: "search",
     label: "Search",
     desc: "Supports web search",
-    color: "text-emerald-500",
+    color: "text-emerald-800 dark:text-emerald-400",
   },
   reasoning: {
     icon: "neurology",
     label: "Reasoning",
     desc: "Supports reasoning / thinking",
-    color: "text-amber-500",
+    color: "text-amber-800 dark:text-amber-400",
   },
 };

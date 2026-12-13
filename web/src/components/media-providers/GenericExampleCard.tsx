@@ -481,7 +481,7 @@ export function GenericExampleCard({ providerId, kind }: { providerId: string; k
           </div>
         )}
 
-        {error && <p className="text-xs text-red-500 break-words">{error}</p>}
+        {error && <p className="text-xs text-red-700 dark:text-red-400 break-words">{error}</p>}
 
         <div>
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between mb-1.5">

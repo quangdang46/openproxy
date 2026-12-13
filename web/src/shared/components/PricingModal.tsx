@@ -201,7 +201,7 @@ export default function PricingModal({ isOpen, onClose, onSave }: PricingModalPr
         <div className="p-4 border-t border-border flex items-center justify-between gap-2">
           <button
             onClick={handleReset}
-            className="px-4 py-2 text-sm text-red-500 hover:bg-red-500/10 rounded border border-red-500/20 transition-colors"
+            className="px-4 py-2 text-sm text-red-700 dark:text-red-400 hover:bg-red-500/10 rounded border border-red-500/20 transition-colors"
             disabled={saving}
           >
             Reset to Defaults

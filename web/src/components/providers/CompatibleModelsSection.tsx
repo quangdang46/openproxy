@@ -74,7 +74,7 @@ function CompatibleModelRow({ modelId, fullModel, copied, onCopy, onDeleteAlias,
       </div>
       <button aria-label="Delete"
         onClick={onDeleteAlias}
-        className="p-1 hover:bg-red-50 rounded text-red-500"
+        className="p-1 hover:bg-red-50 rounded text-red-700 dark:text-red-400"
         title="Remove model"
       >
         <span aria-hidden="true" className="material-symbols-outlined text-sm">delete</span>

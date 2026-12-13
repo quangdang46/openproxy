@@ -65,7 +65,7 @@ function formatResetTimeDisplay(resetTime: string | null | undefined) {
 function getColorClasses(remainingPercentage: number) {
   if (remainingPercentage > 70) {
     return {
-      text: "text-green-700 dark:text-green-400",
+      text: "text-green-800 dark:text-green-400",
       bg: "bg-green-500",
       bgLight: "bg-green-500/10",
       emoji: "🟢"
@@ -74,7 +74,7 @@ function getColorClasses(remainingPercentage: number) {
 
   if (remainingPercentage >= 30) {
     return {
-      text: "text-yellow-700 dark:text-yellow-400",
+      text: "text-yellow-800 dark:text-yellow-400",
       bg: "bg-yellow-500",
       bgLight: "bg-yellow-500/10",
       emoji: "🟡"
@@ -83,7 +83,7 @@ function getColorClasses(remainingPercentage: number) {
 
   // 0-29% including 0% (out of quota) - show red
   return {
-    text: "text-red-600 dark:text-red-400",
+    text: "text-red-700 dark:text-red-400",
     bg: "bg-red-500",
     bgLight: "bg-red-500/10",
     emoji: "🔴"
@@ -220,7 +220,7 @@ export default function QuotaTable({
                       ? `${quota.used.toLocaleString()} used · Unlimited`
                       : `${quota.used.toLocaleString()} / ${quota.total > 0 ? quota.total.toLocaleString() : "∞"}`}
                   </span>
-                  <span className={`font-medium ${isUnlimited ? "text-green-700 dark:text-green-400" : colors.text} shrink-0`}>
+                  <span className={`font-medium ${isUnlimited ? "text-green-800 dark:text-green-400" : colors.text} shrink-0`}>
                     {isUnlimited ? "Unlimited" : `${quota.remaining}%`}
                   </span>
                 </div>

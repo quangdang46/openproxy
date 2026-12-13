@@ -1377,7 +1377,7 @@ export default function ProviderDetailPageClient() {
           <button
             onClick={handleImportQoderModels}
             disabled={importingQoderModels}
-            className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-blue-500/40 px-3 py-2 text-xs text-blue-600 dark:text-blue-400 transition-colors hover:border-blue-500 hover:bg-blue-500/5 sm:w-auto disabled:opacity-50 disabled:cursor-not-allowed"
+            className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-blue-500/40 px-3 py-2 text-xs text-blue-700 dark:text-blue-400 transition-colors hover:border-blue-500 hover:bg-blue-500/5 sm:w-auto disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <span aria-hidden="true" className="material-symbols-outlined text-sm" style={importingQoderModels ? { animation: "spin 1s linear infinite" } : undefined}>
               {importingQoderModels ? "progress_activity" : "download"}
@@ -1391,7 +1391,7 @@ export default function ProviderDetailPageClient() {
           <button
             onClick={handleImportClineModels}
             disabled={importingClineModels}
-            className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-blue-500/40 px-3 py-2 text-xs text-blue-600 dark:text-blue-400 transition-colors hover:border-blue-500 hover:bg-blue-500/5 sm:w-auto disabled:opacity-50 disabled:cursor-not-allowed"
+            className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-blue-500/40 px-3 py-2 text-xs text-blue-700 dark:text-blue-400 transition-colors hover:border-blue-500 hover:bg-blue-500/5 sm:w-auto disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <span aria-hidden="true" className="material-symbols-outlined text-sm" style={importingClineModels ? { animation: "spin 1s linear infinite" } : undefined}>
               {importingClineModels ? "progress_activity" : "download"}
@@ -1475,10 +1475,10 @@ export default function ProviderDetailPageClient() {
         role="alert"
         className="flex flex-col items-center gap-3 border border-red-500/40 bg-red-500/5 rounded-xl py-12"
       >
-        <span aria-hidden="true" className="material-symbols-outlined text-[32px] text-red-500">
+        <span aria-hidden="true" className="material-symbols-outlined text-[32px] text-red-700 dark:text-red-400">
           cloud_off
         </span>
-        <p className="text-sm text-red-600 dark:text-red-400 text-center px-4">
+        <p className="text-sm text-red-700 dark:text-red-400 text-center px-4">
           {loadError}
         </p>
         <p className="text-xs text-text-muted text-center px-4 max-w-md">
@@ -1577,21 +1577,21 @@ export default function ProviderDetailPageClient() {
 
       {providerInfo.deprecated && (
         <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-yellow-500/10 border border-yellow-500/30">
-          <span aria-hidden="true" className="material-symbols-outlined text-[16px] text-yellow-500 mt-0.5 shrink-0">warning</span>
-          <p className="text-xs text-red-600 dark:text-yellow-400 leading-relaxed">{providerInfo.deprecationNotice}</p>
+          <span aria-hidden="true" className="material-symbols-outlined text-[16px] text-yellow-800 dark:text-yellow-400 mt-0.5 shrink-0">warning</span>
+          <p className="text-xs text-red-700 dark:text-yellow-400 leading-relaxed">{providerInfo.deprecationNotice}</p>
         </div>
       )}
 
       {providerInfo.notice?.text && !providerInfo.deprecated && (
         <div className="flex flex-col gap-2 rounded-lg border border-blue-500/30 bg-blue-500/10 px-3 py-2 sm:flex-row sm:items-center">
-          <span aria-hidden="true" className="material-symbols-outlined text-[16px] text-blue-500 shrink-0">info</span>
-          <p className="min-w-0 flex-1 text-xs leading-relaxed text-blue-600 dark:text-blue-400">{providerInfo.notice.text}</p>
+          <span aria-hidden="true" className="material-symbols-outlined text-[16px] text-blue-700 dark:text-blue-400 shrink-0">info</span>
+          <p className="min-w-0 flex-1 text-xs leading-relaxed text-blue-700 dark:text-blue-400">{providerInfo.notice.text}</p>
           {providerInfo.notice.apiKeyUrl && (
             <a
               href={providerInfo.notice.apiKeyUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex justify-center rounded bg-blue-500 px-2 py-1 text-xs font-medium text-white transition-colors hover:bg-blue-600 sm:py-0.5"
+              className="inline-flex justify-center rounded bg-blue-700 px-2 py-1 text-xs font-medium text-white transition-colors hover:bg-blue-800 sm:py-0.5"
             >
               Get API Key →
             </a>
@@ -1823,7 +1823,7 @@ export default function ProviderDetailPageClient() {
                     <span>Passed: {oneByOneSummary.passed}</span>
                     <span>Failed: {oneByOneSummary.failed}</span>
                     {oneByOneSummary.stopped && (
-                      <span className="text-amber-700 dark:text-amber-400">Stopped</span>
+                      <span className="text-amber-800 dark:text-amber-400">Stopped</span>
                     )}
                     {oneByOneRunning && oneByOneCurrentConnectionId && (
                       <span>Running: {(connections.find((conn: any) => conn.id === oneByOneCurrentConnectionId) as any)?.name || oneByOneCurrentConnectionId}</span>
@@ -1991,7 +1991,7 @@ export default function ProviderDetailPageClient() {
           })()}
         </div>
         {!!modelsTestError && (
-          <p className="text-xs text-red-500 mb-3 break-words">{modelsTestError}</p>
+          <p className="text-xs text-red-700 dark:text-red-400 mb-3 break-words">{modelsTestError}</p>
         )}
         {renderModelsSection()}
       </Card>

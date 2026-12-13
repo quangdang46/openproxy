@@ -1040,7 +1040,7 @@ export default function APIPageClient({ machineId }: APIPageClientProps) {
                 </button>
                 <button
                   onClick={() => setShowDisableTunnelModal(true)}
-                  className="p-2 hover:bg-red-500/10 rounded text-red-500 transition-colors shrink-0"
+                  className="p-2 hover:bg-red-500/10 rounded text-red-700 dark:text-red-400 transition-colors shrink-0"
                   title="Disable Tunnel"
                 >
                   <span aria-hidden="true" className="material-symbols-outlined text-[18px]">power_settings_new</span>
@@ -1048,13 +1048,13 @@ export default function APIPageClient({ machineId }: APIPageClientProps) {
               </>
             ) : tunnelEnabled && !tunnelLoading && !tunnelReachable ? (
               <>
-                <div className="flex-1 flex items-center gap-2 px-3 py-1.5 rounded border border-amber-300/60 dark:border-amber-700/50 bg-amber-500/5 text-sm text-amber-700 dark:text-amber-400">
+                <div className="flex-1 flex items-center gap-2 px-3 py-1.5 rounded border border-amber-300/60 dark:border-amber-700/50 bg-amber-500/5 text-sm text-amber-800 dark:text-amber-400">
                   <span aria-hidden="true" className="material-symbols-outlined animate-spin text-sm">progress_activity</span>
                   {tunnelEverReachable ? "Tunnel reconnecting..." : "Checking tunnel..."}
                 </div>
                 <button
                   onClick={() => setShowDisableTunnelModal(true)}
-                  className="p-2 hover:bg-red-500/10 rounded text-red-500 transition-colors shrink-0"
+                  className="p-2 hover:bg-red-500/10 rounded text-red-700 dark:text-red-400 transition-colors shrink-0"
                   title="Disable Tunnel"
                 >
                   <span aria-hidden="true" className="material-symbols-outlined text-[18px]">power_settings_new</span>
@@ -1068,7 +1068,7 @@ export default function APIPageClient({ machineId }: APIPageClientProps) {
                 </div>
                 <button
                   onClick={() => { setTunnelLoading(false); setTunnelProgress(""); }}
-                  className="p-2 hover:bg-red-500/10 rounded text-red-500 transition-colors shrink-0"
+                  className="p-2 hover:bg-red-500/10 rounded text-red-700 dark:text-red-400 transition-colors shrink-0"
                   title="Stop"
                 >
                   <span aria-hidden="true" className="material-symbols-outlined text-[18px]">power_settings_new</span>
@@ -1076,7 +1076,7 @@ export default function APIPageClient({ machineId }: APIPageClientProps) {
               </>
             ) : tunnelStatus?.type === "error" ? (
               <>
-                <div className="flex-1 flex items-center gap-2 px-3 py-1.5 rounded border border-red-300 dark:border-red-800 bg-red-500/5 text-sm text-red-600 dark:text-red-400">
+                <div className="flex-1 flex items-center gap-2 px-3 py-1.5 rounded border border-red-300 dark:border-red-800 bg-red-500/5 text-sm text-red-700 dark:text-red-400">
                   <span aria-hidden="true" className="material-symbols-outlined text-sm">error</span>
                   {tunnelStatus.message}
                 </div>
@@ -1090,7 +1090,7 @@ export default function APIPageClient({ machineId }: APIPageClientProps) {
                 </div>
                 <button
                   onClick={() => setTunnelChecking(false)}
-                  className="p-2 hover:bg-red-500/10 rounded text-red-500 transition-colors shrink-0"
+                  className="p-2 hover:bg-red-500/10 rounded text-red-700 dark:text-red-400 transition-colors shrink-0"
                   title="Stop"
                 >
                   <span aria-hidden="true" className="material-symbols-outlined text-[18px]">power_settings_new</span>
@@ -1136,7 +1136,7 @@ export default function APIPageClient({ machineId }: APIPageClientProps) {
                 </button>
                 <button
                   onClick={() => setShowDisableTsModal(true)}
-                  className="p-2 hover:bg-red-500/10 rounded text-red-500 transition-colors shrink-0"
+                  className="p-2 hover:bg-red-500/10 rounded text-red-700 dark:text-red-400 transition-colors shrink-0"
                   title="Disable Tailscale"
                 >
                   <span aria-hidden="true" className="material-symbols-outlined text-[18px]">power_settings_new</span>
@@ -1144,13 +1144,13 @@ export default function APIPageClient({ machineId }: APIPageClientProps) {
               </>
             ) : tsEnabled && !tsLoading && !tsConnecting && !tsReachable ? (
               <>
-                <div className="flex-1 flex items-center gap-2 px-3 py-1.5 rounded border border-amber-300/60 dark:border-amber-700/50 bg-amber-500/5 text-sm text-amber-700 dark:text-amber-400">
+                <div className="flex-1 flex items-center gap-2 px-3 py-1.5 rounded border border-amber-300/60 dark:border-amber-700/50 bg-amber-500/5 text-sm text-amber-800 dark:text-amber-400">
                   <span aria-hidden="true" className="material-symbols-outlined animate-spin text-sm">progress_activity</span>
                   {tsEverReachable ? "Tailscale reconnecting..." : "Checking Tailscale..."}
                 </div>
                 <button
                   onClick={() => { setShowDisableTsModal(true); clearUserAuth(); }}
-                  className="p-2 hover:bg-red-500/10 rounded text-red-500 transition-colors shrink-0"
+                  className="p-2 hover:bg-red-500/10 rounded text-red-700 dark:text-red-400 transition-colors shrink-0"
                   title="Disable Tailscale"
                 >
                   <span aria-hidden="true" className="material-symbols-outlined text-[18px]">power_settings_new</span>
@@ -1175,7 +1175,7 @@ export default function APIPageClient({ machineId }: APIPageClientProps) {
                 )}
                 <button
                   onClick={() => { setTsLoading(false); setTsConnecting(false); setTsProgress(""); clearUserAuth(); }}
-                  className="p-2 hover:bg-red-500/10 rounded text-red-500 transition-colors shrink-0"
+                  className="p-2 hover:bg-red-500/10 rounded text-red-700 dark:text-red-400 transition-colors shrink-0"
                   title="Stop"
                 >
                   <span aria-hidden="true" className="material-symbols-outlined text-[18px]">power_settings_new</span>
@@ -1183,7 +1183,7 @@ export default function APIPageClient({ machineId }: APIPageClientProps) {
               </>
             ) : tsStatus?.type === "error" ? (
               <>
-                <div className="flex-1 flex items-center gap-2 px-3 py-1.5 rounded border border-red-300 dark:border-red-800 bg-red-500/5 text-sm text-red-600 dark:text-red-400">
+                <div className="flex-1 flex items-center gap-2 px-3 py-1.5 rounded border border-red-300 dark:border-red-800 bg-red-500/5 text-sm text-red-700 dark:text-red-400">
                   <span aria-hidden="true" className="material-symbols-outlined text-sm">error</span>
                   {tsStatus.message}
                 </div>
@@ -1406,7 +1406,7 @@ export default function APIPageClient({ machineId }: APIPageClientProps) {
                     )}
                   </p>
                   {key.isActive === false && (
-                    <p className="text-xs text-orange-500 mt-1">Paused</p>
+                    <p className="text-xs text-orange-800 dark:text-orange-400 mt-1">Paused</p>
                   )}
                   <KeyAccessControls
                     apiKey={key}
@@ -1429,7 +1429,7 @@ export default function APIPageClient({ machineId }: APIPageClientProps) {
                   />
                   <button aria-label="Delete API key"
                     onClick={() => setDeleteKeyTarget(key)}
-                    className="p-2 hover:bg-red-500/10 rounded text-red-500 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 group-focus-within:opacity-100 transition-all"
+                    className="p-2 hover:bg-red-500/10 rounded text-red-700 dark:text-red-400 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 group-focus-within:opacity-100 transition-all"
                   >
                     <span aria-hidden="true" className="material-symbols-outlined text-[18px]">delete</span>
                   </button>
@@ -1495,7 +1495,7 @@ export default function APIPageClient({ machineId }: APIPageClientProps) {
             <p className="text-sm text-yellow-800 dark:text-yellow-200 mb-2 font-medium">
               Save this key now!
             </p>
-            <p className="text-sm text-yellow-700 dark:text-yellow-300">
+            <p className="text-sm text-yellow-800 dark:text-yellow-300">
               Store this key securely. You can view or copy it later from the API Keys list.
             </p>
           </div>
@@ -1628,7 +1628,7 @@ export default function APIPageClient({ machineId }: APIPageClientProps) {
           {/* Installed: show Connect button */}
           {tsInstalled === true && !tsInstalling && (
             <div className="flex flex-col gap-3">
-              <div className="flex items-center gap-2 text-sm text-green-700 dark:text-green-400">
+              <div className="flex items-center gap-2 text-sm text-green-800 dark:text-green-400">
                 <span aria-hidden="true" className="material-symbols-outlined text-[16px]">check_circle</span>
                 Tailscale installed
               </div>
@@ -1754,10 +1754,10 @@ function StatusAlert({ status, className = "" }: StatusAlertProps): ReactNode {
   };
 
   return (
-    <div className={`p-2 rounded text-sm ${className} ${status.type === "success" ? "bg-green-500/10 text-green-700 dark:text-green-400" :
-        status.type === "warning" ? "bg-yellow-500/10 text-yellow-700 dark:text-yellow-400" :
-        status.type === "info" ? "bg-blue-500/10 text-blue-600 dark:text-blue-400" :
-          "bg-red-500/10 text-red-600 dark:text-red-400"
+    <div className={`p-2 rounded text-sm ${className} ${status.type === "success" ? "bg-green-500/10 text-green-800 dark:text-green-400" :
+        status.type === "warning" ? "bg-yellow-500/10 text-yellow-800 dark:text-yellow-400" :
+        status.type === "info" ? "bg-blue-500/10 text-blue-700 dark:text-blue-400" :
+          "bg-red-500/10 text-red-700 dark:text-red-400"
       }`}>
       {renderMessage(status.message)}
     </div>
@@ -1779,7 +1779,7 @@ function Tooltip({ text }: TooltipProps): ReactNode {
 /** Security warning banner with optional action link */
 function SecurityWarning({ message, action }: SecurityWarningProps): ReactNode {
   return (
-    <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-400">
+    <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-800 dark:text-amber-400">
       <span aria-hidden="true" className="material-symbols-outlined text-[16px] shrink-0 mt-0.5">warning</span>
       <p className="text-xs flex-1">{message}</p>
       {action && (
