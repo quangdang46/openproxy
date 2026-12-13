@@ -301,29 +301,74 @@ release build, override per-invocation:
 `CARGO_PROFILE_RELEASE_STRIP=false cargo build --release
 --locked -p openproxy-server`.
 
+Measured round 30 (2026-12-13) at `ba3f79d`, after the
+round-29 dedup (`4721c64`: boxed `precise_chat_attempt`
+future, removing 7 LLVM clones totalling 793,979 B of poll
+symbols). Both variants were real
+`cargo build --release --locked -p openproxy-server` builds
+(linux x86_64, `-j2` to bound RAM) into separate scratch
+target dirs cloned from the retained release tree; the
+target-dir path change invalidated fingerprints, so each
+build recompiled all 281 crates including the BoringSSL
+native build — i.e. both are cold-build numbers, on a
+1.5-CPU VM under sibling-worker load (available RAM
+~0.3–2.6 GiB during the builds), so the wall times are
+noisy and the thin-LTO build finishing sooner must **not**
+be read as LTO being faster:
+
+| Variant | Bytes | Δ vs round-28 stripped | gzip -9 | Cold build |
+|---------|------:|------------------------:|--------:|-----------:|
+| round-28 stripped (`90a6406`, for reference) | 45,176,080 (43.1 MiB) | — | 18,923,816 | not rebuilt |
+| baseline `ba3f79d` (`strip = "symbols"`, applied profile) | 42,225,560 (40.3 MiB) | −2,950,520 (−6.5%) | 17,713,234 (−6.4%) | 26m13s |
+| baseline + `CARGO_PROFILE_RELEASE_LTO=thin` (throwaway) | 41,879,928 (39.9 MiB) | −3,296,152 (−7.3%) | 17,726,333 (−6.3%) | 20m06s (noisy, see above) |
+
+The baseline delta is not an isolated A/B of the dedup
+commit alone (the version warm-up and other round-29
+changes are also in `ba3f79d`), but the section movement
+matches the dedup mechanism: `.text` 34,003,105 →
+31,427,361 B (−2,575,744 B, more than the 793,979 B of
+direct clones, consistent with caller futures shrinking
+once the large future is boxed), `.gcc_except_table`
+−225,472 B, `.eh_frame` −65,568 B, `.rodata` −45,056 B.
+Startup/RSS (baseline, `OPENPROXY_UPDATE_CHECK=0`, fresh
+data dir): `--version` median ~6.3–6.4 ms over 20 runs;
+process start to `GET /api/health` 200 was ~78 ms on the
+first (DB-init) trial and 13.4–14.0 ms warm; VmRSS
+16,924–17,560 kB 0.5 s after health.
+
 Evaluated and **not** applied:
 
-- `lto = "thin"` / `"fat"` and `codegen-units = 1` — deferred,
-  unmeasured. They are the only remaining knobs that could
-  shrink `.text` (cross-crate dead-code elimination and
-  internalization; the binary carries many near-duplicate
-  large async-future clones, e.g. 7 copies of
-  `precise_chat_attempt` totalling ~0.79 MB), and thin LTO is
-  normally perf-neutral-or-better. But measuring either needs
-  a cold release rebuild (dependency artifacts were not
-  retained in this VM; BoringSSL alone is the ~13 min step
-  above), and at measurement time the VM had ~1.0–1.4 GB
-  available RAM under sibling-worker load, so a fat-LTO or
-  single-codegen-unit link risked OOMing unrelated work.
-  Applying them unmeasured would also raise every release
-  build's time/memory on all platforms. To measure on an idle
-  machine, build each variant into a scratch target dir and
-  compare size, build time, peak RSS, and startup:
-  `CARGO_PROFILE_RELEASE_LTO=thin CARGO_TARGET_DIR=/tmp/op-lto
+- `lto = "thin"` — measured round 30 (table above) and
+  rejected: only −345,632 B (−0.82%) against the baseline,
+  and the shipped/download size actually grows (gzip -9
+  +13,099 B, +0.07%). `.text` grows by 121,088 B; the net
+  saving comes from `.gcc_except_table` (−359,872 B),
+  `.rela.dyn`, `.eh_frame`, and `.data.rel.ro`. Startup
+  and RSS were indistinguishable from baseline
+  (start-to-health 13.7 ms warm median, VmRSS
+  17,576–18,340 kB, `--version` median 6.37 ms), and no
+  runtime-performance measurement was taken, so there is
+  no measured benefit to offset making every release
+  build on every platform pay the thin-LTO link (and
+  re-run it on any crate change). Revisit only with a
+  measured runtime win, not for size.
+- `lto = "fat"` and `codegen-units = 1` — still deferred,
+  unmeasured. They remain the knobs that could shrink
+  `.text` further, but each needs another cold release
+  rebuild, and during the round-30 builds available RAM
+  repeatedly fell below 1 GiB under sibling-worker load
+  (the baseline `openproxy-server` rustc alone reached
+  ~1.2 GiB RSS), so a fat-LTO or single-codegen-unit link
+  risked OOMing unrelated work. To measure on an idle
+  machine, build each variant into a scratch target dir
+  (not `/tmp` if that is a small tmpfs) and compare size,
+  gzip size, build time, peak RSS, and startup:
+  `CARGO_PROFILE_RELEASE_LTO=fat CARGO_TARGET_DIR=<scratch>
   cargo build --release --locked -p openproxy-server`
-  (likewise `=fat`, and
-  `CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1`). Adopt only with
-  those numbers recorded here.
+  (likewise `CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1`).
+  Adopt only with those numbers recorded here; note the
+  thin-LTO result above — judge by gzip size as well as
+  raw bytes.
 - `panic = "abort"` — rejected on semantics, not size. It
   would shrink unwind tables, but today a panic in a request
   task only kills that task/connection (tokio `JoinHandle`
