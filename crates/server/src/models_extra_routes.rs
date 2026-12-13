@@ -666,7 +666,16 @@ fn collect_catalog_entries() -> Vec<Value> {
     openproxy_http_api::catalog::ai_models()
         .into_iter()
         .map(|row| {
-            let provider = row.get("provider").and_then(Value::as_str).unwrap_or_default();
+            let alias = row.get("provider").and_then(Value::as_str).unwrap_or_default();
+            // ai-models keys are provider *aliases* (cc, cx, gh…); the
+            // catalog builder's upstream table maps provider *ids*
+            // (claude→anthropic…), and overlay lookup is by connection
+            // provider id — resolve alias→id or the overlay silently
+            // misses for every aliased provider.
+            let provider = openproxy_core::models_util::resolve_provider_alias(&json!(alias))
+                .ok()
+                .and_then(|v| v.as_str().map(str::to_string))
+                .unwrap_or_else(|| alias.to_string());
             let model = row.get("model").and_then(Value::as_str).unwrap_or_default();
             json!({"provider": provider, "model": model, "contextLength": Value::Null, "current": {}})
         })
@@ -1432,6 +1441,22 @@ mod tests {
     use std::path::PathBuf;
 
     // ---- custom ---------------------------------------------------------------
+
+    #[test]
+    fn catalog_entries_resolve_alias_to_provider_id() {
+        // ai-models rows are keyed by alias (cc…); overlay entries must
+        // carry provider ids or models.dev lookup misses (claude→anthropic).
+        let entries = collect_catalog_entries();
+        assert!(!entries.is_empty());
+        assert!(
+            entries.iter().all(|e| e["provider"] != json!("cc")),
+            "alias cc must resolve to claude"
+        );
+        assert!(
+            entries.iter().any(|e| e["provider"] == json!("claude")),
+            "expected claude entries from cc rows"
+        );
+    }
 
     #[test]
     fn custom_key_format() {

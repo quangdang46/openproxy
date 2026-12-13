@@ -1165,5 +1165,42 @@
   "id": "windsurf",
   "alias": "ws",
   "passthroughModels": true
+ },
+ {
+  "id": "completions",
+  "alias": "comp",
+  "passthroughModels": true
+ },
+ {
+  "id": "enally",
+  "alias": "en",
+  "passthroughModels": true
+ },
+ {
+  "id": "modal",
+  "alias": "modal",
+  "passthroughModels": true
+ },
+ {
+  "id": "nlpcloud",
+  "alias": "nlpc",
+  "serviceKinds": [
+   "llm",
+   "tts",
+   "stt"
+  ],
+  "passthroughModels": true
+ },
+ {
+  "id": "predibase",
+  "alias": "pb",
+  "passthroughModels": true
+ },
+ {
+  "id": "serpingapi",
+  "alias": "sping",
+  "serviceKinds": [
+   "webSearch"
+  ]
  }
 ]
