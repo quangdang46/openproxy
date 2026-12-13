@@ -1,17 +1,11 @@
 import { defineConfig } from 'astro/config';
 import react from '@astrojs/react';
-import tailwind from '@astrojs/tailwind';
 import path from 'node:path';
 
 export default defineConfig({
   integrations: [
     react({
       // Optimize React integration
-      experimentalReact: true,
-    }),
-    tailwind({
-      // Optimize Tailwind CSS
-      applyBaseStyles: false,
     }),
   ],
   // Disable HMR to avoid WebSocket issues during development
@@ -51,13 +45,10 @@ export default defineConfig({
       // Optimize bundle size
       rollupOptions: {
         output: {
-          manualChunks: {
-            // Split React libraries
-            'react-vendor': ['react', 'react-dom', 'react-is'],
-            // Split UI libraries
-            'ui-vendor': ['recharts', '@xyflow/react', '@monaco-editor/react'],
-            // Split utility libraries
-            'utils-vendor': ['zustand', 'lowdb', 'marked'],
+          manualChunks(id) {
+            if (/node_modules\/(react|react-dom|react-is)\//.test(id)) return 'react-vendor';
+            if (/node_modules\/(recharts|@xyflow\/react|@monaco-editor\/react)\//.test(id)) return 'ui-vendor';
+            if (/node_modules\/(zustand|lowdb|marked)\//.test(id)) return 'utils-vendor';
           },
         },
       },

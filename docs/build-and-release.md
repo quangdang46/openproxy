@@ -12,7 +12,7 @@ green — they had never been built before that workflow was added.
 | Tool | Why | Notes |
 |------|-----|-------|
 | Rust stable (≥ 1.97, the `rust-version` declared by most crates) | backend | `rustup` recommended; components `rustfmt`, `clippy` for the gates |
-| Node ≥ 20.3 (24 verified) + pnpm 10 (`web/package.json` `packageManager`) | dashboard build, E2E harness | runtime does **not** need Node; only building `web/dist` does |
+| Node ≥ 22.23.4 (24 verified) + pnpm 10 (`web/package.json` `packageManager`) | dashboard build, E2E harness | runtime does **not** need Node; only building `web/dist` does |
 | CMake ≥ 3.22, Perl, C/C++ compiler | `btls-sys` compiles BoringSSL (grok TLS impersonation, `crates/providers`) | see per-OS table below |
 | NASM | BoringSSL assembly on **Windows x86_64 only** | BoringSSL's `CMakeLists.txt` enables `ASM_NASM` only on x86/x86_64 Windows; not required on Linux/macOS |
 | Chrome/Chromium (optional, runtime) | web-login capture, web providers | discovered via `OPENPROXY_BROWSER_BIN`/`CHROME_PATH`, `PATH`, well-known paths; absence is an honest error, not a silent fallback |
