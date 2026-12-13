@@ -1,8 +1,8 @@
-//! The workspace's single date/time seam (chrono migration step 2,
-//! see `docs/dependency-audit.md`, RUSTSEC-2026-0543).
+//! The workspace's single date/time seam (chrono migration final
+//! step, see `docs/dependency-audit.md`, RUSTSEC-2026-0543).
 //!
 //! Step 1 confined every chrono call site to this module. Step 2
-//! replaces the implementation behind the same plain-typed facade
+//! replaced the implementation behind the same plain-typed facade
 //! with internal code, preserving chrono 0.4.45's observable
 //! semantics exactly where the facade exposes them:
 //!
@@ -34,16 +34,16 @@
 //! - `%Z` zone naming as the numeric offset (`-05:00`,
 //!   `+07:06:30` for pre-1900 LMT), matching chrono's `Local`.
 //!
-//! Remaining chrono footprint: Windows only. Chrono's Windows
-//! `Local` is a kernel32 FFI call and this crate forbids unsafe
-//! code, so `host_offset_at` keeps delegating to chrono under
-//! `cfg(windows)`; chrono is also a dev-dependency so the tests
-//! below can pin equivalence against it as an oracle. On
-//! Linux/macOS the shipped binary contains no chrono. Because
-//! `Cargo.lock` still lists chrono (Windows + dev), `cargo audit`
-//! still reports the unmaintained warning until the Windows path
-//! is replaced and the oracle tests are converted to known
-//! answers. Non-Unix non-Windows targets get UTC local time.
+//! Chrono is gone entirely: no dependency, dev-dependency, or
+//! lockfile entry. The Windows path replicates chrono's `Local`
+//! directly over kernel32 `GetTimeZoneInformationForYear` (the
+//! same API chrono called) with the transition arithmetic in
+//! pure, unit-tested code below; the single FFI call is the
+//! crate's only `unsafe` block, scoped to `windows_ffi` under a
+//! crate-level `deny(unsafe_code)`. The former chrono-oracle
+//! tests are frozen known-answer vectors generated from chrono
+//! 0.4.45 before its removal. Non-Unix non-Windows targets get
+//! UTC local time.
 
 use std::fmt::Write as _;
 
@@ -689,16 +689,266 @@ fn host_offset_at(unix_secs: i64) -> i32 {
     unix_zone::host_offset_at(unix_secs)
 }
 
-/// Windows keeps chrono for this one call: its `Local` is a
-/// kernel32 FFI conversion and this crate forbids unsafe code.
-/// Everything above this seam is internal on Windows too.
+/// Windows: replicate chrono 0.4.45's `Local` exactly. It asked
+/// kernel32 `GetTimeZoneInformationForYear` for the rules of the
+/// UTC instant's year (clamped to the API's 1601..=30827 range
+/// for the query, but transitions resolved in the unclamped
+/// year) and computed the offset from the standard/daylight
+/// biases and transition rules itself; any failure (API error,
+/// out-of-range bias, invalid transition fields) surfaced as
+/// `MappedLocalTime::None`, which `with_timezone(&Local)`
+/// panicked on with `No such local time`. Same here.
 #[cfg(windows)]
 fn host_offset_at(unix_secs: i64) -> i32 {
-    chrono::DateTime::from_timestamp(unix_secs, 0)
-        .expect("facade inputs are within the representable range")
-        .with_timezone(&chrono::Local)
-        .offset()
-        .local_minus_utc()
+    let year = civil_from_secs(unix_secs).year;
+    let tz =
+        windows_ffi::tz_info_for_year(windows_zone::ref_year(year)).expect("No such local time");
+    windows_zone::offset_at(unix_secs, &tz).expect("No such local time")
+}
+
+/// Pure Windows zone arithmetic (chrono's `offset_from_utc_datetime`
+/// over `TIME_ZONE_INFORMATION` fields), compiled under `test` on
+/// every platform so the known-answer tests below pin it without
+/// a Windows host. Only the kernel32 query itself is FFI.
+#[cfg(any(windows, test))]
+mod windows_zone {
+    use super::{civil_from_secs, days_from_civil, days_in_month, weekday_from_sunday};
+
+    /// `SYSTEMTIME` fields as returned inside
+    /// `TIME_ZONE_INFORMATION`. In a transition rule `year == 0`
+    /// and `day` is the nth weekday (1..=5, 5 = last) of `month`;
+    /// a nonzero `year` is a concrete date; `year == 0 &&
+    /// month == 0` means no transition.
+    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+    pub(super) struct SystemTimeFields {
+        pub year: u16,
+        pub month: u16,
+        pub day_of_week: u16,
+        pub day: u16,
+        pub hour: u16,
+        pub minute: u16,
+        pub second: u16,
+        pub milliseconds: u16,
+    }
+
+    /// The `TIME_ZONE_INFORMATION` fields chrono read. Biases are
+    /// minutes to add to local time to get UTC (Win32 convention,
+    /// sign-flipped versus a UTC offset).
+    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+    pub(super) struct TzInfoFields {
+        pub bias: i32,
+        pub standard_date: SystemTimeFields,
+        pub standard_bias: i32,
+        pub daylight_date: SystemTimeFields,
+        pub daylight_bias: i32,
+    }
+
+    /// Year to pass to `GetTimeZoneInformationForYear`: chrono
+    /// clamped the instant's year to the API's 1601..=30827 range
+    /// for the query only.
+    pub(super) fn ref_year(year: i64) -> u16 {
+        year.clamp(1601, 30827) as u16
+    }
+
+    /// `FixedOffset::west_opt(bias_minutes * 60)`: the offset is
+    /// the negated bias, valid only strictly inside ±24h.
+    fn offset_from_bias_minutes(bias_minutes: i32) -> Option<i32> {
+        let secs = bias_minutes.checked_mul(60)?;
+        (-86_399..=86_399).contains(&secs).then_some(-secs)
+    }
+
+    /// Resolve a transition `SYSTEMTIME` to an epoch instant
+    /// `(secs, nanos)` in local wall time. Outer `None` = invalid
+    /// fields (chrono's `Err`), inner `None` = no transition.
+    /// Time validation is chrono's `NaiveTime::from_hms_milli_opt`
+    /// exactly: `second == 60` is invalid, but milliseconds up to
+    /// 1999 are accepted at `second == 59` (its leap-second
+    /// representation, retained here as nanos past 1s so ordering
+    /// matches chrono's).
+    fn transition_local(st: &SystemTimeFields, year: i64) -> Option<Option<(i64, u32)>> {
+        if st.year == 0 && st.month == 0 {
+            return Some(None);
+        }
+        if st.hour > 23
+            || st.minute > 59
+            || st.second > 59
+            || st.milliseconds >= 2000
+            || (st.milliseconds >= 1000 && st.second != 59)
+        {
+            return None;
+        }
+        let (year, month, day) = if st.year != 0 {
+            // Concrete date, used as-is whatever year the instant
+            // is in (chrono did the same).
+            let (y, m, d) = (st.year as i64, st.month as u32, st.day as u32);
+            if !(1..=12).contains(&m) || d < 1 || d > days_in_month(y, m) {
+                return None;
+            }
+            (y, m, d)
+        } else {
+            // Rule: nth `day_of_week` (0 = Sunday) of `month` in
+            // the instant's (unclamped) year; a missing 5th
+            // occurrence falls back to the 4th.
+            let month = st.month as u32;
+            if !(1..=12).contains(&month) || st.day_of_week > 6 || !(1..=5).contains(&st.day) {
+                return None;
+            }
+            let first_weekday = weekday_from_sunday(days_from_civil(year, month, 1));
+            let delta = (st.day_of_week as u32 + 7 - first_weekday) % 7;
+            let mut day = 1 + delta + (st.day as u32 - 1) * 7;
+            if day > days_in_month(year, month) {
+                if st.day != 5 {
+                    return None;
+                }
+                day -= 7;
+            }
+            (year, month, day)
+        };
+        let secs = days_from_civil(year, month, day as i64) * 86_400
+            + st.hour as i64 * 3600
+            + st.minute as i64 * 60
+            + st.second as i64;
+        let nanos = st.milliseconds as u32 * 1_000_000;
+        Some(Some((secs, nanos)))
+    }
+
+    /// Host UTC offset in seconds at `unix_secs` under these
+    /// rules; `None` exactly where chrono's Windows `Local`
+    /// returned `MappedLocalTime::None`. Both biases are
+    /// validated even when there is no DST transition, as chrono
+    /// computed both offsets unconditionally. Transition
+    /// instants are converted to UTC with the offset in effect
+    /// before the transition (standard date is given in daylight
+    /// time, daylight date in standard time).
+    pub(super) fn offset_at(unix_secs: i64, tz: &TzInfoFields) -> Option<i32> {
+        let year = civil_from_secs(unix_secs).year;
+        let std_offset = offset_from_bias_minutes(tz.bias.checked_add(tz.standard_bias)?)?;
+        let dst_offset = offset_from_bias_minutes(tz.bias.checked_add(tz.daylight_bias)?)?;
+        let std_transition = transition_local(&tz.standard_date, year)?;
+        let dst_transition = transition_local(&tz.daylight_date, year)?;
+        let utc = (unix_secs, 0u32);
+        let to_utc = |local: (i64, u32), offset: i32| (local.0 - offset as i64, local.1);
+        Some(match (std_transition, dst_transition) {
+            (Some(std_t), Some(dst_t)) => {
+                let std_utc = to_utc(std_t, dst_offset);
+                let dst_utc = to_utc(dst_t, std_offset);
+                if dst_utc < std_utc {
+                    // Northern hemisphere: DST between the two.
+                    if utc >= dst_utc && utc < std_utc {
+                        dst_offset
+                    } else {
+                        std_offset
+                    }
+                } else {
+                    // Southern hemisphere: standard between the two.
+                    if utc >= std_utc && utc < dst_utc {
+                        std_offset
+                    } else {
+                        dst_offset
+                    }
+                }
+            }
+            (Some(std_t), None) => {
+                if utc < to_utc(std_t, dst_offset) {
+                    dst_offset
+                } else {
+                    std_offset
+                }
+            }
+            (None, Some(dst_t)) => {
+                if utc < to_utc(dst_t, std_offset) {
+                    std_offset
+                } else {
+                    dst_offset
+                }
+            }
+            (None, None) => std_offset,
+        })
+    }
+}
+
+/// The crate's only `unsafe` code: one kernel32 query, the same
+/// call chrono's Windows `Local` made (via `windows-link`; here
+/// declared directly, so no new dependency). Scoped `allow`
+/// under the crate-level `deny(unsafe_code)` in `lib.rs`.
+#[cfg(windows)]
+#[allow(unsafe_code)]
+mod windows_ffi {
+    use super::windows_zone::{SystemTimeFields, TzInfoFields};
+
+    /// Win32 `SYSTEMTIME` (8 `WORD`s).
+    #[repr(C)]
+    #[derive(Clone, Copy, Default)]
+    struct SystemTime {
+        year: u16,
+        month: u16,
+        day_of_week: u16,
+        day: u16,
+        hour: u16,
+        minute: u16,
+        second: u16,
+        milliseconds: u16,
+    }
+
+    /// Win32 `TIME_ZONE_INFORMATION`.
+    #[repr(C)]
+    #[derive(Clone, Copy, Default)]
+    struct TimeZoneInformation {
+        bias: i32,
+        standard_name: [u16; 32],
+        standard_date: SystemTime,
+        standard_bias: i32,
+        daylight_name: [u16; 32],
+        daylight_date: SystemTime,
+        daylight_bias: i32,
+    }
+
+    const _: () = assert!(core::mem::size_of::<SystemTime>() == 16);
+    const _: () = assert!(core::mem::size_of::<TimeZoneInformation>() == 172);
+    const _: () = assert!(core::mem::align_of::<TimeZoneInformation>() == 4);
+
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetTimeZoneInformationForYear(
+            year: u16,
+            dynamic_time_zone_information: *const core::ffi::c_void,
+            time_zone_information: *mut TimeZoneInformation,
+        ) -> i32;
+    }
+
+    fn fields(st: SystemTime) -> SystemTimeFields {
+        SystemTimeFields {
+            year: st.year,
+            month: st.month,
+            day_of_week: st.day_of_week,
+            day: st.day,
+            hour: st.hour,
+            minute: st.minute,
+            second: st.second,
+            milliseconds: st.milliseconds,
+        }
+    }
+
+    /// Rules for `year` (already clamped to 1601..=30827) in the
+    /// host zone; `None` when the API fails, as chrono treated a
+    /// zero return.
+    pub(super) fn tz_info_for_year(year: u16) -> Option<TzInfoFields> {
+        let mut tz = TimeZoneInformation::default();
+        // SAFETY: `tz` is a valid, writable
+        // `TIME_ZONE_INFORMATION` with the Win32 layout asserted
+        // above; a null dynamic-zone pointer selects the host
+        // zone per the API contract; `year` is in the documented
+        // 1601..=30827 range. The call writes only through the
+        // out-pointer and retains no pointers.
+        let ok = unsafe { GetTimeZoneInformationForYear(year, core::ptr::null(), &mut tz) };
+        (ok != 0).then(|| TzInfoFields {
+            bias: tz.bias,
+            standard_date: fields(tz.standard_date),
+            standard_bias: tz.standard_bias,
+            daylight_date: fields(tz.daylight_date),
+            daylight_bias: tz.daylight_bias,
+        })
+    }
 }
 
 #[cfg(all(not(unix), not(windows)))]
@@ -1592,7 +1842,6 @@ mod unix_zone {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::{Datelike, Timelike};
 
     /// Instants spanning the behaviours callers depend on: epoch,
     /// pre-epoch, a leap day, pre-1900 (LMT offsets), DST-transition
@@ -1634,11 +1883,14 @@ mod tests {
     }
 
     #[test]
-    fn local_offset_matches_chrono_oracle() {
-        // Run under several TZ values (UTC, America/New_York,
-        // Asia/Ho_Chi_Minh, EST5EDT,M3.2.0,M11.1.0, invalid) to
-        // exercise DST/LMT/fallback offsets; the oracle reads the
-        // same host zone.
+    fn local_offset_invariants() {
+        // Host-zone dependent, so no frozen offset table here:
+        // the zone engines themselves are pinned by known answers
+        // (unix TZif/POSIX tests below, windows_zone tests), and
+        // this pins the facade wiring around them. Run under
+        // several TZ values (UTC, America/New_York,
+        // Asia/Ho_Chi_Minh, EST5EDT,M3.2.0,M11.1.0, invalid) for
+        // DST/LMT/fallback coverage on Unix.
         let mut cases: Vec<i64> = EDGE_MS.to_vec();
         cases.extend(sampled_ms(2_000));
         // Hourly across both 2026 US DST transitions.
@@ -1648,16 +1900,22 @@ mod tests {
             }
         }
         for ms in cases {
-            let expected = chrono::DateTime::from_timestamp_millis(ms).map_or(0, |dt| {
-                dt.with_timezone(&chrono::Local).offset().local_minus_utc()
-            });
-            assert_eq!(local_offset_seconds(ms as f64), expected, "ms={ms}");
-            if (MIN_EPOCH_MS..MAX_EPOCH_MS).contains(&ms) {
+            let offset = local_offset_seconds(ms as f64);
+            if (MIN_EPOCH_MS..=MAX_EPOCH_MS).contains(&ms) {
+                assert!((-86_399..=86_399).contains(&offset), "ms={ms}");
+                // Fractional milliseconds truncate toward zero
+                // (below MAX_EPOCH_MS, where +0.9 stays in range).
+                if ms < MAX_EPOCH_MS {
+                    assert_eq!(local_offset_seconds(ms as f64 + 0.9), offset, "ms={ms}+0.9");
+                }
+                // Same offset the local-parts rendering uses.
                 assert_eq!(
-                    local_offset_seconds(ms as f64 + 0.9),
-                    expected,
-                    "ms={ms}+0.9"
+                    local_parts(ms).map(|parts| parts.offset_seconds),
+                    Some(offset),
+                    "ms={ms}"
                 );
+            } else {
+                assert_eq!(offset, 0, "ms={ms}");
             }
         }
         assert_eq!(local_offset_seconds(1e30), 0);
@@ -1669,45 +1927,367 @@ mod tests {
     }
 
     #[test]
-    fn local_parts_match_chrono_oracle() {
+    fn local_parts_invariants() {
         let mut cases: Vec<i64> = EDGE_MS.to_vec();
         cases.extend(sampled_ms(2_000));
         for ms in cases {
-            let expected = chrono::DateTime::from_timestamp_millis(ms).map(|dt| {
-                let local = dt.with_timezone(&chrono::Local);
-                LocalParts {
-                    weekday_from_sunday: local.weekday().num_days_from_sunday(),
-                    month: local.month(),
-                    day: local.day(),
-                    year: local.year(),
-                    hour: local.hour(),
-                    minute: local.minute(),
-                    second: local.second(),
-                    offset_seconds: local.offset().local_minus_utc(),
-                    zone_name: local.format("%Z").to_string(),
-                }
-            });
-            assert_eq!(local_parts(ms), expected, "ms={ms}");
+            let parts = local_parts(ms);
+            if !(MIN_EPOCH_MS..=MAX_EPOCH_MS).contains(&ms) {
+                assert_eq!(parts, None, "ms={ms}");
+                continue;
+            }
+            let parts = parts.expect("in-range ms has local parts");
+            assert!(parts.weekday_from_sunday <= 6, "ms={ms}");
+            assert!((1..=12).contains(&parts.month), "ms={ms}");
+            assert!(
+                parts.day >= 1 && parts.day <= days_in_month(parts.year as i64, parts.month),
+                "ms={ms}"
+            );
+            assert!(
+                parts.hour < 24 && parts.minute < 60 && parts.second < 60,
+                "ms={ms}"
+            );
+            // Wall fields minus the offset reconstruct the instant.
+            let days = days_from_civil(parts.year as i64, parts.month, parts.day as i64);
+            assert_eq!(
+                parts.weekday_from_sunday,
+                weekday_from_sunday(days),
+                "ms={ms}"
+            );
+            let wall_secs = days * 86_400
+                + parts.hour as i64 * 3600
+                + parts.minute as i64 * 60
+                + parts.second as i64;
+            assert_eq!(
+                wall_secs - parts.offset_seconds as i64,
+                ms.div_euclid(1000),
+                "ms={ms}"
+            );
+            assert_eq!(parts.zone_name, zone_name_for_offset(parts.offset_seconds));
         }
     }
 
     #[test]
-    fn rfc3339_millis_matches_chrono_oracle() {
-        let mut cases: Vec<i64> = EDGE_MS.to_vec();
-        cases.extend(sampled_ms(5_000));
-        // Every Feb 29 / century boundary in a wide year span, and
-        // month starts around the epoch.
-        for year in (-2000..=3000).step_by(37) {
-            for (month, day) in [(1, 1), (2, 28), (3, 1), (12, 31)] {
-                let ms = days_from_civil(year, month, day) * 86_400_000;
-                cases.push(ms);
-                cases.push(ms - 1);
-            }
+    fn zone_name_known_answers() {
+        // Chrono `Local` `%Z` was the numeric offset, including a
+        // seconds component for LMT-era offsets.
+        for (offset, expected) in [
+            (0, "+00:00"),
+            (-18_000, "-05:00"),
+            (19_800, "+05:30"),
+            (20_700, "+05:45"),
+            (25_590, "+07:06:30"),  // Asia/Ho_Chi_Minh LMT
+            (-17_762, "-04:56:02"), // America/New_York LMT
+            (86_399, "+23:59:59"),
+            (-86_399, "-23:59:59"),
+            (61, "+00:01:01"),
+            (-61, "-00:01:01"),
+        ] {
+            assert_eq!(zone_name_for_offset(offset), expected, "offset={offset}");
         }
-        for ms in cases {
-            let expected = chrono::DateTime::from_timestamp_millis(ms)
-                .map(|d| d.to_rfc3339_opts(chrono::SecondsFormat::Millis, true));
-            assert_eq!(rfc3339_millis_from_epoch_ms(ms), expected, "ms={ms}");
+    }
+
+    #[test]
+    fn rfc3339_millis_known_answers() {
+        // Frozen vectors generated from chrono 0.4.45
+        // (`to_rfc3339_opts(SecondsFormat::Millis, true)`) before
+        // its removal: EDGE_MS, every 25th of sampled_ms(5_000),
+        // and a stride of the Feb-29/century-boundary cases.
+        #[rustfmt::skip]
+        let vectors: &[(i64, Option<&str>)] = &[
+            (0, Some("1970-01-01T00:00:00.000Z")),
+            (-1, Some("1969-12-31T23:59:59.999Z")),
+            (1, Some("1970-01-01T00:00:00.001Z")),
+            (-86400000, Some("1969-12-31T00:00:00.000Z")),
+            (951782400000, Some("2000-02-29T00:00:00.000Z")),
+            (-2208988800000, Some("1900-01-01T00:00:00.000Z")),
+            (-62167219200000, Some("0000-01-01T00:00:00.000Z")),
+            (1772956800000, Some("2026-03-08T08:00:00.000Z")),
+            (1793511600000, Some("2026-11-01T05:40:00.000Z")),
+            (253402300799999, Some("9999-12-31T23:59:59.999Z")),
+            (253402300800000, Some("+10000-01-01T00:00:00.000Z")),
+            (-377705116800000, Some("-9999-01-01T00:00:00.000Z")),
+            (-8334601228800000, Some("-262143-01-01T00:00:00.000Z")),
+            (8210266876799999, Some("+262142-12-31T23:59:59.999Z")),
+            (-8334601228800001, None),
+            (8210266876800000, None),
+            (9223372036854775807, None),
+            (-9223372036854775808, None),
+            (-8207530260342974, Some("-258117-09-20T19:14:17.026Z")),
+            (5588607822011206, Some("+179065-12-06T21:40:11.206Z")),
+            (5884146478649286, Some("+188431-03-07T04:57:29.286Z")),
+            (-4026058494232913, Some("-125611-04-14T18:16:07.087Z")),
+            (-5392285884255553, Some("-168905-04-06T17:55:44.447Z")),
+            (8200796349115467, Some("+261842-11-22T09:51:55.467Z")),
+            (-669465894729512, Some("-19245-06-22T03:27:50.488Z")),
+            (3180598487564168, Some("+102759-02-26T11:52:44.168Z")),
+            (-4802348527119360, Some("-150211-08-19T10:01:20.640Z")),
+            (5379447442236488, Some("+172437-11-26T04:10:36.488Z")),
+            (-6904073197281748, Some("-216812-08-18T09:38:38.252Z")),
+            (-5098650976242732, Some("-159600-03-07T22:09:17.268Z")),
+            (7842081546699854, Some("+250475-09-02T17:11:39.854Z")),
+            (-4857037362260508, Some("-151944-08-11T18:55:39.492Z")),
+            (-3271773887608991, Some("-101709-08-12T16:06:31.009Z")),
+            (2240182865919362, Some("+72958-07-27T10:18:39.362Z")),
+            (7926408846638556, Some("+253147-11-25T03:10:38.556Z")),
+            (-3892451889082568, Some("-121377-02-10T12:08:37.432Z")),
+            (7920659197114379, Some("+252965-09-12T06:18:34.379Z")),
+            (-2023356253063313, Some("-62148-05-23T20:22:16.687Z")),
+            (-4201721096897870, Some("-131178-10-04T18:51:42.130Z")),
+            (2308592311121852, Some("+75126-05-19T09:58:41.852Z")),
+            (5712558348152492, Some("+182993-10-07T11:22:32.492Z")),
+            (-1474819883951517, Some("-44766-10-26T10:00:48.483Z")),
+            (7455422104595915, Some("+238222-12-03T16:36:35.915Z")),
+            (258989145563800, Some("+10177-01-14T13:19:23.800Z")),
+            (7492451874634202, Some("+239396-05-06T23:50:34.202Z")),
+            (-4879539374584143, Some("-152657-07-21T19:56:55.857Z")),
+            (5175994803344001, Some("+165990-09-30T06:15:44.001Z")),
+            (3730004416174605, Some("+120169-02-18T09:49:34.605Z")),
+            (-7933283697462102, Some("-249426-03-31T20:02:17.898Z")),
+            (5631215678928667, Some("+180416-02-14T09:28:48.667Z")),
+            (-5544480965933584, Some("-173728-05-23T14:21:06.416Z")),
+            (2695513885209894, Some("+87387-06-08T09:00:09.894Z")),
+            (1456058804301426, Some("+48110-09-01T10:58:21.426Z")),
+            (835114132215187, Some("+28433-09-17T19:50:15.187Z")),
+            (454533142720308, Some("+16373-08-01T06:18:40.308Z")),
+            (-7730564428632062, Some("-243002-03-01T16:02:47.938Z")),
+            (7400422030810087, Some("+236480-01-14T18:20:10.087Z")),
+            (1085859201008350, Some("+36379-07-05T19:50:08.350Z")),
+            (-7163419883174079, Some("-225030-04-05T15:33:45.921Z")),
+            (3686727524984925, Some("+118797-09-29T11:09:44.925Z")),
+            (-3351963308408885, Some("-104250-07-06T08:59:51.115Z")),
+            (-4283203576198453, Some("-133760-09-06T12:50:01.547Z")),
+            (-3338684652276223, Some("-103829-04-18T12:35:23.777Z")),
+            (-1548089721912482, Some("-47088-12-27T21:14:47.518Z")),
+            (1128255505730483, Some("+37722-12-29T19:08:50.483Z")),
+            (8137740279347667, Some("+259844-09-21T18:55:47.667Z")),
+            (619924554246575, Some("+21614-08-17T17:04:06.575Z")),
+            (-1793940551279023, Some("-54878-04-16T04:12:00.977Z")),
+            (-4042545771212097, Some("-126134-10-28T19:06:27.903Z")),
+            (2962898093243696, Some("+95860-07-03T00:07:23.696Z")),
+            (1846880723638215, Some("+60495-04-27T07:13:58.215Z")),
+            (2868398379241608, Some("+92865-12-04T07:34:01.608Z")),
+            (3024237696332328, Some("+97804-04-12T02:45:32.328Z")),
+            (7767896731302736, Some("+248124-11-06T04:01:42.736Z")),
+            (-1451281238117109, Some("-44020-09-23T10:44:42.891Z")),
+            (986107579937543, Some("+33218-07-04T04:12:17.543Z")),
+            (-5536203397567942, Some("-173466-09-12T18:53:52.058Z")),
+            (-1728692201065021, Some("-52811-12-04T09:55:34.979Z")),
+            (-36207036732212, Some("0822-08-24T01:47:47.788Z")),
+            (6679411484751685, Some("+213632-02-15T07:05:51.685Z")),
+            (7326982501135338, Some("+234152-10-31T04:58:55.338Z")),
+            (3752795330164458, Some("+120891-05-08T03:16:04.458Z")),
+            (-3130037956684262, Some("-97217-01-17T20:01:55.738Z")),
+            (5539276058174068, Some("+177502-09-03T09:56:14.068Z")),
+            (7488222158010406, Some("+239262-04-24T22:33:30.406Z")),
+            (473150231137013, Some("+16963-07-14T19:45:37.013Z")),
+            (-5258392245737612, Some("-164662-03-08T15:17:42.388Z")),
+            (6903481864002366, Some("+220732-08-19T11:06:42.366Z")),
+            (372529395869591, Some("+13774-12-26T19:44:29.591Z")),
+            (-7112282632387084, Some("-223410-09-25T23:26:52.916Z")),
+            (1046252440747310, Some("+35124-06-03T05:59:07.310Z")),
+            (4537943969417931, Some("+145771-09-20T15:30:17.931Z")),
+            (-4083510895061048, Some("-127432-09-09T10:02:18.952Z")),
+            (-2685351138000954, Some("-83126-08-11T00:19:59.046Z")),
+            (-3394740148937008, Some("-105606-12-20T01:17:42.992Z")),
+            (-1733956855993486, Some("-52977-02-04T21:46:46.514Z")),
+            (4231224947952766, Some("+136052-03-06T23:19:12.766Z")),
+            (-247424933137804, Some("-5871-06-01T11:54:22.196Z")),
+            (-7167309621519337, Some("-225154-12-31T12:41:20.663Z")),
+            (7759871699234831, Some("+247870-07-18T20:27:14.831Z")),
+            (-1129138808457059, Some("-33811-01-05T18:59:02.941Z")),
+            (825535417487700, Some("+28130-03-06T01:44:47.700Z")),
+            (8025861585643478, Some("+256299-06-06T12:00:43.478Z")),
+            (7367075614470499, Some("+235423-05-02T20:54:30.499Z")),
+            (-5142719399757059, Some("-160997-09-17T17:24:02.941Z")),
+            (7094635528345760, Some("+226790-01-19T03:12:25.760Z")),
+            (5191254721350079, Some("+166474-04-24T16:22:30.079Z")),
+            (-1826539063128727, Some("-55911-04-12T14:01:11.273Z")),
+            (-3671449723213726, Some("-114374-05-22T22:39:46.274Z")),
+            (1973358579671361, Some("+64503-03-31T09:01:11.361Z")),
+            (4086438094985901, Some("+131464-01-26T05:03:05.901Z")),
+            (-2552509662311587, Some("-78916-03-10T02:14:48.413Z")),
+            (-4832840008813435, Some("-151177-05-25T17:59:46.565Z")),
+            (-2479640865230331, Some("-76607-04-22T22:46:09.669Z")),
+            (6622958170081024, Some("+211843-03-11T10:48:01.024Z")),
+            (1902717105914147, Some("+62264-09-14T17:25:14.147Z")),
+            (1766834045240027, Some("+57958-09-29T02:47:20.027Z")),
+            (6643896939610306, Some("+212506-09-18T07:40:10.306Z")),
+            (-3954277322062128, Some("-123337-12-10T08:45:37.872Z")),
+            (-7844380482376762, Some("-246609-06-24T05:33:43.238Z")),
+            (6813488534476491, Some("+217880-11-09T00:01:16.491Z")),
+            (6177673219572605, Some("+197732-09-02T10:46:12.605Z")),
+            (-2471353101563468, Some("-76345-12-09T03:20:36.532Z")),
+            (2860635459789303, Some("+92619-12-06T17:03:09.303Z")),
+            (-2627737287450627, Some("-81300-04-27T23:42:29.373Z")),
+            (-129084625857263, Some("-2121-06-21T23:29:02.737Z")),
+            (7001386698379592, Some("+223835-02-11T06:26:19.592Z")),
+            (7502288874172454, Some("+239708-01-27T03:42:52.454Z")),
+            (3955610109417410, Some("+127318-04-18T09:56:57.410Z")),
+            (-6592230927147518, Some("-206930-07-08T22:27:32.482Z")),
+            (-90237519515095, Some("-0890-06-28T06:21:24.905Z")),
+            (8113150714218314, Some("+259065-07-06T08:10:18.314Z")),
+            (613593659985698, Some("+21414-01-04T11:19:45.698Z")),
+            (-8074035803019819, Some("-253887-12-28T12:56:20.181Z")),
+            (6152236159314240, Some("+196926-08-09T00:41:54.240Z")),
+            (-2691547529904608, Some("-83322-04-03T12:21:35.392Z")),
+            (2106377630816044, Some("+68718-06-14T17:26:56.044Z")),
+            (-1877293981083492, Some("-57520-12-02T09:41:56.508Z")),
+            (-7831404920565651, Some("-246198-08-29T08:17:14.349Z")),
+            (70901599268695, Some("4216-10-13T08:41:08.695Z")),
+            (4797433569218093, Some("+153994-08-14T11:53:38.093Z")),
+            (5779161347352655, Some("+185104-05-02T12:29:12.655Z")),
+            (-7206259305798152, Some("-226388-09-24T23:56:41.848Z")),
+            (-7306273369515851, Some("-229557-05-31T19:34:44.149Z")),
+            (-6849417106267670, Some("-215080-08-12T01:08:52.330Z")),
+            (-6120838574906164, Some("-191992-05-06T22:31:33.836Z")),
+            (-6115586814595135, Some("-191826-10-08T04:50:04.865Z")),
+            (4739083209095792, Some("+152145-07-27T02:31:35.792Z")),
+            (3602221730353841, Some("+116119-11-12T03:19:13.841Z")),
+            (3989399956110952, Some("+128389-01-19T14:28:30.952Z")),
+            (-2108503226279621, Some("-64846-03-12T11:22:00.379Z")),
+            (-4923222470321572, Some("-154041-04-17T10:41:18.428Z")),
+            (-2775693340932270, Some("-85989-10-12T15:57:47.730Z")),
+            (3785343327018920, Some("+121922-10-04T01:30:18.920Z")),
+            (-1790922841674097, Some("-54783-11-30T08:52:05.903Z")),
+            (-813192592967736, Some("-23800-12-14T16:37:12.264Z")),
+            (-6186225908835272, Some("-194064-04-22T02:12:44.728Z")),
+            (-3806568140295893, Some("-118656-08-28T09:01:44.107Z")),
+            (6571578689768406, Some("+210215-01-15T12:56:08.406Z")),
+            (586235801000, Some("1988-07-30T03:16:41.000Z")),
+            (1126872957760938, Some("+37679-03-08T02:02:40.938Z")),
+            (-5815011232107289, Some("-182301-08-18T06:11:32.711Z")),
+            (-3221835581611851, Some("-100126-02-04T07:46:28.149Z")),
+            (-2123004976889064, Some("-65306-08-26T03:18:30.936Z")),
+            (6715389553005097, Some("+214772-03-23T02:56:45.097Z")),
+            (-1901209443574658, Some("-58277-01-27T01:40:25.342Z")),
+            (-3263168089444808, Some("-101436-04-26T19:35:55.192Z")),
+            (-300824594426655, Some("-7563-03-31T20:39:33.345Z")),
+            (-8211006876496311, Some("-258227-07-20T04:31:43.689Z")),
+            (2331278088193746, Some("+75845-04-06T06:43:13.746Z")),
+            (2230627701465825, Some("+72655-10-12T05:57:45.825Z")),
+            (-8288216341433937, Some("-260674-11-18T02:56:06.063Z")),
+            (3460669614744136, Some("+111634-04-03T11:12:24.136Z")),
+            (-1068997574252351, Some("-31906-10-24T21:22:27.649Z")),
+            (3362376371863090, Some("+108519-06-20T04:37:43.090Z")),
+            (3000462001763567, Some("+97050-11-09T11:09:23.567Z")),
+            (-4061192583514879, Some("-126725-12-06T05:01:25.121Z")),
+            (-1820320518280314, Some("-55714-05-04T11:35:19.686Z")),
+            (-476546322063067, Some("-13132-11-05T13:38:56.933Z")),
+            (-1858707664766471, Some("-56931-11-24T19:20:33.529Z")),
+            (-1733839092729150, Some("-52974-10-29T21:47:50.850Z")),
+            (955237535355876, Some("+32240-04-09T23:49:15.876Z")),
+            (5574325986544359, Some("+178613-05-11T21:09:04.359Z")),
+            (5554557538128891, Some("+177986-12-03T09:28:48.891Z")),
+            (-7007822561711799, Some("-220100-12-11T13:44:48.201Z")),
+            (1900952917862235, Some("+62208-10-19T21:11:02.235Z")),
+            (6753740200336479, Some("+215987-07-05T08:32:16.479Z")),
+            (-672450903571196, Some("-19340-11-17T10:20:28.804Z")),
+            (1461405857413088, Some("+48280-02-09T15:30:13.088Z")),
+            (-8033597241801906, Some("-252605-06-09T10:36:38.094Z")),
+            (2575571039233692, Some("+83586-08-06T23:47:13.692Z")),
+            (3234259520205634, Some("+104459-08-09T06:16:45.634Z")),
+            (3430262443673015, Some("+110670-09-09T14:47:53.015Z")),
+            (-6426897038233305, Some("-201691-09-28T14:42:46.695Z")),
+            (7821716680103567, Some("+249830-05-03T05:48:23.567Z")),
+            (-534216502781243, Some("-14959-05-09T15:00:18.757Z")),
+            (-5284281991344424, Some("-165483-10-08T19:17:35.576Z")),
+            (380182329914801, Some("+14017-07-01T10:45:14.801Z")),
+            (-693995396053838, Some("-20022-02-28T21:05:46.162Z")),
+            (-2238654802362271, Some("-68971-11-08T11:47:17.729Z")),
+            (-2642949162473037, Some("-81782-04-11T14:52:06.963Z")),
+            (-7315646720293795, Some("-229854-05-20T23:01:46.205Z")),
+            (-4501712565652274, Some("-140684-05-29T07:19:07.726Z")),
+            (-7388478792404231, Some("-232162-06-06T03:53:15.769Z")),
+            (7455362810395678, Some("+238221-01-16T09:59:55.678Z")),
+            (-5831453155083076, Some("-182822-08-10T05:21:56.924Z")),
+            (-3502335901511270, Some("-109015-05-23T20:14:48.730Z")),
+            (-7214481514957200, Some("-226648-03-07T12:57:22.800Z")),
+            (3256219129590102, Some("+105155-06-24T09:46:30.102Z")),
+            (1867128430456622, Some("+61136-12-11T18:14:16.622Z")),
+            (-5656913143768473, Some("-177291-07-24T05:50:31.527Z")),
+            (1492306713815363, Some("+49259-04-26T10:43:35.363Z")),
+            (685370925075035, Some("+23688-07-15T20:31:15.035Z")),
+            (7939261392446573, Some("+253555-03-07T10:47:26.573Z")),
+            (-2613662214033942, Some("-80854-05-05T22:19:26.058Z")),
+            (678621896819057, Some("+23474-09-03T02:26:59.057Z")),
+            (-3954791402015509, Some("-123353-08-26T08:46:24.491Z")),
+            (1437896737129817, Some("+47535-02-19T08:18:49.817Z")),
+            (-125281123200000, Some("-2000-01-01T00:00:00.000Z")),
+            (-122945817600000, Some("-1926-01-01T00:00:00.000Z")),
+            (-120610684800000, Some("-1852-01-01T00:00:00.000Z")),
+            (-118275465600000, Some("-1778-01-01T00:00:00.000Z")),
+            (-115940246400000, Some("-1704-01-01T00:00:00.000Z")),
+            (-113605027200000, Some("-1630-01-01T00:00:00.000Z")),
+            (-111269808000000, Some("-1556-01-01T00:00:00.000Z")),
+            (-108934588800000, Some("-1482-01-01T00:00:00.000Z")),
+            (-106599369600000, Some("-1408-01-01T00:00:00.000Z")),
+            (-104264150400000, Some("-1334-01-01T00:00:00.000Z")),
+            (-101929017600000, Some("-1260-01-01T00:00:00.000Z")),
+            (-99593712000000, Some("-1186-01-01T00:00:00.000Z")),
+            (-97258492800000, Some("-1112-01-01T00:00:00.000Z")),
+            (-94923273600000, Some("-1038-01-01T00:00:00.000Z")),
+            (-92588140800000, Some("-0964-01-01T00:00:00.000Z")),
+            (-90252921600000, Some("-0890-01-01T00:00:00.000Z")),
+            (-87917702400000, Some("-0816-01-01T00:00:00.000Z")),
+            (-85582396800000, Some("-0742-01-01T00:00:00.000Z")),
+            (-83247264000000, Some("-0668-01-01T00:00:00.000Z")),
+            (-80912044800000, Some("-0594-01-01T00:00:00.000Z")),
+            (-78576825600000, Some("-0520-01-01T00:00:00.000Z")),
+            (-76241606400000, Some("-0446-01-01T00:00:00.000Z")),
+            (-73906387200000, Some("-0372-01-01T00:00:00.000Z")),
+            (-71571168000000, Some("-0298-01-01T00:00:00.000Z")),
+            (-69235948800000, Some("-0224-01-01T00:00:00.000Z")),
+            (-66900729600000, Some("-0150-01-01T00:00:00.000Z")),
+            (-64565596800000, Some("-0076-01-01T00:00:00.000Z")),
+            (-62230291200000, Some("-0002-01-01T00:00:00.000Z")),
+            (-59895072000000, Some("0072-01-01T00:00:00.000Z")),
+            (-57559852800000, Some("0146-01-01T00:00:00.000Z")),
+            (-55224720000000, Some("0220-01-01T00:00:00.000Z")),
+            (-52889414400000, Some("0294-01-01T00:00:00.000Z")),
+            (-50554281600000, Some("0368-01-01T00:00:00.000Z")),
+            (-48218976000000, Some("0442-01-01T00:00:00.000Z")),
+            (-45883843200000, Some("0516-01-01T00:00:00.000Z")),
+            (-43548537600000, Some("0590-01-01T00:00:00.000Z")),
+            (-41213404800000, Some("0664-01-01T00:00:00.000Z")),
+            (-38878185600000, Some("0738-01-01T00:00:00.000Z")),
+            (-36542966400000, Some("0812-01-01T00:00:00.000Z")),
+            (-34207660800000, Some("0886-01-01T00:00:00.000Z")),
+            (-31872528000000, Some("0960-01-01T00:00:00.000Z")),
+            (-29537308800000, Some("1034-01-01T00:00:00.000Z")),
+            (-27202176000000, Some("1108-01-01T00:00:00.000Z")),
+            (-24866870400000, Some("1182-01-01T00:00:00.000Z")),
+            (-22531651200000, Some("1256-01-01T00:00:00.000Z")),
+            (-20196432000000, Some("1330-01-01T00:00:00.000Z")),
+            (-17861299200000, Some("1404-01-01T00:00:00.000Z")),
+            (-15525993600000, Some("1478-01-01T00:00:00.000Z")),
+            (-13190860800000, Some("1552-01-01T00:00:00.000Z")),
+            (-10855555200000, Some("1626-01-01T00:00:00.000Z")),
+            (-8520336000000, Some("1700-01-01T00:00:00.000Z")),
+            (-6185116800000, Some("1774-01-01T00:00:00.000Z")),
+            (-3849984000000, Some("1848-01-01T00:00:00.000Z")),
+            (-1514764800000, Some("1922-01-01T00:00:00.000Z")),
+            (820454400000, Some("1996-01-01T00:00:00.000Z")),
+            (3155760000000, Some("2070-01-01T00:00:00.000Z")),
+            (5490892800000, Some("2144-01-01T00:00:00.000Z")),
+            (7826112000000, Some("2218-01-01T00:00:00.000Z")),
+            (10161331200000, Some("2292-01-01T00:00:00.000Z")),
+            (12496550400000, Some("2366-01-01T00:00:00.000Z")),
+            (14831769600000, Some("2440-01-01T00:00:00.000Z")),
+            (17166988800000, Some("2514-01-01T00:00:00.000Z")),
+            (19502208000000, Some("2588-01-01T00:00:00.000Z")),
+            (21837427200000, Some("2662-01-01T00:00:00.000Z")),
+            (24172560000000, Some("2736-01-01T00:00:00.000Z")),
+            (26507865600000, Some("2810-01-01T00:00:00.000Z")),
+            (28843084800000, Some("2884-01-01T00:00:00.000Z")),
+            (31178304000000, Some("2958-01-01T00:00:00.000Z")),
+        ];
+        for (ms, expected) in vectors {
+            assert_eq!(
+                rfc3339_millis_from_epoch_ms(*ms).as_deref(),
+                *expected,
+                "ms={ms}"
+            );
         }
         assert_eq!(
             rfc3339_millis_from_epoch_ms(0).as_deref(),
@@ -1721,88 +2301,126 @@ mod tests {
             rfc3339_millis_from_epoch_ms(253_402_300_800_000).as_deref(),
             Some("+10000-01-01T00:00:00.000Z")
         );
+        // Round-trip property over the full sampled range wherever
+        // the year renders as 4 digits (the parser's domain).
+        let mut round_tripped = 0usize;
+        for ms in sampled_ms(5_000) {
+            let text = rfc3339_millis_from_epoch_ms(ms).expect("sampled ms in range");
+            if text.len() == 24 {
+                assert_eq!(
+                    UtcInstant::parse_rfc3339(&text),
+                    UtcInstant::from_epoch_millis(ms),
+                    "ms={ms} text={text}"
+                );
+                round_tripped += 1;
+            }
+        }
+        assert!(round_tripped > 0);
+        // Century/leap boundaries: month starts and the ms before.
+        for year in (-2000..=3000).step_by(37) {
+            for (month, day) in [(1, 1), (2, 28), (3, 1), (12, 31)] {
+                let ms = days_from_civil(year, month, day) * 86_400_000;
+                let text = rfc3339_millis_from_epoch_ms(ms).expect("in range");
+                assert!(
+                    text.contains(&format!("-{month:02}-{day:02}T00:00:00.000Z")),
+                    "year={year} text={text}"
+                );
+                let before = rfc3339_millis_from_epoch_ms(ms - 1).expect("in range");
+                assert!(
+                    before.ends_with("23:59:59.999Z"),
+                    "year={year} text={before}"
+                );
+            }
+        }
     }
 
     #[test]
-    fn parse_rfc3339_matches_chrono_oracle() {
-        let cases = [
-            "2015-08-30T12:36:00Z",
-            "2015-08-30t12:36:00z",
-            "2015-08-30 12:36:00Z",
-            "2015-08-30T12:36:00+07:00",
-            "2015-08-30T12:36:00-05:30",
-            "2015-08-30T12:36:00+0700",
-            "2015-08-30T12:36:00+07",
-            "2015-08-30T12:36:00.123456789Z",
-            "2015-08-30T12:36:00.1234567890Z",
-            "2015-08-30T12:36:00.0000000001Z",
-            "2015-08-30T12:36:00.Z",
-            "2015-08-30T12:36:00,5Z",
-            "2015-06-30T23:59:60Z",
-            "2015-06-30T23:59:60.5Z",
-            "2015-06-30T23:59:60.999999999Z",
-            "2015-08-30T12:36:61Z",
-            "2015-08-30T24:00:00Z",
-            "2015-08-30T12:60:00Z",
-            "+10000-01-01T00:00:00Z",
-            "10000-01-01T00:00:00Z",
-            "-0001-01-01T00:00:00Z",
-            "0000-01-01T00:00:00Z",
-            "0000-01-01T00:00:00+01:00",
-            "9999-12-31T23:59:60-23:59",
-            "999-01-01T00:00:00Z",
-            "0999-01-01T00:00:00Z",
-            "2015-8-30T12:36:00Z",
-            "2015-08-30T1:36:00Z",
-            "2015-08-30T12:36:00+24:00",
-            "2015-08-30T12:36:00+23:59",
-            "2015-08-30T12:36:00+07:60",
-            "2015-08-30T12:36:00-00:00",
-            "2015-08-30T12:36:00+00:00:30",
-            " 2015-08-30T12:36:00Z",
-            "2015-08-30T12:36:00Z ",
-            "2015-08-30T12:36:00",
-            "2015-08-30T12:36Z",
-            "2015-02-29T00:00:00Z",
-            "2000-02-29T00:00:00Z",
-            "1900-02-29T00:00:00Z",
-            "2015-13-01T00:00:00Z",
-            "2015-00-10T00:00:00Z",
-            "2015-08-00T00:00:00Z",
-            "2015-08-32T00:00:00Z",
-            "20150830T123600Z",
-            "2015-08-30",
-            "12:36:00Z",
-            "2015-08-30_12:36:00Z",
-            "Invalid",
-            "",
+    fn parse_rfc3339_known_answers() {
+        // Frozen vectors generated from chrono 0.4.45
+        // (`DateTime::parse_from_rfc3339`, rendered in UTC as
+        // `%.9f` and `%.3f`) before its removal:
+        // (input, Some((nanos rendering, millis rendering))).
+        #[rustfmt::skip]
+        let vectors: &[(&str, Option<(&str, &str)>)] = &[
+            ("2015-08-30T12:36:00Z", Some(("2015-08-30T12:36:00.000000000Z", "2015-08-30T12:36:00.000Z"))),
+            ("2015-08-30t12:36:00z", Some(("2015-08-30T12:36:00.000000000Z", "2015-08-30T12:36:00.000Z"))),
+            ("2015-08-30 12:36:00Z", Some(("2015-08-30T12:36:00.000000000Z", "2015-08-30T12:36:00.000Z"))),
+            ("2015-08-30T12:36:00+07:00", Some(("2015-08-30T05:36:00.000000000Z", "2015-08-30T05:36:00.000Z"))),
+            ("2015-08-30T12:36:00-05:30", Some(("2015-08-30T18:06:00.000000000Z", "2015-08-30T18:06:00.000Z"))),
+            ("2015-08-30T12:36:00+0700", None),
+            ("2015-08-30T12:36:00+07", None),
+            ("2015-08-30T12:36:00.123456789Z", Some(("2015-08-30T12:36:00.123456789Z", "2015-08-30T12:36:00.123Z"))),
+            ("2015-08-30T12:36:00.1234567890Z", Some(("2015-08-30T12:36:00.123456789Z", "2015-08-30T12:36:00.123Z"))),
+            ("2015-08-30T12:36:00.0000000001Z", Some(("2015-08-30T12:36:00.000000000Z", "2015-08-30T12:36:00.000Z"))),
+            ("2015-08-30T12:36:00.Z", None),
+            ("2015-08-30T12:36:00,5Z", None),
+            ("2015-06-30T23:59:60Z", Some(("2015-06-30T23:59:60.000000000Z", "2015-06-30T23:59:60.000Z"))),
+            ("2015-06-30T23:59:60.5Z", Some(("2015-06-30T23:59:60.500000000Z", "2015-06-30T23:59:60.500Z"))),
+            ("2015-06-30T23:59:60.999999999Z", Some(("2015-06-30T23:59:60.999999999Z", "2015-06-30T23:59:60.999Z"))),
+            ("2015-08-30T12:36:61Z", None),
+            ("2015-08-30T24:00:00Z", None),
+            ("2015-08-30T12:60:00Z", None),
+            ("+10000-01-01T00:00:00Z", None),
+            ("10000-01-01T00:00:00Z", None),
+            ("-0001-01-01T00:00:00Z", None),
+            ("0000-01-01T00:00:00Z", Some(("0000-01-01T00:00:00.000000000Z", "0000-01-01T00:00:00.000Z"))),
+            ("0000-01-01T00:00:00+01:00", Some(("-0001-12-31T23:00:00.000000000Z", "-0001-12-31T23:00:00.000Z"))),
+            ("9999-12-31T23:59:60-23:59", Some(("+10000-01-01T23:58:60.000000000Z", "+10000-01-01T23:58:60.000Z"))),
+            ("999-01-01T00:00:00Z", None),
+            ("0999-01-01T00:00:00Z", Some(("0999-01-01T00:00:00.000000000Z", "0999-01-01T00:00:00.000Z"))),
+            ("2015-8-30T12:36:00Z", None),
+            ("2015-08-30T1:36:00Z", None),
+            ("2015-08-30T12:36:00+24:00", None),
+            ("2015-08-30T12:36:00+23:59", Some(("2015-08-29T12:37:00.000000000Z", "2015-08-29T12:37:00.000Z"))),
+            ("2015-08-30T12:36:00+07:60", None),
+            ("2015-08-30T12:36:00-00:00", Some(("2015-08-30T12:36:00.000000000Z", "2015-08-30T12:36:00.000Z"))),
+            ("2015-08-30T12:36:00+00:00:30", None),
+            (" 2015-08-30T12:36:00Z", None),
+            ("2015-08-30T12:36:00Z ", None),
+            ("2015-08-30T12:36:00", None),
+            ("2015-08-30T12:36Z", None),
+            ("2015-02-29T00:00:00Z", None),
+            ("2000-02-29T00:00:00Z", Some(("2000-02-29T00:00:00.000000000Z", "2000-02-29T00:00:00.000Z"))),
+            ("1900-02-29T00:00:00Z", None),
+            ("2015-13-01T00:00:00Z", None),
+            ("2015-00-10T00:00:00Z", None),
+            ("2015-08-00T00:00:00Z", None),
+            ("2015-08-32T00:00:00Z", None),
+            ("20150830T123600Z", None),
+            ("2015-08-30", None),
+            ("12:36:00Z", None),
+            ("2015-08-30_12:36:00Z", None),
+            ("Invalid", None),
+            ("", None),
         ];
-        for case in cases {
-            let expected = chrono::DateTime::parse_from_rfc3339(case).ok();
+        for (case, expected) in vectors {
             let ours = UtcInstant::parse_rfc3339(case);
             assert_eq!(ours.is_some(), expected.is_some(), "case={case:?}");
-            if let (Some(ours), Some(expected)) = (ours, expected) {
+            if let (Some(ours), Some((nanos, _))) = (ours, expected) {
                 assert_eq!(
                     ours.format_utc("%Y-%m-%dT%H:%M:%S%.9fZ"),
-                    expected
-                        .with_timezone(&chrono::Utc)
-                        .format("%Y-%m-%dT%H:%M:%S%.9fZ")
-                        .to_string(),
+                    *nanos,
                     "case={case:?}"
                 );
             }
-            let expected_iso = expected.map(|dt| {
-                dt.with_timezone(&chrono::Utc)
-                    .format("%Y-%m-%dT%H:%M:%S%.3fZ")
-                    .to_string()
-            });
             assert_eq!(
-                parse_rfc3339_utc_iso_millis(case),
-                expected_iso,
+                parse_rfc3339_utc_iso_millis(case).as_deref(),
+                expected.map(|(_, millis)| millis),
                 "case={case:?}"
             );
         }
-        // Generated valid/invalid dates across leap rules.
+        // Generated valid/invalid dates across leap rules: a
+        // `:60` leap second with a +13:45 offset parses exactly
+        // when the calendar date exists.
+        fn month_len(year: i64, month: u32) -> u32 {
+            match month {
+                1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+                4 | 6 | 9 | 11 => 30,
+                2 if (year % 4 == 0 && year % 100 != 0) || year % 400 == 0 => 29,
+                2 => 28,
+                _ => 0,
+            }
+        }
         for year in [
             0, 4, 100, 400, 1600, 1700, 1900, 2000, 2023, 2024, 2100, 9999,
         ] {
@@ -1811,7 +2429,7 @@ mod tests {
                     let case = format!("{year:04}-{month:02}-{day:02}T23:59:60.25+13:45");
                     assert_eq!(
                         UtcInstant::parse_rfc3339(&case).is_some(),
-                        chrono::DateTime::parse_from_rfc3339(&case).is_ok(),
+                        day <= month_len(year, month),
                         "case={case}"
                     );
                 }
@@ -1838,7 +2456,11 @@ mod tests {
     }
 
     #[test]
-    fn format_utc_matches_chrono_oracle() {
+    fn format_utc_known_answers() {
+        // Frozen vectors generated from chrono 0.4.45 before its
+        // removal: EDGE_MS instants, every 25th of
+        // sampled_ms(500), a leap second, and padding cases, each
+        // rendered with every format below, in order.
         let formats = [
             "%Y%m%dT%H%M%SZ",
             "%Y-%m-%dT%H:%M:%S%.3fZ",
@@ -1849,30 +2471,56 @@ mod tests {
             "%s %f %.f %.6f %3f %6f %9f",
             "%z %:z %::z %:::z %Z %% %n %t",
         ];
-        let mut instants: Vec<UtcInstant> = EDGE_MS
-            .iter()
-            .filter_map(|&ms| UtcInstant::from_epoch_millis(ms))
-            .collect();
-        instants.extend(
-            sampled_ms(500)
-                .iter()
-                .filter_map(|&ms| UtcInstant::from_epoch_millis(ms)),
-        );
-        instants.push(UtcInstant::parse_rfc3339("2015-06-30T23:59:60.5Z").unwrap());
-        instants.push(UtcInstant::parse_rfc3339("2015-01-05T05:06:07.100Z").unwrap());
-        instants.push(UtcInstant::parse_rfc3339("0000-01-01T00:00:00+01:00").unwrap());
-        for instant in instants {
-            // Rebuild the chrono oracle instant from our fields;
-            // from_timestamp preserves the leap-second nanos.
-            let oracle = chrono::DateTime::from_timestamp(instant.secs, instant.nanos)
-                .expect("facade range is chrono range");
-            for fmt in formats {
+        #[rustfmt::skip]
+        let vectors: &[(i64, u32, [&str; 8])] = &[
+            (0, 0, ["19700101T000000Z", "1970-01-01T00:00:00.000Z", "1970-01-01 00:00:00.000000000", "Thu Thursday Jan January Jan  1  0 12 12 am AM", "001 4 4 70 1  1 01 1", "1970-01-01 00:00:00 00:00 12:00:00 AM 01/01/70  1-Jan-1970", "0 000000000  .000000 000 000000 000000000", "+0000 +00:00 +00:00:00 +00 UTC % \n \t", ]),
+            (-1, 999000000, ["19691231T235959Z", "1969-12-31T23:59:59.999Z", "1969-12-31 23:59:59.999000000", "Wed Wednesday Dec December Dec 31 23 11 11 pm PM", "365 3 3 69 31 31 31 12", "1969-12-31 23:59:59 23:59 11:59:59 PM 12/31/69 31-Dec-1969", "-1 999000000 .999 .999000 999 999000 999000000", "+0000 +00:00 +00:00:00 +00 UTC % \n \t", ]),
+            (0, 1000000, ["19700101T000000Z", "1970-01-01T00:00:00.001Z", "1970-01-01 00:00:00.001000000", "Thu Thursday Jan January Jan  1  0 12 12 am AM", "001 4 4 70 1  1 01 1", "1970-01-01 00:00:00 00:00 12:00:00 AM 01/01/70  1-Jan-1970", "0 001000000 .001 .001000 001 001000 001000000", "+0000 +00:00 +00:00:00 +00 UTC % \n \t", ]),
+            (-86400, 0, ["19691231T000000Z", "1969-12-31T00:00:00.000Z", "1969-12-31 00:00:00.000000000", "Wed Wednesday Dec December Dec 31  0 12 12 am AM", "365 3 3 69 31 31 31 12", "1969-12-31 00:00:00 00:00 12:00:00 AM 12/31/69 31-Dec-1969", "-86400 000000000  .000000 000 000000 000000000", "+0000 +00:00 +00:00:00 +00 UTC % \n \t", ]),
+            (951782400, 0, ["20000229T000000Z", "2000-02-29T00:00:00.000Z", "2000-02-29 00:00:00.000000000", "Tue Tuesday Feb February Feb 29  0 12 12 am AM", "060 2 2 00 29 29 29 2", "2000-02-29 00:00:00 00:00 12:00:00 AM 02/29/00 29-Feb-2000", "951782400 000000000  .000000 000 000000 000000000", "+0000 +00:00 +00:00:00 +00 UTC % \n \t", ]),
+            (-2208988800, 0, ["19000101T000000Z", "1900-01-01T00:00:00.000Z", "1900-01-01 00:00:00.000000000", "Mon Monday Jan January Jan  1  0 12 12 am AM", "001 1 1 00 1  1 01 1", "1900-01-01 00:00:00 00:00 12:00:00 AM 01/01/00  1-Jan-1900", "-2208988800 000000000  .000000 000 000000 000000000", "+0000 +00:00 +00:00:00 +00 UTC % \n \t", ]),
+            (-62167219200, 0, ["00000101T000000Z", "0000-01-01T00:00:00.000Z", "0000-01-01 00:00:00.000000000", "Sat Saturday Jan January Jan  1  0 12 12 am AM", "001 6 6 00 1  1 01 1", "0000-01-01 00:00:00 00:00 12:00:00 AM 01/01/00  1-Jan-0000", "-62167219200 000000000  .000000 000 000000 000000000", "+0000 +00:00 +00:00:00 +00 UTC % \n \t", ]),
+            (1772956800, 0, ["20260308T080000Z", "2026-03-08T08:00:00.000Z", "2026-03-08 08:00:00.000000000", "Sun Sunday Mar March Mar  8  8  8 08 am AM", "067 7 0 26 8  8 08 3", "2026-03-08 08:00:00 08:00 08:00:00 AM 03/08/26  8-Mar-2026", "1772956800 000000000  .000000 000 000000 000000000", "+0000 +00:00 +00:00:00 +00 UTC % \n \t", ]),
+            (1793511600, 0, ["20261101T054000Z", "2026-11-01T05:40:00.000Z", "2026-11-01 05:40:00.000000000", "Sun Sunday Nov November Nov  1  5  5 05 am AM", "305 7 0 26 1  1 01 11", "2026-11-01 05:40:00 05:40 05:40:00 AM 11/01/26  1-Nov-2026", "1793511600 000000000  .000000 000 000000 000000000", "+0000 +00:00 +00:00:00 +00 UTC % \n \t", ]),
+            (253402300799, 999000000, ["99991231T235959Z", "9999-12-31T23:59:59.999Z", "9999-12-31 23:59:59.999000000", "Fri Friday Dec December Dec 31 23 11 11 pm PM", "365 5 5 99 31 31 31 12", "9999-12-31 23:59:59 23:59 11:59:59 PM 12/31/99 31-Dec-9999", "253402300799 999000000 .999 .999000 999 999000 999000000", "+0000 +00:00 +00:00:00 +00 UTC % \n \t", ]),
+            (253402300800, 0, ["+100000101T000000Z", "+10000-01-01T00:00:00.000Z", "+10000-01-01 00:00:00.000000000", "Sat Saturday Jan January Jan  1  0 12 12 am AM", "001 6 6 00 1  1 01 1", "+10000-01-01 00:00:00 00:00 12:00:00 AM 01/01/00  1-Jan-+10000", "253402300800 000000000  .000000 000 000000 000000000", "+0000 +00:00 +00:00:00 +00 UTC % \n \t", ]),
+            (-377705116800, 0, ["-99990101T000000Z", "-9999-01-01T00:00:00.000Z", "-9999-01-01 00:00:00.000000000", "Mon Monday Jan January Jan  1  0 12 12 am AM", "001 1 1 01 1  1 01 1", "-9999-01-01 00:00:00 00:00 12:00:00 AM 01/01/01  1-Jan--9999", "-377705116800 000000000  .000000 000 000000 000000000", "+0000 +00:00 +00:00:00 +00 UTC % \n \t", ]),
+            (-8334601228800, 0, ["-2621430101T000000Z", "-262143-01-01T00:00:00.000Z", "-262143-01-01 00:00:00.000000000", "Thu Thursday Jan January Jan  1  0 12 12 am AM", "001 4 4 57 1  1 01 1", "-262143-01-01 00:00:00 00:00 12:00:00 AM 01/01/57  1-Jan--262143", "-8334601228800 000000000  .000000 000 000000 000000000", "+0000 +00:00 +00:00:00 +00 UTC % \n \t", ]),
+            (8210266876799, 999000000, ["+2621421231T235959Z", "+262142-12-31T23:59:59.999Z", "+262142-12-31 23:59:59.999000000", "Mon Monday Dec December Dec 31 23 11 11 pm PM", "365 1 1 42 31 31 31 12", "+262142-12-31 23:59:59 23:59 11:59:59 PM 12/31/42 31-Dec-+262142", "8210266876799 999000000 .999 .999000 999 999000 999000000", "+0000 +00:00 +00:00:00 +00 UTC % \n \t", ]),
+            (-8207530260343, 26000000, ["-2581170920T191417Z", "-258117-09-20T19:14:17.026Z", "-258117-09-20 19:14:17.026000000", "Thu Thursday Sep September Sep 20 19  7 07 pm PM", "263 4 4 83 20 20 20 9", "-258117-09-20 19:14:17 19:14 07:14:17 PM 09/20/83 20-Sep--258117", "-8207530260343 026000000 .026 .026000 026 026000 026000000", "+0000 +00:00 +00:00:00 +00 UTC % \n \t", ]),
+            (5588607822011, 206000000, ["+1790651206T214011Z", "+179065-12-06T21:40:11.206Z", "+179065-12-06 21:40:11.206000000", "Wed Wednesday Dec December Dec  6 21  9 09 pm PM", "340 3 3 65 6  6 06 12", "+179065-12-06 21:40:11 21:40 09:40:11 PM 12/06/65  6-Dec-+179065", "5588607822011 206000000 .206 .206000 206 206000 206000000", "+0000 +00:00 +00:00:00 +00 UTC % \n \t", ]),
+            (5884146478649, 286000000, ["+1884310307T045729Z", "+188431-03-07T04:57:29.286Z", "+188431-03-07 04:57:29.286000000", "Fri Friday Mar March Mar  7  4  4 04 am AM", "066 5 5 31 7  7 07 3", "+188431-03-07 04:57:29 04:57 04:57:29 AM 03/07/31  7-Mar-+188431", "5884146478649 286000000 .286 .286000 286 286000 286000000", "+0000 +00:00 +00:00:00 +00 UTC % \n \t", ]),
+            (-4026058494233, 87000000, ["-1256110414T181607Z", "-125611-04-14T18:16:07.087Z", "-125611-04-14 18:16:07.087000000", "Fri Friday Apr April Apr 14 18  6 06 pm PM", "104 5 5 89 14 14 14 4", "-125611-04-14 18:16:07 18:16 06:16:07 PM 04/14/89 14-Apr--125611", "-4026058494233 087000000 .087 .087000 087 087000 087000000", "+0000 +00:00 +00:00:00 +00 UTC % \n \t", ]),
+            (-5392285884256, 447000000, ["-1689050406T175544Z", "-168905-04-06T17:55:44.447Z", "-168905-04-06 17:55:44.447000000", "Sat Saturday Apr April Apr  6 17  5 05 pm PM", "096 6 6 95 6  6 06 4", "-168905-04-06 17:55:44 17:55 05:55:44 PM 04/06/95  6-Apr--168905", "-5392285884256 447000000 .447 .447000 447 447000 447000000", "+0000 +00:00 +00:00:00 +00 UTC % \n \t", ]),
+            (8200796349115, 467000000, ["+2618421122T095155Z", "+261842-11-22T09:51:55.467Z", "+261842-11-22 09:51:55.467000000", "Tue Tuesday Nov November Nov 22  9  9 09 am AM", "326 2 2 42 22 22 22 11", "+261842-11-22 09:51:55 09:51 09:51:55 AM 11/22/42 22-Nov-+261842", "8200796349115 467000000 .467 .467000 467 467000 467000000", "+0000 +00:00 +00:00:00 +00 UTC % \n \t", ]),
+            (-669465894730, 488000000, ["-192450622T032750Z", "-19245-06-22T03:27:50.488Z", "-19245-06-22 03:27:50.488000000", "Wed Wednesday Jun June Jun 22  3  3 03 am AM", "173 3 3 55 22 22 22 6", "-19245-06-22 03:27:50 03:27 03:27:50 AM 06/22/55 22-Jun--19245", "-669465894730 488000000 .488 .488000 488 488000 488000000", "+0000 +00:00 +00:00:00 +00 UTC % \n \t", ]),
+            (3180598487564, 168000000, ["+1027590226T115244Z", "+102759-02-26T11:52:44.168Z", "+102759-02-26 11:52:44.168000000", "Thu Thursday Feb February Feb 26 11 11 11 am AM", "057 4 4 59 26 26 26 2", "+102759-02-26 11:52:44 11:52 11:52:44 AM 02/26/59 26-Feb-+102759", "3180598487564 168000000 .168 .168000 168 168000 168000000", "+0000 +00:00 +00:00:00 +00 UTC % \n \t", ]),
+            (-4802348527120, 640000000, ["-1502110819T100120Z", "-150211-08-19T10:01:20.640Z", "-150211-08-19 10:01:20.640000000", "Wed Wednesday Aug August Aug 19 10 10 10 am AM", "231 3 3 89 19 19 19 8", "-150211-08-19 10:01:20 10:01 10:01:20 AM 08/19/89 19-Aug--150211", "-4802348527120 640000000 .640 .640000 640 640000 640000000", "+0000 +00:00 +00:00:00 +00 UTC % \n \t", ]),
+            (5379447442236, 488000000, ["+1724371126T041036Z", "+172437-11-26T04:10:36.488Z", "+172437-11-26 04:10:36.488000000", "Thu Thursday Nov November Nov 26  4  4 04 am AM", "330 4 4 37 26 26 26 11", "+172437-11-26 04:10:36 04:10 04:10:36 AM 11/26/37 26-Nov-+172437", "5379447442236 488000000 .488 .488000 488 488000 488000000", "+0000 +00:00 +00:00:00 +00 UTC % \n \t", ]),
+            (-6904073197282, 252000000, ["-2168120818T093838Z", "-216812-08-18T09:38:38.252Z", "-216812-08-18 09:38:38.252000000", "Thu Thursday Aug August Aug 18  9  9 09 am AM", "231 4 4 88 18 18 18 8", "-216812-08-18 09:38:38 09:38 09:38:38 AM 08/18/88 18-Aug--216812", "-6904073197282 252000000 .252 .252000 252 252000 252000000", "+0000 +00:00 +00:00:00 +00 UTC % \n \t", ]),
+            (-5098650976243, 268000000, ["-1596000307T220917Z", "-159600-03-07T22:09:17.268Z", "-159600-03-07 22:09:17.268000000", "Tue Tuesday Mar March Mar  7 22 10 10 pm PM", "067 2 2 00 7  7 07 3", "-159600-03-07 22:09:17 22:09 10:09:17 PM 03/07/00  7-Mar--159600", "-5098650976243 268000000 .268 .268000 268 268000 268000000", "+0000 +00:00 +00:00:00 +00 UTC % \n \t", ]),
+            (7842081546699, 854000000, ["+2504750902T171139Z", "+250475-09-02T17:11:39.854Z", "+250475-09-02 17:11:39.854000000", "Mon Monday Sep September Sep  2 17  5 05 pm PM", "245 1 1 75 2  2 02 9", "+250475-09-02 17:11:39 17:11 05:11:39 PM 09/02/75  2-Sep-+250475", "7842081546699 854000000 .854 .854000 854 854000 854000000", "+0000 +00:00 +00:00:00 +00 UTC % \n \t", ]),
+            (-4857037362261, 492000000, ["-1519440811T185539Z", "-151944-08-11T18:55:39.492Z", "-151944-08-11 18:55:39.492000000", "Fri Friday Aug August Aug 11 18  6 06 pm PM", "224 5 5 56 11 11 11 8", "-151944-08-11 18:55:39 18:55 06:55:39 PM 08/11/56 11-Aug--151944", "-4857037362261 492000000 .492 .492000 492 492000 492000000", "+0000 +00:00 +00:00:00 +00 UTC % \n \t", ]),
+            (-3271773887609, 9000000, ["-1017090812T160631Z", "-101709-08-12T16:06:31.009Z", "-101709-08-12 16:06:31.009000000", "Wed Wednesday Aug August Aug 12 16  4 04 pm PM", "224 3 3 91 12 12 12 8", "-101709-08-12 16:06:31 16:06 04:06:31 PM 08/12/91 12-Aug--101709", "-3271773887609 009000000 .009 .009000 009 009000 009000000", "+0000 +00:00 +00:00:00 +00 UTC % \n \t", ]),
+            (2240182865919, 362000000, ["+729580727T101839Z", "+72958-07-27T10:18:39.362Z", "+72958-07-27 10:18:39.362000000", "Thu Thursday Jul July Jul 27 10 10 10 am AM", "208 4 4 58 27 27 27 7", "+72958-07-27 10:18:39 10:18 10:18:39 AM 07/27/58 27-Jul-+72958", "2240182865919 362000000 .362 .362000 362 362000 362000000", "+0000 +00:00 +00:00:00 +00 UTC % \n \t", ]),
+            (7926408846638, 556000000, ["+2531471125T031038Z", "+253147-11-25T03:10:38.556Z", "+253147-11-25 03:10:38.556000000", "Tue Tuesday Nov November Nov 25  3  3 03 am AM", "329 2 2 47 25 25 25 11", "+253147-11-25 03:10:38 03:10 03:10:38 AM 11/25/47 25-Nov-+253147", "7926408846638 556000000 .556 .556000 556 556000 556000000", "+0000 +00:00 +00:00:00 +00 UTC % \n \t", ]),
+            (-3892451889083, 432000000, ["-1213770210T120837Z", "-121377-02-10T12:08:37.432Z", "-121377-02-10 12:08:37.432000000", "Mon Monday Feb February Feb 10 12 12 12 pm PM", "041 1 1 23 10 10 10 2", "-121377-02-10 12:08:37 12:08 12:08:37 PM 02/10/23 10-Feb--121377", "-3892451889083 432000000 .432 .432000 432 432000 432000000", "+0000 +00:00 +00:00:00 +00 UTC % \n \t", ]),
+            (7920659197114, 379000000, ["+2529650912T061834Z", "+252965-09-12T06:18:34.379Z", "+252965-09-12 06:18:34.379000000", "Thu Thursday Sep September Sep 12  6  6 06 am AM", "255 4 4 65 12 12 12 9", "+252965-09-12 06:18:34 06:18 06:18:34 AM 09/12/65 12-Sep-+252965", "7920659197114 379000000 .379 .379000 379 379000 379000000", "+0000 +00:00 +00:00:00 +00 UTC % \n \t", ]),
+            (-2023356253064, 687000000, ["-621480523T202216Z", "-62148-05-23T20:22:16.687Z", "-62148-05-23 20:22:16.687000000", "Sun Sunday May May May 23 20  8 08 pm PM", "144 7 0 52 23 23 23 5", "-62148-05-23 20:22:16 20:22 08:22:16 PM 05/23/52 23-May--62148", "-2023356253064 687000000 .687 .687000 687 687000 687000000", "+0000 +00:00 +00:00:00 +00 UTC % \n \t", ]),
+            (1435708799, 1500000000, ["20150630T235960Z", "2015-06-30T23:59:60.500Z", "2015-06-30 23:59:60.500000000", "Tue Tuesday Jun June Jun 30 23 11 11 pm PM", "181 2 2 15 30 30 30 6", "2015-06-30 23:59:60 23:59 11:59:60 PM 06/30/15 30-Jun-2015", "1435708799 500000000 .500 .500000 500 500000 500000000", "+0000 +00:00 +00:00:00 +00 UTC % \n \t", ]),
+            (1420434367, 100000000, ["20150105T050607Z", "2015-01-05T05:06:07.100Z", "2015-01-05 05:06:07.100000000", "Mon Monday Jan January Jan  5  5  5 05 am AM", "005 1 1 15 5  5 05 1", "2015-01-05 05:06:07 05:06 05:06:07 AM 01/05/15  5-Jan-2015", "1420434367 100000000 .100 .100000 100 100000 100000000", "+0000 +00:00 +00:00:00 +00 UTC % \n \t", ]),
+            (-62167222800, 0, ["-00011231T230000Z", "-0001-12-31T23:00:00.000Z", "-0001-12-31 23:00:00.000000000", "Fri Friday Dec December Dec 31 23 11 11 pm PM", "365 5 5 99 31 31 31 12", "-0001-12-31 23:00:00 23:00 11:00:00 PM 12/31/99 31-Dec--0001", "-62167222800 000000000  .000000 000 000000 000000000", "+0000 +00:00 +00:00:00 +00 UTC % \n \t", ]),
+        ];
+        for (secs, nanos, expected) in vectors {
+            let instant = UtcInstant {
+                secs: *secs,
+                nanos: *nanos,
+            };
+            for (fmt, expected) in formats.iter().zip(expected.iter()) {
                 assert_eq!(
                     instant.format_utc(fmt),
-                    oracle.format(fmt).to_string(),
-                    "secs={} nanos={} fmt={fmt}",
-                    instant.secs,
-                    instant.nanos
+                    *expected,
+                    "secs={secs} nanos={nanos} fmt={fmt}"
                 );
             }
         }
@@ -1928,6 +2576,259 @@ mod tests {
             parse_rfc3339_utc_iso_millis(&now).as_deref(),
             Some(now.as_str())
         );
+    }
+
+    mod windows {
+        use super::super::windows_zone::{SystemTimeFields, TzInfoFields, offset_at, ref_year};
+        use super::days_from_civil;
+
+        fn rule(month: u16, day_of_week: u16, nth: u16, hour: u16) -> SystemTimeFields {
+            SystemTimeFields {
+                month,
+                day_of_week,
+                day: nth,
+                hour,
+                ..SystemTimeFields::default()
+            }
+        }
+
+        /// US Eastern as `GetTimeZoneInformationForYear` reports
+        /// it: Bias 300 (EST = UTC-5), DaylightBias -60 (EDT =
+        /// UTC-4), DST from 2nd Sunday of March 02:00 standard
+        /// to 1st Sunday of November 02:00 daylight.
+        fn eastern() -> TzInfoFields {
+            TzInfoFields {
+                bias: 300,
+                standard_date: rule(11, 0, 1, 2),
+                standard_bias: 0,
+                daylight_date: rule(3, 0, 2, 2),
+                daylight_bias: -60,
+            }
+        }
+
+        #[test]
+        fn windows_zone_northern_dst_known_answers() {
+            let tz = eastern();
+            // 2026-03-08T06:59:59Z still EST, 07:00:00Z EDT.
+            assert_eq!(offset_at(1_772_953_199, &tz), Some(-18_000));
+            assert_eq!(offset_at(1_772_953_200, &tz), Some(-14_400));
+            // 2026-11-01T05:59:59Z EDT, 06:00:00Z EST.
+            assert_eq!(offset_at(1_793_512_799, &tz), Some(-14_400));
+            assert_eq!(offset_at(1_793_512_800, &tz), Some(-18_000));
+            // Mid-season.
+            assert_eq!(offset_at(1_767_225_600, &tz), Some(-18_000)); // 2026-01-01Z
+            assert_eq!(offset_at(1_782_864_000, &tz), Some(-14_400)); // 2026-07-01Z
+            // Rules resolve in the instant's unclamped year, as
+            // chrono did: year 0 follows the same March/November
+            // rules, and so does year 10000.
+            let year0_july = days_from_civil(0, 7, 1) * 86_400;
+            assert_eq!(offset_at(year0_july, &tz), Some(-14_400));
+            let year0_jan = days_from_civil(0, 1, 1) * 86_400;
+            assert_eq!(offset_at(year0_jan, &tz), Some(-18_000));
+            assert_eq!(offset_at(253_402_300_800, &tz), Some(-18_000)); // 10000-01-01Z
+        }
+
+        #[test]
+        fn windows_zone_southern_dst_and_fixed() {
+            // Sydney: Bias -600 (AEST = UTC+10), DaylightBias -60
+            // (AEDT = UTC+11), DST 1st Sunday Oct 02:00 standard
+            // to 1st Sunday Apr 03:00 daylight.
+            let sydney = TzInfoFields {
+                bias: -600,
+                standard_date: rule(4, 0, 1, 3),
+                standard_bias: 0,
+                daylight_date: rule(10, 0, 1, 2),
+                daylight_bias: -60,
+            };
+            assert_eq!(offset_at(1_767_225_600, &sydney), Some(39_600)); // Jan: AEDT
+            assert_eq!(offset_at(1_782_864_000, &sydney), Some(36_000)); // Jul: AEST
+
+            // No transitions (zero dates): standard offset always,
+            // even though a daylight bias is present.
+            let tokyo = TzInfoFields {
+                bias: -540,
+                daylight_bias: -60,
+                ..TzInfoFields::default()
+            };
+            assert_eq!(offset_at(0, &tokyo), Some(32_400));
+            assert_eq!(offset_at(1_782_864_000, &tokyo), Some(32_400));
+            assert_eq!(offset_at(-62_167_219_200, &tokyo), Some(32_400));
+        }
+
+        #[test]
+        fn windows_zone_single_transition_and_concrete_dates() {
+            // Only a daylight transition: standard before it,
+            // daylight after (chrono's one-transition arms).
+            let mut tz = eastern();
+            tz.standard_date = SystemTimeFields::default();
+            assert_eq!(offset_at(1_772_953_199, &tz), Some(-18_000));
+            assert_eq!(offset_at(1_772_953_200, &tz), Some(-14_400));
+            assert_eq!(offset_at(1_793_512_800, &tz), Some(-14_400));
+            // Only a standard transition: daylight before it.
+            let mut tz = eastern();
+            tz.daylight_date = SystemTimeFields::default();
+            assert_eq!(offset_at(1_793_512_799, &tz), Some(-14_400));
+            assert_eq!(offset_at(1_793_512_800, &tz), Some(-18_000));
+            assert_eq!(offset_at(1_767_225_600, &tz), Some(-14_400));
+
+            // Concrete transition dates are used as-is in every
+            // year (chrono quirk): with both transitions pinned
+            // to 2026, all of 2027 is standard time.
+            let concrete = TzInfoFields {
+                bias: 300,
+                standard_date: SystemTimeFields {
+                    year: 2026,
+                    month: 11,
+                    day: 1,
+                    hour: 2,
+                    ..SystemTimeFields::default()
+                },
+                standard_bias: 0,
+                daylight_date: SystemTimeFields {
+                    year: 2026,
+                    month: 3,
+                    day: 8,
+                    hour: 2,
+                    ..SystemTimeFields::default()
+                },
+                daylight_bias: -60,
+            };
+            assert_eq!(offset_at(1_772_953_200, &concrete), Some(-14_400));
+            let in_2027_july = days_from_civil(2027, 7, 1) * 86_400;
+            assert_eq!(offset_at(in_2027_july, &concrete), Some(-18_000));
+        }
+
+        #[test]
+        fn windows_zone_rule_resolution_edges() {
+            // 5th weekday falls back to the 4th: February 2026
+            // has Mondays on 2/9/16/23 only, so a "5th Monday"
+            // daylight start resolves to Feb 23, 02:00 EST =
+            // 07:00Z.
+            let mut tz = eastern();
+            tz.daylight_date = rule(2, 1, 5, 2);
+            let start = days_from_civil(2026, 2, 23) * 86_400 + 7 * 3600;
+            assert_eq!(offset_at(start - 1, &tz), Some(-18_000));
+            assert_eq!(offset_at(start, &tz), Some(-14_400));
+
+            // Transition milliseconds count: 02:00:00.500 local
+            // is after 07:00:00Z, so that second is still EST.
+            let mut tz = eastern();
+            tz.daylight_date.milliseconds = 500;
+            assert_eq!(offset_at(1_772_953_200, &tz), Some(-18_000));
+            assert_eq!(offset_at(1_772_953_201, &tz), Some(-14_400));
+
+            // Leap-representation transition time (second == 59,
+            // milliseconds == 1500, which chrono's NaiveTime
+            // accepted) orders before the next minute.
+            let mut tz = eastern();
+            tz.daylight_date = SystemTimeFields {
+                year: 2026,
+                month: 3,
+                day: 8,
+                hour: 1,
+                minute: 59,
+                second: 59,
+                milliseconds: 1500,
+                ..SystemTimeFields::default()
+            };
+            assert_eq!(offset_at(1_772_953_199, &tz), Some(-18_000));
+            assert_eq!(offset_at(1_772_953_200, &tz), Some(-14_400));
+        }
+
+        #[test]
+        fn windows_zone_invalid_inputs_are_none() {
+            // Each of these made chrono return
+            // MappedLocalTime::None (panic at the facade).
+            let base = eastern();
+            let mut cases: Vec<TzInfoFields> = Vec::new();
+            let mut tz = base;
+            tz.daylight_date.month = 13;
+            cases.push(tz);
+            let mut tz = base;
+            tz.daylight_date.day_of_week = 7;
+            cases.push(tz);
+            let mut tz = base;
+            tz.daylight_date.day = 0; // rule nth must be 1..=5
+            cases.push(tz);
+            let mut tz = base;
+            tz.daylight_date.day = 6;
+            cases.push(tz);
+            let mut tz = base;
+            tz.daylight_date.hour = 24;
+            cases.push(tz);
+            let mut tz = base;
+            tz.daylight_date.minute = 60;
+            cases.push(tz);
+            let mut tz = base;
+            tz.daylight_date.second = 60; // NaiveTime rejected :60 here
+            cases.push(tz);
+            let mut tz = base;
+            tz.daylight_date.milliseconds = 1000; // only valid at second 59
+            cases.push(tz);
+            let mut tz = base;
+            tz.daylight_date.second = 59;
+            tz.daylight_date.milliseconds = 2000;
+            cases.push(tz);
+            let mut tz = base;
+            tz.standard_date = SystemTimeFields {
+                year: 2026,
+                month: 2,
+                day: 30, // concrete date that does not exist
+                ..SystemTimeFields::default()
+            };
+            cases.push(tz);
+            let mut tz = base;
+            tz.standard_date = SystemTimeFields {
+                year: 2026,
+                month: 0,                      // nonzero year + zero month is invalid,
+                ..SystemTimeFields::default()  // not "no transition"
+            };
+            cases.push(tz);
+            // Bias overflow and ±24h offsets are rejected, and
+            // both biases are validated even with no transitions.
+            let mut tz = base;
+            tz.bias = i32::MAX;
+            tz.standard_bias = 1;
+            cases.push(tz);
+            let mut tz = base;
+            tz.bias = 1440; // exactly -24h
+            tz.daylight_bias = 0;
+            cases.push(tz);
+            let mut tz = base;
+            tz.bias = -1440; // exactly +24h
+            tz.daylight_bias = 0;
+            cases.push(tz);
+            let tz = TzInfoFields {
+                bias: -540,
+                daylight_bias: i32::MAX,
+                ..TzInfoFields::default()
+            };
+            cases.push(tz);
+            for tz in cases {
+                assert_eq!(offset_at(1_782_864_000, &tz), None, "tz={tz:?}");
+            }
+            // Just inside ±24h is accepted (1439 minutes).
+            let tz = TzInfoFields {
+                bias: 1439,
+                ..TzInfoFields::default()
+            };
+            assert_eq!(offset_at(0, &tz), Some(-86_340));
+            let tz = TzInfoFields {
+                bias: -1439,
+                ..TzInfoFields::default()
+            };
+            assert_eq!(offset_at(0, &tz), Some(86_340));
+        }
+
+        #[test]
+        fn windows_ref_year_clamps_to_api_range() {
+            assert_eq!(ref_year(-262_143), 1601);
+            assert_eq!(ref_year(0), 1601);
+            assert_eq!(ref_year(1601), 1601);
+            assert_eq!(ref_year(2026), 2026);
+            assert_eq!(ref_year(30827), 30827);
+            assert_eq!(ref_year(262_142), 30827);
+        }
     }
 
     #[cfg(unix)]
@@ -2073,7 +2974,7 @@ mod tests {
         }
 
         #[test]
-        fn zone_resolution_matches_chrono() {
+        fn zone_resolution_known_answers() {
             // Empty TZ = UTC.
             let zone = zone_from_env_value(Some("")).unwrap();
             assert_eq!(offset(&zone, 0), 0);

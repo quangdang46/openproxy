@@ -3,7 +3,10 @@
 //! shared `js-values` crate (`js_bridge` -> `js_values`). IO (fs/exec/fetch/clock) stays
 //! JS-side: former `not-wired` stubs keep their original messages.
 
-#![forbid(unsafe_code)]
+// `deny`, not `forbid`: the single scoped exception is the
+// kernel32 timezone query in `time_compat::windows_ffi`
+// (`#[allow(unsafe_code)]` on that module only).
+#![deny(unsafe_code)]
 
 pub mod antigravity_mitm;
 pub mod aws_credentials;

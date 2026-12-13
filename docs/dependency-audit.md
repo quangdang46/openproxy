@@ -599,3 +599,8 @@ chrono and the RUSTSEC-2026-0543 audit warning is **not** cleared;
 clearing it needs a Windows replacement plus converting oracle
 tests to known answers. Windows runtime behavior untested in this
 sandbox (chrono path retained verbatim for offset).
+
+
+## Round 27 update — chrono removed
+
+Windows `host_offset` now replicates chrono 0.4.45's algorithm via direct kernel32 `GetTimeZoneInformationForYear` FFI in `core::time_compat` (no new dependency); oracle tests converted to frozen known-answer vectors. `chrono` is absent from `Cargo.toml`/`Cargo.lock` (`cargo tree -i chrono` matches nothing); `cargo audit --no-fetch`: 340 crates, 0 vulnerabilities, 0 warnings. Windows runtime unverified live (no Windows host); equivalence via transcribed algorithm + pure-logic tests + windows-gnu cross-clippy/link.

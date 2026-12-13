@@ -25,20 +25,14 @@ openproxy-db = { path = "../db" }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "socks"] }
 rsa = { version = "0.10", default-features = false, features = ["std", "encoding", "pkcs1v15"] }
 
-# Chrono remains only where the internal time_compat implementation
-# cannot go: Windows local-zone conversion is kernel32 FFI and this
-# crate forbids unsafe code. On Unix the host zone is resolved
-# internally (TZif/POSIX), with iana-time-zone for the fallback zone
-# name, exactly as chrono's Local did. See src/time_compat.rs.
-[target.'cfg(windows)'.dependencies]
-chrono = { version = "0.4", default-features = false, features = ["std", "alloc", "clock"] }
-
+# No date/time dependency: time_compat is internal (civil math,
+# RFC 3339, Unix TZif/POSIX host zone, Windows kernel32 FFI with
+# no binding crate). On Unix iana-time-zone supplies the fallback
+# zone name, exactly as chrono's Local did. See src/time_compat.rs.
 [target.'cfg(unix)'.dependencies]
 iana-time-zone = "0.1"
 
 [dev-dependencies]
-# Equivalence oracle for time_compat tests only; not shipped.
-chrono = { version = "0.4", default-features = false, features = ["std", "alloc", "clock"] }
 tokio = { version = "1", features = ["rt", "macros", "time"] }
 getrandom = { version = "0.4", features = ["sys_rng"] }
 

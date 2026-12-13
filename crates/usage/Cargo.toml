@@ -19,8 +19,8 @@ regex = "1"
 # Embedded IANA tz database (raw TZif bytes via `raw_tz_by_name`) so
 # IANA resolution works where no system zoneinfo exists (Windows).
 # `default-features = false`: only the static data, no now/local
-# helpers. Local-zone *name* detection is `iana-time-zone` (already a
-# also pulled transitively via core's chrono clock; supports Windows via WinRT
+# helpers. Local-zone *name* detection is `iana-time-zone` (supports
+# Windows via WinRT
 # `Calendar::GetTimeZone`, which returns an IANA name).
 tzdb = { version = "0.7", default-features = false }
 iana-time-zone = "0.1"
