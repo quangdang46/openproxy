@@ -42,6 +42,16 @@ registrations (237 API routes + the conditional `/` route used
 only when no web dist is served; 352 method handlers), catalog
 171/173, dispatch 129/129, 20 server-crate 501 construction
 sites, 13 `.agents/skills`, 14 crates; web tests re-run 40/40.
+Rounds 22-23 (load/soak + backup-snapshot tests, web dist -56%,
+docs-vs-routes guard, group-commit usage writes, request-id /
+structured access log / secret redaction, AA contrast + icon
+guard, i18n core 214/214 in all 34 locale files) landed after
+that; structural counts re-verified at `e739044` by the same
+script (238 routes, 171/173, 129/129, 20 sites, 13 skills,
+14 crates) and web tests re-run 44/44 with `check:i18n` and
+`check:icons` green, and `cargo test --workspace --offline`
+re-run 1980 passed / 0 failed / 7 ignored (superseding the
+round-18 figure above).
 
 Live evidence (2026-12-13, round 13): one real OpenAI-compatible
 provider (`https://api-providers.ultrabuilders.xyz/v1`, model

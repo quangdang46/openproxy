@@ -36,7 +36,17 @@ handlers, catalog 171/173, dispatch 129/129, 20 server-crate 501
 sites; web tests re-run 40/40; E2E harness still defines
 111 checks (112 with cargo build) and `live.mjs` 21. Still not
 tagged (v0.3.0 is an owner decision); live breadth remains one
-provider (below).
+provider (below). Rounds 22-23 landed after that record
+(load/soak, backup-snapshot/crash-sim, web dist -56%,
+docs-vs-routes guard, group-commit usage, request-id/access-log/
+redaction, AA contrast + icon guard, i18n core 214/214):
+structural counts re-verified at `e739044`
+(`node scripts/check-docs-routes.mjs`: 238 routes, 171/173,
+129/129, 20 sites) and web tests re-run 44/44
+(`node --test tests/*.test.ts`, plus `check:i18n`/`check:icons`
+green), and `cargo test --workspace --offline` re-run
+1980 passed / 0 failed / 7 ignored. The evidence inventory
+below stays the round-14 record unless a line says otherwise.
 
 ## Evidence inventory (exact counts, 2026-12-13 working tree)
 
