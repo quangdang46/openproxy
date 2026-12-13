@@ -8,6 +8,13 @@
 //! sequence the gateway performs (`kv_set("usageDetails")` +
 //! `insert_usage_history_compat` + `insert_usage_daily_compat` +
 //! `insert_request_detail_compat`) against a fresh file DB.
+//! Env overrides: `OPENPROXY_BENCH_DIR` places the bench DB on a
+//! chosen filesystem (fsync numbers on tmpfs are meaningless —
+//! use a real disk to compare durability settings), and
+//! `OPENPROXY_BENCH_SYNC=FULL|NORMAL` overrides the store's
+//! `synchronous` pragma after open, for the NORMAL-vs-FULL
+//! tradeoff measurement in `docs/db-durability.md`.
+//!
 //! Phase R: `READS` iterations of the usage-dashboard read pair
 //! (`kv_get_all("usageDetails")` + `kv_get_all("requestDetails")`)
 //! over the seeded rows; the serialized bytes are hashed so a
@@ -57,11 +64,24 @@ fn fnv1a(bytes: &[u8]) -> u64 {
 }
 
 fn main() {
-    let dir = std::env::temp_dir().join(format!("openproxy-usage-bench-{}", std::process::id()));
+    let dir = std::env::var_os("OPENPROXY_BENCH_DIR")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| {
+            std::env::temp_dir().join(format!("openproxy-usage-bench-{}", std::process::id()))
+        });
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("temp dir");
     let db = dir.join("bench.db");
     let store = SqliteStore::open(&db).expect("open bench db");
+    if let Ok(sync) = std::env::var("OPENPROXY_BENCH_SYNC") {
+        assert!(
+            matches!(sync.as_str(), "FULL" | "NORMAL"),
+            "OPENPROXY_BENCH_SYNC must be FULL or NORMAL"
+        );
+        store
+            .query(&format!("PRAGMA synchronous = {sync}"), &[])
+            .expect("set synchronous");
+    }
 
     let pragma = |name: &str| {
         store
@@ -78,8 +98,10 @@ fn main() {
     );
 
     // Phase W: per-request write sequence.
+    let mut latencies_us: Vec<f64> = Vec::with_capacity(WRITES);
     let t0 = Instant::now();
     for i in 0..WRITES {
+        let req_t0 = Instant::now();
         let d = detail(i);
         let key = format!("req-{i:06}");
         store.kv_set("usageDetails", &key, &d).expect("kv_set");
@@ -88,7 +110,17 @@ fn main() {
         store
             .insert_request_detail_compat(&key, &d)
             .expect("request detail");
+        latencies_us.push(req_t0.elapsed().as_secs_f64() * 1e6);
     }
+    latencies_us.sort_by(|a, b| a.partial_cmp(b).expect("latency order"));
+    let pct = |q: f64| latencies_us[((WRITES as f64 * q) as usize).min(WRITES - 1)];
+    println!(
+        "write latency/request: p50={:.1}us p95={:.1}us p99={:.1}us max={:.1}us",
+        pct(0.50),
+        pct(0.95),
+        pct(0.99),
+        latencies_us[WRITES - 1]
+    );
     let write_elapsed = t0.elapsed();
     println!(
         "write: {WRITES} requests (4 writes each) in {write_elapsed:?} = {:.1} us/request",

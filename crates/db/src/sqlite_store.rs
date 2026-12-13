@@ -396,6 +396,11 @@ impl SqliteStore {
     /// writer, background refresh) wait out each other's write
     /// locks instead of failing with `SQLITE_BUSY`.
     ///
+    /// The NORMAL-vs-FULL tradeoff, measured write latency, and
+    /// the backup/restore/file-copy rules that follow from WAL
+    /// are documented in `docs/db-durability.md`; crash recovery
+    /// is covered by `crates/db/tests/durability.rs`.
+    ///
     /// Best-effort: if WAL is unavailable (in-memory DB, a
     /// filesystem without shared-memory support) the journal mode
     /// stays as-is and `synchronous` is left at its default —
@@ -464,12 +469,16 @@ impl SqliteStore {
     /// Raw stored settings object (`{}` when no row exists yet).
     pub fn read_raw_settings(&self) -> Result<Value, String> {
         let conn = self.lock()?;
+        Ok(Self::raw_settings_conn(&conn))
+    }
+
+    fn raw_settings_conn(conn: &rusqlite::Connection) -> Value {
         let row: Option<String> = conn
             .query_row("SELECT data FROM settings WHERE id = 1", [], |r| r.get(0))
             .ok();
         match row {
-            Some(text) => Ok(serde_json::from_str(&text).unwrap_or_else(|_| serde_json::json!({}))),
-            None => Ok(serde_json::json!({})),
+            Some(text) => serde_json::from_str(&text).unwrap_or_else(|_| serde_json::json!({})),
+            None => serde_json::json!({}),
         }
     }
 
@@ -536,6 +545,10 @@ impl SqliteStore {
 
     pub fn get_api_keys(&self) -> Result<Vec<Value>, String> {
         let conn = self.lock()?;
+        Self::api_keys_conn(&conn)
+    }
+
+    fn api_keys_conn(conn: &rusqlite::Connection) -> Result<Vec<Value>, String> {
         let mut stmt = conn
             .prepare(&format!(
                 "SELECT {KEY} FROM apiKeys ORDER BY createdAt ASC",
@@ -649,6 +662,10 @@ impl SqliteStore {
 
     pub fn get_combos(&self) -> Result<Vec<Value>, String> {
         let conn = self.lock()?;
+        Self::combos_conn(&conn)
+    }
+
+    fn combos_conn(conn: &rusqlite::Connection) -> Result<Vec<Value>, String> {
         let mut stmt = conn
             .prepare("SELECT id, name, kind, models, createdAt, updatedAt FROM combos ORDER BY createdAt ASC")
             .map_err(|e| e.to_string())?;
@@ -860,6 +877,14 @@ impl SqliteStore {
         is_active: Option<bool>,
     ) -> Result<Vec<Value>, String> {
         let conn = self.lock()?;
+        Self::provider_connections_conn(&conn, provider, is_active)
+    }
+
+    fn provider_connections_conn(
+        conn: &rusqlite::Connection,
+        provider: Option<&str>,
+        is_active: Option<bool>,
+    ) -> Result<Vec<Value>, String> {
         let (mut sql, mut params): (String, Vec<rusqlite::types::Value>) = (
             format!("SELECT {CONN_COLS} FROM providerConnections"),
             Vec::new(),
@@ -1358,6 +1383,13 @@ fn node_row_to_value(row: &rusqlite::Row<'_>) -> Result<Value, rusqlite::Error> 
 impl SqliteStore {
     pub fn get_provider_nodes(&self, node_type: Option<&str>) -> Result<Vec<Value>, String> {
         let conn = self.lock()?;
+        Self::provider_nodes_conn(&conn, node_type)
+    }
+
+    fn provider_nodes_conn(
+        conn: &rusqlite::Connection,
+        node_type: Option<&str>,
+    ) -> Result<Vec<Value>, String> {
         let (sql, params): (String, Vec<rusqlite::types::Value>) = match node_type {
             Some(t) => (
                 "SELECT id, type, name, data, createdAt, updatedAt FROM providerNodes WHERE type = ?1".to_string(),
@@ -1515,6 +1547,14 @@ impl SqliteStore {
         test_status: Option<&str>,
     ) -> Result<Vec<Value>, String> {
         let conn = self.lock()?;
+        Self::proxy_pools_conn(&conn, is_active, test_status)
+    }
+
+    fn proxy_pools_conn(
+        conn: &rusqlite::Connection,
+        is_active: Option<bool>,
+        test_status: Option<&str>,
+    ) -> Result<Vec<Value>, String> {
         let (mut sql, mut params): (String, Vec<rusqlite::types::Value>) = (
             "SELECT id, isActive, testStatus, data, createdAt, updatedAt FROM proxyPools"
                 .to_string(),
@@ -1732,6 +1772,20 @@ impl SqliteStore {
             return self.cached_usage_rows("requestDetails", Self::compat_request_details);
         }
         let conn = self.lock()?;
+        Self::kv_scope_conn(&conn, scope)
+    }
+
+    /// Raw `kv` rows for one scope — no compat-table merging.
+    /// This is the persisted state a backup snapshot must capture:
+    /// the synthetic rows `kv_get_all` derives from the
+    /// `usageHistory` / `requestDetails` tables are not in `kv`,
+    /// those tables are not wiped by `replace_snapshot`, and
+    /// materializing the synthetic rows into a backup would
+    /// duplicate them on every restore cycle.
+    fn kv_scope_conn(
+        conn: &rusqlite::Connection,
+        scope: &str,
+    ) -> Result<Vec<(String, Value)>, String> {
         let mut stmt = conn
             .prepare("SELECT key, value FROM kv WHERE scope = ?1")
             .map_err(|e| e.to_string())?;
@@ -1805,22 +1859,7 @@ impl SqliteStore {
 
     fn compat_usage_details(conn: &rusqlite::Connection) -> Result<Vec<(String, Value)>, String> {
         // First: rows persisted by Rust server in kv scope usageDetails.
-        let mut out = Vec::new();
-        {
-            let mut stmt = conn
-                .prepare("SELECT key, value FROM kv WHERE scope = 'usageDetails'")
-                .map_err(|e| e.to_string())?;
-            let rows = stmt
-                .query_map([], |r| {
-                    let k: String = r.get(0)?;
-                    let t: String = r.get(1)?;
-                    Ok((k, serde_json::from_str::<Value>(&t).unwrap_or(Value::Null)))
-                })
-                .map_err(|e| e.to_string())?;
-            for row in rows {
-                out.push(row.map_err(|e| e.to_string())?);
-            }
-        }
+        let mut out = Self::kv_scope_conn(conn, "usageDetails")?;
         // Then: legacy JS usageHistory table rows (best-effort).
         let has_table: bool = conn
             .query_row(
@@ -3276,8 +3315,60 @@ mod providers_models_tests {
 }
 
 impl SqliteStore {
+    /// Dump the backup snapshot (the shape `replace_snapshot`
+    /// consumes, minus the caller's `schemaVersion`/`exportedAt`
+    /// stamps) as one consistent point-in-time read.
+    ///
+    /// All tables are read inside a single deferred read
+    /// transaction. In WAL mode that pins one committed snapshot —
+    /// including frames still only in the `-wal` file, so a backup
+    /// taken before any checkpoint captures the latest committed
+    /// state — while writers on other connections (the gateway
+    /// usage writer, background refresh, a second process) keep
+    /// committing without tearing the dump across tables. Reading
+    /// table-by-table through the individual getters instead
+    /// could capture e.g. an API key from before a rotation and
+    /// the combo from after it.
+    ///
+    /// `kv` scopes are read raw (see `kv_scope_conn`): no
+    /// compat-table synthetic rows. Only non-empty scopes appear
+    /// under `kv`. Any read error aborts the dump — a backup must
+    /// never silently degrade to empty arrays, which a later
+    /// restore would faithfully apply as a wipe.
+    pub fn dump_snapshot(&self, kv_scopes: &[&str]) -> Result<Value, String> {
+        let conn = self.lock()?;
+        let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+        let settings = merge_with_defaults(Self::raw_settings_conn(&tx))?;
+        let api_keys = Self::api_keys_conn(&tx)?;
+        let combos = Self::combos_conn(&tx)?;
+        let provider_connections = Self::provider_connections_conn(&tx, None, None)?;
+        let provider_nodes = Self::provider_nodes_conn(&tx, None)?;
+        let proxy_pools = Self::proxy_pools_conn(&tx, None, None)?;
+        let mut kv = serde_json::Map::new();
+        for scope in kv_scopes {
+            let entries = Self::kv_scope_conn(&tx, scope)?;
+            if !entries.is_empty() {
+                let mut m = serde_json::Map::new();
+                for (k, v) in entries {
+                    m.insert(k, v);
+                }
+                kv.insert((*scope).to_string(), Value::Object(m));
+            }
+        }
+        tx.commit().map_err(|e| e.to_string())?;
+        Ok(json!({
+            "settings": settings,
+            "apiKeys": api_keys,
+            "combos": combos,
+            "providerConnections": provider_connections,
+            "providerNodes": provider_nodes,
+            "proxyPools": proxy_pools,
+            "kv": Value::Object(kv),
+        }))
+    }
+
     /// Replace all persisted state with `snapshot` (shape produced by
-    /// `dump_store_snapshot` / db-backups export). Transactional.
+    /// `dump_snapshot` / db-backups export). Transactional.
     pub fn replace_snapshot(&self, snapshot: &Value) -> Result<(), String> {
         let conn = self.lock()?;
         self.bump_write_gen();

@@ -309,35 +309,32 @@ fn parse_iso_to_ms(s: &str) -> Option<i64> {
 fn dump_store_snapshot(
     store: &openproxy_db::sqlite_store::SqliteStore,
 ) -> Result<serde_json::Value, String> {
-    let settings = store.get_settings().unwrap_or(json!({}));
-    let api_keys = store.get_api_keys().unwrap_or_default();
-    let combos = store.get_combos().unwrap_or_default();
-    let provider_connections = store
-        .get_provider_connections(None, None)
-        .unwrap_or_default();
-    let provider_nodes = store.get_provider_nodes(None).unwrap_or_default();
-    let proxy_pools = store.get_proxy_pools(None, None).unwrap_or_default();
-    let mut kv = serde_json::Map::new();
-    for scope in [
+    // One consistent point-in-time read (see
+    // `SqliteStore::dump_snapshot`): captures the latest committed
+    // state including uncheckpointed WAL frames, never a torn mix
+    // of tables, and errors instead of degrading to empty arrays
+    // a later restore would apply as a wipe. The kv scope list
+    // must cover every config scope `replace_snapshot` would
+    // otherwise delete without restoring (modelAliases /
+    // mitmAlias / customModels / disabledModels are live config,
+    // written by the models/mitm routes); usageDetails rides
+    // along as before, raw kv rows only.
+    let mut snapshot = store.dump_snapshot(&[
         "usageDetails",
         "webLogin",
         "providerOverrides",
         "pricing",
         "catalogSync",
-    ] {
-        if let Ok(entries) = store.kv_get_all(scope) {
-            if !entries.is_empty() {
-                let mut m = serde_json::Map::new();
-                for (k, v) in entries {
-                    m.insert(k, v);
-                }
-                kv.insert(scope.to_string(), serde_json::Value::Object(m));
-            }
-        }
+        "modelAliases",
+        "mitmAlias",
+        "customModels",
+        "disabledModels",
+    ])?;
+    if let Some(obj) = snapshot.as_object_mut() {
+        obj.insert("schemaVersion".to_string(), json!(SNAPSHOT_SCHEMA_VERSION));
+        obj.insert("exportedAt".to_string(), json!(iso_now_utc()));
     }
-    Ok(
-        json!({"schemaVersion":SNAPSHOT_SCHEMA_VERSION,"settings":settings,"apiKeys":api_keys,"combos":combos,"providerConnections":provider_connections,"providerNodes":provider_nodes,"proxyPools":proxy_pools,"kv":serde_json::Value::Object(kv),"exportedAt":iso_now_utc()}),
-    )
+    Ok(snapshot)
 }
 fn count_objects(v: &serde_json::Value) -> (usize, usize, usize) {
     let c = |k: &str| {
@@ -444,7 +441,20 @@ fn write_snapshot_file(dir: &std::path::Path, filename: &str, bytes: &[u8]) -> R
     }
     let mut file = options.open(&path).map_err(|e| e.to_string())?;
     use std::io::Write as _;
-    file.write_all(bytes).map_err(|e| e.to_string())
+    file.write_all(bytes).map_err(|e| e.to_string())?;
+    // A backup that only reached the page cache is not a backup:
+    // fsync the file before reporting success, so an OS crash /
+    // power loss right after "created" cannot leave a missing or
+    // truncated snapshot as the newest restore point. The
+    // directory entry gets the same treatment on Unix,
+    // best-effort (some filesystems reject directory fsync).
+    file.sync_all().map_err(|e| e.to_string())?;
+    drop(file);
+    #[cfg(unix)]
+    if let Ok(dir_file) = std::fs::File::open(dir) {
+        let _ = dir_file.sync_all();
+    }
+    Ok(())
 }
 
 /// GET /api/db-backups — list real snapshot files from `<data_dir>/db_backups/`.
@@ -1068,6 +1078,56 @@ mod tests {
         let listed = list_backups(&dir);
         assert_eq!(listed.len(), 1);
         assert_eq!(listed[0]["apiKeyCount"], json!(0));
+        let _ = std::fs::remove_dir_all(&td);
+    }
+
+    #[test]
+    fn dump_covers_config_kv_scopes_without_synthetic_usage_rows() {
+        // replace_snapshot deletes the whole kv table, so every
+        // live config scope must be in the dump or a restore
+        // silently drops it; synthetic usageHistory rows must not
+        // be materialized (they would duplicate per cycle).
+        let (state, td) = temp_state("dump-scopes");
+        for scope in [
+            "modelAliases",
+            "mitmAlias",
+            "customModels",
+            "disabledModels",
+        ] {
+            state.store.kv_set(scope, "k", &json!("v")).unwrap();
+        }
+        state
+            .store
+            .insert_usage_history_compat(&json!({
+                "timestamp": "2026-12-13T00:00:00.000Z",
+                "provider": "openai", "model": "gpt-x",
+                "promptTokens": 10, "completionTokens": 5, "cost": 0.01,
+            }))
+            .unwrap();
+        let dump = dump_store_snapshot(&state.store).unwrap();
+        for scope in [
+            "modelAliases",
+            "mitmAlias",
+            "customModels",
+            "disabledModels",
+        ] {
+            assert_eq!(dump["kv"][scope]["k"], json!("v"), "{scope} missing");
+        }
+        assert!(
+            dump["kv"].get("usageDetails").is_none(),
+            "synthetic usageHistory rows leaked into backup: {}",
+            dump["kv"]
+        );
+        // And a restore of that dump keeps the config scopes.
+        state.store.replace_snapshot(&dump).unwrap();
+        for scope in [
+            "modelAliases",
+            "mitmAlias",
+            "customModels",
+            "disabledModels",
+        ] {
+            assert_eq!(state.store.kv_get(scope, "k").unwrap(), Some(json!("v")));
+        }
         let _ = std::fs::remove_dir_all(&td);
     }
 
