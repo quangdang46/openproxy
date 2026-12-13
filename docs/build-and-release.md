@@ -281,6 +281,27 @@ Backups: `DB_BACKUP_MAX_FILES` (default 20),
 `DB_BACKUP_RETENTION_DAYS` (default 0 = no age pruning),
 `DISABLE_AUTO_BACKUP`.
 
+Model catalog auto-sync (`crates/providers/src/catalog_sync.rs`
+policy, timer in `crates/server/src/models_extra_routes.rs`):
+the server periodically re-syncs the models.dev catalog into
+`$DATA_DIR/model-catalog.json` (the capabilities refine overlay)
+when it is missing/corrupt or stale. `OPENPROXY_CATALOG_AUTO_SYNC`
+(default on; `0`/`false`/`off`/`no` disables the timer — manual
+`POST /api/models/catalog-sync` still works),
+`OPENPROXY_CATALOG_SYNC_INTERVAL_SECS` (default 3600, minimum 60,
+`0` disables; timer check period and minimum spacing between
+auto-sync attempts, so it also rate-limits failure retries), and
+`OPENPROXY_CATALOG_MAX_AGE_SECS` (default 86400; staleness expiry
+by the catalog's `syncedAt`, else file mtime; `0` = never
+expires, only a missing/corrupt catalog auto-syncs). First wake
+is ~60s after startup; sync failures are logged and retried at
+the next interval, the previous catalog keeps serving meanwhile,
+and an etag `304` leaves the file untouched (revalidated again
+after one interval). `GET /api/models/catalog-sync` reports
+`autoSync`, `intervalMs`/`intervalSeconds`, `maxAgeMs`, `stale`,
+`running`, `lastError`, `lastResult`, and `nextSync`; a manual
+POST during a running sync returns `409`.
+
 Update feed: `OPENPROXY_UPDATE_CHECK_URL` overrides the default
 GitHub `releases/latest` endpoint (custom feed serving
 `{version|tag_name, downloadUrl, sha256}` JSON, or a test mock);

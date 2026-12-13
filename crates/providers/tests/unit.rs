@@ -477,9 +477,11 @@ mod codex_tool_schema {
 
 mod catalog_sync {
     use openproxy_providers::catalog_sync::{
-        catalog_summary, default_sync_state, get_from, sync_state_for,
+        CatalogAutoSyncConfig, catalog_age, catalog_summary, default_sync_state, get_from,
+        get_from_with_config, is_stale, next_auto_sync_delay, sync_state_for,
     };
     use serde_json::json;
+    use std::time::Duration;
 
     fn write_catalog(dir: &std::path::Path, text: &str) -> std::path::PathBuf {
         std::fs::create_dir_all(dir).unwrap();
@@ -498,7 +500,13 @@ mod catalog_sync {
         assert_eq!(out["catalog"], json!(null));
         assert_eq!(out["running"], json!(false));
         assert_eq!(out["url"], json!("https://models.dev/api.json"));
-        assert_eq!(out["intervalMs"], json!(86_400_000));
+        // intervalMs is the timer check period (1h default); the 24h
+        // oracle period is now the staleness budget (maxAgeMs).
+        assert_eq!(out["intervalMs"], json!(3_600_000));
+        assert_eq!(out["intervalSeconds"], json!(3_600));
+        assert_eq!(out["maxAgeMs"], json!(86_400_000));
+        assert_eq!(out["autoSync"], json!(true));
+        assert_eq!(out["stale"], json!(true));
     }
 
     #[test]
@@ -525,6 +533,152 @@ mod catalog_sync {
             json!(std::fs::metadata(&file).unwrap().len())
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn auto_sync_env_parsing_defaults_disable_and_clamps() {
+        let d = CatalogAutoSyncConfig::parse(None, None, None);
+        assert_eq!(d, CatalogAutoSyncConfig::default());
+        assert!(d.enabled);
+        assert_eq!(d.interval, Duration::from_secs(3600));
+        assert_eq!(d.max_age, Some(Duration::from_secs(86_400)));
+        // Disable spellings, case/space-insensitive.
+        for off in ["0", "false", " OFF ", "No"] {
+            assert!(
+                !CatalogAutoSyncConfig::parse(Some(off), None, None).enabled,
+                "{off}"
+            );
+        }
+        for on in ["1", "true", "on", "yes", ""] {
+            assert!(
+                CatalogAutoSyncConfig::parse(Some(on), None, None).enabled,
+                "{on}"
+            );
+        }
+        // Unrecognized values keep defaults (never refuse to start).
+        let c = CatalogAutoSyncConfig::parse(Some("maybe"), Some("soon"), Some("-5"));
+        assert_eq!(c, d);
+        // Interval 0 disables; tiny intervals clamp to the 60s floor.
+        assert!(!CatalogAutoSyncConfig::parse(None, Some("0"), None).enabled);
+        assert_eq!(
+            CatalogAutoSyncConfig::parse(None, Some("5"), None).interval,
+            Duration::from_secs(60)
+        );
+        assert_eq!(
+            CatalogAutoSyncConfig::parse(None, Some(" 900 "), None).interval,
+            Duration::from_secs(900)
+        );
+        // Max age 0 = never expires; explicit values pass through.
+        assert_eq!(
+            CatalogAutoSyncConfig::parse(None, None, Some("0")).max_age,
+            None
+        );
+        assert_eq!(
+            CatalogAutoSyncConfig::parse(None, None, Some("7200")).max_age,
+            Some(Duration::from_secs(7200))
+        );
+    }
+
+    #[test]
+    fn staleness_expiry_by_synced_at_mtime_and_corruption() {
+        let dir =
+            std::env::temp_dir().join(format!("openproxy-catalog-age-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let now_ms = 1_700_000_000_000u64;
+        let max_age = Some(Duration::from_secs(86_400));
+        // Missing and corrupt files have no age and count as stale.
+        let file = dir.join("model-catalog.json");
+        assert_eq!(catalog_age(&file, now_ms), None);
+        assert!(is_stale(None, max_age));
+        assert!(is_stale(None, None));
+        let file = write_catalog(&dir, "not json");
+        assert_eq!(catalog_age(&file, now_ms), None);
+        // syncedAt drives age when present.
+        let file = write_catalog(
+            &dir,
+            &format!(
+                r#"{{"v":2,"syncedAt":{},"models":{{}},"providers":{{}}}}"#,
+                now_ms - 3_600_000
+            ),
+        );
+        assert_eq!(catalog_age(&file, now_ms), Some(Duration::from_secs(3600)));
+        assert!(!is_stale(catalog_age(&file, now_ms), max_age));
+        // Exactly at the max age is expired; never-expires is not.
+        let file = write_catalog(
+            &dir,
+            &format!(
+                r#"{{"v":2,"syncedAt":{},"models":{{}},"providers":{{}}}}"#,
+                now_ms - 86_400_000
+            ),
+        );
+        assert!(is_stale(catalog_age(&file, now_ms), max_age));
+        assert!(!is_stale(catalog_age(&file, now_ms), None));
+        // Future syncedAt (clock skew) saturates to fresh.
+        let file = write_catalog(
+            &dir,
+            &format!(
+                r#"{{"v":2,"syncedAt":{},"models":{{}},"providers":{{}}}}"#,
+                now_ms + 60_000
+            ),
+        );
+        assert_eq!(catalog_age(&file, now_ms), Some(Duration::ZERO));
+        // No syncedAt: mtime fallback (just-written file is fresh).
+        let file = write_catalog(&dir, r#"{"v":2,"models":{},"providers":{}}"#);
+        let real_now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_millis() as u64;
+        let age = catalog_age(&file, real_now).unwrap();
+        assert!(age < Duration::from_secs(60), "mtime age {age:?}");
+        // GET state resolves `stale`/`autoSync` from the config.
+        let cfg = CatalogAutoSyncConfig::parse(Some("0"), Some("900"), Some("0"));
+        let out = get_from_with_config(&file, &cfg);
+        assert_eq!(out["autoSync"], json!(false));
+        assert_eq!(out["intervalMs"], json!(900_000));
+        assert_eq!(out["maxAgeMs"], json!(null));
+        assert_eq!(out["stale"], json!(false));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn next_delay_schedules_expiry_and_rate_limits_retries() {
+        let cfg = CatalogAutoSyncConfig {
+            enabled: true,
+            interval: Duration::from_secs(3600),
+            max_age: Some(Duration::from_secs(86_400)),
+        };
+        let h = Duration::from_secs(3600);
+        // Missing/stale with no recent attempt: sync now.
+        assert_eq!(next_auto_sync_delay(&cfg, None, None), Duration::ZERO);
+        assert_eq!(
+            next_auto_sync_delay(&cfg, Some(Duration::from_secs(90_000)), None),
+            Duration::ZERO
+        );
+        // Stale but attempted 10min ago: wait out the interval
+        // (failed-sync retry rate limit).
+        assert_eq!(
+            next_auto_sync_delay(&cfg, None, Some(Duration::from_secs(600))),
+            Duration::from_secs(3000)
+        );
+        assert_eq!(next_auto_sync_delay(&cfg, None, Some(h)), Duration::ZERO);
+        // Fresh: wake per interval while expiry is far, then at
+        // expiry when it falls inside the interval.
+        assert_eq!(
+            next_auto_sync_delay(&cfg, Some(h), None),
+            h,
+            "expiry in 23h, interval wake first"
+        );
+        assert_eq!(
+            next_auto_sync_delay(&cfg, Some(Duration::from_secs(86_400 - 300)), None),
+            Duration::from_secs(300)
+        );
+        // Never-expires: periodic interval wake (notices deletion).
+        let never = CatalogAutoSyncConfig {
+            max_age: None,
+            ..cfg
+        };
+        assert_eq!(next_auto_sync_delay(&never, Some(h * 100), None), h);
+        assert_eq!(next_auto_sync_delay(&never, None, None), Duration::ZERO);
     }
 
     #[test]

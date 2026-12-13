@@ -558,6 +558,11 @@ async fn main() {
             std::process::exit(1);
         }
     };
+    // Periodic models.dev catalog auto-sync (staleness-gated;
+    // OPENPROXY_CATALOG_AUTO_SYNC=0 disables). Spawned after bind
+    // so a bind failure never starts background work; first wake
+    // is delayed inside the timer, startup never waits on it.
+    openproxy_server::models_extra_routes::spawn_catalog_auto_sync();
     println!(
         "openproxy-server listening on http://{addr} (webDist: {}, dataDir: {})",
         web_dist.display(),

@@ -64,14 +64,23 @@
 //! - catalog `kind`: exact registry kind from the embedded table
 //!   in `v1_models_subroutes` (non-LLM entries), else the
 //!   `get_model_kind_value` seam / `"llm"`.
-//! - catalog-sync GET state is rebuilt per request from
-//!   `DATA_DIR/model-catalog.json` (the Rust server has no sync
-//!   singleton/timer): `running` is always `false`, `lastResult` always
-//!   `null`; `etag`/`fileVersion`/`lastSync` are restored from the file
-//!   the same way `restoreEtag` does at JS startup.
+//! - catalog-sync has a sync singleton + periodic auto-sync timer
+//!   (`spawn_catalog_auto_sync`, started by `main`): the timer wakes
+//!   every `OPENPROXY_CATALOG_SYNC_INTERVAL_SECS` (default 3600) and
+//!   re-syncs when the catalog is missing/corrupt or older than
+//!   `OPENPROXY_CATALOG_MAX_AGE_SECS` (default 86400, the oracle
+//!   daily period; `0` = never expires), unless
+//!   `OPENPROXY_CATALOG_AUTO_SYNC=0` (or interval `0`) disables it.
+//!   GET state restores `etag`/`fileVersion`/`lastSync` from
+//!   `DATA_DIR/model-catalog.json` the same way `restoreEtag` does
+//!   at JS startup, overlaid with the singleton's
+//!   `running`/`lastError`/`lastResult`/`nextSync` and the policy's
+//!   `autoSync`/`intervalMs`/`maxAgeMs`/`stale`. Manual POST and
+//!   the timer serialize on one lock; a POST during a sync is a
+//!   409 busy body instead of a second concurrent fetch.
 
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use axum::{
@@ -637,17 +646,202 @@ pub async fn availability_post(State(state): State<AppState>, Json(body): Json<V
 }
 
 // ---- /api/models/catalog-sync -------------------------------------------------
-// Duplication rewire: state/summary/GET live in
-// openproxy_providers::catalog_sync; POST fetch/build/write stays
-// here (server IO) calling those helpers.
+// Duplication rewire: state/summary/GET shaping and the auto-sync
+// policy (env config, staleness, next-wake) live in
+// openproxy_providers::catalog_sync; the fetch/build/write pipeline,
+// the sync singleton, and the periodic timer stay here (server IO).
 
 use openproxy_providers::catalog_sync::{
-    default_catalog_file as catalog_file, sync_state_for, CATALOG_SYNC_URL,
+    catalog_age, default_catalog_file as catalog_file, get_from_with_config, is_stale,
+    next_auto_sync_delay, post_busy_body, post_success_body, sync_state_for, CatalogAutoSyncConfig,
+    CATALOG_SYNC_URL,
 };
+
+fn catalog_now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+/// Sync singleton state overlaid on the file-restored GET state.
+/// Process-local by design: after a restart, `etag`/`lastSync`
+/// restore from the catalog file and the timer re-derives the rest.
+#[derive(Default)]
+struct CatalogSyncRuntime {
+    running: bool,
+    last_error: Option<String>,
+    last_result: Option<Value>,
+    next_sync_ms: Option<u64>,
+}
+
+static CATALOG_SYNC_RUNTIME: std::sync::Mutex<CatalogSyncRuntime> =
+    std::sync::Mutex::new(CatalogSyncRuntime {
+        running: false,
+        last_error: None,
+        last_result: None,
+        next_sync_ms: None,
+    });
+
+/// Serializes manual POST and timer syncs (one fetch/build/write
+/// at a time; the atomic rename alone would still allow two
+/// concurrent models.dev fetches racing the same tmp file).
+static CATALOG_SYNC_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+fn catalog_runtime_update(f: impl FnOnce(&mut CatalogSyncRuntime)) {
+    if let Ok(mut guard) = CATALOG_SYNC_RUNTIME.lock() {
+        f(&mut guard);
+    }
+}
+
+/// Overlay the singleton's runtime fields on a GET body.
+/// `nextSync` is only meaningful while the timer is enabled.
+fn overlay_catalog_runtime(body: &mut Value, auto_sync_enabled: bool) {
+    let (running, last_error, last_result, next_sync) = CATALOG_SYNC_RUNTIME
+        .lock()
+        .map(|r| {
+            (
+                r.running,
+                r.last_error.clone(),
+                r.last_result.clone(),
+                r.next_sync_ms,
+            )
+        })
+        .unwrap_or_default();
+    if let Some(obj) = body.as_object_mut() {
+        obj.insert("running".into(), json!(running));
+        obj.insert(
+            "lastError".into(),
+            last_error.map(Value::String).unwrap_or(Value::Null),
+        );
+        obj.insert("lastResult".into(), last_result.unwrap_or(Value::Null));
+        obj.insert(
+            "nextSync".into(),
+            if auto_sync_enabled {
+                next_sync.map(|ms| json!(ms)).unwrap_or(Value::Null)
+            } else {
+                Value::Null
+            },
+        );
+    }
+}
 
 /// GET /api/models/catalog-sync.
 pub async fn catalog_sync_get() -> Response {
-    Json(openproxy_providers::catalog_sync::get_from(&catalog_file())).into_response()
+    let config = CatalogAutoSyncConfig::from_env();
+    let mut body = get_from_with_config(&catalog_file(), &config);
+    overlay_catalog_runtime(&mut body, config.enabled);
+    Json(body).into_response()
+}
+
+/// First timer wake delay after startup: soon enough that a
+/// stale/missing catalog refreshes shortly after boot, late
+/// enough that server startup (and short-lived test servers) do
+/// not block on or race a models.dev fetch.
+const CATALOG_AUTO_SYNC_INITIAL_DELAY: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// Start the periodic catalog auto-sync timer (called once by
+/// `main` after bind; must run inside the tokio runtime).
+/// Returns `false` when disabled by env or already started.
+/// Failures are logged and retried at the next interval wake —
+/// a models.dev outage never takes the server down, and the
+/// previous catalog keeps serving as the overlay meanwhile.
+pub fn spawn_catalog_auto_sync() -> bool {
+    spawn_catalog_auto_sync_with(CatalogAutoSyncConfig::from_env(), catalog_file())
+}
+
+fn spawn_catalog_auto_sync_with(config: CatalogAutoSyncConfig, file: PathBuf) -> bool {
+    if !config.enabled {
+        eprintln!(
+            "openproxy-server: catalog auto-sync disabled \
+             (OPENPROXY_CATALOG_AUTO_SYNC / OPENPROXY_CATALOG_SYNC_INTERVAL_SECS=0); \
+             manual POST /api/models/catalog-sync still works"
+        );
+        return false;
+    }
+    static STARTED: std::sync::OnceLock<()> = std::sync::OnceLock::new();
+    if STARTED.set(()).is_err() {
+        return false;
+    }
+    eprintln!(
+        "openproxy-server: catalog auto-sync on (check every {}s, catalog expires after {})",
+        config.interval.as_secs(),
+        config
+            .max_age
+            .map(|d| format!("{}s", d.as_secs()))
+            .unwrap_or_else(|| "never".to_string())
+    );
+    let initial_delay = CATALOG_AUTO_SYNC_INITIAL_DELAY.min(config.interval);
+    let sync_file = file.clone();
+    tokio::spawn(catalog_auto_sync_loop(
+        config,
+        file,
+        initial_delay,
+        move || {
+            let file = sync_file.clone();
+            async move {
+                // Wait out a manual sync rather than racing it.
+                let _guard = CATALOG_SYNC_LOCK.lock().await;
+                run_catalog_sync_once(&file)
+                    .await
+                    .map_err(|(_status, msg)| msg)
+            }
+        },
+    ));
+    true
+}
+
+/// Timer loop: sleep until the policy's next wake
+/// (`next_auto_sync_delay`), sync iff the catalog is then stale,
+/// repeat. The sync step is injected so tests drive the loop
+/// with a fake instead of the network.
+async fn catalog_auto_sync_loop<F, Fut>(
+    config: CatalogAutoSyncConfig,
+    file: PathBuf,
+    initial_delay: std::time::Duration,
+    mut sync: F,
+) where
+    F: FnMut() -> Fut,
+    Fut: std::future::Future<Output = Result<Value, String>>,
+{
+    if !config.enabled {
+        return;
+    }
+    tokio::time::sleep(initial_delay).await;
+    let mut last_attempt: Option<Instant> = None;
+    loop {
+        let age = catalog_age(&file, catalog_now_ms());
+        let delay = next_auto_sync_delay(&config, age, last_attempt.map(|t| t.elapsed()));
+        catalog_runtime_update(|r| {
+            r.next_sync_ms = Some(catalog_now_ms() + delay.as_millis() as u64);
+        });
+        if !delay.is_zero() {
+            tokio::time::sleep(delay).await;
+            continue;
+        }
+        // Stale (or missing/corrupt) and the retry rate limit has
+        // elapsed: attempt a sync. `is_stale` is the same check
+        // `next_auto_sync_delay` made; re-assert it so a future
+        // delay-policy change cannot sync a fresh catalog.
+        debug_assert!(is_stale(age, config.max_age));
+        last_attempt = Some(Instant::now());
+        match sync().await {
+            Ok(result) => {
+                let status = result
+                    .get("status")
+                    .and_then(Value::as_str)
+                    .unwrap_or("updated");
+                eprintln!("openproxy-server: catalog auto-sync {status}");
+            }
+            Err(e) => {
+                eprintln!(
+                    "openproxy-server: catalog auto-sync failed (retry in {}s): {}",
+                    config.interval.as_secs(),
+                    openproxy_core::redact::redact_secrets(&e)
+                );
+            }
+        }
+    }
 }
 
 fn write_atomic(path: &Path, contents: &[u8]) -> Result<(), String> {
@@ -723,12 +917,32 @@ fn slim_upstream(catalog: &Value) -> Value {
     Value::Object(out)
 }
 
-/// POST /api/models/catalog-sync (`catalog-sync/route.js:25-31` + sync.js):
-/// fetch models.dev, build delta catalog, write atomically, return summary.
-/// No in-process singleton/timer state in Rust server (stateless per request).
-pub async fn catalog_sync_post() -> Response {
-    let file = catalog_file();
-    let (state, _) = sync_state_for(&file);
+/// One catalog sync: fetch models.dev (etag-conditional), build
+/// the delta catalog, write it atomically with the slim raw copy.
+/// Shared by manual POST and the auto-sync timer; callers hold
+/// `CATALOG_SYNC_LOCK`. Updates the singleton's
+/// `running`/`lastError`/`lastResult`. A 304 leaves the file (and
+/// its `syncedAt`) untouched, so the catalog stays stale by age
+/// and the timer re-checks after one interval — an etag
+/// revalidation, not a rewrite.
+async fn run_catalog_sync_once(file: &Path) -> Result<Value, (StatusCode, String)> {
+    catalog_runtime_update(|r| r.running = true);
+    let result = run_catalog_sync_inner(file).await;
+    catalog_runtime_update(|r| {
+        r.running = false;
+        match &result {
+            Ok(value) => {
+                r.last_error = None;
+                r.last_result = Some(value.clone());
+            }
+            Err((_status, msg)) => r.last_error = Some(msg.clone()),
+        }
+    });
+    result
+}
+
+async fn run_catalog_sync_inner(file: &Path) -> Result<Value, (StatusCode, String)> {
+    let (state, _) = sync_state_for(file);
     let etag_prev = state
         .get("etag")
         .and_then(Value::as_str)
@@ -739,91 +953,63 @@ pub async fn catalog_sync_post() -> Response {
         .and_then(Value::as_u64)
         .unwrap_or(0);
 
-    let client = match reqwest::Client::builder()
+    let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(60))
         .build()
-    {
-        Ok(c) => c,
-        Err(e) => {
-            return (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                Json(json!({"error": e.to_string()})),
-            )
-                .into_response();
-        }
-    };
+        .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
     let mut req = client
         .get(CATALOG_SYNC_URL)
         .header("accept", "application/json");
     if !etag_prev.is_empty() && file_version == 2 {
         req = req.header("if-none-match", etag_prev.clone());
     }
-    let resp = match req.send().await {
-        Ok(r) => r,
-        Err(e) => {
-            return (
-                StatusCode::SERVICE_UNAVAILABLE,
-                Json(json!({"error": format!("catalog sync fetch failed: {e}")})),
-            )
-                .into_response();
-        }
-    };
+    let resp = req.send().await.map_err(|e| {
+        (
+            StatusCode::SERVICE_UNAVAILABLE,
+            format!("catalog sync fetch failed: {e}"),
+        )
+    })?;
     if resp.status().as_u16() == 304 {
-        return Json(json!({"success": true, "result": {"status":"unchanged"}})).into_response();
+        return Ok(json!({"status": "unchanged"}));
     }
     if !resp.status().is_success() {
-        return (
+        return Err((
             StatusCode::SERVICE_UNAVAILABLE,
-            Json(json!({"error": format!("catalog sync HTTP {}", resp.status().as_u16())})),
-        )
-            .into_response();
+            format!("catalog sync HTTP {}", resp.status().as_u16()),
+        ));
     }
     let etag_new = resp
         .headers()
         .get("etag")
         .and_then(|v| v.to_str().ok())
         .map(str::to_string);
-    let catalog: Value = match resp.json().await {
-        Ok(v) => v,
-        Err(e) => {
-            return (
-                StatusCode::SERVICE_UNAVAILABLE,
-                Json(json!({"error": format!("catalog sync parse failed: {e}")})),
-            )
-                .into_response();
-        }
-    };
+    let catalog: Value = resp.json().await.map_err(|e| {
+        (
+            StatusCode::SERVICE_UNAVAILABLE,
+            format!("catalog sync parse failed: {e}"),
+        )
+    })?;
     let entries: Vec<openproxy_core::models_catalog::CatalogEntry> = collect_catalog_entries()
         .into_iter()
         .filter_map(|v| openproxy_core::models_catalog::CatalogEntry::from_value(&v).ok())
         .collect();
-    let built = match openproxy_core::models_catalog::build_catalog(&catalog, &entries) {
-        Ok(b) => b,
-        Err(e) => {
-            return (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                Json(json!({"error": format!("catalog build failed: {e}")})),
-            )
-                .into_response();
-        }
-    };
+    let built = openproxy_core::models_catalog::build_catalog(&catalog, &entries).map_err(|e| {
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            format!("catalog build failed: {e}"),
+        )
+    })?;
     let mut built_val = built.to_value();
-    let now_ms = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_millis() as u64)
-        .unwrap_or(0);
     if let Some(obj) = built_val.as_object_mut() {
         obj.insert("v".into(), json!(2));
         obj.insert(
             "etag".into(),
             etag_new.clone().map(Value::String).unwrap_or(Value::Null),
         );
-        obj.insert("syncedAt".into(), json!(now_ms));
+        obj.insert("syncedAt".into(), json!(catalog_now_ms()));
     }
     let serialized = serde_json::to_vec(&built_val).unwrap_or_default();
-    if let Err(e) = write_atomic(&file, &serialized) {
-        return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({"error": e}))).into_response();
-    }
+    write_atomic(file, &serialized).map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e))?;
     let raw_file = file.with_file_name("model-catalog-raw.json");
     if let Ok(raw_ser) = serde_json::to_vec(&slim_upstream(&catalog)) {
         let _ = write_atomic(&raw_file, &raw_ser);
@@ -838,7 +1024,27 @@ pub async fn catalog_sync_post() -> Response {
         .and_then(Value::as_object)
         .map(|o| o.len())
         .unwrap_or(0);
-    Json(json!({"success": true, "result": {"status":"updated","etag": etag_new, "bytes": serialized.len(), "models": models_count, "providers": providers_count}})).into_response()
+    Ok(
+        json!({"status":"updated","etag": etag_new, "bytes": serialized.len(), "models": models_count, "providers": providers_count}),
+    )
+}
+
+/// POST /api/models/catalog-sync (`catalog-sync/route.js:25-31` + sync.js):
+/// force one sync now. 409 busy body when a manual or timer sync
+/// is already running.
+pub async fn catalog_sync_post() -> Response {
+    let Ok(_guard) = CATALOG_SYNC_LOCK.try_lock() else {
+        let last_error = CATALOG_SYNC_RUNTIME
+            .lock()
+            .ok()
+            .and_then(|r| r.last_error.clone())
+            .unwrap_or_default();
+        return (StatusCode::CONFLICT, Json(post_busy_body(&last_error))).into_response();
+    };
+    match run_catalog_sync_once(&catalog_file()).await {
+        Ok(result) => Json(post_success_body(&result)).into_response(),
+        Err((status, msg)) => (status, Json(json!({"error": msg}))).into_response(),
+    }
 }
 
 // ---- /api/models/test ---------------------------------------------------------
@@ -1436,7 +1642,7 @@ pub async fn catalog_get() -> Response {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use openproxy_providers::catalog_sync::{get_body, post_busy_body};
+    use openproxy_providers::catalog_sync::get_body;
     use serde_json::json;
     use std::path::PathBuf;
 
@@ -1731,7 +1937,9 @@ mod tests {
         assert_eq!(state["etag"], Value::Null);
         assert_eq!(state["fileVersion"], Value::Null);
         assert_eq!(state["url"], json!("https://models.dev/api.json"));
-        assert_eq!(state["intervalMs"], json!(86_400_000));
+        assert_eq!(state["intervalMs"], json!(3_600_000));
+        assert_eq!(state["maxAgeMs"], json!(86_400_000));
+        assert_eq!(state["stale"], json!(true));
         assert_eq!(state["file"], json!(file.display().to_string()));
         let body = get_body(&state, summary.as_ref());
         assert_eq!(body["catalog"], Value::Null);
@@ -1763,6 +1971,161 @@ mod tests {
         assert!(summary.is_none());
         assert_eq!(state["etag"], Value::Null);
         let _ = std::fs::remove_dir_all(file.parent().unwrap());
+    }
+
+    fn auto_sync_test_config(interval_ms: u64, max_age_ms: u64) -> CatalogAutoSyncConfig {
+        CatalogAutoSyncConfig {
+            enabled: true,
+            interval: std::time::Duration::from_millis(interval_ms),
+            max_age: Some(std::time::Duration::from_millis(max_age_ms)),
+        }
+    }
+
+    fn write_fresh_catalog(file: &Path) {
+        std::fs::write(
+            file,
+            format!(
+                r#"{{"v":2,"syncedAt":{},"models":{{}},"providers":{{}}}}"#,
+                catalog_now_ms()
+            ),
+        )
+        .unwrap();
+    }
+
+    #[tokio::test]
+    async fn catalog_auto_sync_timer_syncs_missing_then_leaves_fresh_alone() {
+        // Missing catalog: first wake syncs. The fake sync writes
+        // a fresh catalog, so later interval wakes must not
+        // re-sync while it is inside the max age.
+        let file = temp_catalog_file("model-catalog.json");
+        let calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let fake_calls = calls.clone();
+        let fake_file = file.clone();
+        let task = tokio::spawn(catalog_auto_sync_loop(
+            auto_sync_test_config(20, 10_000),
+            file.clone(),
+            std::time::Duration::ZERO,
+            move || {
+                let calls = fake_calls.clone();
+                let file = fake_file.clone();
+                async move {
+                    calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    write_fresh_catalog(&file);
+                    Ok(json!({"status": "updated"}))
+                }
+            },
+        ));
+        tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+        task.abort();
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 1);
+        let _ = std::fs::remove_dir_all(file.parent().unwrap());
+    }
+
+    #[tokio::test]
+    async fn catalog_auto_sync_timer_expires_stale_and_rate_limits_failures() {
+        // Catalog already past max age and every sync fails: the
+        // timer retries, but spaced by the interval (no busy
+        // loop hammering the upstream).
+        let file = temp_catalog_file("model-catalog.json");
+        std::fs::write(&file, r#"{"v":2,"syncedAt":1,"models":{},"providers":{}}"#).unwrap();
+        let calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let fake_calls = calls.clone();
+        let task = tokio::spawn(catalog_auto_sync_loop(
+            auto_sync_test_config(30, 10),
+            file.clone(),
+            std::time::Duration::ZERO,
+            move || {
+                let calls = fake_calls.clone();
+                async move {
+                    calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    Err("upstream down".to_string())
+                }
+            },
+        ));
+        tokio::time::sleep(std::time::Duration::from_millis(140)).await;
+        task.abort();
+        let n = calls.load(std::sync::atomic::Ordering::SeqCst);
+        assert!(
+            (2..=8).contains(&n),
+            "expected interval-spaced retries, got {n}"
+        );
+        let _ = std::fs::remove_dir_all(file.parent().unwrap());
+    }
+
+    #[tokio::test]
+    async fn catalog_auto_sync_timer_waits_for_expiry_of_fresh_catalog() {
+        // Fresh at start, expires after ~80ms: no sync before
+        // expiry, one sync after it (fake refreshes the file).
+        let file = temp_catalog_file("model-catalog.json");
+        write_fresh_catalog(&file);
+        let calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let fake_calls = calls.clone();
+        let fake_file = file.clone();
+        let task = tokio::spawn(catalog_auto_sync_loop(
+            auto_sync_test_config(20, 80),
+            file.clone(),
+            std::time::Duration::ZERO,
+            move || {
+                let calls = fake_calls.clone();
+                let file = fake_file.clone();
+                async move {
+                    calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    write_fresh_catalog(&file);
+                    Ok(json!({"status": "updated"}))
+                }
+            },
+        ));
+        tokio::time::sleep(std::time::Duration::from_millis(40)).await;
+        assert_eq!(
+            calls.load(std::sync::atomic::Ordering::SeqCst),
+            0,
+            "fresh catalog must not sync before expiry"
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        task.abort();
+        assert!(
+            calls.load(std::sync::atomic::Ordering::SeqCst) >= 1,
+            "expired catalog must auto-sync"
+        );
+        let _ = std::fs::remove_dir_all(file.parent().unwrap());
+    }
+
+    #[test]
+    fn catalog_auto_sync_disabled_config_does_not_spawn() {
+        let file = temp_catalog_file("model-catalog.json");
+        let disabled = CatalogAutoSyncConfig::parse(Some("0"), None, None);
+        assert!(!spawn_catalog_auto_sync_with(disabled, file.clone()));
+        let zero_interval = CatalogAutoSyncConfig::parse(None, Some("0"), None);
+        assert!(!spawn_catalog_auto_sync_with(zero_interval, file.clone()));
+        let _ = std::fs::remove_dir_all(file.parent().unwrap());
+    }
+
+    #[tokio::test]
+    async fn catalog_sync_post_busy_is_409() {
+        // Hold the sync lock as the timer would; a manual POST
+        // must get the busy body, not a second concurrent fetch.
+        let _guard = CATALOG_SYNC_LOCK.lock().await;
+        let resp = catalog_sync_post().await;
+        assert_eq!(resp.status(), StatusCode::CONFLICT);
+        let bytes = to_bytes(resp.into_body(), usize::MAX).await.unwrap();
+        let body: Value = serde_json::from_slice(&bytes).unwrap();
+        assert!(
+            body["error"].as_str().is_some_and(|e| !e.is_empty()),
+            "{body}"
+        );
+    }
+
+    #[test]
+    fn catalog_runtime_overlay_gates_next_sync_on_auto_sync() {
+        catalog_runtime_update(|r| r.next_sync_ms = Some(123_456));
+        let mut body = json!({"running": false, "nextSync": null});
+        overlay_catalog_runtime(&mut body, true);
+        assert_eq!(body["nextSync"], json!(123_456));
+        let mut body = json!({"running": false, "nextSync": null});
+        overlay_catalog_runtime(&mut body, false);
+        assert_eq!(body["nextSync"], Value::Null);
+        assert!(body.get("lastError").is_some());
+        assert!(body.get("lastResult").is_some());
     }
 
     #[test]
