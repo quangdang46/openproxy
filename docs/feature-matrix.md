@@ -27,10 +27,12 @@ historical pointers. Refreshed 2026-12-12 (rounds 11–12) and
 unimported JS config copies formerly in `web/open-sse/config/`
 were removed 2026-12-12 (nothing imported them; the oracle
 originals remain under the 9Router reference tree (not in this repo)).
-Round-14 numbers (2026-12-13, see `docs/feature-test-matrix.md` for
-the evidence inventory): workspace tests 1859/0/7, web 40/40 +
-249-page build, E2E strict 112/112, catalog 171/173 (allowlist 2),
-dispatch 129/129, `UNKNOWN` markers 0, TODO/FIXME 0,
+Current numbers (round 18, 2026-12-13; round-14 evidence inventory
+in `docs/feature-test-matrix.md`): workspace tests 1880/0/7, web
+40/40 + 249-page build, E2E 111/111 checks (112 with the cargo
+build check), live-mock E2E 21/21, catalog 171/173 (allowlist 2),
+dispatch 129/129, dependency audit 0 vulnerabilities / 1 warning
+(chrono, unmaintained), `UNKNOWN` markers 0, TODO/FIXME 0,
 `/v1/models` ~1.7 ms/call cached.
 
 Live evidence (2026-12-13, round 13): one real OpenAI-compatible

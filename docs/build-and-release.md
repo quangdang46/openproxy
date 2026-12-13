@@ -259,7 +259,7 @@ Core:
 | `TRUST_PROXY` | `false` | `true` → trust first `X-Forwarded-For` hop for client IP; only behind a trusted proxy |
 | `BASE_URL`, `NEXT_PUBLIC_BASE_URL` | request origin | public base URL for OAuth callbacks/cloud sync |
 | `NODE_ENV` | unset | `production` gates update/shutdown behavior |
-| `OPENPROXY_HEADER_READ_TIMEOUT_SECS` | `30` | slowloris guard: complete HTTP/1 header block must arrive within this budget (`0` disables); body/stream duration is not timed out (`crates/server/src/serve.rs`) |
+| `OPENPROXY_HEADER_READ_TIMEOUT_SECS` | `30` | slowloris guard: complete HTTP/1 header block must arrive within this budget (`0` disables); body/stream duration is not timed out; also governs MITM proxy + OAuth callback listeners |
 | `OPENPROXY_MAX_CONNECTIONS` | `1024` | simultaneous connection cap, streams included; excess connections are closed immediately (`0` = unlimited) |
 
 Optional integrations: `HEADROOM_URL` (default
@@ -429,8 +429,11 @@ To release `X.Y.Z`:
    and `version` in `web/package.json` to `X.Y.Z`
    (`node .github/scripts/check-version.mjs` must pass; `Cargo.lock`
    workspace entries update on the next cargo build — commit that).
-2. Merge to `main` with CI green (version, lint, rust 3 OSes, web,
-   e2e, docker).
+2. Land on `main` with the local verify gates green (`cargo fmt
+   --check`, clippy `-D warnings`, workspace tests, web tests +
+   `check:providers` + build, E2E). CI/CD is currently ignored per
+   owner instruction, so do not claim a green CI matrix; the CI
+   jobs above describe what would run, not a recorded pass.
 3. Tag and push: `git tag vX.Y.Z && git push origin vX.Y.Z`.
    Prereleases use `vX.Y.Z-<suffix>` (no `+build` metadata; Docker
    tags cannot carry it).

@@ -15,6 +15,17 @@ CI/CD ignored. Counts below are the round-14 record; the grep-based
 counts (routes, test attributes, web tests) were re-verified against
 this tree on 2026-12-13.
 
+**Current status (round 18, 2026-12-13, supersedes the round-14
+counts below where they differ):** workspace tests 1880 passed /
+0 failed / 7 ignored; web tests 40/40, Astro build 249 pages;
+E2E 111/111 checks (112 with the cargo build check); live-mock
+E2E 21/21; catalog 171/173, dispatch 129/129; dependency audit
+0 vulnerabilities / 1 warning (chrono). Rounds 15–18 added
+dependency majors, `install.sh`, 13 `.agents/skills`, data-dir
+secret consistency, slowloris/connection-cap hardening, and
+logout session revocation. Still not tagged (v0.3.0 is an owner
+decision); live breadth remains one provider (below).
+
 ## Evidence inventory (exact counts, 2026-12-13 working tree)
 
 - **Registered routes:** 238 `.route(...)` registrations in
@@ -41,7 +52,7 @@ this tree on 2026-12-13.
   tool-calling, responses, messages, dashboard chat, usage, FE).
   That verifies one provider live — not all providers/IdPs/MITM/
   tunnel. Provider catalog 171/173 (allowlist qwen, topaz) per
-  `docs/feature-test-matrix.md`.
+  `docs/feature-matrix.md`.
 
 ## Matrix
 
