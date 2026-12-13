@@ -135,13 +135,13 @@ pub fn key_access_denied_message(requested: &str) -> String {
 /// Port of `getSkillRawUrl` (`src/shared/constants/skills.js:72`).
 pub fn get_skill_raw_url(id: &str) -> String {
     format!(
-        "https://raw.githubusercontent.com/decolua/9router/refs/heads/master/skills/{id}/SKILL.md"
+        "https://raw.githubusercontent.com/quangdang46/openproxy/refs/heads/main/.agents/skills/{id}/SKILL.md"
     )
 }
 
 /// Port of `getSkillBlobUrl` (`src/shared/constants/skills.js:76`).
 pub fn get_skill_blob_url(id: &str) -> String {
-    format!("https://github.com/decolua/9router/blob/master/skills/{id}/SKILL.md")
+    format!("https://github.com/quangdang46/openproxy/blob/main/.agents/skills/{id}/SKILL.md")
 }
 
 /// Port of `getModelKind` (`src/shared/constants/models.js:40`).
@@ -703,7 +703,7 @@ pub fn is_custom_embedding_provider_value(
 /// Port of `getSkillRawUrl` (`src/shared/constants/skills.js:72`).
 pub fn get_skill_raw_url_value(id: serde_json::Value) -> Result<serde_json::Value, String> {
     Ok(Value::String(format!(
-        "https://raw.githubusercontent.com/decolua/9router/refs/heads/master/skills/{}/SKILL.md",
+        "https://raw.githubusercontent.com/quangdang46/openproxy/refs/heads/main/.agents/skills/{}/SKILL.md",
         to_js_string(&id)
     )))
 }
@@ -711,7 +711,7 @@ pub fn get_skill_raw_url_value(id: serde_json::Value) -> Result<serde_json::Valu
 /// Port of `getSkillBlobUrl` (`src/shared/constants/skills.js:76`).
 pub fn get_skill_blob_url_value(id: serde_json::Value) -> Result<serde_json::Value, String> {
     Ok(Value::String(format!(
-        "https://github.com/decolua/9router/blob/master/skills/{}/SKILL.md",
+        "https://github.com/quangdang46/openproxy/blob/main/.agents/skills/{}/SKILL.md",
         to_js_string(&id)
     )))
 }

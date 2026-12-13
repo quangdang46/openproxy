@@ -1693,12 +1693,12 @@ mod constants {
             "This API key is not allowed to use model \"gpt-4o\""
         );
         assert_eq!(
-            get_skill_raw_url("web-search"),
-            "https://raw.githubusercontent.com/decolua/9router/refs/heads/master/skills/web-search/SKILL.md"
+            get_skill_raw_url("openproxy-web-search"),
+            "https://raw.githubusercontent.com/quangdang46/openproxy/refs/heads/main/.agents/skills/openproxy-web-search/SKILL.md"
         );
         assert_eq!(
-            get_skill_blob_url("web-search"),
-            "https://github.com/decolua/9router/blob/master/skills/web-search/SKILL.md"
+            get_skill_blob_url("openproxy-web-search"),
+            "https://github.com/quangdang46/openproxy/blob/main/.agents/skills/openproxy-web-search/SKILL.md"
         );
     }
 
