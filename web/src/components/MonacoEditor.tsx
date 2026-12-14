@@ -92,7 +92,7 @@ import "monaco-editor/editor/contrib/structuralDiff/common/structuralDiff.contri
 import "monaco-editor/editor/contrib/suggest/browser/suggestController.js";
 import "monaco-editor/editor/common/standaloneStrings.js";
 import "../../node_modules/monaco-editor/esm/vs/base/browser/ui/codicons/codicon/codicon-modifiers.css";
-import Editor, { loader } from "@monaco-editor/react";
+import Editor, { loader, type EditorProps } from "@monaco-editor/react";
 import EditorWorker from "monaco-editor/editor/editor.worker?worker";
 import JsonWorker from "monaco-editor/language/json/json.worker?worker";
 
@@ -108,4 +108,24 @@ self.MonacoEnvironment = {
 // uses json/plaintext, which are registered above.
 loader.config({ monaco: monaco as typeof import("monaco-editor") });
 
-export default Editor;
+// The runtime i18n pass (src/i18n/runtime.ts) walks every text node
+// and translatable attribute under <body> and keeps watching via
+// MutationObserver. Monaco renders the user's document plus its own
+// UI (find widget, suggest/hover, context menu, aria labels) inside
+// the @monaco-editor/react wrapper <section>, so without an opt-out
+// any editor line or label that happens to match a literal-map key
+// would be rewritten in place and Monaco's own re-renders would keep
+// fighting the observer. data-i18n-skip is the runtime's existing
+// opt-out (hasI18nSkip checks the element and its ancestors for both
+// text and attributes); wrapperProps is spread onto that wrapper
+// section, so forcing it here covers the whole editor DOM for every
+// caller. It is applied after the caller's wrapperProps so a caller
+// cannot accidentally drop the skip.
+export default function MonacoEditor(props: EditorProps) {
+  return (
+    <Editor
+      {...props}
+      wrapperProps={{ ...props.wrapperProps, "data-i18n-skip": "true" }}
+    />
+  );
+}
