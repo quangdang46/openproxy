@@ -12,9 +12,26 @@ initConsoleLogCapture();
 interface Props {
   title?: string;
   description?: string;
+  /**
+   * Soft-navigation router. On by default; a page opts out with
+   * `clientRouter={false}`. The OAuth callback page does: it is
+   * the only page with a processed (inline module) script, and
+   * after a soft navigation to a page with an unseen inline
+   * module the router inserts a `data:` module script to flush
+   * execution — which the CSP `script-src` (phase 1 and the
+   * phase-2 hash policy) deliberately does not allow. Without
+   * the router meta on the destination, Astro falls back to a
+   * full page load, so the callback script runs under its own
+   * document policy (its hash is in phase 2) and no `data:`
+   * script is ever inserted. See docs/csp-rollout.md.
+   */
+  clientRouter?: boolean;
 }
 
-const { title: pageTitle = 'OpenProxy - AI Infrastructure Management' } = Astro.props;
+const {
+  title: pageTitle = 'OpenProxy - AI Infrastructure Management',
+  clientRouter = true,
+} = Astro.props;
 const isDashboard = Astro.url.pathname.startsWith('/dashboard');
 ---
 <!DOCTYPE html>
@@ -35,7 +52,7 @@ const isDashboard = Astro.url.pathname.startsWith('/dashboard');
       mounts a different one, so re-mounting it is what a full load did anyway;
       we only drop the reload.
     -->
-    <ClientRouter />
+    {clientRouter && <ClientRouter />}
     <!--
       Apply the persisted theme synchronously before first paint to avoid a
       flash of light-mode background on multi-page navigation. The Zustand

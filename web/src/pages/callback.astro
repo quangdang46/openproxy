@@ -9,7 +9,13 @@
 import Layout from '@/layouts/Layout.astro';
 ---
 
-<Layout title="OpenProxy — OAuth Callback">
+{/* clientRouter={false}: this popup is always a full load, and it
+    is the only page with a processed inline module script (below).
+    Keeping ClientRouter off it makes any soft navigation *to* it
+    fall back to a full load instead of cloning that module and
+    inserting the router's `data:` flush script, which CSP
+    script-src does not allow (see Layout.astro / csp-rollout.md). */}
+<Layout title="OpenProxy — OAuth Callback" clientRouter={false}>
   <main class="flex min-h-screen items-center justify-center p-4 bg-canvas">
     <div id="card" class="w-full max-w-[480px] rounded-xl border border-border bg-surface p-8 text-center">
       <div id="spinner" class="spinner"></div>

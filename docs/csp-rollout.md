@@ -171,21 +171,21 @@ Findings, classified:
    200, mirroring middleware eligibility). The MITM proxy
    passthrough is not stamped: it forwards upstream responses
    with their own headers, and its synthetic errors are JSON.
-3. **Latent, dispositioned — ClientRouter `data:` module
+3. **Resolved round 39 — ClientRouter `data:` module
    trick.** After a soft navigation whose destination has an
    unseen inline *module* script, the router inserts
    `<script type="module" src="data:application/javascript,">`
    to flush module execution. `script-src` allows `data:` in
    neither phase, so that insertion would report (both
    policies) and enforcement would block the flush. The only
-   page with an inline module script is `callback.html`, which
-   nothing soft-navigates to (OAuth popup, full load, no
-   inbound links), so it cannot fire today. Do **not** fix by
-   adding `data:` to `script-src` (that would allow any
-   injected `data:` script — a real weakening). If callback
-   ever becomes soft-navigable, drop the ClientRouter from
-   that page (Layout opt-out) instead. The sweep reports this
-   as a note naming the pages with inline module scripts.
+   page with an inline module script is `callback.html`; it
+   now opts out of ClientRouter (`clientRouter={false}` in
+   Layout), so navigation to it is a full page load and the
+   flush can never fire. `data:` was **not** added to
+   `script-src` (that would allow any injected `data:`
+   script — a real weakening). The sweep notes this only for
+   soft-navigable inline-module pages; a source-pin test
+   (`callbackClientRouter.test.ts`) guards the opt-out.
 4. **Latent, dispositioned — dead `Function("return this")`
    fallbacks** (2 in the recharts vendor bundle: global-this
    polyfill and Decimal.js). Both are short-circuited where

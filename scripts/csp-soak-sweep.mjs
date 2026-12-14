@@ -358,9 +358,13 @@ async function main() {
   const unionHashes = new Set();
   const pagesWithInlineModule = [];
   for (const page of pages) {
+    // Round 39: an inline-module page without the view-transitions
+    // meta (callback.html opts out of ClientRouter) forces a full
+    // page load, so the router's data: flush can never fire for it.
+    const softNavigable = page.html.includes("astro-view-transitions-enabled");
     for (const s of page.inlineScripts) {
       if (HASHABLE_SCRIPT_TYPES.has(s.type)) unionHashes.add(scriptHash(s.body));
-      if (s.type === "module") pagesWithInlineModule.push(page.rel);
+      if (s.type === "module" && softNavigable) pagesWithInlineModule.push(page.rel);
     }
   }
 
@@ -557,11 +561,11 @@ async function main() {
         "while loader.config({ monaco }) injects the local bundle");
     }
     if (js.includes('src="data:application/javascript,"')) {
-      note(rel, "router-data-module",
+      if (pagesWithInlineModule.length) note(rel, "router-data-module",
         "ClientRouter inserts a data: module script after soft " +
         "navigation when the destination has an unseen inline " +
         "module script; script-src allows no data: in either " +
-        `phase. Pages with inline module scripts: ${pagesWithInlineModule.join(", ") || "none"}`);
+        `phase. Soft-navigable pages with inline module scripts: ${pagesWithInlineModule.join(", ")}`);
     }
   }
 
