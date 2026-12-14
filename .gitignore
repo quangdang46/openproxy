@@ -24,6 +24,14 @@ out/
 .env.*
 !.env.example
 
+# Runtime / test artifacts
+# Translator debug files are written under <server-cwd>/logs/translator
+# (oracle parity); running the server or E2E harness from the repo root
+# must not dirty the tree. Playwright output dirs likewise.
+logs/
+test-results/
+playwright-report/
+
 # OS / editor
 .DS_Store
 Thumbs.db

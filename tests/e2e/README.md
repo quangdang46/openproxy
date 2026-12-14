@@ -117,7 +117,11 @@ node tests/e2e/run.mjs
 
 Without playwright-core the browser check FAILs with that explanation
 (use `--no-browser` to opt out explicitly). `OPENPROXY_E2E_KEEP=1` keeps
-the temp `DATA_DIR` for inspection.
+the temp `DATA_DIR` for inspection. The server also runs with the temp
+dir as its cwd (both harnesses), so cwd-relative artifacts — translator
+debug files under `logs/translator/` — are isolated per run and cleaned
+up with it instead of leaking into the repo tree; `logs/` is gitignored
+for manual runs from the repo root.
 
 ## Deep page journeys (round 31)
 

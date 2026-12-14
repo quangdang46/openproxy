@@ -220,7 +220,9 @@ async function main() {
   const dataDir = path.join(dataRoot, "fresh-data");
   const server = spawn(bin, ["--host", "127.0.0.1", "--port", String(port),
     "--web-dist", webDist, "--data-dir", dataDir],
-    { cwd: repo, env: { ...env, DATA_DIR: dataDir }, stdio: ["ignore", "pipe", "pipe"] });
+    // Temp cwd, not the repo: translator debug files land under
+    // <cwd>/logs/translator and must not dirty the tree (see run.mjs).
+    { cwd: dataRoot, env: { ...env, DATA_DIR: dataDir }, stdio: ["ignore", "pipe", "pipe"] });
   let serverLog = "";
   server.stdout.on("data", (d) => { serverLog += d; });
   server.stderr.on("data", (d) => { serverLog += d; });

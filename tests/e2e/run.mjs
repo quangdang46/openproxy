@@ -245,7 +245,13 @@ async function main() {
   const dataDirExistedBefore = fs.existsSync(dataDir);
   const server = spawn(bin, ["--host", "127.0.0.1", "--port", String(port),
     "--web-dist", path.join(repo, "web/dist"), "--data-dir", dataDir],
-    { cwd: repo, env: { ...process.env, DATA_DIR: dataDir,
+    // cwd is the temp root, NOT the repo: translator debug files are
+    // written under <cwd>/logs/translator (oracle parity), so a repo
+    // cwd leaks untracked logs/ into the tree and lets stale files
+    // from earlier/parallel runs contaminate load checks (e.g. the
+    // "step 7 file was never saved" assumption). Temp cwd isolates
+    // every cwd-relative artifact and rmSync below cleans it up.
+    { cwd: dataRoot, env: { ...process.env, DATA_DIR: dataDir,
       SEARXNG_URL: `${mockBase}/search`,
       OPENPROXY_MIMO_LOGIN_UPSTREAM_BASE: mockBase,
       OPENPROXY_MIMO_LOGIN_ACCOUNT_BASE: mockBase,
@@ -255,7 +261,7 @@ async function main() {
   let serverLog = "";
   server.stdout.on("data", (d) => { serverLog += d; });
   server.stderr.on("data", (d) => { serverLog += d; });
-  const ctx = { mockBase, mockPort, dataDir, dataDirExistedBefore, apiKey: "", model: "mock/mock-model", combo: "e2e-combo" };
+  const ctx = { mockBase, mockPort, dataDir, dataRoot, dataDirExistedBefore, apiKey: "", model: "mock/mock-model", combo: "e2e-combo" };
   try {
     let up = false;
     for (let i = 0; i < 100 && !up; i++) {
@@ -1924,6 +1930,10 @@ async function deepPageChecks(browser, ctx) {
     const save = await req("POST", "/api/translator/save",
       { body: { file: "1_req_client.json", content: saved } });
     eq(save.status, 200, `translator save ${save.text.slice(0, 160)}`);
+    // Artifact isolation: the file must land under the temp server cwd,
+    // never in the repo tree (regression guard for logs/ leakage).
+    assert(fs.existsSync(path.join(ctx.dataRoot, "logs", "translator", "1_req_client.json")),
+      "translator save did not land under temp cwd logs/translator");
     await gotoDeep("/dashboard/translator");
     await page.locator(".monaco-editor").first().waitFor({ timeout: 15000 });
     await page.locator('button:has-text("Load")').first().click();
@@ -2563,12 +2573,21 @@ async function deepPageChecks(browser, ctx) {
   });
 
   await dCheck("settings UI: pricing counts match API, edit rate saves and restores", async () => {
-    const before = (await req("GET", "/api/pricing")).json;
+    const beforeRes = await req("GET", "/api/pricing");
+    // Assert status/shape up front: a failed GET otherwise surfaces
+    // 30s later as an opaque count-wait timeout (round-37 flake had
+    // no captured detail; every wait below now names its stage).
+    eq(beforeRes.status, 200, `GET /api/pricing ${beforeRes.text.slice(0, 160)}`);
+    const before = beforeRes.json;
+    assert(before && typeof before === "object" && !Array.isArray(before),
+      `GET /api/pricing shape: ${beforeRes.text.slice(0, 160)}`);
     const providers = Object.keys(before).sort();
+    assert(providers.length > 0, "GET /api/pricing returned no providers");
     const modelCount = providers.reduce((n, p) => n + Object.keys(before[p]).length, 0);
+    let savedRate = false, checkErr = null, detail = "";
     try {
       await gotoDeep("/dashboard/settings/pricing");
-      await waitBody("Pricing Settings");
+      await waitBody("Pricing Settings", 30000);
       // Case-insensitive: innerText casing of the uppercase-styled
       // stat labels depends on CSS text-transform application timing.
       await waitBodyRe(new RegExp(`total models ${modelCount}\\b`, "i"), 30000);
@@ -2576,17 +2595,29 @@ async function deepPageChecks(browser, ctx) {
       const firstProvider = providers[0];
       const firstModel = Object.keys(before[firstProvider]).sort()[0];
       const originalInput = before[firstProvider][firstModel].input;
+      // Register for the modal's own GET before opening it. The first
+      // cell alone cannot prove that fetch landed: on failure the
+      // modal falls back to web defaults whose first entry
+      // (gh/gpt-5.3-codex input 1.75) equals the API value, so the
+      // input-value wait below would pass on fallback data and mask
+      // a broken modal load (and a late landing could overwrite the
+      // edit). The response wait makes the stage explicit.
+      const modalGet = page.waitForResponse((r) =>
+        r.request().method() === "GET" &&
+        new URL(r.url()).pathname === "/api/pricing", { timeout: 30000 });
+      modalGet.catch(() => {});
       await page.locator('button:has-text("Edit Pricing")').first().click();
-      const dlg = page.locator('[role="dialog"]').first();
+      const dlg = page.locator('[role="dialog"]:has-text("Pricing Configuration")').first();
       await dlg.waitFor({ timeout: 30000 });
-      await page.waitForFunction(() =>
-        document.querySelector('[role="dialog"]')?.innerText.includes("Pricing Configuration"),
-        null, { timeout: 30000 });
-      // The modal header renders immediately but its inputs only
-      // appear once its own GET /api/pricing lands (and show default
-      // rates if that fetch fails). Wait until the first rate input
-      // actually shows the API value before editing, so a slow fetch
-      // cannot overwrite the edit or mask a broken modal load.
+      const modalGetRes = await modalGet;
+      assert(modalGetRes.ok(), `modal GET /api/pricing status ${modalGetRes.status()}`);
+      // Row identity, not just position: the first rendered provider
+      // section/model row must be the API's sorted-first pair, or the
+      // edit would land on a different cell than the readback checks.
+      await waitCond(async () => {
+        const t = norm(await dlg.innerText());
+        return t.includes(firstProvider.toUpperCase()) && t.includes(firstModel);
+      }, `pricing modal shows ${firstProvider}/${firstModel}`);
       const input = dlg.locator('input[type="number"]').first();
       await waitCond(async () => await input.count() > 0 &&
         Number(await input.inputValue()) === Number(originalInput || 0),
@@ -2595,11 +2626,23 @@ async function deepPageChecks(browser, ctx) {
       await input.fill("9.99");
       await waitCond(async () => Number(await input.inputValue()) === 9.99,
         "pricing input holds edited rate 9.99 before save");
+      // Await the save PATCH itself (registered before the click):
+      // dialog-closure polling alone cannot distinguish a hung or
+      // failed PATCH from a slow close, which is exactly the detail
+      // missing from the round-37 flake report.
+      const savePatch = page.waitForResponse((r) =>
+        r.request().method() === "PATCH" &&
+        new URL(r.url()).pathname === "/api/pricing", { timeout: 30000 });
+      savePatch.catch(() => {});
       await dlg.locator('button:has-text("Save Changes")').first().click();
-      // Save is a PATCH round-trip; the dialog closes only on success.
-      // Poll for closure and for the saved rate to be readable back
-      // instead of sleeping a fixed 600ms and sampling once.
-      await dialogGone("pricing dialog closes after save");
+      const saveRes = await savePatch;
+      assert(saveRes.ok(), `save PATCH /api/pricing status ${saveRes.status()}`);
+      savedRate = true;
+      // The dialog closes only on success; poll for closure and for
+      // the saved rate to be readable back instead of sleeping a
+      // fixed 600ms and sampling once.
+      await waitCond(async () => await dlg.count() === 0,
+        "pricing dialog closes after save");
       let after = null;
       await waitCond(async () => {
         after = (await req("GET", "/api/pricing")).json;
@@ -2607,10 +2650,27 @@ async function deepPageChecks(browser, ctx) {
       }, `saved input rate 9.99 readable for ${firstProvider}/${firstModel}`);
       eq(after[firstProvider][firstModel].input, 9.99,
         `saved input rate for ${firstProvider}/${firstModel} (was ${originalInput})`);
-      return `${modelCount} models/${providers.length} providers; ${firstProvider}/${firstModel} input ${originalInput} -> 9.99 saved`;
-    } finally {
-      await req("PATCH", "/api/pricing", { body: before }).catch(() => {});
+      detail = `${modelCount} models/${providers.length} providers; ${firstProvider}/${firstModel} input ${originalInput} -> 9.99 saved`;
+    } catch (e) { checkErr = e; }
+    // Verified restore, never swallowed: a silent restore failure
+    // leaves 9.99 in place for later checks. Only restore when the
+    // save actually landed, and never let a restore error mask the
+    // check's own error.
+    if (savedRate) {
+      try {
+        const restore = await req("PATCH", "/api/pricing", { body: before });
+        eq(restore.status, 200, `restore PATCH /api/pricing ${restore.text.slice(0, 160)}`);
+        const firstProvider = providers[0];
+        const firstModel = Object.keys(before[firstProvider]).sort()[0];
+        await waitCond(async () => {
+          const now = (await req("GET", "/api/pricing")).json;
+          return now?.[firstProvider]?.[firstModel]?.input ===
+            before[firstProvider][firstModel].input;
+        }, `pricing restored for ${firstProvider}/${firstModel}`);
+      } catch (e) { if (!checkErr) checkErr = e; }
     }
+    if (checkErr) throw checkErr;
+    return detail;
   });
 
   await dCheck("settings UI: settings load failure shows error + retry recovers", async () => {
