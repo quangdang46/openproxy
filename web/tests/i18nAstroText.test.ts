@@ -15,6 +15,13 @@
  * baseline with a zero ceiling. Round 46 also adds the Astro
  * attribute-branch tier (tracked-attribute expression leaves,
  * core required, no baseline — none existed at introduction).
+ * Round 47 adds the residual tier for the categories those
+ * rounds left unscanned — inline-script DOM-text-sink strings,
+ * meta/head copy attributes, and frontmatter copy-named
+ * constants/object props — with its own shrink-only baseline
+ * (11 at introduction: 9 callback.astro script strings, Layout's
+ * meta description and default title; 1 eligible literal,
+ * 'Copied!', was already core).
  * See the web/scripts/check-astro-text.mjs header for the
  * design, the precise scope, and the exclusion rules.
  *
@@ -41,14 +48,22 @@ import {
   checkAstroText,
   scanAstroTextSource,
   scanAstroAttrBranchSource,
+  scanAstroResidualSource,
   ASTRO_TEXT_BASELINE_MAX,
+  ASTRO_RESIDUAL_BASELINE_MAX,
 } from "../scripts/check-astro-text.mjs";
 
 function withTempTree(
   files: Record<string, string>,
   baseline: string[],
-  fn: (opts: { srcDir: string; baselinePath: string; coreKeysPath?: string }) => void,
+  fn: (opts: {
+    srcDir: string;
+    baselinePath: string;
+    residualBaselinePath: string;
+    coreKeysPath?: string;
+  }) => void,
   coreKeys?: string[],
+  residualBaseline: string[] = [],
 ) {
   const dir = mkdtempSync(path.join(tmpdir(), "openproxy-astro-text-"));
   try {
@@ -57,10 +72,17 @@ function withTempTree(
     }
     const baselinePath = path.join(dir, "baseline.json");
     writeFileSync(baselinePath, JSON.stringify(baseline));
+    const residualBaselinePath = path.join(dir, "residual-baseline.json");
+    writeFileSync(residualBaselinePath, JSON.stringify(residualBaseline));
     // Default to the real core keys; a test may plant its own.
     const coreKeysPath = path.join(dir, "core-keys.json");
     if (coreKeys) writeFileSync(coreKeysPath, JSON.stringify(coreKeys));
-    fn({ srcDir: dir, baselinePath, ...(coreKeys ? { coreKeysPath } : {}) });
+    fn({
+      srcDir: dir,
+      baselinePath,
+      residualBaselinePath,
+      ...(coreKeys ? { coreKeysPath } : {}),
+    });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -81,6 +103,16 @@ test("real tree: no new hardcoded Astro template text, baseline ratchet unchange
   assert.equal(stats.attrBranchMissing, 0);
   assert.equal(stats.baseline, stats.missing);
   assert.ok(stats.baseline <= ASTRO_TEXT_BASELINE_MAX);
+  // Round-47 residual audit: 12 eligible script/meta/frontmatter
+  // literals, 1 already core ('Copied!'), 11 baselined missing.
+  // The exact ceiling assertion pins the ratchet so a baseline
+  // edit cannot silently reopen it; literals/inCore may grow as
+  // copy is promoted, missing/baseline may only shrink together.
+  assert.equal(ASTRO_RESIDUAL_BASELINE_MAX, 11);
+  assert.ok(stats.residualLiterals >= 12, `residual literals: ${stats.residualLiterals}`);
+  assert.ok(stats.residualInCore >= 1, `residual in core: ${stats.residualInCore}`);
+  assert.equal(stats.residualBaseline, stats.residualMissing);
+  assert.ok(stats.residualBaseline <= ASTRO_RESIDUAL_BASELINE_MAX);
 });
 
 test("planted new hardcoded template text fails, naming string and location", () => {
@@ -306,5 +338,205 @@ test("attribute-branch scanner: branches, nested markup, skip, static", () => {
   assert.deepEqual(
     scanAstroAttrBranchSource(src).map((r: { text: string }) => r.text),
     ["Aria branch copy", "Cancel", "Nested markup title", "Cancel"],
+  );
+});
+
+test("planted new script-sink, meta and frontmatter strings fail by category", () => {
+  withTempTree(
+    {
+      "Planted.astro":
+        "---\nconst { title: pageTitle = 'Brand new default title' } = Astro.props;\n---\n" +
+        '<meta property="og:description" content="Brand new social description" />\n' +
+        "<script>el.textContent = 'Brand new script status';</script>\n",
+    },
+    [],
+    (opts) => {
+      const { errors } = checkAstroText(opts);
+      for (const [category, literal] of [
+        ["frontmatter", "Brand new default title"],
+        ["meta", "Brand new social description"],
+        ["script", "Brand new script status"],
+      ]) {
+        assert.ok(
+          errors.some(
+            (e: string) =>
+              e.includes(`Astro residual ${category} string "${literal}"`) &&
+              e.includes("Planted.astro:"),
+          ),
+          `expected a planted ${category} error, got: ${errors.join("; ")}`,
+        );
+      }
+    },
+  );
+});
+
+test("residual scanner: script sinks, concatenation, innerHTML fragments", () => {
+  const src =
+    "<script>\n" +
+    "  title.textContent = ok ? 'Alpha status copy' : 'Bravo status copy';\n" +
+    "  msg.innerHTML = 'Read the <strong>setup guide</strong> first.';\n" +
+    "  msg.innerHTML = 'Joined ' + 'literal copy here';\n" +
+    "  url.textContent = 'Full address: ' + location.href;\n" +
+    "  document.title = 'Tab title copy';\n" +
+    "  el.insertAdjacentHTML('beforeend', '<p>Inserted copy here</p>');\n" +
+    "  alert('Alert copy here');\n" +
+    "  btn.setAttribute('aria-label', 'Close dialog copy');\n" +
+    "  btn.textContent = 'Copied!';\n" +
+    "</script>\n";
+  assert.deepEqual(
+    scanAstroResidualSource(src).map((r: { text: string; category: string }) => [r.category, r.text]),
+    [
+      ["script", "Alpha status copy"],
+      ["script", "Bravo status copy"],
+      ["script", "Read the"],
+      ["script", "setup guide"],
+      ["script", "first."],
+      ["script", "Joined literal copy here"],
+      ["script", "Full address:"],
+      ["script", "Tab title copy"],
+      ["script", "Inserted copy here"],
+      ["script", "Alert copy here"],
+      ["script", "Close dialog copy"],
+      ["script", "Copied!"],
+    ],
+  );
+});
+
+test("residual scanner exclusions: non-sink script strings, external/JSON scripts, skip", () => {
+  // Layout.astro's theme script shape: storage keys, class names,
+  // media queries and style values are not copy and need no
+  // allowlist because only DOM-text sinks are scanned.
+  const src =
+    "<script is:inline>\n" +
+    "  var theme = localStorage.getItem('theme') || 'system';\n" +
+    "  if (theme === 'dark') document.documentElement.classList.add('dark');\n" +
+    "  var mq = window.matchMedia('(prefers-color-scheme: dark)');\n" +
+    "  el.className = 'mb-3 text-xl font-semibold';\n" +
+    "  el.style.cssText = 'margin-top: 1rem; color: white;';\n" +
+    "  channel.postMessage({ type: 'oauth_callback' });\n" +
+    "  el.setAttribute('data-state', 'State copy here');\n" +
+    "  // el.textContent = 'Commented copy here';\n" +
+    "</script>\n" +
+    '<script src="/widget.js">el.textContent = "External copy here";</script>\n' +
+    '<script type="application/ld+json">{"name": "Json copy here"}</script>\n' +
+    "<div data-i18n-skip><script>el.textContent = 'Skipped copy here';</script></div>\n";
+  assert.deepEqual(scanAstroResidualSource(src), []);
+});
+
+test("residual scanner: meta/head attributes and non-copy meta exclusions", () => {
+  const src =
+    "<head>\n" +
+    '  <meta charset="utf-8" />\n' +
+    '  <meta name="viewport" content="width=device-width" />\n' +
+    '  <meta name="theme-color" content="#0a0a0a" />\n' +
+    '  <meta name="generator" content={Astro.generator} />\n' +
+    '  <meta property="og:image" content="https://example.com/card.png" />\n' +
+    '  <meta name="twitter:card" content="summary_large_image" />\n' +
+    "  <meta name=\"description\" content={'Meta description copy'} />\n" +
+    '  <meta property="og:title" content="Social title copy" />\n' +
+    '  <meta name="twitter:description" content="Tweet description copy" />\n' +
+    "  <meta property=\"og:description\" content={compact ? 'Short social copy' : 'Long social copy'} />\n" +
+    "</head>\n" +
+    '<Layout title="Tracked title copy" description="Prop description copy" />\n' +
+    '<div set:text="Set text copy" aria-valuetext="Value text copy"></div>\n' +
+    '<div set:html="<p>Set <em>html</em> copy</p>"></div>\n';
+  // title= is absent on purpose: check-i18n.mjs's attribute tier
+  // already requires it core in .astro files (no double-pin).
+  assert.deepEqual(
+    scanAstroResidualSource(src).map((r: { text: string; category: string }) => [r.category, r.text]),
+    [
+      ["meta", "Meta description copy"],
+      ["meta", "Social title copy"],
+      ["meta", "Tweet description copy"],
+      ["meta", "Short social copy"],
+      ["meta", "Long social copy"],
+      ["meta", "Prop description copy"],
+      ["meta", "Set text copy"],
+      ["meta", "Value text copy"],
+      ["meta", "Set"],
+      ["meta", "html"],
+      ["meta", "copy"],
+    ],
+  );
+});
+
+test("residual scanner: frontmatter constants/objects and non-copy exclusions", () => {
+  const src =
+    "---\n" +
+    "import Layout from '@/layouts/Layout.astro';\n" +
+    "// const pageTitle = 'Commented title copy';\n" +
+    "const { title: pageTitle = 'Default page title', clientRouter = true } = Astro.props;\n" +
+    "const SITE_DESCRIPTION = 'Site description copy';\n" +
+    "const labels = ['Alpha label copy', 'Bravo label copy'];\n" +
+    "const card = { description: 'Card description copy', heading: 'Card heading copy' };\n" +
+    "const subtitle = compact ? 'Short subtitle copy' : 'Long subtitle copy';\n" +
+    "const isDashboard = Astro.url.pathname.startsWith('/dashboard');\n" +
+    "export function getStaticPaths() { return [{ params: { id: '_dynamic' } }]; }\n" +
+    "const nav = { label: 'Nav label copy', title: 'Nav title copy' };\n" +
+    "---\n<Layout><p>Cancel</p></Layout>\n";
+  // label:/title: object props are absent on purpose:
+  // check-i18n.mjs's round-43 tier already requires them core in
+  // .astro files (no double-pin). Imports, path prefixes and
+  // route params carry no copy signal.
+  assert.deepEqual(
+    scanAstroResidualSource(src).map((r: { text: string; category: string }) => [r.category, r.text]),
+    [
+      ["frontmatter", "Default page title"],
+      ["frontmatter", "Site description copy"],
+      ["frontmatter", "Alpha label copy"],
+      ["frontmatter", "Bravo label copy"],
+      ["frontmatter", "Card description copy"],
+      ["frontmatter", "Card heading copy"],
+      ["frontmatter", "Short subtitle copy"],
+      ["frontmatter", "Long subtitle copy"],
+    ],
+  );
+});
+
+test("stale residual baseline entry fails until pruned (ratchet only shrinks)", () => {
+  withTempTree(
+    { "Ok.astro": "<script>btn.textContent = 'Copied!';</script>\n" },
+    [],
+    (opts) => {
+      const { errors, residualStale } = checkAstroText(opts);
+      assert.deepEqual(residualStale, ["Some residual copy that was promoted"]);
+      assert.ok(
+        errors.some(
+          (e: string) =>
+            e.includes("i18n-astro-residual-baseline.json: stale entry"),
+        ),
+        `expected a stale residual entry error, got: ${errors.join("; ")}`,
+      );
+    },
+    undefined,
+    ["Some residual copy that was promoted"],
+  );
+});
+
+test("residual baseline above the ceiling fails even when every entry is live", () => {
+  const copy = Array.from(
+    { length: ASTRO_RESIDUAL_BASELINE_MAX + 1 },
+    (_, idx) => `Legacy residual copy ${idx}`,
+  );
+  const src =
+    "<script>\n" +
+    copy.map((c) => `el.textContent = '${c}';`).join("\n") +
+    "\n</script>\n";
+  withTempTree(
+    { "Legacy.astro": src },
+    [],
+    (opts) => {
+      const { errors } = checkAstroText(opts);
+      assert.ok(
+        errors.some(
+          (e: string) =>
+            e.includes("i18n-astro-residual-baseline.json") &&
+            e.includes("ratchet ceiling"),
+        ),
+        `expected a residual ceiling error, got: ${errors.join("; ")}`,
+      );
+    },
+    undefined,
+    [...copy].sort(),
   );
 });
