@@ -140,12 +140,14 @@ See [tests/e2e/README.md](tests/e2e/README.md) for both harnesses.
   Windows release binaries will be unsigned. There is no
   Windows installer.
 - Dashboard i18n: all 34 locale files carry the full
-  1,663-key set (round 44, incl. attribute, object-prop,
-  and composed Monaco skip-link strings); 424 hardcoded
-  JSX text literals still fall back to English (ratchet
-  baseline in `web/scripts/i18n-jsx-text-baseline.json`,
-  guarded by `check:jsx-text`), as do dynamic strings
-  outside the set (see the draft release notes).
+  1,847-key set (round 45, incl. attribute, object-prop,
+  composed Monaco skip-link, and the first two JSX-text
+  promotion batches); 240 hardcoded JSX text literals,
+  95 ternary/logical expression strings, and 4 Astro
+  template strings still fall back to English (shrink-only
+  ratchet baselines guarded by `check:jsx-text` /
+  `check:astro-text`), as do dynamic strings outside the
+  set (see the draft release notes).
 - Dependency audit residuals are documented in
   [docs/dependency-audit.md](docs/dependency-audit.md).
 
