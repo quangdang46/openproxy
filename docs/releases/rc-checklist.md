@@ -77,12 +77,20 @@
     packaging/installer/upgrade/tamper behavior, **not** that a
     fresh HEAD build installs — rebuild and re-run at tag
     time. Linux x86_64 only; aarch64/macOS/Windows assets
-    were not exercised. One observation, not fixed this
-    round: if the staged binary copy fails mid-install (seen
-    when `/tmp` filled), the prior binary/`VERSION` stay
-    intact but a partial `.openproxy-server.tmp.$$` file is
-    left in the install dir (no cleanup trap covers the
-    staged temp; code-read in `install.sh`).
+    were not exercised. One observation from this round —
+    if the staged binary copy failed mid-install (seen when
+    `/tmp` filled), the prior binary/`VERSION` stayed intact
+    but a partial `.openproxy-server.tmp.$$` file was left in
+    the install dir (no cleanup trap covered the staged
+    temp) — was fixed in round 42: all staged outputs are
+    now `mktemp` paths registered for `EXIT`/`INT`/`TERM`/
+    `HUP` trap cleanup, staged before any rename, with
+    `tests/install.test.sh` proving cleanup on simulated
+    disk-full/interruption at each phase, an intact previous
+    install, and untouched pre-existing files (452 assertions
+    under both `sh` and `bash`; the same harness against the
+    pre-fix installer failed 50 assertions, including that
+    leftover).
 
 ## Recorded evidence (round 41 coordinator verify)
 
