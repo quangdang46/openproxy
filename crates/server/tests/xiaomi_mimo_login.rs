@@ -394,6 +394,9 @@ async fn mimo_cookie_session_login_end_to_end_mocked() {
         !relay_cookie.contains("feCookie"),
         "upstream cookie replayed: {relay_cookie}"
     );
+    // Upstream `X-Frame-Options: DENY` is not replayed (this
+    // bare test router has no edge security-headers layer; the
+    // real router stamps SAMEORIGIN on HTML — round35 tests).
     assert!(headers.get("x-frame-options").is_none());
 
     // --- relay: login POST captures passToken; auth headers stripped ---

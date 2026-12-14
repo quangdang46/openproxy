@@ -103,19 +103,19 @@ Prefixes (`PUBLIC_PREFIXES`): `/v1`, `/v1beta`, `/api/v1`,
 `/api/v1beta`, `/codex`, `/responses`, plus the `/systemone` alias
 (handler re-checks locality/key itself). Remote callers need a valid
 API key at the guard (401 `API key required for remote API access`
-otherwise, OPTIONS included); loopback callers pass without a key
+otherwise; `OPTIONS` preflight excepted — see R5); loopback callers pass without a key
 unless `settings.requireApiKey` is on, which the guard enforces on
 inference routes even locally. Concrete routes:
 
 | Routes | Methods | Notes |
 |---|---|---|
 | `/v1/chat/completions`, `/v1/messages`, `/v1/responses`, `/v1/responses/compact`, `/v1/api/chat` | POST (+OPTIONS) | Chat-family inference; `requireApiKey` + missing-model checks in guard |
-| `/v1/embeddings`, `/v1/images/generations`, `/v1/audio/speech`, `/v1/systemone`, `/v1/search`, `/v1/web/fetch` | POST (OPTIONS except systemone/embeddings/speech) | Inference; same key enforcement |
-| `/v1/audio/transcriptions` | POST | Multipart STT; key checked before body |
+| `/v1/embeddings`, `/v1/images/generations`, `/v1/audio/speech`, `/v1/systemone`, `/v1/search`, `/v1/web/fetch` | POST + OPTIONS | Inference; same key enforcement (OPTIONS = CORS headers only) |
+| `/v1/audio/transcriptions` | POST + OPTIONS | Multipart STT; key checked before body |
 | `/v1/videos/generations`, `/v1/videos/edits`, `/v1/videos/extensions` | POST + OPTIONS | Key checked before body |
 | `/v1/videos/{id}` | GET + OPTIONS | Key enforced |
 | `/v1/messages/count_tokens` | POST + OPTIONS | No oracle `requireApiKey` check; remote still needs a key at the guard |
-| `/v1/models`, `/v1/models/info`, `/v1/models/{*path}` | GET (+OPTIONS on info/catchall) | Model list/info; per-key filtering inside handler |
+| `/v1/models`, `/v1/models/info`, `/v1/models/{*path}` | GET + OPTIONS | Model list/info; per-key filtering inside handler |
 | `/v1/audio/voices` | GET + OPTIONS | Voice catalog |
 | `/v1beta/models` | GET + OPTIONS | Gemini model list |
 | `/v1beta/models/{*path}` | POST + OPTIONS | Gemini generate/TTS; key enforced |
@@ -168,9 +168,20 @@ classification record but no longer decide `/api/*` access.
   SSO labels, version, and provider catalog pre-auth. Each is
   required by the login page / IdP setup / update banner and
   contains no secrets or identity data; accepted.
-- **R5 — remote LLM OPTIONS needs a key.** CORS preflight from a
-  browser origin therefore fails remotely unless the client sends a
-  key on the preflight; fail-closed oracle parity, accepted.
+- **R5 — CLOSED round 35.** Remote LLM `OPTIONS` no longer needs
+  a key: browsers never send credentials on a CORS preflight, so
+  the earlier "client sends a key on the preflight" premise was
+  impossible for browser fetch and cross-origin browser clients
+  were broken remotely. Every OPTIONS handler on the public-LLM
+  surface returns CORS headers only (no data, no side effect);
+  missing OPTIONS handlers (embeddings/audio/images/systemone/
+  models + alias spellings) were added with the same header
+  shape, `Access-Control-Allow-Headers: *` is widened to
+  `*, Authorization` at the edge (the Fetch wildcard never
+  covers `Authorization`), and the guard's public-LLM 401 now
+  carries `Access-Control-Allow-Origin: *`. Origin is never
+  reflected and `Allow-Credentials` is never sent. Pinned in
+  `crates/server/tests/round35_security.rs`.
 
 ## Tests
 

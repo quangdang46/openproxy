@@ -1468,6 +1468,20 @@ fn v1_video_error(status: StatusCode, message: &str) -> Response {
     resp
 }
 
+/// Bare CORS preflight answer for `/v1` routes whose oracle
+/// handler has no OPTIONS export (embeddings, audio, images,
+/// systemone, models): same header shape as the routes that do
+/// (`*` origin, explicit methods, `*` allow-headers — widened
+/// with `Authorization` at the edge, see
+/// `observability::security_headers_middleware`). Without it a
+/// cross-origin browser client got a 405 preflight and could
+/// never call these routes at all.
+pub(crate) async fn v1_cors_options(methods: &'static str) -> Response {
+    let mut resp = StatusCode::OK.into_response();
+    resp.headers_mut().extend(v1_video_cors_methods(methods));
+    resp
+}
+
 fn v1_video_cors_methods(methods: &str) -> HeaderMap {
     let mut headers = HeaderMap::new();
     headers.insert(
@@ -12065,7 +12079,10 @@ pub fn build_router_with_state_and_dir(
             axum::routing::options(|| v1_options(v1::options_chat(), v1::cors_headers_chat()))
                 .post(v1_post_chat),
         )
-        .route("/v1/models", get(v1_models_get))
+        .route(
+            "/v1/models",
+            get(v1_models_get).options(|| v1_cors_options("GET, OPTIONS")),
+        )
         .route(
             "/v1/models/info",
             get(v1_models_subroutes::v1_models_info_get)
@@ -12076,20 +12093,28 @@ pub fn build_router_with_state_and_dir(
             get(v1_models_subroutes::v1_models_catchall_get)
                 .options(v1_models_subroutes::v1_models_subroute_options),
         )
-        .route("/v1/embeddings", axum::routing::post(v1_embeddings_post))
+        .route(
+            "/v1/embeddings",
+            axum::routing::options(|| v1_cors_options("POST, OPTIONS")).post(v1_embeddings_post),
+        )
         .route(
             "/v1/audio/speech",
-            axum::routing::post(v1_audio_speech_post),
+            axum::routing::options(|| v1_cors_options("POST, OPTIONS")).post(v1_audio_speech_post),
         )
         .route(
             "/v1/audio/transcriptions",
-            axum::routing::post(v1_audio_transcriptions_post),
+            axum::routing::options(|| v1_cors_options("POST, OPTIONS"))
+                .post(v1_audio_transcriptions_post),
         )
         .route(
             "/v1/images/generations",
-            axum::routing::post(v1_images_generations_post),
+            axum::routing::options(|| v1_cors_options("POST, OPTIONS"))
+                .post(v1_images_generations_post),
         )
-        .route("/v1/systemone", axum::routing::post(v1_systemone_post))
+        .route(
+            "/v1/systemone",
+            axum::routing::options(|| v1_cors_options("POST, OPTIONS")).post(v1_systemone_post),
+        )
         .route(
             "/v1/responses",
             axum::routing::options(|| {
@@ -12334,6 +12359,12 @@ pub fn build_router_with_state_and_dir(
         // are logged with it (see observability.rs).
         .layer(axum::middleware::from_fn(
             crate::observability::request_id_middleware,
+        ))
+        // Security headers (nosniff / referrer / frame-on-HTML)
+        // + CORS allow-headers widening wrap everything,
+        // including guard rejections and static assets.
+        .layer(axum::middleware::from_fn(
+            crate::observability::security_headers_middleware,
         ))
 }
 

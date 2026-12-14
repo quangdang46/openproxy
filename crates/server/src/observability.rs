@@ -157,6 +157,79 @@ pub async fn request_id_middleware(mut req: Request<Body>, next: Next) -> Respon
     resp
 }
 
+/// Edge security headers + CORS preflight normalization
+/// (round-35 sweep). Layered outermost with the request-id
+/// middleware so guard rejections, 404/405s, static assets, SSE
+/// streams, and proxied HTML all carry them. Existing handler /
+/// upstream values are never overwritten (e.g. an upstream
+/// `X-Frame-Options` forwarded by the headroom proxy wins).
+///
+/// - `X-Content-Type-Options: nosniff` on everything: API JSON,
+///   SSE, and media responses must not be sniffed into HTML/JS
+///   when a browser navigates to them directly. Handlers set
+///   explicit content types everywhere, so nothing legitimate
+///   relied on sniffing.
+/// - `Referrer-Policy: same-origin` on everything: dashboard
+///   URLs (which can carry `?key=` / OAuth codes) never leak to
+///   external links; same-origin navigation keeps its referrer.
+/// - `X-Frame-Options: SAMEORIGIN` on `text/html` only
+///   (dashboard/login/callback shells, mimo login page,
+///   headroom dashboard): clickjacking protection that still
+///   allows the dashboard's own same-origin iframe. JSON/SSE
+///   framing is meaningless and stays header-free, matching the
+///   oracle's API surface.
+/// - CORS: an `Access-Control-Allow-Headers: *` preflight answer
+///   is widened to `*, Authorization`. The Fetch spec's wildcard
+///   never covers `Authorization`, so the oracle's bare `*`
+///   (kept pinned in the pure CORS cores) made every
+///   cross-origin browser client with a Bearer key fail
+///   preflight. The widening happens only here, at the wire
+///   edge, and only for the exact wildcard value; origin is
+///   never reflected and `Allow-Credentials` is never added
+///   (the `/v1` key rides in a header, not a cookie).
+///
+/// Deliberately absent: HSTS (this listener is plain HTTP;
+/// tunnels/reverse proxies terminate TLS and own that header),
+/// CSP (the Astro shell ships inline scripts; a policy needs
+/// its own audit), COOP/CORP (OAuth popups rely on
+/// `window.opener`, cross-origin API embedding is a feature).
+pub async fn security_headers_middleware(req: Request<Body>, next: Next) -> Response {
+    let is_options = req.method() == axum::http::Method::OPTIONS;
+    let mut resp = next.run(req).await;
+    let headers = resp.headers_mut();
+    headers
+        .entry(axum::http::header::X_CONTENT_TYPE_OPTIONS)
+        .or_insert(HeaderValue::from_static("nosniff"));
+    headers
+        .entry(axum::http::header::REFERRER_POLICY)
+        .or_insert(HeaderValue::from_static("same-origin"));
+    let is_html = headers
+        .get(axum::http::header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|ct| {
+            ct.trim_start()
+                .to_ascii_lowercase()
+                .starts_with("text/html")
+        });
+    if is_html {
+        headers
+            .entry(axum::http::header::X_FRAME_OPTIONS)
+            .or_insert(HeaderValue::from_static("SAMEORIGIN"));
+    }
+    if is_options
+        && headers
+            .get(axum::http::header::ACCESS_CONTROL_ALLOW_HEADERS)
+            .and_then(|v| v.to_str().ok())
+            == Some("*")
+    {
+        headers.insert(
+            axum::http::header::ACCESS_CONTROL_ALLOW_HEADERS,
+            HeaderValue::from_static("*, Authorization"),
+        );
+    }
+    resp
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

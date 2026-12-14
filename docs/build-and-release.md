@@ -498,7 +498,7 @@ Core:
 | `API_KEY_SECRET` | oracle-compatible literal | API-key CRC; changing invalidates issued keys |
 | `MACHINE_ID_SALT` | oracle-compatible literal | machine-id derivation; changing changes new keys |
 | `AUTH_COOKIE_SECURE` | `false` | `true` → Secure auth cookie (also auto behind `X-Forwarded-Proto: https`) |
-| `TRUST_PROXY` | `false` | `true` → trust first `X-Forwarded-For` hop for client IP; only behind a trusted proxy |
+| `TRUST_PROXY` | `false` | `true` → trust first `X-Forwarded-For` hop for client IP and `X-Forwarded-Host`/`X-Forwarded-Proto` for SSO redirect origins; only behind a trusted proxy (a loopback proxy/tunnel hop is trusted for host/proto without it; direct remote callers' forwarded host/proto are stripped) |
 | `BASE_URL`, `NEXT_PUBLIC_BASE_URL` | request origin | public base URL for OAuth callbacks/cloud sync |
 | `NODE_ENV` | unset | `production` gates update/shutdown behavior |
 | `OPENPROXY_HEADER_READ_TIMEOUT_SECS` | `30` | slowloris guard: complete HTTP/1 header block must arrive within this budget (`0` disables); body/stream duration is not timed out; also governs MITM proxy + OAuth callback listeners |

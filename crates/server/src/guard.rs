@@ -25,6 +25,30 @@
 //! locality decision still treats an *inbound* `x-9r-via-proxy`
 //! presence as non-local (oracle `isLocalRequest` first line; fail
 //! closed — spoofing it can only deny the spoofer at this layer).
+//! `x-forwarded-host` / `x-forwarded-proto` (reflected into SSO
+//! redirect origins and the Secure-cookie decision downstream)
+//! are honored only from a trusted hop — peer-token proof, a
+//! loopback peer (local tunnel/reverse-proxy), or
+//! `TRUST_PROXY=true` — and only when well-formed (bare
+//! authority / `http|https`); otherwise they are stripped, so a
+//! direct remote caller cannot poison redirect origins.
+//!
+//! CORS preflight: `OPTIONS` on the public LLM surface passes
+//! classification unauthenticated (browsers never send the API
+//! key on a preflight; every OPTIONS handler there returns CORS
+//! headers only, no data). This closes audit residual R5, whose
+//! "client sends a key on the preflight" premise is impossible
+//! for browser fetch. The guard's public-LLM 401 carries
+//! `Access-Control-Allow-Origin: *` so browser clients can read
+//! it; origin is never reflected and credentials never allowed.
+//!
+//! CSRF: a mutating `/api/*` request (public-LLM spellings and
+//! the IdP-posted SAML ACS excepted) with browser-stamped
+//! `Sec-Fetch-Site: cross-site` is rejected 403 unless it bears
+//! the CLI token. SameSite=Lax already withholds the session
+//! cookie cross-site, but `requireLogin=false` instances have no
+//! cookie to withhold; non-browser clients send no such header
+//! and are unaffected.
 //!
 //! After classification passes, this middleware also owns three
 //! handler-level oracle behaviors that must hold on every spelling
@@ -564,6 +588,57 @@ fn is_multipart(headers: &HeaderMap) -> bool {
         .is_some_and(|ct| ct.to_ascii_lowercase().contains("multipart/form-data"))
 }
 
+/// Bare `host[:port]` / `[ipv6][:port]` authority, nothing else:
+/// no userinfo, path, query, list commas, or whitespace may ride
+/// into a redirect origin built from `x-forwarded-host`.
+fn valid_forwarded_host(value: &str) -> bool {
+    let value = value.trim();
+    if value.is_empty() || value.len() > 255 {
+        return false;
+    }
+    let (host, port, bracketed) = if let Some(rest) = value.strip_prefix('[') {
+        let Some((addr, tail)) = rest.split_once(']') else {
+            return false;
+        };
+        if addr.parse::<std::net::Ipv6Addr>().is_err() {
+            return false;
+        }
+        let port = if tail.is_empty() {
+            None
+        } else if let Some(p) = tail.strip_prefix(':') {
+            Some(p)
+        } else {
+            return false;
+        };
+        (addr, port, true)
+    } else {
+        match value.rsplit_once(':') {
+            Some((h, p)) => (h, Some(p), false),
+            None => (value, None, false),
+        }
+    };
+    if let Some(port) = port {
+        if port.is_empty()
+            || !(port.bytes().all(|b| b.is_ascii_digit())
+                && port.parse::<u32>().is_ok_and(|p| (1..=65535).contains(&p)))
+        {
+            return false;
+        }
+    }
+    !host.is_empty()
+        && host.bytes().all(|b| {
+            b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_') || (bracketed && b == b':')
+        })
+        && !host.starts_with(['.', '-'])
+        && !host.ends_with(['.', '-'])
+        && !host.contains("..")
+}
+
+/// `x-forwarded-proto` is only ever `http` or `https` here.
+fn valid_forwarded_proto(value: &str) -> bool {
+    matches!(value.trim().to_ascii_lowercase().as_str(), "http" | "https")
+}
+
 pub async fn dashboard_guard(
     axum::extract::Extension(state): axum::extract::Extension<AppState>,
     peer_ext: Option<axum::extract::Extension<axum::extract::ConnectInfo<std::net::SocketAddr>>>,
@@ -601,6 +676,27 @@ pub async fn dashboard_guard(
             if let Ok(v) = axum::http::HeaderValue::from_str(&peer_ip) {
                 headers.insert("x-9r-real-ip", v);
             }
+        }
+        // Forwarded host/proto are reflected into SSO redirect
+        // origins + the Secure-cookie decision. Honor them only
+        // from a trusted hop (peer-token proof, loopback peer =
+        // local tunnel/reverse-proxy, or operator TRUST_PROXY)
+        // and only when well-formed; a direct remote caller
+        // spoofing them gets them stripped, never reflected.
+        let peer_loopback = peer_ip
+            .parse::<std::net::IpAddr>()
+            .is_ok_and(|ip| ip.is_loopback());
+        let forwarded_trusted =
+            trusted_peer || peer_loopback || std::env::var("TRUST_PROXY").as_deref() == Ok("true");
+        if !forwarded_trusted
+            || !header_str(headers, "x-forwarded-host").is_some_and(valid_forwarded_host)
+        {
+            headers.remove("x-forwarded-host");
+        }
+        if !forwarded_trusted
+            || !header_str(headers, "x-forwarded-proto").is_some_and(valid_forwarded_proto)
+        {
+            headers.remove("x-forwarded-proto");
         }
     }
     normalize_query_key(&mut req);
@@ -657,6 +753,14 @@ pub async fn dashboard_guard(
         // handler; the alias handler re-checks locality itself, and
         // requireApiKey below applies either way.
         if openproxy_core::lib_auth::is_public_llm_api(&pathname) {
+            // CORS preflight: browsers never send the API key on
+            // OPTIONS, and every OPTIONS handler on this surface
+            // returns CORS headers only (no data, no side
+            // effect), so classification must not demand a key.
+            // Unknown spellings still end at 404/405 routing.
+            if *req.method() == Method::OPTIONS {
+                break 'classify None;
+            }
             if ctx.is_local() || ctx.cli_token_valid() {
                 break 'classify None;
             }
@@ -672,7 +776,15 @@ pub async fn dashboard_guard(
             {
                 break 'classify None;
             }
-            break 'classify Some(unauthorized("API key required for remote API access"));
+            // String envelope is oracle parity; ACAO `*` (never
+            // reflected, never credentialed) lets browser clients
+            // read the rejection instead of a CORS error.
+            let mut resp = unauthorized("API key required for remote API access");
+            resp.headers_mut().insert(
+                header::ACCESS_CONTROL_ALLOW_ORIGIN,
+                axum::http::HeaderValue::from_static("*"),
+            );
+            break 'classify Some(resp);
         }
 
         // 4. /api/* deny-by-default, exact public allow-list only.
@@ -731,6 +843,30 @@ pub async fn dashboard_guard(
     };
     if let Some(resp) = denied {
         return resp;
+    }
+
+    // CSRF (see module docs): browser-stamped cross-site
+    // mutations on the cookie/no-login `/api/*` surface. The
+    // SAML ACS is cross-site by design (IdP form POST, assertion
+    // verified in-handler); public-LLM spellings are API-key
+    // auth where cross-site browser clients are the point; the
+    // CLI token is a custom header a cross-site form cannot set.
+    if pathname.starts_with("/api/")
+        && pathname != "/api/auth/saml/acs"
+        && !openproxy_core::lib_auth::is_public_llm_api(&pathname)
+        && matches!(
+            *req.method(),
+            Method::POST | Method::PUT | Method::PATCH | Method::DELETE
+        )
+        && header_str(req.headers(), "sec-fetch-site")
+            .is_some_and(|v| v.trim().eq_ignore_ascii_case("cross-site"))
+        && !ctx.cli_token_valid()
+    {
+        return (
+            StatusCode::FORBIDDEN,
+            Json(json!({"error": "Cross-site request forbidden"})),
+        )
+            .into_response();
     }
 
     // JSON depth / malformed / requireApiKey / missing-model stage.
@@ -988,6 +1124,44 @@ mod tests {
             peer_ip: peer_ip.to_string(),
             trusted_peer: false,
         }
+    }
+
+    #[test]
+    fn forwarded_host_proto_validation() {
+        for ok in [
+            "tunnel.example",
+            "tunnel.example:8443",
+            "localhost:20128",
+            "127.0.0.1:20128",
+            "[::1]:20128",
+            "[2001:db8::1]",
+        ] {
+            assert!(valid_forwarded_host(ok), "{ok}");
+        }
+        for bad in [
+            "",
+            "evil.example@real.example",
+            "evil.example/path",
+            "evil.example?x=1",
+            "evil.example, real.example",
+            "evil example",
+            "host:",
+            "host:0",
+            "host:65536",
+            "host:abc",
+            "a:b:c",
+            "[::1]xyz",
+            "[not-an-ip]",
+            "-bad.example",
+            "bad..example",
+        ] {
+            assert!(!valid_forwarded_host(bad), "{bad}");
+        }
+        assert!(valid_forwarded_proto("https"));
+        assert!(valid_forwarded_proto(" HTTP "));
+        assert!(!valid_forwarded_proto("javascript"));
+        assert!(!valid_forwarded_proto("https://evil.example"));
+        assert!(!valid_forwarded_proto("https, http"));
     }
 
     #[test]

@@ -2902,8 +2902,9 @@ pub async fn v1_alias_dispatch(
     .parse()
     .unwrap_or_else(|_| axum::http::Uri::from_static("/"));
 
-    if path == "/systemone" {
-        // Mirror guard step 3 for the canonical /v1/systemone:
+    if path == "/systemone" && method != axum::http::Method::OPTIONS {
+        // Mirror guard step 3 for the canonical /v1/systemone
+        // (OPTIONS preflight exempt there, so exempt here too):
         // local passes; remote needs a valid API key. Locality is
         // derived from the guard-stamped `x-9r-real-ip` (unproven
         // inbound real-ip/via-proxy are stripped and re-stamped
@@ -2982,6 +2983,17 @@ pub async fn v1_alias_dispatch(
             "/v1/audio/voices" => crate::v1_extra_routes::audio_voices_options().await,
             "/v1/api/chat" => crate::v1_extra_routes::api_chat_options().await,
             "/v1/responses/compact" => crate::v1_extra_routes::responses_compact_options().await,
+            // Canonical routes whose OPTIONS answer is the bare
+            // CORS shape (see `crate::v1_cors_options`).
+            "/v1/embeddings"
+            | "/v1/audio/speech"
+            | "/v1/audio/transcriptions"
+            | "/v1/images/generations"
+            | "/v1/systemone"
+            | "/v1/videos/generations"
+            | "/v1/videos/edits"
+            | "/v1/videos/extensions" => crate::v1_cors_options("POST, OPTIONS").await,
+            t if t.starts_with("/v1/videos/") => crate::v1_cors_options("GET, OPTIONS").await,
             _ => err(StatusCode::METHOD_NOT_ALLOWED, "method not allowed"),
         };
     }
