@@ -63,6 +63,19 @@ RC sweep at `f2697fb` (2026-12-13): workspace tests
 14 crates; docs-route script flags 9 wildcard mentions in
 `docs/public-routes-audit.md`), release binary 54,889,872 B,
 startup 37–212 ms to health, idle RSS ~40 MB.
+Rounds 27–30 landed after that (chrono removed entirely,
+dependency audit 0 vulnerabilities / 0 warnings, stripped
+release binary, `/api/version` stale-while-revalidate,
+keyboard/aria-live/mobile accessibility E2E, i18n core
+214 → 560 keys complete in all 34 locale files, binary-clone
+dedup). Latest recorded verify (round 31,
+2026-12-13): workspace tests 2031 passed / 0 failed /
+7 ignored, web tests 73/73, Astro build 249 pages, E2E
+151/151 checks strict, live-mock E2E 21/21, catalog 171/173
+(allowlist 2), dispatch 129/129, i18n core 560/560,
+stripped release binary 42,225,560 B (~40.3 MiB, linux
+x86_64 at `ba3f79d`). The dated records above are history,
+not current counts.
 
 Live evidence (2026-12-13, round 13): one real OpenAI-compatible
 provider (`https://api-providers.ultrabuilders.xyz/v1`, model

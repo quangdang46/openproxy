@@ -52,7 +52,18 @@ web tests re-run 55/55, catalog 171/173, structural counts
 unchanged (238/352, 129/129, 20 sites), E2E harness still
 111 checks (112 with cargo build) and `live.mjs` 21 (not
 re-run in the RC sweep), release binary 54,889,872 B,
-startup 37–212 ms to health, idle RSS ~40 MB. The evidence
+startup 37–212 ms to health, idle RSS ~40 MB. Rounds 27–30
+landed after that (chrono removed entirely, dependency audit
+0 vulnerabilities / 0 warnings, stripped release binary,
+keyboard/aria-live/mobile accessibility E2E, i18n core
+214 → 560). Latest recorded verify (round 31,
+2026-12-13): workspace tests 2031 passed / 0 failed /
+7 ignored, web tests 73/73, Astro build 249 pages, E2E
+151/151 checks strict, live-mock E2E 21/21, catalog 171/173,
+dispatch 129/129, i18n core 560/560 in all 34 locale files,
+stripped release binary 42,225,560 B (~40.3 MiB at
+`ba3f79d`). Still not tagged (v0.3.0 is an owner decision);
+live breadth remains one provider (below). The evidence
 inventory below stays the round-14 record unless a line says
 otherwise.
 

@@ -163,4 +163,6 @@ repo's GitHub releases) report. Release notes draft:
 - `scripts/` — repo checks (docs/route accuracy)
 - `Dockerfile`, `docker-compose.yml`, `.env.example` — packaging
 
-Contributors and agents: see [AGENTS.md](AGENTS.md).
+Contributors: see [CONTRIBUTING.md](CONTRIBUTING.md) (agents:
+[AGENTS.md](AGENTS.md)). Security reports:
+[SECURITY.md](SECURITY.md).

@@ -772,3 +772,211 @@ SOURCE_DATE_EPOCH=<epoch> node scripts/generate-sbom.mjs  # reproducible
   generator plus independent JSON/count checks, not validation
   against an external CycloneDX schema validator (none
   available offline here).
+
+## Round 31 — yanked-crate check (retry) + supply-chain pin audit — 2026-12-13 (at `a5b7472`)
+
+Scope: `Cargo.lock` (340 packages: 326 external + 14 workspace),
+all 15 `Cargo.toml` manifests, and `web/pnpm-lock.yaml` /
+`web/package.json` at audit level only (no web files modified).
+This closes the round-30 caveat "yanked status is unverified".
+**No lockfile or manifest changes were made** — nothing found
+required one (details below).
+
+### Yanked crates: none — 326/326 checked, three methods
+
+1. **Sparse index (primary, live)**: for each of the 301 unique
+   external crate names, fetched
+   `https://index.crates.io/<prefix>/<name>` (8-way concurrent,
+   301/301 HTTP 200 in ~41s) and matched every locked
+   name+version against the index records: **326/326 present,
+   0 yanked, 0 missing, and 326/326 index `cksum` values equal
+   the `Cargo.lock` checksums**.
+2. **`cargo audit --no-fetch --deny yanked --json`** (cargo-audit
+   0.23.0, cached advisory DB): exit 0, `warnings: {}` — no
+   yanked, unmaintained, unsound, or notice warnings.
+3. **Controls proving the checks detect yanking** (not dead
+   endpoints): the index shows `serde 1.0.229` as
+   `yanked: true`; `GET https://crates.io/api/v1/crates/serde/1.0.229`
+   confirms `yanked: true` (checksum
+   `4148590a…023e0ba`); a synthetic lockfile pinning exactly
+   that version makes `cargo audit --no-fetch --deny yanked`
+   exit 1 with a denied `yanked` warning for `serde 1.0.229`.
+   The locked `serde 1.0.230` is `yanked: false` in both index
+   and lockfile checksum (`8437a8b4…984f7a9`).
+
+Caveat on method 2's fetch variant: `cargo audit --deny yanked`
+**with** advisory-DB fetch also exited 0 with 0 vulnerabilities,
+but emitted 325 `couldn't check if the package is yanked:
+registry: request could not be completed in the allotted
+timeframe` errors — i.e. in fetch mode its yanked check largely
+timed out in this sandbox and the exit code alone does **not**
+prove yanked-clean. The sparse-index sweep (method 1) is the
+proof; do not rely on fetch-mode `cargo audit` exit status for
+yanked status here. The `--no-fetch` run is fast (~1.4s) and
+error-free, consistent with serving yanked data from the local
+registry cache.
+
+`cargo update --dry-run` also succeeded (crates.io index
+reachable from cargo itself): 23 packages have compatible
+updates available (e.g. `tokio 1.54.1→1.54.2`,
+`hyper-util 0.1.21→0.1.22`, `cc 1.12.0→1.14.0`,
+`indexmap 2.14.2→2.15.0`; plus two 0.x minor jumps allowed by
+their parents, `rsqlite-vfs 0.1.1→0.2.0` and
+`sqlite-wasm-rs 0.5.5→0.6.3`), 14 more behind latest. **Not
+applied**: no yanked version or advisory forces any of them,
+and a blanket 23-package update is churn with two minor-jump
+risks, not a minimal safe fix. Revisit as a deliberate
+dependency-refresh change with full verify.
+
+### Advisories: Rust 0 vulnerabilities, 0 warnings
+
+`cargo audit` (both fetch and `--no-fetch`): dependency-count
+340, **0 vulnerabilities, 0 warnings** (unmaintained/unsound/
+notice all empty). Advisory DB: 1641 advisories, last commit
+`9af89d8dc`, 2026-12-11 — two days old at audit time; the fetch
+run did not advance it past that commit, so advisories
+published after 2026-12-11 are not covered by this result.
+
+### Rust pin audit
+
+- `Cargo.lock` is present, tracked in git, not gitignored
+  (only `Cargo.lock.bak` and stray `crates/*/Cargo.lock` are
+  ignored; no stray per-crate lock exists), lockfile
+  `version = 4`. `cargo metadata --locked --offline` resolves
+  cleanly: 340 packages, 14 workspace members, 340 resolve
+  nodes — lockfile and manifests are consistent.
+- All 326 external packages come from the single source
+  `registry+https://github.com/rust-lang/crates.io-index` and
+  carry a 64-hex SHA-256 `checksum` (0 missing); every checksum
+  matches the live sparse index (above). No git dependencies,
+  no `[patch]`/`[replace]` sections, no `.cargo/config.toml`
+  source replacement or vendoring (repo or `~/.cargo`).
+- The only `path` dependencies are the 41 internal workspace
+  edges (`../<crate>` and one self-reference for
+  `openproxy-auth` test fixtures). Release builds pin to the
+  lockfile: `cargo build --release --locked` in `Dockerfile`
+  and `docs/build-and-release.md`.
+- Manifest version specs (127 across 15 manifests): 61 `x`,
+  62 `x.y`, 3 `x.y.z` (all implicit-caret), 1 prerelease
+  (`ed448-goldilocks = "0.14.0-pre.15"` in `crates/auth`).
+  **Zero wildcards, zero ranges, zero `~`/`=` pins** — ranges
+  are as tight as caret allows, and the lockfile is the pin.
+- Prerelease versions in the lock: `ed448-goldilocks
+  0.14.0-pre.15` (direct, above) and `wreq-rt 0.2.2-rc.4`
+  (transitive via `wreq`). `wasi 0.11.1+wasi-snapshot-preview1`
+  / `wasip2 1.0.4+wasi-0.2.12` are build-metadata suffixes, not
+  prereleases. Both prereleases are checksum-pinned like
+  everything else; noted because prerelease lines get no
+  semver-compatibility promise upstream.
+- Build-time code surface: 47 locked crates ship a `build.rs`
+  and 7 declare native `links` (`btls-sys`/boringssl,
+  `clang-sys`, `libsqlite3-sys`, `ring`, `sqlite-wasm-rs`,
+  `wasm-bindgen-shared`, `zstd-sys`) — all checksum-pinned via
+  the lockfile; no additional pinning mechanism exists or is
+  needed beyond `--locked`.
+- Duplicate major versions: 23 crate names resolve to 2–3
+  versions each, all semver-major splits (0.x counted by
+  minor), none same-major duplicates:
+  `alloc-no-stdlib 2.0.4/3.0.0`, `alloc-stdlib 0.2.4/0.3.0`,
+  `base64 0.22.1/0.23.1`, `block-buffer 0.10.4/0.12.2`,
+  `brotli 8.0.4/9.1.5`, `brotli-decompressor 5.0.3/6.4.2`,
+  `cipher 0.4.4/0.5.2`, `const-oid 0.9.6/0.10.3`,
+  `cpufeatures 0.2.17/0.3.1`, `crypto-common 0.1.7/0.2.2`,
+  `digest 0.10.7/0.11.3`, `getrandom 0.2.17/0.3.4/0.4.4`,
+  `hashbrown 0.16.1/0.17.2`, `hmac 0.12.1/0.13.0`,
+  `inout 0.1.4/0.2.6`, `r-efi 5.3.0/7.2.0`, `rand 0.9.5/0.10.4`,
+  `rand_core 0.6.4/0.9.5/0.10.1`, `sha1 0.10.7/0.11.0`,
+  `sha2 0.10.9/0.11.3`, `shlex 1.3.0/2.0.1`,
+  `syn 2.0.119/3.0.10`, `windows-sys 0.52.0/0.61.2`.
+  Causes are upstream ecosystem splits, not manifest sloppiness:
+  the RustCrypto `digest 0.10` vs `0.11` generations (pulls
+  block-buffer/cipher/const-oid/cpufeatures/crypto-common/
+  hmac/inout/sha1/sha2), `brotli 8` (via `wreq-util 0.2.1`) vs
+  `brotli 9` (via `compression-codecs`), proc-macro `syn 2`
+  stragglers vs `syn 3`, and `windows-sys 0.52` (via `ring`)
+  vs `0.61`. Six duplicates involve a direct dependency on the
+  older line while a transitive parent takes the newer:
+  `base64` (direct `0.22`, `bcrypt`/`hyper-util` take 0.23),
+  `getrandom` (`crates/cli` declares `0.3`; auth/core/
+  providers/server declare `0.4`; 0.2 via `ring`/`rand_core
+  0.6`), `hmac` (direct `0.12`, `rsa`/`rfc6979` take 0.13),
+  `rand` (direct `0.9`, `quinn-proto` takes 0.10),
+  `sha1` (`crates/gateway` `0.10` vs `crates/auth`/`rsa`
+  `0.11`), `sha2` (direct `0.10`, `p521`/`rsa` take 0.11).
+  Dedup opportunities, **not taken here** (each needs code
+  changes or a deliberate migration, and none is a security
+  issue): align `crates/cli` getrandom `0.3→0.4` (its
+  `getrandom::fill` call site looks compatible, but 0.3.4
+  would remain via `rand_core 0.9`, so the duplicate count
+  would not drop); move gateway `sha1 0.10→0.11` with the
+  digest-0.11 generation; `base64 0.22→0.23` / `hmac
+  0.12→0.13` / `rand 0.9→0.10` direct bumps.
+
+### Web pin audit (read-only; no web files touched)
+
+- Single lockfile: `web/pnpm-lock.yaml`, `lockfileVersion:
+  '9.0'`, tracked in git; no `package-lock.json`/`yarn.lock`/
+  bun lock anywhere in the repo. `web/package.json` pins the
+  package manager itself (`packageManager: pnpm@10.33.2`,
+  `engines.node >=22.23.4`), and `Dockerfile` +
+  `docs/build-and-release.md` install with
+  `pnpm install --frozen-lockfile`.
+- 659 package versions / 625 names / 661 snapshots (peer
+  variants). **Every one of the 659 `packages:` entries has a
+  `resolution.integrity` that is a well-formed `sha512-…`
+  decoding to 64 bytes (0 missing, 0 malformed), and integrity
+  is the only resolution key** — no `tarball:` URLs, no
+  git/file/link/workspace specifiers, no `http://` anywhere in
+  the lockfile (the 4 `file:` substring hits are
+  `proper-lockfile`/`vfile`/`excludeLinksFromLockfile`).
+  Snapshot keys and package keys correspond exactly (0 orphans
+  either way, peer suffixes aside).
+- Importers match `package.json` exactly: all 38 direct
+  dependencies (29 dependencies + 1 optional + 8 dev) with
+  identical specifiers; 36 caret ranges, 2 exact pins
+  (`react 19.2.7`, `react-dom 19.2.7`), 0 wildcards/`latest`/
+  non-registry specifiers. The 18 `pnpm.overrides` in
+  `package.json` are identical to the lockfile `overrides:`
+  section.
+- `web/.npmrc` restricts install-script execution:
+  `onlyBuiltDependencies=better-sqlite3,esbuild,sharp`.
+- Duplicates: 30 names at 2–3 versions (e.g. `undici
+  7.30.5/8.14.1`, `marked 14.0.0/18.0.3`, `zustand
+  4.5.7/5.0.13`, `react-is 16.13.1/19.2.7`, `commander
+  2.20.3/4.1.1/11.1.0`, `postcss 8.5.26/8.5.35`) — normal
+  transitive-major spread for a build toolchain, all
+  integrity-pinned. One entry carries a `deprecated:` notice:
+  `prebuild-install 7.1.3` ("No longer maintained"), pulled
+  only by the optional `better-sqlite3 12.10.0`. Three
+  prerelease versions are locked: `@emnapi/core
+  2.0.0-beta.3`, `@emnapi/runtime 2.0.0-beta.3`,
+  `get-tsconfig 5.0.0-beta.7` (all transitive).
+
+### Fixes applied
+
+None. No yanked crate, no advisory, and no pinning defect was
+found in either lockfile, so no `Cargo.lock`/`Cargo.toml` (or
+web) change is justified this round; the 23 available
+compatible Rust updates and the duplicate-major dedups above
+are recorded as deliberate-refresh candidates, not applied
+blind. Files changed: this section only.
+
+### Verification
+
+- Sparse-index sweep: 301/301 index files fetched, 326/326
+  locked versions present, 0 yanked, 326/326 checksums match.
+- `cargo audit --no-fetch --deny yanked --json`: exit 0,
+  0 vulnerabilities, `warnings: {}`; synthetic yanked control
+  (`serde 1.0.229`) exit 1 denied, crates.io API control
+  confirms `yanked: true`.
+- `cargo audit --deny yanked --json` (fetch): exit 0,
+  0 vulnerabilities, DB `9af89d8dc` 2026-12-11, with the 325
+  yanked-check timeouts noted above.
+- `cargo update --dry-run`: exit 0, 23 compatible updates
+  listed, lockfile untouched (dry run).
+- `cargo metadata --locked --offline`: exit 0, 340 packages /
+  14 workspace members / 340 resolve nodes.
+- Manifest/lockfile/web audits by scripted parse (tomllib +
+  YAML): counts and lists above; `git diff` scoped to
+  `Cargo.lock`, `Cargo.toml`, and `crates/` is empty — this
+  worker changed only this doc.
