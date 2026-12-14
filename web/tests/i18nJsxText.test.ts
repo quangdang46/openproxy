@@ -77,10 +77,10 @@ test("real tree: no new hardcoded JSX text, baseline ratchet unchanged", () => {
   // promoted to core, missing/baseline may only shrink. The exact
   // ceiling assertion pins the ratchet so a baseline edit cannot
   // silently reopen it.
-  assert.equal(JSX_TEXT_BASELINE_MAX, 333); // round 45 batch 1 promoted 91
+  assert.equal(JSX_TEXT_BASELINE_MAX, 240); // round 45 batches promoted 91+93
   assert.ok(stats.literals >= 1113, `eligible literals: ${stats.literals}`);
   assert.ok(stats.inCore >= 689, `in core: ${stats.inCore}`);
-  assert.ok(stats.missing <= 333, `missing: ${stats.missing}`);
+  assert.ok(stats.missing <= 240, `missing: ${stats.missing}`);
   assert.equal(stats.baseline, stats.missing);
   assert.ok(stats.baseline <= JSX_TEXT_BASELINE_MAX);
 });

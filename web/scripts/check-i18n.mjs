@@ -290,11 +290,14 @@ const WEB_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."
  * were promoted and translated into all 34 locales, and to 1754 in
  * round 45 when the 91 JSX-text baseline literals from
  * ProfilePageClient/CombosPageClient/DbBackupsPageClient were promoted
- * and translated into all 34 locales.
+ * and translated into all 34 locales, and to 1847 in round 45 when
+ * the 93 JSX-text baseline literals from XiaomiMimoAuthModal/
+ * PayloadRules/ProxyPools/AddApiKeyModal/ProviderDetail/Providers
+ * were promoted and translated into all 34 locales.
  * Raise it in the same
  * change that promotes more keys; never lower it to make a deletion pass.
  */
-export const CORE_KEY_FLOOR = 1754;
+export const CORE_KEY_FLOOR = 1847;
 
 /**
  * Ratchet baseline: extended keys each extended locale is still missing

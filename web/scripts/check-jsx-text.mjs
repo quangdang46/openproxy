@@ -124,7 +124,7 @@ const WEB_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."
  * entries are promoted to core and pruned; never raise it to make
  * new hardcoded text pass — translate the string instead.
  */
-export const JSX_TEXT_BASELINE_MAX = 333;
+export const JSX_TEXT_BASELINE_MAX = 240;
 
 /**
  * Ratchet ceiling for the ternary/logical baseline: the round-45
