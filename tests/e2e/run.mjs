@@ -397,6 +397,7 @@ function defineChecks(ctx) {
     eq(n.status, 201, `node status ${n.text.slice(0, 200)}`);
     const c = await req("POST", "/api/providers", { body: { provider: n.json.node.id, name: "E2E Embed Key", apiKey: "mock-embed-key" } });
     eq(c.status, 201, `conn status ${c.text.slice(0, 200)}`);
+    ctx.embedNodeId = n.json.node.id;
     ctx.embedModel = `${n.json.node.id}/mock-embed`;
   });
   check("seed: searxng search connection (baseUrl -> mock)", async () => {
@@ -931,6 +932,30 @@ function defineChecks(ctx) {
     assert(load.status !== 404 && load.status < 500, `load ${load.status} ${load.text.slice(0, 160)}`);
     return `step3=${s3.status} ${s3.text.slice(0, 140)}; load=${load.status}`;
   });
+  check("translator API: step validation + step3 target build (url/body, unknown provider)", async () => {
+    const badStep = await req("POST", "/api/translator/translate", { body: { step: 99, body: {} } });
+    eq(badStep.status, 400, `step99 ${badStep.text.slice(0, 160)}`);
+    assert(badStep.text.includes("Invalid step"), `step99 error ${badStep.text.slice(0, 160)}`);
+    const noModel = await req("POST", "/api/translator/translate",
+      { body: { step: 1, body: { messages: [{ role: "user", content: "hi" }] } } });
+    eq(noModel.status, 400, `no-model step1 ${noModel.text.slice(0, 160)}`);
+    // UI contract (TranslatorPageClient handleToTarget): step3 body is
+    // the OpenAI intermediate plus provider/model from step1 meta.
+    const s3 = await req("POST", "/api/translator/translate", { body: { step: 3, body: {
+      model: "mock-model", provider: ctx.nodeId,
+      messages: [{ role: "user", content: "hi" }] } } });
+    eq(s3.status, 200, `step3 target ${s3.text.slice(0, 200)}`);
+    eq(s3.json?.result?.url, `${mockBase}/v1/chat/completions`, "step3 target url");
+    eq(s3.json?.result?.body?.model, "mock-model", "step3 target body model");
+    assert(String(s3.json?.result?.headers?.Authorization || "").startsWith("Bearer "),
+      "step3 target headers carry bearer auth (value not printed)");
+    const unknown = await req("POST", "/api/translator/translate", { body: { step: 3, body: {
+      model: "mock-model", provider: "nope-e2e-provider",
+      messages: [{ role: "user", content: "hi" }] } } });
+    eq(unknown.status, 400, `step3 unknown provider ${unknown.text.slice(0, 160)}`);
+    assert(unknown.text.includes("No active connection"), `unknown provider error ${unknown.text.slice(0, 160)}`);
+    return "step99/no-model 400; step3 builds mock target url+body; unknown provider 400";
+  });
   check("cli-tools: every *-settings GET + profiles + cowork registry (read-only sweep)", async () => {
     const tools = ["claude", "cline", "codewhale", "codex", "copilot", "cowork", "crush",
       "deepseek-tui", "devin", "droid", "forge", "grok-build", "hermes", "jcode", "kilo",
@@ -1039,6 +1064,25 @@ function defineChecks(ctx) {
     assert(r.status >= 400 && r.status < 500, `status ${r.status} ${r.text.slice(0, 200)}`);
     return `status ${r.status}`;
   });
+  check("oauth API: exchange bad state + device-code validation (no credentials)", async () => {
+    const exchange = await req("POST", "/api/oauth/claude/exchange", { body: {
+      code: "bad-code-e2e", state: "bad-state-e2e",
+      redirectUri: `${BASE}/callback`, codeVerifier: "e2e-verifier" } });
+    eq(exchange.status, 400, `exchange bad state ${exchange.text.slice(0, 200)}`);
+    assert(exchange.text.includes("state"), `exchange error mentions state: ${exchange.text.slice(0, 200)}`);
+    // Claude is a browser PKCE flow, not device-code: asking for a
+    // device code is a validation error, never a 404/500.
+    const device = await req("GET", "/api/oauth/claude/device-code");
+    assert(device.status >= 400 && device.status < 500,
+      `claude device-code expected 4xx, got ${device.status} ${device.text.slice(0, 160)}`);
+    return `exchange=${exchange.status} device-code(claude)=${device.status}`;
+  });
+  check("oauth API: poll unknown provider is 4xx, not 500", async () => {
+      const poll = await req("POST", "/api/oauth/nope-e2e-provider/poll", { body: { deviceCode: "x" } });
+      assert(poll.status >= 400 && poll.status < 500,
+        `unknown provider poll expected 4xx, got ${poll.status} ${poll.text.slice(0, 160)}`);
+      return `poll(unknown)=${poll.status}`;
+    });
   check("web-login capture: unsupported provider rejected, status route registered", async () => {
     const bad = await req("POST", "/api/providers/web-login", { body: { provider: "nope-e2e" } });
     eq(bad.status, 400, `unsupported provider ${bad.text.slice(0, 200)}`);
@@ -1257,6 +1301,12 @@ async function browserChecks(ctx) {
     console.log(`FAIL ${name} — ${String(e.message).split("\n")[0].slice(0, 250)}`);
   }
   await keyboardChecks(browser, ctx);
+  // Close the main navigation page before the deep journeys: its
+  // long-lived streams (usage/console) plus the translator editor's
+  // detect-meta flood can otherwise starve the deep context's
+  // fetches on Chromium's per-host connection limit.
+  await page.close().catch(() => {});
+  await deepPageChecks(browser, ctx);
   await mobileChecks(browser, ctx);
   await browser.close();
 }
@@ -1588,6 +1638,700 @@ async function keyboardChecks(browser, ctx) {
     assert(draft.includes("hello keyboard") && draft.includes("second line"),
       `textarea draft after typing + Shift+Enter: ${JSON.stringify(draft)}`);
     return `${stops.length} stops full cycle; model + history menus Enter/Escape; message typing + Shift+Enter newline`;
+  });
+
+  await context.close();
+}
+
+// ------------------------------------------------- deep page journeys
+// Translator / media-provider / OAuth page interactions in a fresh
+// context (external requests aborted like the other browser checks;
+// OAuth popups to real IdPs are closed immediately and never used).
+// Generation flows run against the in-process mock upstream where a
+// seeded connection can reach it (custom embedding, translator send,
+// GitHub device-code); built-in media providers have hardcoded
+// upstream URLs and no seeded connection, so their Example cards are
+// driven to the real server's no-connection error first and then to a
+// browser-route mock of the /v1 response to verify success rendering
+// (generated image/audio/transcription) without real credentials.
+// Round 31: three checks here/API started as known-fail guards for
+// product bugs this coverage found (translator prefix model, media
+// default model, oauth poll 500); all three were fixed the same
+// round and are now regular enforced checks.
+async function deepPageChecks(browser, ctx) {
+  const context = await browser.newContext({ reducedMotion: "reduce" });
+  const page = await context.newPage();
+  const pageErrors = [];
+  await context.route("**/*", (route) => {
+    const u = new URL(route.request().url());
+    if (["127.0.0.1", "localhost", "::1"].includes(u.hostname) || u.protocol === "data:" || u.protocol === "blob:") return route.continue();
+    return route.abort();
+  });
+  page.on("pageerror", (e) => pageErrors.push(e.message));
+  // Translator step-1 editor fires a detect-meta translate request
+  // per inserted character (~140 for a typical request JSON); they
+  // queue on the browser's per-host connection limit and can starve
+  // later fetches (Target/Send) in the full harness. Track them so
+  // translator checks can wait for the flood to drain.
+  let translatorResponses = 0;
+  const translatorLog = [];
+  page.on("response", (r) => {
+    if (r.url().includes("/api/translator/translate")) translatorResponses++;
+    if (r.url().includes("/api/translator/"))
+      translatorLog.push(`${r.status()} ${new URL(r.url()).pathname}`);
+  });
+  page.on("requestfailed", (r) => {
+    if (r.url().includes("/api/translator/"))
+      translatorLog.push(`FAILED ${new URL(r.url()).pathname} ${r.failure()?.errorText || ""}`);
+  });
+  async function waitTranslatorIdle(timeout = 45000) {
+    const deadline = Date.now() + timeout;
+    let last = translatorResponses, stableSince = Date.now();
+    for (;;) {
+      await sleep(250);
+      if (translatorResponses !== last) { last = translatorResponses; stableSince = Date.now(); }
+      else if (Date.now() - stableSince >= 1000) return last;
+      if (Date.now() > deadline)
+        throw new Error(`translator translate flood never drained (${last} responses)`);
+    }
+  }
+  // OAuth start opens the real IdP in a popup; the context route
+  // aborts it, and we close it so popups never accumulate or leak
+  // pageerrors into the checks. The modal itself is what we drive.
+  context.on("page", (p) => { if (p !== page) p.close().catch(() => {}); });
+
+  const norm = (s) => s.replace(/\u00a0/g, " ").replace(/\s+/g, " ");
+  const bodyText = async () => norm(await page.locator("body").innerText());
+  async function waitBody(substr, timeout = 12000) {
+    try {
+      await page.waitForFunction((s) => document.body.innerText.replace(/\s+/g, " ").includes(s),
+        substr, { timeout });
+    } catch {
+      throw new Error(`body never contained ${JSON.stringify(substr)} within ${timeout}ms`);
+    }
+  }
+  async function waitBodyRe(re, timeout = 12000) {
+    const deadline = Date.now() + timeout;
+    for (;;) {
+      const text = await bodyText();
+      if (re.test(text)) return text;
+      if (Date.now() > deadline)
+        throw new Error(`body never matched ${re}; tail: ${text.slice(-400)}`);
+      await sleep(250);
+    }
+  }
+  async function alertTexts() {
+    const all = await page.locator('[role="alert"]').allInnerTexts().catch(() => []);
+    return all.map((t) => norm(t).trim()).filter(Boolean);
+  }
+  async function waitAlert(substr, timeout = 12000) {
+    await page.waitForFunction((s) =>
+      [...document.querySelectorAll('[role="alert"]')].some((e) => e.innerText.includes(s)),
+      substr, { timeout });
+    return (await alertTexts()).find((t) => t.includes(substr)) || "";
+  }
+  async function gotoDeep(p) {
+    await page.goto(BASE + p, { waitUntil: "domcontentloaded", timeout: 30000 });
+    await sleep(500); // React hydration of the page island
+  }
+  const runButton = () => page.locator('button:has-text("Run")').last();
+  // Focus Monaco's hidden textarea directly: clicking the editor
+  // surface can land on an overlay (toasts/banners) in the full
+  // harness, and insertText inserts verbatim (no auto-close mangling
+  // of JSON brackets/quotes that keyboard.type would cause).
+  async function setEditorText(text) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await page.locator(".monaco-editor").first().click({ position: { x: 80, y: 40 } });
+      await page.keyboard.press("Control+A");
+      await page.keyboard.insertText(text);
+      await sleep(600);
+      // Monaco renders the inserted text; if the click landed before
+      // the editor was ready the text is lost, so verify + retry once.
+      const probe = text.slice(0, 24);
+      if ((await bodyText()).includes(probe)) return;
+    }
+    throw new Error(`editor text never landed: ${text.slice(0, 60)}`);
+  }
+  // Example-card text input by its Row label (inputs have no aria-label).
+  const rowInput = (label) => page.locator(`div:has(> span:text-is("${label}")) input`).first();
+  async function modelOptions() {
+    const sel = page.locator('select[aria-label="Model"]').first();
+    await sel.waitFor({ timeout: 10000 });
+    await page.waitForFunction(() =>
+      document.querySelector('select[aria-label="Model"]')?.options.length > 0,
+      null, { timeout: 10000 });
+    return sel.locator("option").evaluateAll((os) => os.map((o) => o.value));
+  }
+  async function dCheck(name, fn, knownFail = null) {
+    const errorsBefore = pageErrors.length;
+    try {
+      const detail = (await fn()) || "";
+      assert(pageErrors.length === errorsBefore,
+        `pageerrors during journey: ${pageErrors.slice(errorsBefore).join("; ")}`);
+      results.push({ name, status: "pass",
+        detail: knownFail ? `${detail} [known-fail now passes — remove the guard]`.trim() : detail });
+      console.log(`PASS ${name}${detail ? ` — ${detail.split("\n")[0].slice(0, 250)}` : ""}`);
+    } catch (e) {
+      if (knownFail && process.env[knownFail.strictEnv] !== "strict") {
+        const alerts = await alertTexts().catch(() => []);
+        results.push({ name, status: "skip",
+          detail: `known-fail: ${knownFail.reason} (${knownFail.strictEnv}=strict enforces) — ${e.message}` +
+            (alerts.length ? ` | alerts: ${alerts.join("; ").slice(0, 200)}` : "") });
+        console.log(`SKIP ${name} — known-fail: ${String(e.message).split("\n")[0].slice(0, 220)}`);
+        const skipBody = await bodyText().catch(() => "");
+        const skipAt = skipBody.indexOf("Translator Debug");
+        if (skipAt >= 0) console.log(`  body: ${skipBody.slice(skipAt, skipAt + 420)}`);
+      } else {
+        const alerts = await alertTexts().catch(() => []);
+        // Redacted body excerpt for diagnosis: curl snippets and the
+        // translator target step embed keys, never print them.
+        const redact = (s) => s
+          .split(ctx.apiKey || "\0").join("<key>")
+          .replace(/Bearer [A-Za-z0-9._-]+/g, "Bearer <key>")
+          .replace(/sk-[A-Za-z0-9-]+/g, "sk-<key>")
+          .replace(/mock-(upstream|anthropic|responses|embed)-key/g, "mock-<key>");
+        const body = redact(await bodyText().catch(() => ""));
+        const at = body.indexOf("Translator Debug");
+        const excerpt = at >= 0 ? body.slice(at, at + 1200) : body.slice(-700);
+        results.push({ name, status: "fail",
+          detail: `${e.message}\nurl: ${page.url()}${alerts.length ? `\nalerts: ${alerts.join("; ").slice(0, 300)}` : ""}\nbody: ${excerpt}` });
+        console.log(`FAIL ${name} — ${String(e.message).split("\n")[0].slice(0, 250)}`);
+        console.log(`  alerts: ${alerts.join("; ").slice(0, 200) || "(none)"} | translatorLog: ${translatorLog.slice(-8).join(", ")} | body: ${excerpt}`);
+      }
+    }
+  }
+
+  await dCheck("deep login: fresh context logs in for translator/media/oauth journeys", async () => {
+    await gotoDeep("/login");
+    await page.locator('input[type="password"]').first().fill(ctx.password || "123456");
+    await page.locator('button[type="submit"]').first().click();
+    await page.waitForURL(/dashboard/, { timeout: 15000 });
+    return `logged in -> ${page.url()}`;
+  });
+
+  // ---- translator ----
+  await dCheck("translator UI: input JSON -> meta badges -> Format -> OpenAI -> Target -> Send to mock", async () => {
+    const hitsBefore = mockHits.filter((h) => h.includes("/chat/completions")).length;
+    await gotoDeep("/dashboard/translator");
+    await page.locator(".monaco-editor").first().waitFor({ timeout: 15000 });
+    eq(await page.locator(".monaco-editor").count(), 1, "only step 1 expanded initially");
+    await setEditorText(JSON.stringify(
+      { model: ctx.model, messages: [{ role: "user", content: "hi translator" }] }));
+    await waitTranslatorIdle();
+    await waitBody("provider:", 30000);
+    let text = await bodyText();
+    assert(text.includes("src: openai") && text.includes("dst: openai"),
+      `meta format badges missing: ${text.slice(text.indexOf("Translator Debug"), text.indexOf("Translator Debug") + 300)}`);
+    assert(text.includes(ctx.nodeId) && text.includes("model: mock-model"),
+      "meta provider/model badges missing");
+    const charsBefore = Number((text.match(/\((\d+) chars\)/) || [])[1]);
+    await page.locator('button:has-text("Format")').first().click();
+    await sleep(400);
+    text = await bodyText();
+    const charsAfter = Number((text.match(/\((\d+) chars\)/) || [])[1]);
+    assert(charsAfter > charsBefore, `Format should pretty-print (${charsBefore} -> ${charsAfter} chars)`);
+    await page.locator('button:has-text("OpenAI")').first().click();
+    text = await waitBodyRe(/3 OpenAI Intermediate 3_req_openai\.json \(\d+ chars\)/);
+    eq(await page.locator(".monaco-editor").count(), 1, "only step 3 expanded after OpenAI");
+    assert(/3 OpenAI Intermediate 3_req_openai\.json \(\d+ chars\)/.test(text),
+      `step 3 not populated/expanded: ${text.slice(text.indexOf("2 Source"), text.indexOf("2 Source") + 300)}`);
+    await page.locator('button:has-text("Target")').first().click();
+    await waitBody("/v1/chat/completions");
+    text = await bodyText();
+    assert(/4 Target Request 4_req_target\.json \(\d+ chars\)/.test(text),
+      "step 4 not populated/expanded after Target");
+    assert(text.includes('"model": "mock-model"'), "step 4 body model not rewritten to upstream model");
+    await waitTranslatorIdle();
+    await page.locator('button:has-text("Send")').first().click();
+    // Mock streams "Hello " + "from mock" as separate SSE chunks, so
+    // the raw step-5 text never contains the joined phrase.
+    await page.waitForFunction(() =>
+      document.body.innerText.replace(/\s+/g, " ").includes("from mock") ||
+      [...document.querySelectorAll('[role="alert"]')].some((e) => e.innerText.trim()),
+      null, { timeout: 20000 }).catch(() => {
+        throw new Error("Send produced neither mock response nor error alert");
+      });
+    const sendAlerts = await alertTexts();
+    assert(sendAlerts.length === 0, `Send errored: ${sendAlerts.join("; ")}`);
+    text = await bodyText();
+    assert(/5 Provider Response 5_res_provider\.txt \(\d+ chars\)/.test(text),
+      "step 5 not populated/expanded after Send");
+    assert(text.includes("[DONE]"), "step 5 raw SSE missing [DONE]");
+    const hitsAfter = mockHits.filter((h) => h.includes("/chat/completions")).length;
+    assert(hitsAfter > hitsBefore, "Send did not reach the mock upstream");
+    return `meta+format+steps 3/4/5 populated; mock chat hits ${hitsBefore}->${hitsAfter}`;
+  });
+
+  await dCheck("translator UI: empty + invalid JSON show inline error, step 3 stays empty", async () => {
+    await gotoDeep("/dashboard/translator");
+    await page.locator(".monaco-editor").first().waitFor({ timeout: 15000 });
+    await page.locator('button:has-text("OpenAI")').first().click();
+    await waitAlert("An error occurred");
+    await setEditorText("not json {");
+    await sleep(300);
+    await page.locator('button:has-text("OpenAI")').first().click();
+    const alert = await waitAlert("not valid JSON");
+    const text = await bodyText();
+    assert(!/3 OpenAI Intermediate 3_req_openai\.json \(\d+ chars\)/.test(text),
+      "step 3 populated despite invalid JSON");
+    return `empty + invalid JSON errors inline: "${alert.slice(0, 90)}"`;
+  });
+
+  await dCheck("translator UI: Load restores saved step file + meta; missing file errors; step toggle", async () => {
+    const saved = JSON.stringify(
+      { model: ctx.model, messages: [{ role: "user", content: "loaded-from-file" }] });
+    const save = await req("POST", "/api/translator/save",
+      { body: { file: "1_req_client.json", content: saved } });
+    eq(save.status, 200, `translator save ${save.text.slice(0, 160)}`);
+    await gotoDeep("/dashboard/translator");
+    await page.locator(".monaco-editor").first().waitFor({ timeout: 15000 });
+    await page.locator('button:has-text("Load")').first().click();
+    await waitBody("loaded-from-file");
+    await waitBody("provider:");
+    // Expand step 2 alongside step 1, then collapse step 1.
+    await page.locator('button:has-text("Source Body")').first().click();
+    await sleep(600);
+    eq(await page.locator(".monaco-editor").count(), 2, "step 1+2 editors after expanding step 2");
+    await page.locator('button:has-text("Client Request")').first().click();
+    await sleep(400);
+    eq(await page.locator(".monaco-editor").count(), 1, "editors after collapsing step 1");
+    // Step 7's file was never saved: its collapsed-header Load errors.
+    const loadButtons = page.locator('button[aria-label="Load from file"]');
+    eq(await loadButtons.count(), 7, "one Load button per step");
+    await loadButtons.nth(6).click();
+    const alert = await waitAlert("File not found");
+    return `saved step1 loaded with meta; toggle 1->2->1 editors; missing step7 file: "${alert.slice(0, 60)}"`;
+  });
+
+  await dCheck("translator UI: prefix model (mock/mock-model) reaches Target step",
+    async () => {
+      await gotoDeep("/dashboard/translator");
+      await page.locator(".monaco-editor").first().waitFor({ timeout: 15000 });
+      await setEditorText(JSON.stringify(
+        { model: ctx.prefixModel, messages: [{ role: "user", content: "hi prefix" }] }));
+      await waitTranslatorIdle();
+      await waitBody("provider: mock", 30000);
+      await page.locator('button:has-text("OpenAI")').first().click();
+      await waitBodyRe(/3 OpenAI Intermediate 3_req_openai\.json \(\d+ chars\)/);
+      await page.locator('button:has-text("Target")').first().click();
+      await page.waitForFunction(() =>
+        document.body.innerText.includes("/v1/chat/completions") ||
+        [...document.querySelectorAll('[role="alert"]')].some((e) => e.innerText.trim()),
+        null, { timeout: 10000 });
+      const alerts = await alertTexts();
+      assert(alerts.length === 0, `Target errored for prefix model: ${alerts.join("; ")}`);
+      assert((await bodyText()).includes("/v1/chat/completions"),
+        "step 4 target url missing for prefix model");
+      return "prefix model built target request";
+    });
+
+  // ---- media providers ----
+  await dCheck("media UI: example cards default to first catalog model (image/embedding/stt/video/tts)",
+    async () => {
+      const failures = [];
+      const cases = [
+        ["image", "openai", '"model":"openai/'],
+        ["embedding", "openai", '"model":"openai/'],
+        ["video", "xai", '"model":"xai/'],
+        ["tts", "openai", '"model":"openai/'],
+      ];
+      for (const [kind, id, want] of cases) {
+        await gotoDeep(`/dashboard/media-providers/${kind}/${id}`);
+        await modelOptions();
+        await sleep(400);
+        const pres = (await page.locator("pre").allInnerTexts()).join(" ");
+        const model = (pres.match(/"model":"[^"]*"/) || ["<none>"])[0];
+        if (!pres.includes(want)) failures.push(`${kind}/${id} curl ${model}`);
+        if (kind === "embedding" && await runButton().isDisabled())
+          failures.push("embedding/openai Run disabled with default input+model");
+      }
+      await gotoDeep("/dashboard/media-providers/stt/openai");
+      await modelOptions();
+      await page.locator('input[type="file"]').last().setInputFiles(
+        { name: "a.mp3", mimeType: "audio/mpeg", buffer: Buffer.from("mock-audio-bytes") });
+      await sleep(400);
+      const pres = (await page.locator("pre").allInnerTexts()).join(" ");
+      if (!pres.includes("model=openai/")) failures.push("stt/openai curl model empty");
+      if (await runButton().isDisabled())
+        failures.push("stt/openai Run disabled after choosing a file");
+      assert(failures.length === 0,
+        `default model not applied: ${failures.join("; ")}`);
+      return "all example cards default to a provider/model";
+    });
+
+  await dCheck("media UI: embedding kind list -> custom node -> Run vs mock, clear disables, error alert", async () => {
+    await gotoDeep("/dashboard/media-providers/embedding");
+    await waitBody("E2E Embed");
+    await page.locator(`a[href="/dashboard/media-providers/embedding/${ctx.embedNodeId}"]`).first().click();
+    await page.waitForURL(new RegExp(`/embedding/${ctx.embedNodeId}`), { timeout: 10000 });
+    await sleep(600);
+    let text = await bodyText();
+    assert(text.includes("Custom · mocke"), "custom embedding badge/prefix missing");
+    await page.locator('input[aria-label="Model"]').first().fill("mock-embed");
+    await rowInput("Input").fill("embed this e2e text");
+    await page.locator('input[placeholder*="512"]').first().fill("3");
+    await sleep(300);
+    text = await bodyText();
+    assert(text.includes('"model":"mocke/mock-embed"') && text.includes('"dimensions":3'),
+      "curl snippet did not reflect model/input/dimensions");
+    const hitsBefore = mockHits.filter((h) => h.includes("/embeddings")).length;
+    await runButton().click();
+    // The placeholder example also contains "embedding": wait for the
+    // real response latency marker instead.
+    text = await waitBodyRe(/RESPONSE ⚡ \d+ms/);
+    assert(text.includes("0.1") && text.includes("0.3") && /RESPONSE ⚡ \d+ms/.test(text),
+      `embedding response not rendered: ${text.slice(text.indexOf("RESPONSE"), text.indexOf("RESPONSE") + 260)}`);
+    assert(mockHits.filter((h) => h.includes("/embeddings")).length > hitsBefore,
+      "embedding Run did not reach the mock upstream");
+    await page.locator('button[aria-label="Clear input"]').first().click();
+    await sleep(300);
+    assert(await runButton().isDisabled(), "Run should disable when input cleared");
+    await rowInput("Input").fill("embed again");
+    await page.route("**/v1/embeddings", (route) => route.fulfill({
+      status: 400, contentType: "application/json",
+      body: JSON.stringify({ error: { message: "mock embedding failure" } }) }));
+    try {
+      await runButton().click();
+      await waitAlert("mock embedding failure");
+    } finally { await page.unroute("**/v1/embeddings"); }
+    return "custom embedding Run rendered mock vector + latency; clear disables; 400 shows alert";
+  });
+
+  await dCheck("media UI: Add Custom Embedding modal validation + Check vs mock + create", async () => {
+    await gotoDeep("/dashboard/media-providers/embedding");
+    await page.locator('button:has-text("Add Custom Embedding")').first().click();
+    const dlg = page.locator('[role="dialog"]').first();
+    await dlg.waitFor({ timeout: 10000 });
+    assert(await dlg.locator('button:has-text("Create")').first().isDisabled(),
+      "Create should be disabled with empty name/prefix");
+    assert(await dlg.locator('button:has-text("Check")').first().isDisabled(),
+      "Check should be disabled without key/model");
+    const inputs = dlg.locator("input");
+    await inputs.nth(0).fill("E2E Embed Two");
+    await inputs.nth(1).fill("mocke2");
+    await inputs.nth(2).fill(`${ctx.mockBase}/v1`);
+    await inputs.nth(3).fill("mock-embed-key");
+    await inputs.nth(4).fill("mock-embed");
+    await sleep(300);
+    assert(await dlg.locator('button:has-text("Create")').first().isEnabled(),
+      "Create should enable once name/prefix/baseUrl set");
+    await dlg.locator('button:has-text("Check")').first().click();
+    await page.waitForFunction(() =>
+      document.querySelector('[role="dialog"]')?.innerText.includes("Valid"),
+      null, { timeout: 12000 });
+    const dlgText = norm(await dlg.innerText());
+    assert(dlgText.includes("3 dims"), `Check should report mock dimensions: ${dlgText.slice(0, 300)}`);
+    await dlg.locator('button:has-text("Create")').first().click();
+    await page.waitForFunction(() => !document.querySelector('[role="dialog"]'),
+      null, { timeout: 10000 });
+    await waitBody("E2E Embed Two");
+    return "modal validation gates, Check Valid (3 dims) vs mock, created card listed";
+  });
+
+  await dCheck("media UI: image example prompt/format states, no-connection error, mock generation renders", async () => {
+    await gotoDeep("/dashboard/media-providers/image");
+    await waitBody("Text to Image");
+    const cards = await page.locator('a[href^="/dashboard/media-providers/image/"]').count();
+    assert(cards >= 5, `image provider cards: ${cards}`);
+    await page.locator('a[href="/dashboard/media-providers/image/openai"]').first().click();
+    await page.waitForURL(/\/image\/openai/, { timeout: 10000 });
+    await sleep(600);
+    const options = await modelOptions();
+    const model = options[options.length - 1];
+    await page.locator('select[aria-label="Model"]').first().selectOption(model);
+    await rowInput("Prompt").fill("a mock lighthouse e2e");
+    await page.locator('select[aria-label="Output format"]').first().selectOption("binary");
+    await sleep(300);
+    let text = await bodyText();
+    assert(text.includes(`"model":"openai/${model}"`) && text.includes("--output image.png"),
+      "curl snippet did not reflect model/prompt/binary format");
+    await page.locator('select[aria-label="Output format"]').first().selectOption("json");
+    await page.locator('button[aria-label="Clear input"]').first().click();
+    await sleep(300);
+    assert(await runButton().isDisabled(), "Run should disable when prompt cleared");
+    await rowInput("Prompt").fill("a mock lighthouse e2e");
+    await runButton().click();
+    const alert = await waitAlert("No active connection");
+    let sentBody = null;
+    await page.route("**/v1/images/generations", (route) => {
+      try { sentBody = JSON.parse(route.request().postData() || "{}"); } catch { /* recorded below */ }
+      return route.fulfill({ status: 200, contentType: "application/json",
+        body: JSON.stringify({ created: 1700000000, data: [{ b64_json:
+          "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAwMCAO+ip1sAAAAASUVORK5CYII=" }] }) });
+    });
+    try {
+      await runButton().click();
+      await page.locator('img[alt="Generated"]').first().waitFor({ timeout: 10000 });
+    } finally { await page.unroute("**/v1/images/generations"); }
+    eq(sentBody?.model, `openai/${model}`, "generation request model");
+    eq(sentBody?.prompt, "a mock lighthouse e2e", "generation request prompt");
+    eq(await page.locator('a[download="image.png"]').count(), 1, "generated image download link");
+    return `${cards} image cards; no-conn alert "${alert.slice(0, 60)}"; mock generation rendered + download`;
+  });
+
+  await dCheck("media UI: tts example format/clear states, no-connection error, mock audio renders", async () => {
+    await gotoDeep("/dashboard/media-providers/tts/openai");
+    await sleep(600);
+    const options = await modelOptions();
+    await page.locator('select[aria-label="Model"]').first().selectOption(options[0]);
+    await rowInput("Input").fill("hello tts e2e");
+    await page.locator('select[aria-label="Response format"]').first().selectOption("json");
+    await sleep(300);
+    let text = await bodyText();
+    assert(text.includes("response_format=json") && text.includes('"input":"hello tts e2e"'),
+      "curl snippet did not reflect input/json format");
+    await page.locator('select[aria-label="Response format"]').first().selectOption("mp3");
+    await page.locator('button[aria-label="Clear input"]').first().click();
+    await sleep(300);
+    assert(await runButton().isDisabled(), "Run should disable when input cleared");
+    await rowInput("Input").fill("hello tts e2e");
+    await runButton().click();
+    const alert = await waitAlert("No active connection");
+    await page.route("**/v1/audio/speech", (route) => route.fulfill({
+      status: 200, contentType: "audio/mpeg", body: Buffer.from("ID3mock-audio") }));
+    try {
+      await runButton().click();
+      await page.locator("audio").first().waitFor({ timeout: 10000 });
+    } finally { await page.unroute("**/v1/audio/speech"); }
+    const src = await page.locator("audio").first().getAttribute("src");
+    assert(src?.startsWith("blob:"), `audio src should be a blob URL, got ${src}`);
+    eq(await page.locator('a[download="speech.mp3"]').count(), 1, "speech download link");
+    return `no-conn alert "${alert.slice(0, 60)}"; mock speech rendered as audio + download`;
+  });
+
+  await dCheck("media UI: stt example file gate, no-connection error, mock transcription renders", async () => {
+    await gotoDeep("/dashboard/media-providers/stt/openai");
+    await sleep(600);
+    const options = await modelOptions();
+    assert(await runButton().isDisabled(), "Run should be disabled before choosing a file");
+    await page.locator('select[aria-label="Model"]').first().selectOption(options[0]);
+    await page.locator('input[type="file"]').last().setInputFiles(
+      { name: "e2e-voice.mp3", mimeType: "audio/mpeg", buffer: Buffer.from("mock-audio-bytes") });
+    await sleep(400);
+    let text = await bodyText();
+    assert(text.includes("e2e-voice.mp3"), "chosen file name/size not shown");
+    assert(text.includes(`model=openai/${options[0]}`), "curl snippet model not updated");
+    assert(await runButton().isEnabled(), "Run should enable with model + file");
+    await runButton().click();
+    const alert = await waitAlert("No active connection");
+    await page.route("**/v1/audio/transcriptions", (route) => route.fulfill({
+      status: 200, contentType: "application/json",
+      body: JSON.stringify({ text: "mock transcription e2e" }) }));
+    try {
+      await runButton().click();
+      await waitBody("mock transcription e2e");
+    } finally { await page.unroute("**/v1/audio/transcriptions"); }
+    return `file gate + curl ok; no-conn alert "${alert.slice(0, 60)}"; mock transcription rendered`;
+  });
+
+  await dCheck("media UI: video example prompt states, no-connection error, mock generation renders", async () => {
+    await gotoDeep("/dashboard/media-providers/video/xai");
+    await sleep(600);
+    const options = await modelOptions();
+    await page.locator('select[aria-label="Model"]').first().selectOption(options[0]);
+    await rowInput("Prompt").fill("a mock lake e2e");
+    await sleep(300);
+    let text = await bodyText();
+    assert(text.includes(`"model":"xai/${options[0]}"`) && text.includes("/v1/videos/generations"),
+      "curl snippet did not reflect video model/endpoint");
+    await page.locator('button[aria-label="Clear input"]').first().click();
+    await sleep(300);
+    assert(await runButton().isDisabled(), "Run should disable when prompt cleared");
+    await rowInput("Prompt").fill("a mock lake e2e");
+    await runButton().click();
+    const alert = await waitAlert("No credentials for provider");
+    await page.route("**/v1/videos/generations", (route) => route.fulfill({
+      status: 200, contentType: "application/json",
+      body: JSON.stringify({ data: [{ url: "http://127.0.0.1/mock-video.mp4" }] }) }));
+    try {
+      await runButton().click();
+      await waitBody("mock-video.mp4");
+    } finally { await page.unroute("**/v1/videos/generations"); }
+    return `no-conn alert "${alert.slice(0, 60)}"; mock video response rendered`;
+  });
+
+  await dCheck("media UI: web providers page sections + provider-not-found + kind-mismatch states", async () => {
+    await gotoDeep("/dashboard/media-providers/web");
+    await waitBody("Web Search");
+    let text = await bodyText();
+    assert(/Web Search \(\d+ providers/.test(text) && /Web Fetch \(\d+ providers/.test(text),
+      "web search/fetch sections with provider counts missing");
+    assert(text.includes("SearXNG"), "searxng card missing on web page");
+    await gotoDeep("/dashboard/media-providers/image/nope-provider");
+    await waitBody("Provider Not Found");
+    await gotoDeep("/dashboard/media-providers/video/openai");
+    await waitBody("Kind Mismatch");
+    text = await bodyText();
+    assert(text.includes("does not support the requested kind"), "kind mismatch explanation missing");
+    return "web sections render; unknown provider + kind mismatch show honest states";
+  });
+
+  // ---- OAuth ----
+  await dCheck("oauth UI: providers/new grouped list, group switching changes form + primary action", async () => {
+    await gotoDeep("/dashboard/providers/new");
+    const sel = page.locator("select").first();
+    await sel.waitFor({ timeout: 10000 });
+    const values = await sel.locator("option").evaluateAll((os) => os.map((o) => o.value));
+    const labels = await sel.locator("option").evaluateAll((os) => os.map((o) => o.textContent));
+    const oauthCount = values.filter((v) => v.startsWith("oauth:")).length;
+    assert(values.length >= 100, `provider options: ${values.length}`);
+    assert(oauthCount >= 15, `oauth options: ${oauthCount}`);
+    for (const group of ["[OAuth]", "[Free]", "[API Key]", "[Web Cookie]"])
+      assert(labels.some((l) => l.includes(group)), `group label ${group} missing`);
+    assert(await page.locator('button[type="submit"]').first().isDisabled(),
+      "primary action should be disabled before choosing a provider");
+    await sel.selectOption("apikey:openai");
+    await sleep(400);
+    let text = await bodyText();
+    assert(text.includes("Add Key on List"), "api-key group primary label missing");
+    await page.locator('input[type="password"]').first().fill("sk-e2e-not-real");
+    await sleep(300);
+    text = await bodyText();
+    assert(text.includes("Save API Key"), "typing a key should switch primary to Save API Key");
+    await sel.selectOption("compatible:openai-compatible");
+    await sleep(400);
+    text = await bodyText();
+    assert(text.includes("Open Compatible Setup"), "compatible group primary label missing");
+    await sel.selectOption("oauth:claude");
+    await sleep(400);
+    text = await bodyText();
+    assert(text.includes("OAuth sign-in opens in a dialog"), "oauth hint missing");
+    assert(text.includes("Start OAuth"), "oauth primary label missing");
+    return `${values.length} options (${oauthCount} oauth); apikey/compatible/oauth forms switch`;
+  });
+
+  await dCheck("oauth UI: claude authorize modal PKCE URL, invalid + error callback paste, Try Again", async () => {
+    await gotoDeep("/dashboard/providers/new");
+    await page.locator("select").first().selectOption("oauth:claude");
+    await sleep(300);
+    await page.locator('button:has-text("Start OAuth")').first().click();
+    const dlg = page.locator('[role="dialog"]').first();
+    await dlg.waitFor({ timeout: 10000 });
+    await page.waitForFunction(() => {
+      const input = document.querySelector('[role="dialog"] input');
+      return input && input.value.includes("code_challenge");
+    }, null, { timeout: 12000 });
+    let dlgText = norm(await dlg.innerText());
+    assert(dlgText.includes("Connect Claude Code") && dlgText.includes("Waiting for popup authorization"),
+      `authorize modal state: ${dlgText.slice(0, 240)}`);
+    const authUrl = await dlg.locator("input").first().inputValue();
+    assert(authUrl.startsWith("https://claude.ai/oauth/authorize"), `authUrl host: ${authUrl.slice(0, 80)}`);
+    assert(decodeURIComponent(authUrl).includes("/callback"), "authUrl redirect_uri missing /callback");
+    const connect = dlg.locator('button:has-text("Connect")').first();
+    assert(await connect.isDisabled(), "Connect should be disabled with empty callback URL");
+    await dlg.locator("input").last().fill("not-a-url");
+    await connect.click();
+    await page.waitForFunction(() =>
+      document.querySelector('[role="dialog"]')?.innerText.includes("Connection Failed"),
+      null, { timeout: 10000 });
+    await dlg.locator('button:has-text("Try Again")').first().click();
+    await page.waitForFunction(() => {
+      const input = document.querySelector('[role="dialog"] input');
+      return input && input.value.includes("code_challenge");
+    }, null, { timeout: 12000 });
+    await dlg.locator("input").last().fill(
+      `${BASE}/callback?error=access_denied&error_description=User%20denied%20e2e`);
+    await dlg.locator('button:has-text("Connect")').first().click();
+    await page.waitForFunction(() =>
+      document.querySelector('[role="dialog"]')?.innerText.includes("User denied e2e"),
+      null, { timeout: 10000 });
+    dlgText = norm(await dlg.innerText());
+    assert(dlgText.includes("Connection Failed"), "error callback should land on failure step");
+    await dlg.locator('button:has-text("Cancel")').first().click();
+    await sleep(500);
+    eq(await page.locator('[role="dialog"]').count(), 0, "dialog count after Cancel");
+    return "PKCE authorize URL shown; invalid URL + access_denied paste fail honestly; Try Again re-arms";
+  });
+
+  await dCheck("oauth UI: claude exchange with wrong state fails, no connection created", async () => {
+    const before = await req("GET", "/api/providers");
+    const claudeBefore = (before.json?.connections || []).filter((c) => c.provider === "claude").length;
+    await gotoDeep("/dashboard/providers/new");
+    await page.locator("select").first().selectOption("oauth:claude");
+    await sleep(300);
+    await page.locator('button:has-text("Start OAuth")').first().click();
+    const dlg = page.locator('[role="dialog"]').first();
+    await dlg.waitFor({ timeout: 10000 });
+    await page.waitForFunction(() => {
+      const input = document.querySelector('[role="dialog"] input');
+      return input && input.value.includes("code_challenge");
+    }, null, { timeout: 12000 });
+    await dlg.locator("input").last().fill(`${BASE}/callback?code=bad-code-e2e&state=bad-state-e2e`);
+    await dlg.locator('button:has-text("Connect")').first().click();
+    await page.waitForFunction(() =>
+      document.querySelector('[role="dialog"]')?.innerText.includes("Connection Failed"),
+      null, { timeout: 12000 });
+    const dlgText = norm(await dlg.innerText());
+    assert(/state/i.test(dlgText), `exchange failure should mention state: ${dlgText.slice(0, 300)}`);
+    await page.keyboard.press("Escape");
+    await sleep(500);
+    eq(await page.locator('[role="dialog"]').count(), 0, "dialog count after Escape");
+    const after = await req("GET", "/api/providers");
+    const claudeAfter = (after.json?.connections || []).filter((c) => c.provider === "claude").length;
+    eq(claudeAfter, claudeBefore, "claude connections after failed exchange");
+    return `wrong-state exchange rejected in modal; claude connections unchanged (${claudeAfter})`;
+  });
+
+  await dCheck("oauth UI: github device-code modal shows mock user code and keeps polling pending", async () => {
+    const deviceBefore = mockHits.filter((h) => h.includes("/github.com/login/device/code")).length;
+    const pollBefore = mockHits.filter((h) => h.includes("/github.com/login/oauth/access_token")).length;
+    await gotoDeep("/dashboard/providers/new");
+    await page.locator("select").first().selectOption("oauth:github");
+    await sleep(300);
+    await page.locator('button:has-text("Start OAuth")').first().click();
+    const dlg = page.locator('[role="dialog"]').first();
+    await dlg.waitFor({ timeout: 10000 });
+    await page.waitForFunction(() =>
+      document.querySelector('[role="dialog"]')?.innerText.includes("MOCK-CODE"),
+      null, { timeout: 12000 });
+    let dlgText = norm(await dlg.innerText());
+    assert(dlgText.includes("Connect GitHub Copilot"), `device modal title: ${dlgText.slice(0, 200)}`);
+    assert(dlgText.includes("https://github.com/login/device"), "verification URI missing");
+    assert(dlgText.includes("Waiting for authorization"), "polling state missing");
+    assert(mockHits.filter((h) => h.includes("/github.com/login/device/code")).length > deviceBefore,
+      "device-code request did not reach the mock upstream");
+    // Mock poll answers authorization_pending (interval 5s): the modal
+    // must stay on the waiting step, not error or succeed.
+    for (let i = 0; i < 40 &&
+      mockHits.filter((h) => h.includes("/github.com/login/oauth/access_token")).length <= pollBefore; i++)
+      await sleep(250);
+    assert(mockHits.filter((h) => h.includes("/github.com/login/oauth/access_token")).length > pollBefore,
+      "device poll did not reach the mock upstream");
+    await sleep(600);
+    dlgText = norm(await dlg.innerText());
+    assert(dlgText.includes("MOCK-CODE") && dlgText.includes("Waiting for authorization"),
+      `modal should still be waiting after pending poll: ${dlgText.slice(0, 240)}`);
+    await page.keyboard.press("Escape");
+    await sleep(500);
+    eq(await page.locator('[role="dialog"]').count(), 0, "dialog count after Escape");
+    return "mock device code displayed; pending poll keeps waiting; Escape closes";
+  });
+
+  await dCheck("oauth UI: providers list search filters OAuth providers + empty state; detail Add Connection opens modal", async () => {
+    await gotoDeep("/dashboard/providers");
+    const search = page.locator('[aria-label="Search providers"]').first();
+    await search.waitFor({ timeout: 10000 });
+    await search.fill("claude");
+    await waitBody("Claude Code");
+    let text = await bodyText();
+    assert(text.includes("OAuth Providers"), "OAuth Providers section missing for claude search");
+    await search.fill("zzz-no-such-provider-e2e");
+    await waitBody("No providers match");
+    await gotoDeep("/dashboard/providers/claude");
+    await page.locator('button:has-text("Add Connection")').first().waitFor({ timeout: 15000 });
+    text = await bodyText();
+    assert(text.includes("Claude Code") && text.includes("No connections yet"),
+      "claude detail should show no connections");
+    await page.locator('button:has-text("Add Connection")').first().click();
+    const dlg = page.locator('[role="dialog"]').first();
+    await dlg.waitFor({ timeout: 10000 });
+    await page.waitForFunction(() =>
+      document.querySelector('[role="dialog"]')?.innerText.includes("Connect Claude Code"),
+      null, { timeout: 12000 });
+    await dlg.locator('button:has-text("Cancel")').first().click();
+    await sleep(500);
+    eq(await page.locator('[role="dialog"]').count(), 0, "dialog count after Cancel");
+    return "search filters to Claude Code, empty state honest, detail Add Connection opens OAuth modal";
   });
 
   await context.close();

@@ -119,6 +119,37 @@ Without playwright-core the browser check FAILs with that explanation
 (use `--no-browser` to opt out explicitly). `OPENPROXY_E2E_KEEP=1` keeps
 the temp `DATA_DIR` for inspection.
 
+## Deep page journeys (round 31)
+
+After the keyboard checks, `deepPageChecks` drives translator, media
+and OAuth pages in a fresh context (129 → 150 checks with
+`--skip-build`; +1 cargo build check otherwise). Translator: Monaco
+input → meta badges → Format → OpenAI → Target → Send against the
+mock upstream, empty/invalid-JSON inline errors, Load of a saved step
+file + missing-file error + step toggling, plus API step validation
+and step-3 target building. Media: custom-embedding kind list →
+detail → Run vs mock (clear-input gate, mocked 400 alert), Add Custom
+Embedding modal validation + Check vs mock + create, and image/TTS/
+STT/video Example cards (model/prompt/format/file states, the real
+server's no-connection error, then a browser-route mock of the `/v1`
+response to verify generated image/audio/transcription rendering —
+built-in providers have hardcoded upstream URLs, so no seeded
+connection can reach the mock), web providers sections, and
+provider-not-found/kind-mismatch states. OAuth: providers/new grouped
+list (128 options) and group switching, Claude authorize modal (PKCE
+URL, invalid and `access_denied` callback paste, Try Again), wrong-
+state exchange rejection with no connection created, GitHub
+device-code modal against the mock (user code shown, pending poll
+keeps waiting), providers-list search/empty state, and detail-page
+Add Connection opening the modal; IdP popups are aborted/closed and
+no real credentials are used.
+
+Three checks started as known-fail guards for product bugs this
+coverage found — translator Target failing for prefix models, media
+Example cards not applying the first catalog model, and
+`POST /api/oauth/{unknown}/poll` returning 500 — all fixed in
+round 31 and now regular enforced checks.
+
 ## Live provider E2E (`live.mjs`, opt-in, real key)
 
 `live.mjs` is the counterpart to `run.mjs` for a **real**
