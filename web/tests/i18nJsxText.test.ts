@@ -77,7 +77,7 @@ test("real tree: no new hardcoded JSX text, baseline ratchet unchanged", () => {
   // promoted to core, missing/baseline may only shrink. The exact
   // ceiling assertion pins the ratchet so a baseline edit cannot
   // silently reopen it.
-  assert.equal(JSX_TEXT_BASELINE_MAX, 150); // round 45 promoted 91+93, round 46 promoted 90
+  assert.equal(JSX_TEXT_BASELINE_MAX, 93); // round 46 batches
   assert.ok(stats.literals >= 1113, `eligible literals: ${stats.literals}`);
   assert.ok(stats.inCore >= 689, `in core: ${stats.inCore}`);
   assert.ok(stats.missing <= 150, `missing: ${stats.missing}`);
@@ -231,7 +231,7 @@ test("real tree: no new hardcoded ternary/logical strings, ratchet unchanged", (
   const { errors, stats } = checkJsxTernary();
   assert.deepEqual(errors, []);
   // Round-45 audit numbers, same shrink-only reading as the text tier.
-  assert.equal(JSX_TERNARY_BASELINE_MAX, 94); // 'Create snapshot' batch 1, 'Loading…' round 46
+  assert.equal(JSX_TERNARY_BASELINE_MAX, 93); // round 46
   assert.ok(stats.literals >= 188, `eligible literals: ${stats.literals}`);
   assert.ok(stats.inCore >= 92, `in core: ${stats.inCore}`);
   assert.ok(stats.missing <= 94, `missing: ${stats.missing}`);

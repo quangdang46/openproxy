@@ -301,7 +301,7 @@ const WEB_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."
  * Raise it in the same
  * change that promotes more keys; never lower it to make a deletion pass.
  */
-export const CORE_KEY_FLOOR = 1937;
+export const CORE_KEY_FLOOR = 1994;
 
 /**
  * Ratchet baseline: extended keys each extended locale is still missing
