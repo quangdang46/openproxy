@@ -9,10 +9,14 @@
  * fell back to English in every locale. The round-45 audit found 7
  * eligible template text literals across the 32 .astro files in
  * web/src, 3 already core keys and 4 missing (landing/callback/
- * index); those 4 are pinned in
+ * index); those 4 were pinned in
  * web/scripts/i18n-astro-text-baseline.json as a shrink-only
- * ratchet (see web/scripts/check-astro-text.mjs header for the
- * design, the precise scope, and the exclusion rules).
+ * ratchet and promoted to core in round 46, leaving an empty
+ * baseline with a zero ceiling. Round 46 also adds the Astro
+ * attribute-branch tier (tracked-attribute expression leaves,
+ * core required, no baseline — none existed at introduction).
+ * See the web/scripts/check-astro-text.mjs header for the
+ * design, the precise scope, and the exclusion rules.
  *
  * The planted tests build tiny temp src trees (plus temp core-key
  * and baseline files) and prove the guard fails on a new hardcoded
@@ -33,7 +37,12 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 // @ts-expect-error plain .mjs guard script, no type declarations
-import { checkAstroText, scanAstroTextSource, ASTRO_TEXT_BASELINE_MAX } from "../scripts/check-astro-text.mjs";
+import {
+  checkAstroText,
+  scanAstroTextSource,
+  scanAstroAttrBranchSource,
+  ASTRO_TEXT_BASELINE_MAX,
+} from "../scripts/check-astro-text.mjs";
 
 function withTempTree(
   files: Record<string, string>,
@@ -64,11 +73,12 @@ test("real tree: no new hardcoded Astro template text, baseline ratchet unchange
   // copy is promoted to core, missing/baseline may only shrink.
   // The exact ceiling assertion pins the ratchet so a baseline
   // edit cannot silently reopen it.
-  assert.equal(ASTRO_TEXT_BASELINE_MAX, 4);
+  assert.equal(ASTRO_TEXT_BASELINE_MAX, 0); // all 4 promoted round 46
   assert.ok(stats.files >= 32, `.astro files: ${stats.files}`);
   assert.ok(stats.literals >= 7, `eligible literals: ${stats.literals}`);
-  assert.ok(stats.inCore >= 3, `in core: ${stats.inCore}`);
-  assert.ok(stats.missing <= 4, `missing: ${stats.missing}`);
+  assert.equal(stats.inCore, stats.literals);
+  assert.equal(stats.missing, 0);
+  assert.equal(stats.attrBranchMissing, 0);
   assert.equal(stats.baseline, stats.missing);
   assert.ok(stats.baseline <= ASTRO_TEXT_BASELINE_MAX);
 });
@@ -149,13 +159,22 @@ test("stale baseline entry fails until pruned (ratchet only shrinks)", () => {
   );
 });
 
-test("baselined pre-existing string passes, unbaselined twin fails", () => {
+test("baselining is closed at ceiling zero; unbaselined string fails", () => {
+  // Round 46 promoted the last 4 baseline literals, so even a
+  // live baseline entry now fails the zero ceiling — new copy
+  // must be translated, never baselined.
   const src = "<p>Legacy untranslated copy</p>\n";
   withTempTree({ "Legacy.astro": src }, ["Legacy untranslated copy"], (opts) => {
-    assert.deepEqual(checkAstroText(opts).errors, []);
+    const { errors } = checkAstroText(opts);
+    assert.equal(errors.length, 1);
+    assert.ok(errors[0].includes("ratchet ceiling"));
   });
   withTempTree({ "Legacy.astro": src }, [], (opts) => {
-    assert.ok(checkAstroText(opts).errors.length > 0);
+    assert.ok(
+      checkAstroText(opts).errors.some((e: string) =>
+        e.includes('"Legacy untranslated copy"'),
+      ),
+    );
   });
 });
 
@@ -252,5 +271,40 @@ test("scanner: title, slot fallback and textarea text are copy; unclosed frontma
   assert.deepEqual(
     scanAstroTextSource("---\nconst x = \"Never template copy\";\n<p>Also code copy</p>\n"),
     [],
+  );
+});
+
+test("planted new Astro attribute-branch string fails", () => {
+  withTempTree(
+    {
+      "Planted.astro":
+        "---\nconst on = true;\n---\n" +
+        '<div title={on ? "Brand new astro title" : "Cancel"}>Cancel</div>\n',
+    },
+    [],
+    (opts) => {
+      const { errors } = checkAstroText(opts);
+      assert.ok(
+        errors.some(
+          (e: string) =>
+            e.includes('"Brand new astro title"') && e.includes("Planted.astro:4"),
+        ),
+        `expected a planted attribute-branch error, got: ${errors.join("; ")}`,
+      );
+      assert.ok(!errors.some((e: string) => e.includes('"Cancel"')));
+    },
+  );
+});
+
+test("attribute-branch scanner: branches, nested markup, skip, static", () => {
+  const src =
+    "---\nconst label = cond ? \"Frontmatter branch copy\" : \"Other\";\n---\n" +
+    '<div title="Static title copy" aria-label={on ? "Aria branch copy" : "Cancel"}></div>\n' +
+    '<div data-i18n-skip><span title={on ? "Skipped astro title" : "Cancel"}></span></div>\n' +
+    '<div>{cond && <span title={on ? "Nested markup title" : "Cancel"}>Cancel</span>}</div>\n' +
+    '<span class="x" data-state={on ? "State copy here" : "Other state"}></span>\n';
+  assert.deepEqual(
+    scanAstroAttrBranchSource(src).map((r: { text: string }) => r.text),
+    ["Aria branch copy", "Cancel", "Nested markup title", "Cancel"],
   );
 });

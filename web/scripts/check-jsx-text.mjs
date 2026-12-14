@@ -84,13 +84,44 @@
  * in core), cross-validated against the TypeScript compiler AST
  * (identical missing set).
  *
+ * Round 46 adds the attribute-branch tier that audit left as
+ * follow-up: string leaves in render position inside an
+ * expression value of a runtime-translated attribute
+ * (placeholder/title/aria-label/aria-description/alt/label —
+ * web/src/i18n/trackedAttributes.ts, the round-42 static tier's
+ * attribute set), e.g. title={cond ? "Save" : "Cancel"},
+ * placeholder={label || "Search"}, aria-label={title ? undefined
+ * : "Dialog"}. The leaf rules are exactly the expression-children
+ * tier's (conditional/logical branches, parentheses/as/!
+ * wrappers, test position and call arguments unscanned), via the
+ * shared jsxExpressionStringLeaves. A plain single-literal value
+ * (title={"Save"}, title={`Save`}) stays with the round-42 static
+ * tier in check-i18n.mjs, which already requires it in core with
+ * no baseline; a parenthesized/wrapped plain literal
+ * (title={("Save")}) escapes that tier's regexes, so it is
+ * scanned here. Eligibility is isCopyCandidate as everywhere.
+ * The only ancestor exclusion is data-i18n-skip (self or
+ * ancestor), mirroring runtime.ts processAttributes, which —
+ * unlike text nodes — does not skip aria-hidden, icon-class or
+ * skipTag elements, so their attribute copy is still translated
+ * at runtime and must be in core. Component props named like
+ * tracked attributes (Modal title={cond ? … : …}) are scanned
+ * too, as in the static tier: they render as heading/aria copy.
+ * .astro attribute branches are the same tier in
+ * check-astro-text.mjs (shared leaf helper, core required, no
+ * baseline — none existed at introduction). Round-46 audit
+ * numbers are in the JSX_ATTR_BRANCH_BASELINE_MAX comment below;
+ * every missing literal was promoted to core in the same round,
+ * so the baseline starts empty with a zero ceiling.
+ *
  * Still not scanned (add those strings to core by hand, as with
  * dynamic translate()/attribute values in check-i18n.mjs):
- * ternary/logical strings in attribute values
- * (title={cond ? "Save" : "Cancel"} — a separate tier; the
- * round-45 audit counted 94 unique copy-candidate attribute
- * branch strings missing from core across all attributes, many
- * of them non-copy role/variant/icon/className tokens),
+ * branch strings in non-tracked attributes/props (className,
+ * variant, role, heading=, description=, … — the round-45 audit
+ * counted 94 unique copy-candidate branch strings missing from
+ * core across ALL attributes, many of them such non-copy
+ * role/variant/icon/className tokens), label:/title: object-prop
+ * branch values ({ label: cond ? "Save" : "Cancel" }),
  * template literals with substitutions and their ${…} branches,
  * strings nested in calls/callbacks/arrays/objects inside a
  * container ({items.map(…)}, {translate(cond ? … : …)} — the
@@ -129,9 +160,35 @@ export const JSX_TEXT_BASELINE_MAX = 92;
 /**
  * Ratchet ceiling for the ternary/logical baseline: the round-45
  * count of eligible JSX expression-children string literals
- * missing from core. Same shrink-only rule as above.
+ * missing from core (96, then 95 after 'Create snapshot' was
+ * promoted in round-45 batch 1, then 94 in round 46 when 'All
+ * models operational' was promoted via the attribute-branch
+ * tier below). Same shrink-only rule as above.
  */
 export const JSX_TERNARY_BASELINE_MAX = 0;
+
+/**
+ * Ratchet ceiling for the attribute-branch baseline (round 46):
+ * the audit found 78 eligible literals, 32 in core and 46
+ * missing (cross-validated against the TypeScript compiler AST:
+ * 79 render-position leaves, minus 'Administrator required'
+ * inside a data-i18n-skip region, identical set); all 46 were
+ * promoted to core and translated into every locale in round 46
+ * (3 are example model IDs kept identical everywhere), so the
+ * baseline is empty and the ceiling is zero — any new hardcoded
+ * attribute-branch copy fails until it is translated. Never
+ * raise it to make new copy pass.
+ */
+export const JSX_ATTR_BRANCH_BASELINE_MAX = 0;
+
+/**
+ * Attributes the runtime translates (trackedAttributes.ts
+ * TRANSLATABLE_ATTRIBUTES; keep in sync — check-i18n.mjs's static
+ * attribute tier duplicates the same list).
+ */
+export const TRANSLATABLE_ATTRIBUTES = new Set([
+  "placeholder", "title", "aria-label", "aria-description", "alt", "label",
+]);
 
 /** Exact unit / format / protocol / brand tokens that are not copy. */
 export const NON_COPY_TOKENS = new Set([
@@ -793,6 +850,26 @@ export function jsxExpressionStringLeaves(raw) {
 }
 
 /**
+ * Attribute-branch leaves of one attribute expression value
+ * (round 46): [{ text, offset }] for every eligible string leaf
+ * in render position of a runtime-translated attribute, or []
+ * for a non-tracked attribute and for a plain single-literal
+ * value (title={"Save"} / title={`Save`}), which the round-42
+ * static tier in check-i18n.mjs already requires in core.
+ * Parenthesized/wrapped plain literals escape that tier's
+ * regexes and are scanned here. Shared with check-astro-text.mjs
+ * so the JSX and Astro attribute-branch tiers cannot drift.
+ * Ancestor exclusion (data-i18n-skip) is the caller's job.
+ */
+export function attributeBranchLeaves(name, raw) {
+  if (!TRANSLATABLE_ATTRIBUTES.has(name)) return [];
+  const trimmed = raw.trim();
+  if (/^(['"])(?:\\.|(?!\1)[\s\S])*\1$/.test(trimmed)) return [];
+  if (/^`[^`$]*`$/.test(trimmed)) return [];
+  return jsxExpressionStringLeaves(raw).filter(({ text }) => isCopyCandidate(text));
+}
+
+/**
  * Scan one TSX/JSX source string. Returns [{ text, line }] for every
  * eligible JSX text literal (normalized, copy candidates only,
  * exclusions applied). Exported for tests.
@@ -812,9 +889,22 @@ export function scanJsxTernarySource(src) {
   return scanJsxSource(src).ternary;
 }
 
+/**
+ * Scan one TSX/JSX source string. Returns [{ text, line }] for
+ * every eligible attribute-branch string literal (round 46:
+ * render-position leaves of placeholder/title/aria-label/
+ * aria-description/alt/label expression values; trimmed, copy
+ * candidates only, data-i18n-skip self/ancestor exclusion only,
+ * mirroring runtime processAttributes). Exported for tests.
+ */
+export function scanJsxAttrBranchSource(src) {
+  return scanJsxSource(src).attrBranch;
+}
+
 function scanJsxSource(src) {
   const found = [];
   const foundTernary = [];
+  const foundAttrBranch = [];
   const n = src.length;
   let i = 0;
   // Element contexts for inherited exclusions (data-i18n-skip,
@@ -986,18 +1076,23 @@ function scanJsxSource(src) {
 
     i = j;
     const attrs = fragment
-      ? { names: new Set(), ariaHidden: false, iconClass: false, selfClosing: false }
+      ? { names: new Set(), ariaHidden: false, iconClass: false, attrBranch: [], selfClosing: false }
       : parseAttributes(); // consumes up to > or />
+    const parent = elements[elements.length - 1];
+    // Attribute copy is excluded only by data-i18n-skip (self or
+    // ancestor), exactly like runtime processAttributes; the
+    // aria-hidden/icon exclusions below are text-node rules.
+    const i18nSkip = Boolean(parent?.i18nSkip || attrs.names.has("data-i18n-skip"));
+    if (!i18nSkip) foundAttrBranch.push(...attrs.attrBranch);
     if (attrs.selfClosing) return true;
 
-    const parent = elements[elements.length - 1];
     const excluded = Boolean(
       parent?.excluded
       || attrs.names.has("data-i18n-skip")
       || attrs.ariaHidden
       || attrs.iconClass,
     );
-    elements.push({ tag, excluded });
+    elements.push({ tag, excluded, i18nSkip });
     scanChildren(tag);
     elements.pop();
     return true;
@@ -1043,14 +1138,15 @@ function scanJsxSource(src) {
   /** Parse attributes from i (just after tag name) through > or />. */
   function parseAttributes() {
     const names = new Set();
+    const attrBranch = [];
     let ariaHidden = false;
     let iconClass = false;
     while (i < n) {
       while (i < n && /\s/.test(src[i])) i++;
       if (src[i] === "/" && src[i + 1] === "/") { skipLineComment(); continue; }
       if (src[i] === "/" && src[i + 1] === "*") { skipBlockComment(); continue; }
-      if (src[i] === "/" && src[i + 1] === ">") { i += 2; return { names, ariaHidden, iconClass, selfClosing: true }; }
-      if (src[i] === ">") { i++; return { names, ariaHidden, iconClass, selfClosing: false }; }
+      if (src[i] === "/" && src[i + 1] === ">") { i += 2; return { names, ariaHidden, iconClass, attrBranch, selfClosing: true }; }
+      if (src[i] === ">") { i++; return { names, ariaHidden, iconClass, attrBranch, selfClosing: false }; }
       if (src[i] === "{") { // spread {...props}
         i++;
         scanCode(true);
@@ -1082,6 +1178,12 @@ function scanJsxSource(src) {
         if (src[i] === "}") i++;
         const lit = /^\s*(["'])([\s\S]*)\1\s*$/.exec(rawExpr);
         if (lit) value = lit[2];
+        // Attribute-branch copy (round 46); recorded by the caller
+        // once the element's own data-i18n-skip (which may follow
+        // this attribute) is known.
+        for (const leaf of attributeBranchLeaves(name, rawExpr)) {
+          attrBranch.push({ text: leaf.text, line: lineAt(start + 1 + leaf.offset) });
+        }
       }
       if (name === "aria-hidden"
           && (value === "true" || /^\s*true\s*$/.test(rawExpr ?? ""))) {
@@ -1093,7 +1195,7 @@ function scanJsxSource(src) {
         iconClass = true;
       }
     }
-    return { names, ariaHidden, iconClass, selfClosing: true };
+    return { names, ariaHidden, iconClass, attrBranch, selfClosing: true };
   }
 
   function scanChildren(tag) {
@@ -1127,7 +1229,7 @@ function scanJsxSource(src) {
   }
 
   scanCode(false);
-  return { text: found, ternary: foundTernary };
+  return { text: found, ternary: foundTernary, attrBranch: foundAttrBranch };
 }
 
 /**
@@ -1151,6 +1253,10 @@ export function jsxTextLiterals(srcDir) {
 
 export function jsxTernaryLiterals(srcDir) {
   return tierLiterals(srcDir, scanJsxTernarySource);
+}
+
+export function jsxAttrBranchLiterals(srcDir) {
+  return tierLiterals(srcDir, scanJsxAttrBranchSource);
 }
 
 /**
@@ -1234,9 +1340,7 @@ export function checkJsxText({
   srcDir = path.join(WEB_ROOT, "src"),
   coreKeysPath = path.join(WEB_ROOT, "scripts", "i18n-core-keys.json"),
   baselinePath = path.join(WEB_ROOT, "scripts", "i18n-jsx-text-baseline.json"),
-  // Test-only override so planted-baseline tests keep exercising the
-  // stale/baselined paths once a real ceiling reaches 0 (round 46
-  // ternary tier); production callers use the ratchet ceiling.
+  // Test-only override for planted-baseline tests once a ceiling is 0.
   baselineMax = JSX_TEXT_BASELINE_MAX,
 } = {}) {
   return checkBaselineTier({
@@ -1259,6 +1363,7 @@ export function checkJsxTernary({
   srcDir = path.join(WEB_ROOT, "src"),
   coreKeysPath = path.join(WEB_ROOT, "scripts", "i18n-core-keys.json"),
   baselinePath = path.join(WEB_ROOT, "scripts", "i18n-jsx-ternary-baseline.json"),
+  // Test-only override for planted-baseline tests once a ceiling is 0.
   baselineMax = JSX_TERNARY_BASELINE_MAX,
 } = {}) {
   return checkBaselineTier({
@@ -1270,6 +1375,32 @@ export function checkJsxTernary({
     kind: "JSX ternary/logical string",
     baselineKind: "JSX-ternary",
     translateHint: "translate new JSX expression copy",
+  });
+}
+
+/**
+ * Run the JSX attribute-branch string guard (round 46). Same
+ * options and return shape as checkJsxText. The baseline starts
+ * empty (every round-46 finding was promoted to core), so this
+ * is effectively a require-core tier with the shrink-only
+ * ratchet kept for pattern consistency.
+ */
+export function checkJsxAttrBranch({
+  srcDir = path.join(WEB_ROOT, "src"),
+  coreKeysPath = path.join(WEB_ROOT, "scripts", "i18n-core-keys.json"),
+  baselinePath = path.join(WEB_ROOT, "scripts", "i18n-jsx-attr-branch-baseline.json"),
+  // Test-only override for planted-baseline tests once a ceiling is 0.
+  baselineMax = JSX_ATTR_BRANCH_BASELINE_MAX,
+} = {}) {
+  return checkBaselineTier({
+    literals: jsxAttrBranchLiterals(srcDir),
+    coreKeysPath,
+    baselinePath,
+    baselineFile: "i18n-jsx-attr-branch-baseline.json",
+    baselineMax,
+    kind: "JSX attribute-branch string",
+    baselineKind: "JSX-attr-branch",
+    translateHint: "translate new JSX attribute-branch copy",
   });
 }
 
@@ -1289,6 +1420,13 @@ function main() {
       baselineFile: "i18n-jsx-ternary-baseline.json",
       newMissingPrefix: "JSX ternary/logical string ",
       ...checkJsxTernary(),
+    },
+    {
+      label: "jsx-attr-branch",
+      noun: "eligible JSX attribute-branch string literals",
+      baselineFile: "i18n-jsx-attr-branch-baseline.json",
+      newMissingPrefix: "JSX attribute-branch string ",
+      ...checkJsxAttrBranch(),
     },
   ];
   for (const { label, noun, stats } of tiers) {
@@ -1324,7 +1462,7 @@ function main() {
     for (const e of errors) console.error(`  - ${e}`);
     process.exit(1);
   }
-  console.log("\ncheck-jsx-text OK: no new hardcoded JSX text or ternary/logical strings; baseline ratchets unchanged.");
+  console.log("\ncheck-jsx-text OK: no new hardcoded JSX text, ternary/logical or attribute-branch strings; baseline ratchets unchanged.");
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

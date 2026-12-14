@@ -62,7 +62,7 @@
  *     literals, ternary/logical string branches and template
  *     literals in {expressions} — same boundary as the JSX tier);
  *   - HTML comments and JSX-style expression comments;
- *   - attribute values of any kind. The user-visible ones
+ *   - static attribute values. The user-visible ones
  *     (placeholder/title/aria-label/aria-description/alt/label)
  *     are already required to be core keys by check-i18n.mjs,
  *     whose attribute tier walks .astro files too — rescanning
@@ -70,6 +70,22 @@
  *     baselines. Non-copy attributes (class, href, id, directives)
  *     and meta content= (Layout.astro's description) stay outside
  *     both tiers; the meta description is a known residual.
+ *
+ * Round 46: the 4 baseline literals were promoted to core and
+ * translated into every locale, so the baseline is empty with a
+ * zero ceiling. Round 46 also closes the attribute-branch gap
+ * for .astro templates: render-position string leaves of
+ * tracked-attribute expression values (title={cond ? "Save" :
+ * "Cancel"}), including markup nested in a template
+ * {expression}, must be core keys — the same tier
+ * check-jsx-text.mjs runs for .tsx, sharing its
+ * attributeBranchLeaves helper so the two cannot drift. There
+ * is no baseline for this tier: no .astro attribute-branch
+ * literal existed at introduction (the only tracked attributes
+ * in .astro files are static Layout title= props), so new copy
+ * must be translated, never baselined. The only exclusion is
+ * data-i18n-skip (self or ancestor), mirroring runtime
+ * processAttributes.
  *
  * Excluded as not translatable UI copy (mirroring the runtime and
  * the JSX tier): text under a data-i18n-skip ancestor, under
@@ -108,18 +124,23 @@
 import { readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { decodeEntities, isCopyCandidate, scanJsxTextSource } from "./check-jsx-text.mjs";
+import {
+  attributeBranchLeaves,
+  decodeEntities,
+  isCopyCandidate,
+  scanJsxAttrBranchSource,
+  scanJsxTextSource,
+} from "./check-jsx-text.mjs";
 
 const WEB_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 /**
- * Ratchet ceiling for the baseline: the round-45 count of eligible
- * Astro template text literals missing from core. Lower it (or
- * leave it) as entries are promoted to core and pruned; never
- * raise it to make new hardcoded text pass — translate the string
- * instead.
+ * Ratchet ceiling for the baseline: 4 at round 45, lowered to 0
+ * in round 46 when all 4 literals were promoted to core and
+ * translated into every locale. Never raise it to make new
+ * hardcoded text pass — translate the string instead.
  */
-export const ASTRO_TEXT_BASELINE_MAX = 4;
+export const ASTRO_TEXT_BASELINE_MAX = 0;
 
 /** Direct-parent tags the runtime never translates (runtime.ts). */
 const SKIP_TAGS = new Set([
@@ -275,7 +296,21 @@ function findExpressionEnd(src, start) {
  * candidates only, exclusions applied). Exported for tests.
  */
 export function scanAstroTextSource(src) {
+  return scanAstroSource(src).text;
+}
+
+/**
+ * Scan one .astro source string. Returns [{ text, line }] for
+ * every eligible attribute-branch string literal (round 46;
+ * see header). Exported for tests.
+ */
+export function scanAstroAttrBranchSource(src) {
+  return scanAstroSource(src).attrBranch;
+}
+
+function scanAstroSource(src) {
   const found = [];
+  const foundAttrBranch = [];
   const n = src.length;
   let i = templateStart(src);
   // Element contexts for inherited exclusions (data-i18n-skip,
@@ -315,22 +350,24 @@ export function scanAstroTextSource(src) {
 
   /**
    * Parse attributes from i (just after the tag name) through >
-   * or />. Attribute values are consumed but never recorded (see
-   * header); only the exclusion signals are collected.
+   * or />. Static attribute values are consumed but never
+   * recorded (see header); tracked-attribute branch leaves and
+   * the exclusion signals are collected.
    */
   function parseAttributes() {
     const names = new Set();
+    const attrBranch = [];
     let ariaHidden = false;
     let iconClass = false;
     while (i < n) {
       while (i < n && /\s/.test(src[i])) i++;
       if (src[i] === "/" && src[i + 1] === ">") {
         i += 2;
-        return { names, ariaHidden, iconClass, selfClosing: true };
+        return { names, ariaHidden, iconClass, attrBranch, selfClosing: true };
       }
       if (src[i] === ">") {
         i++;
-        return { names, ariaHidden, iconClass, selfClosing: false };
+        return { names, ariaHidden, iconClass, attrBranch, selfClosing: false };
       }
       if (src[i] === "{") { // spread {...props}
         i = findExpressionEnd(src, i);
@@ -354,11 +391,17 @@ export function scanAstroTextSource(src) {
         value = src.slice(valueStart, i);
         if (i < n) i++;
       } else if (src[i] === "{") {
+        const exprStart = i + 1;
         const end = findExpressionEnd(src, i);
         rawExpr = src.slice(i + 1, Math.max(i + 1, end - 1));
         i = end;
         const lit = /^\s*(["'])([\s\S]*)\1\s*$/.exec(rawExpr);
         if (lit) value = lit[2];
+        // Attribute-branch copy (round 46); recorded by the caller
+        // once the element's own data-i18n-skip is known.
+        for (const leaf of attributeBranchLeaves(name, rawExpr)) {
+          attrBranch.push({ text: leaf.text, line: lineAt(exprStart + leaf.offset) });
+        }
       } else {
         const unquoted = /^[^\s>]+/.exec(src.slice(i));
         value = unquoted ? unquoted[0].replace(/\/$/, "") : "";
@@ -374,7 +417,7 @@ export function scanAstroTextSource(src) {
         iconClass = true;
       }
     }
-    return { names, ariaHidden, iconClass, selfClosing: true };
+    return { names, ariaHidden, iconClass, attrBranch, selfClosing: true };
   }
 
   while (i < n) {
@@ -415,6 +458,9 @@ export function scanAstroTextSource(src) {
       const tag = rawTag.toLowerCase();
       i += m[0].length;
       const attrs = parseAttributes();
+      const parentEl = elements[elements.length - 1];
+      const i18nSkip = Boolean(parentEl?.i18nSkip || attrs.names.has("data-i18n-skip"));
+      if (!i18nSkip) foundAttrBranch.push(...attrs.attrBranch);
       if (attrs.selfClosing || VOID_TAGS.has(tag)) continue;
       if (RAW_TEXT_TAGS.has(tag)) {
         // Skip raw contents through the matching close tag.
@@ -432,7 +478,7 @@ export function scanAstroTextSource(src) {
         || attrs.ariaHidden
         || attrs.iconClass,
       );
-      elements.push({ tag, excluded });
+      elements.push({ tag, excluded, i18nSkip });
       continue;
     }
     if (src[i] === "{") {
@@ -443,10 +489,17 @@ export function scanAstroTextSource(src) {
       // stay unscanned, as in the JSX tier). An excluded ancestor
       // (data-i18n-skip / aria-hidden / icon) suppresses it all.
       const parent = elements[elements.length - 1];
+      const baseLine = lineAt(i);
       if (!parent?.excluded) {
-        const baseLine = lineAt(i);
         for (const { text, line } of scanJsxTextSource(inner)) {
           found.push({ text, line: baseLine + line - 1 });
+        }
+      }
+      // Attribute branches in the nested markup are copy too;
+      // only data-i18n-skip excludes them (runtime semantics).
+      if (!parent?.i18nSkip) {
+        for (const { text, line } of scanJsxAttrBranchSource(inner)) {
+          foundAttrBranch.push({ text, line: baseLine + line - 1 });
         }
       }
       i = end;
@@ -459,7 +512,7 @@ export function scanAstroTextSource(src) {
     if (i === start) i++; // defensive: always progress
     record(src.slice(start, i), start);
   }
-  return found;
+  return { text: found, attrBranch: foundAttrBranch };
 }
 
 /**
@@ -471,6 +524,18 @@ export function astroTextLiterals(srcDir) {
   for (const file of walkSrc(srcDir).sort()) {
     const src = readFileSync(file, "utf8");
     for (const { text, line } of scanAstroTextSource(src)) {
+      if (!found.has(text)) found.set(text, `${path.relative(srcDir, file)}:${line}`);
+    }
+  }
+  return found;
+}
+
+/** Eligible Astro attribute-branch literals under srcDir (round 46). */
+export function astroAttrBranchLiterals(srcDir) {
+  const found = new Map();
+  for (const file of walkSrc(srcDir).sort()) {
+    const src = readFileSync(file, "utf8");
+    for (const { text, line } of scanAstroAttrBranchSource(src)) {
       if (!found.has(text)) found.set(text, `${path.relative(srcDir, file)}:${line}`);
     }
   }
@@ -532,6 +597,19 @@ export function checkAstroText({
           `Astro-text baseline; the baseline only shrinks)`,
       );
   }
+  // Attribute-branch tier (round 46): core required, no baseline.
+  const attrBranchLiterals = astroAttrBranchLiterals(srcDir);
+  const attrBranchMissing = new Map();
+  for (const [literal, where] of attrBranchLiterals) {
+    if (!coreSet.has(literal)) attrBranchMissing.set(literal, where);
+  }
+  for (const [literal, where] of [...attrBranchMissing.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+    errors.push(
+      `Astro attribute-branch string ${JSON.stringify(literal)} (${where}) is not a core key — add it to ` +
+        `i18n-core-keys.json and translate it in every locale`,
+    );
+  }
+
   const stale = baseline.filter((literal) => !missing.has(literal)).sort();
   for (const literal of stale) {
     errors.push(
@@ -552,6 +630,9 @@ export function checkAstroText({
       missing: missing.size,
       baseline: baseline.length,
       baselineMax: ASTRO_TEXT_BASELINE_MAX,
+      attrBranchLiterals: attrBranchLiterals.size,
+      attrBranchInCore: attrBranchLiterals.size - attrBranchMissing.size,
+      attrBranchMissing: attrBranchMissing.size,
     },
   };
 }
@@ -563,8 +644,14 @@ function main() {
     `astro-text: ${stats.literals} eligible Astro template text literals in ${stats.files} .astro files, ` +
       `${stats.inCore} in core, ${stats.missing} missing (baseline ${stats.baseline}/${stats.baselineMax})`,
   );
+  console.log(
+    `astro-attr-branch: ${stats.attrBranchLiterals} eligible Astro attribute-branch string literals, ` +
+      `${stats.attrBranchInCore} in core, ${stats.attrBranchMissing} missing (no baseline)`,
+  );
   if (prune) {
-    const newMissing = errors.filter((e) => e.startsWith("Astro template text "));
+    const newMissing = errors.filter(
+      (e) => e.startsWith("Astro template text ") || e.startsWith("Astro attribute-branch string "),
+    );
     if (newMissing.length) {
       console.error(`\ncheck-astro-text --prune-baseline refused: ${newMissing.length} new missing literal(s) must be translated first:`);
       for (const e of newMissing) console.error(`  - ${e}`);
@@ -583,7 +670,7 @@ function main() {
     for (const e of errors) console.error(`  - ${e}`);
     process.exit(1);
   }
-  console.log("\ncheck-astro-text OK: no new hardcoded Astro template text; baseline ratchet unchanged.");
+  console.log("\ncheck-astro-text OK: no new hardcoded Astro template text or attribute-branch strings; baseline ratchet unchanged.");
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

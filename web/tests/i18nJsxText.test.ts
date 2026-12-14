@@ -20,8 +20,17 @@
  * logical alone 187/91/96), cross-validated against the
  * TypeScript compiler AST with an identical eligible set. See
  * the check-jsx-text.mjs header for the exact scope and the
- * residuals (attribute branches, template substitutions,
- * call/callback/array nesting).
+ * residuals (template substitutions, call/callback/array
+ * nesting).
+ *
+ * Round 46 adds the attribute-branch tier: render-position
+ * string leaves of tracked-attribute expression values
+ * (placeholder/title/aria-label/aria-description/alt/label),
+ * e.g. title={cond ? "Save" : "Cancel"}. Audit: 78 eligible,
+ * 32 in core, 46 missing — all 46 promoted to core in round 46,
+ * so the baseline is empty with a zero ceiling. The same round
+ * promoted 'All models operational' out of the ternary baseline
+ * (95 -> 94). See the check-jsx-text.mjs header for scope.
  *
  * The planted tests build tiny temp src trees (plus temp baselines)
  * and prove the guard fails on a new hardcoded string and on a
@@ -43,17 +52,26 @@ import path from "node:path";
 import {
   checkJsxText,
   checkJsxTernary,
+  checkJsxAttrBranch,
   scanJsxTextSource,
   scanJsxTernarySource,
+  scanJsxAttrBranchSource,
   JSX_TEXT_BASELINE_MAX,
   JSX_TERNARY_BASELINE_MAX,
+  JSX_ATTR_BRANCH_BASELINE_MAX,
 } from "../scripts/check-jsx-text.mjs";
 
 function withTempTree(
   files: Record<string, string>,
   baseline: string[],
-  fn: (opts: { srcDir: string; baselinePath: string; ternaryBaselinePath: string }) => void,
+  fn: (opts: {
+    srcDir: string;
+    baselinePath: string;
+    ternaryBaselinePath: string;
+    attrBranchBaselinePath: string;
+  }) => void,
   ternaryBaseline: string[] = [],
+  attrBranchBaseline: string[] = [],
 ) {
   const dir = mkdtempSync(path.join(tmpdir(), "openproxy-jsx-text-"));
   try {
@@ -64,7 +82,9 @@ function withTempTree(
     writeFileSync(baselinePath, JSON.stringify(baseline));
     const ternaryBaselinePath = path.join(dir, "ternary-baseline.json");
     writeFileSync(ternaryBaselinePath, JSON.stringify(ternaryBaseline));
-    fn({ srcDir: dir, baselinePath, ternaryBaselinePath });
+    const attrBranchBaselinePath = path.join(dir, "attr-branch-baseline.json");
+    writeFileSync(attrBranchBaselinePath, JSON.stringify(attrBranchBaseline));
+    fn({ srcDir: dir, baselinePath, ternaryBaselinePath, attrBranchBaselinePath });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -80,7 +100,7 @@ test("real tree: no new hardcoded JSX text, baseline ratchet unchanged", () => {
   assert.equal(JSX_TEXT_BASELINE_MAX, 92); // round 46 batches
   assert.ok(stats.literals >= 1113, `eligible literals: ${stats.literals}`);
   assert.ok(stats.inCore >= 689, `in core: ${stats.inCore}`);
-  assert.ok(stats.missing <= 150, `missing: ${stats.missing}`);
+  assert.ok(stats.missing <= 92, `missing: ${stats.missing}`);
   assert.equal(stats.baseline, stats.missing);
   assert.ok(stats.baseline <= JSX_TEXT_BASELINE_MAX);
 });
@@ -233,8 +253,8 @@ test("real tree: no new hardcoded ternary/logical strings, ratchet unchanged", (
   // Round-45 audit numbers, same shrink-only reading as the text tier.
   assert.equal(JSX_TERNARY_BASELINE_MAX, 0); // round 46 promoted all 95
   assert.ok(stats.literals >= 188, `eligible literals: ${stats.literals}`);
-  assert.ok(stats.inCore >= 92, `in core: ${stats.inCore}`);
-  assert.ok(stats.missing <= 94, `missing: ${stats.missing}`);
+  assert.ok(stats.inCore >= 188, `in core: ${stats.inCore}`);
+  assert.ok(stats.missing <= 0, `missing: ${stats.missing}`);
   assert.equal(stats.baseline, stats.missing);
   assert.ok(stats.baseline <= JSX_TERNARY_BASELINE_MAX);
 });
@@ -423,5 +443,111 @@ test("ternary scanner: plain leaves, wrappers, escapes, trimming", () => {
   assert.deepEqual(
     scanJsxTextSource(src).map((r: { text: string }) => r.text),
     ["Nested element text"],
+  );
+});
+
+test("real tree: attribute-branch strings all in core, zero baseline", () => {
+  const { errors, stats } = checkJsxAttrBranch();
+  assert.deepEqual(errors, []);
+  // Round-46 audit: 78 eligible, 32 in core, 46 missing, all 46
+  // promoted in the same round — the ceiling is pinned at zero so
+  // new hardcoded attribute-branch copy can never be baselined.
+  assert.equal(JSX_ATTR_BRANCH_BASELINE_MAX, 0);
+  assert.ok(stats.literals >= 78, `eligible literals: ${stats.literals}`);
+  assert.equal(stats.inCore, stats.literals);
+  assert.equal(stats.missing, 0);
+  assert.equal(stats.baseline, 0);
+});
+
+test("planted new attribute-branch strings fail, naming string and location", () => {
+  withTempTree(
+    {
+      "Planted.tsx":
+        "export const P = ({ on, label, title }: any) => (\n" +
+        '  <div title={on ? "Brand new title branch" : "Cancel"}>\n' +
+        '    <input placeholder={label || "Brand new placeholder fallback"} />\n' +
+        '    <section aria-label={title ? undefined : "Brand new dialog label"} />\n' +
+        "  </div>\n" +
+        ");\n",
+    },
+    [],
+    (opts) => {
+      const { errors } = checkJsxAttrBranch({
+        srcDir: opts.srcDir,
+        baselinePath: opts.attrBranchBaselinePath,
+      });
+      for (const planted of [
+        "Brand new title branch",
+        "Brand new placeholder fallback",
+        "Brand new dialog label",
+      ]) {
+        assert.ok(
+          errors.some((e: string) => e.includes(JSON.stringify(planted))),
+          `expected a planted attribute-branch error for ${planted}, got: ${errors.join("; ")}`,
+        );
+      }
+      assert.ok(errors.some((e: string) => e.includes("Planted.tsx:2")));
+      // "Cancel" is a core key and must not error.
+      assert.ok(!errors.some((e: string) => e.includes('"Cancel"')));
+    },
+  );
+});
+
+test("stale attribute-branch baseline entry fails (ceiling is zero)", () => {
+  withTempTree(
+    { "Ok.tsx": `export const P = ({ on }: any) => <div title={on ? "Save" : "Cancel"} />;\n` },
+    [],
+    (opts) => {
+      const { errors, stale } = checkJsxAttrBranch({
+        srcDir: opts.srcDir,
+        baselinePath: opts.attrBranchBaselinePath,
+      });
+      assert.deepEqual(stale, ["Some attribute copy that was promoted or removed"]);
+      assert.ok(errors.some((e: string) => e.includes("stale entry")));
+      assert.ok(errors.some((e: string) => e.includes("ratchet ceiling")));
+    },
+    [],
+    ["Some attribute copy that was promoted or removed"],
+  );
+});
+
+test("attribute-branch scanner scope and exclusions", () => {
+  const src = `
+    export const P = ({ on, status, name }: any) => (
+      <div>
+        <span title={on ? "Title branch copy" : "Other title copy"} />
+        <span aria-hidden="true" title={on ? "Hidden element title" : "Cancel"} />
+        <Modal label={on ? "Component label copy" : "Cancel"} />
+        <span title={("Parenthesized plain copy")} />
+        <div data-i18n-skip="true"><span title={on ? "Skipped ancestor title" : "Cancel"} /></div>
+        <span title={on ? "Skipped self title" : "Cancel"} data-i18n-skip="true" />
+        <span className={on ? "primary-variant" : "ghost-variant"} data-state={on ? "State copy here" : "Other state"} />
+        <span title={"Static plain copy"} placeholder={\`Static template copy\`} />
+        <span title={status === "active" ? "Active title" : "Inactive title"} />
+        <span title={\`Hello \${on ? "Template branch copy" : "Other template copy"}\`} />
+        <span title={translate(on ? "Call argument copy" : "Other call copy")} />
+        <span title={on ? "Prefix " + name : "Plain branch copy"} />
+      </div>
+    );
+  `;
+  assert.deepEqual(
+    scanJsxAttrBranchSource(src).map((r: { text: string }) => r.text),
+    [
+      "Title branch copy",
+      "Other title copy",
+      // aria-hidden does not exclude attribute copy: the runtime
+      // translates attributes on aria-hidden elements too.
+      "Hidden element title",
+      "Cancel",
+      "Component label copy",
+      "Cancel",
+      // Parenthesized plain literals escape the static tier's
+      // regexes, so this tier scans them; plain {"..."} and
+      // {`...`} stay with check-i18n.mjs's static tier.
+      "Parenthesized plain copy",
+      "Active title",
+      "Inactive title",
+      "Plain branch copy",
+    ],
   );
 });
