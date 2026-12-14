@@ -1658,6 +1658,10 @@ async function keyboardChecks(browser, ctx) {
 // product bugs this coverage found (translator prefix model, media
 // default model, oauth poll 500); all three were fixed the same
 // round and are now regular enforced checks.
+// Round 33 adds mitm / tunnel(+tailscale) / pxpipe / headroom: real
+// stopped/not-installed state first, then browser-route mocks for
+// every start/stop/enable/install-adjacent flow — the real actions
+// need privilege, a sidecar, or external network and are never run.
 async function deepPageChecks(browser, ctx) {
   const context = await browser.newContext({ reducedMotion: "reduce" });
   const page = await context.newPage();
@@ -2920,6 +2924,852 @@ async function deepPageChecks(browser, ctx) {
     assert(!text.includes("{{baseUrl}}") && !text.includes("{{apiKey}}"),
       "guide placeholders must be substituted, not shown raw");
     return "roo guide shows substituted local endpoint, no raw {{placeholders}}";
+  });
+
+  // ---- mitm / tunnel / pxpipe / headroom (round 33) ----
+  // Real state first (stopped / not installed in the harness), then
+  // browser-route mocks for start/stop/enable flows: the real actions
+  // need sudo, a sidecar binary, or external network, so they are
+  // never executed against the harness server or host.
+  const fulfillJson = (route, status, body) => route.fulfill({
+    status, contentType: "application/json", body: JSON.stringify(body),
+  });
+  const dialogText = async () => norm(await page.locator('[role="dialog"]').first().innerText());
+  async function waitCond(pred, what, timeout = 12000) {
+    const deadline = Date.now() + timeout;
+    for (;;) {
+      if (await pred()) return;
+      if (Date.now() > deadline) throw new Error(`condition never held: ${what}`);
+      await sleep(250);
+    }
+  }
+
+  await dCheck("mitm UI: real stopped state, warning, tool cards, expand shows hosts + gated mappings", async () => {
+    const status = (await req("GET", "/api/cli-tools/antigravity-mitm")).json;
+    await gotoDeep("/dashboard/mitm");
+    await waitBody("MITM Server", 20000);
+    await waitBody("MITM intercepts HTTPS traffic");
+    let text = await bodyText();
+    assert(text.includes("May violate ToS"), "ToS warning missing");
+    assert(text.includes(status.running ? "Running" : "Stopped"),
+      `server badge should match API running=${status.running}`);
+    for (const chip of ["Cert", "Trusted", "Server"])
+      assert(text.includes(chip), `status chip ${chip} missing`);
+    assert(text.includes("Purpose:") && text.includes("How it works:"),
+      "purpose/how-it-works explainer missing");
+    const actionBtn = page.locator(
+      `button:has-text("${status.running ? "Stop Server" : "Start Server"}")`).first();
+    await actionBtn.waitFor({ timeout: 10000 });
+    // Start is disabled until the status fetch lands; the same fetch
+    // seeds the base-URL input, so wait for it before reading either.
+    await waitCond(async () => actionBtn.isEnabled(),
+      "server action button enables once status loads");
+    const baseInput = page.locator('input[placeholder="http://localhost:4623"]').first();
+    eq(await baseInput.inputValue(), status.mitmRouterBaseUrl || "http://localhost:4623",
+      "base URL input should seed from status API");
+    // Seeded API keys are offered in the datalist (never typed/used).
+    await page.waitForFunction(
+      () => document.querySelectorAll("#mitm-api-keys option").length > 0,
+      null, { timeout: 10000 });
+    for (const tool of ["Antigravity", "GitHub Copilot", "Kiro"]) {
+      assert(text.includes(tool), `tool card ${tool} missing`);
+      assert(text.includes(`Intercept ${tool} requests via MITM proxy`),
+        `tool card ${tool} subtitle missing`);
+    }
+    if (!status.running)
+      eq((text.match(/Server off/g) || []).length, 3, "all 3 tool cards should read Server off");
+    // Expand Antigravity: hosts entries + DNS-gated mapping inputs.
+    const header = page.locator('div[role="button"]:has(h3:text-is("Antigravity"))').first();
+    await header.click();
+    await waitBody("127.0.0.1 daily-cloudcode-pa.googleapis.com");
+    text = await bodyText();
+    assert(text.includes("127.0.0.1 cloudcode-pa.googleapis.com"), "second antigravity host missing");
+    assert(text.includes("Edit hosts file manually"), "hosts-file hint missing");
+    const mappings = page.locator('input[placeholder="provider/model-id"]');
+    assert(await mappings.count() >= 10, `model mapping inputs: ${await mappings.count()}`);
+    const dnsActive = !!status.dnsStatus?.antigravity;
+    eq(await mappings.first().isDisabled(), !dnsActive,
+      "mapping inputs gated on DNS active");
+    if (!dnsActive) {
+      assert(text.includes("Enable DNS to edit model mappings"), "DNS gate hint missing");
+      const startDns = page.locator('button:has-text("Start DNS")').first();
+      assert(await startDns.isDisabled(), "Start DNS must be disabled while server is off");
+      assert(await page.locator('button:text-is("Select")').first().isDisabled(),
+        "Select must be disabled while DNS is off");
+    }
+    await header.click();
+    await sleep(400);
+    eq(await header.getAttribute("aria-expanded"), "false", "tool card collapses again");
+    return `real status running=${status.running} cert=${status.certExists}; 3 tool cards, hosts + gated mappings`;
+  });
+
+  await dCheck("mitm UI: mocked start hits port-443 conflict, kill&start, trust cert, stop", async () => {
+    const state = { running: false, certExists: false, certTrusted: false,
+      dnsStatus: { antigravity: false, copilot: false, kiro: false },
+      hasCachedPassword: false, needsSudoPassword: false, isWin: false, isAdmin: true,
+      mitmRouterBaseUrl: "http://localhost:20128" };
+    const posts = [], patches = [];
+    let deletes = 0;
+    await page.route("**/api/cli-tools/antigravity-mitm**", async (route) => {
+      const u = new URL(route.request().url());
+      if (u.pathname.endsWith("/alias")) return route.continue();
+      const method = route.request().method();
+      if (method === "GET") return fulfillJson(route, 200, state);
+      if (method === "POST") {
+        const body = JSON.parse(route.request().postData() || "{}");
+        posts.push(body);
+        if (!body.forceKillPort443)
+          return fulfillJson(route, 409, { code: "PORT_443_BUSY",
+            portOwner: { name: "e2e-occupier", pid: 4242 } });
+        state.running = true; state.certExists = true;
+        return fulfillJson(route, 200, { success: true });
+      }
+      if (method === "PATCH") {
+        const body = JSON.parse(route.request().postData() || "{}");
+        patches.push(body);
+        if (body.action === "trust-cert") state.certTrusted = true;
+        return fulfillJson(route, 200, { success: true, dnsStatus: state.dnsStatus });
+      }
+      if (method === "DELETE") {
+        deletes++;
+        state.running = false;
+        return fulfillJson(route, 200, { success: true });
+      }
+      return route.continue();
+    });
+    try {
+      await gotoDeep("/dashboard/mitm");
+      const startBtn = page.locator('button:has-text("Start Server")').first();
+      await startBtn.waitFor({ timeout: 15000 });
+      // Status fetch seeds the base-URL input; filling before it lands
+      // would be overwritten. Enabled Start == status loaded.
+      await waitCond(async () => startBtn.isEnabled(), "mocked status loaded");
+      await page.locator('input[placeholder="http://localhost:4623"]').first()
+        .fill("http://localhost:9999");
+      await page.locator('input[aria-label="API key"]').first().fill("sk-e2e-mitm-dummy");
+      await page.locator('button:has-text("Start Server")').first().click();
+      await waitBody("Port 443 Already In Use");
+      let text = await bodyText();
+      assert(text.includes("e2e-occupier (PID 4242)"), "port owner not shown in conflict modal");
+      eq(posts.length, 1, "one start POST before conflict");
+      eq(posts[0].mitmRouterBaseUrl, "http://localhost:9999", "start payload base URL");
+      eq(posts[0].apiKey, "sk-e2e-mitm-dummy", "start payload api key");
+      await page.locator('button:has-text("Kill & Start")').first().click();
+      await waitBody("Stop Server");
+      eq(posts.length, 2, "kill&start re-POSTs");
+      eq(posts[1].forceKillPort443, true, "second start forces port kill");
+      text = await bodyText();
+      assert(text.includes("Running"), "Running badge after mocked start");
+      assert(text.includes("Enable DNS per tool below"), "running hint missing");
+      assert(await page.locator('input[placeholder="http://localhost:4623"]').first().isDisabled(),
+        "base URL locked while running");
+      eq(await page.locator('input[aria-label="API key"]').count(), 0,
+        "API key row hidden while running");
+      // Cert exists but untrusted -> Trust Cert PATCH, then it disappears.
+      await page.locator('button:has-text("Trust Cert")').first().click();
+      await waitCond(async () =>
+        await page.locator('button:has-text("Trust Cert")').count() === 0,
+        "Trust Cert disappears after trust");
+      assert(patches.some((p) => p.action === "trust-cert"),
+        `trust-cert PATCH missing: ${JSON.stringify(patches)}`);
+      await page.locator('button:has-text("Stop Server")').first().click();
+      await waitBody("Start Server");
+      eq(deletes, 1, "stop sends one DELETE");
+      assert((await bodyText()).includes("Stopped"), "Stopped badge after mocked stop");
+      return "start payload, 443 conflict modal, kill&start, trust-cert PATCH, stop DELETE";
+    } finally {
+      await page.unroute("**/api/cli-tools/antigravity-mitm**").catch(() => {});
+    }
+  });
+
+  await dCheck("mitm UI: mocked running server, DNS toggle + model mapping save/clear", async () => {
+    const state = { running: true, certExists: true, certTrusted: true,
+      dnsStatus: { antigravity: false, copilot: false, kiro: false },
+      hasCachedPassword: true, needsSudoPassword: false, isWin: false, isAdmin: true,
+      mitmRouterBaseUrl: "http://localhost:20128" };
+    const dnsActions = [], aliasPuts = [];
+    await page.route("**/api/cli-tools/antigravity-mitm**", async (route) => {
+      const u = new URL(route.request().url());
+      const method = route.request().method();
+      if (u.pathname.endsWith("/alias")) {
+        if (method === "GET") return fulfillJson(route, 200, { aliases: {} });
+        if (method === "PUT") {
+          aliasPuts.push(JSON.parse(route.request().postData() || "{}"));
+          return fulfillJson(route, 200, { success: true, aliases: {} });
+        }
+        return route.continue();
+      }
+      if (method === "GET") return fulfillJson(route, 200, state);
+      if (method === "PATCH") {
+        const body = JSON.parse(route.request().postData() || "{}");
+        dnsActions.push(body);
+        if (body.tool) state.dnsStatus[body.tool] = body.action === "enable";
+        return fulfillJson(route, 200, { success: true, dnsStatus: state.dnsStatus });
+      }
+      return route.continue();
+    });
+    try {
+      await gotoDeep("/dashboard/mitm");
+      await waitBody("Stop Server", 15000);
+      const header = page.locator('div[role="button"]:has(h3:text-is("Antigravity"))').first();
+      await header.click();
+      await waitBody("DNS off");
+      const startDns = page.locator('button:has-text("Start DNS")').first();
+      assert(await startDns.isEnabled(), "Start DNS enabled while server runs");
+      await startDns.click();
+      await waitBody("Restart Antigravity to apply changes");
+      assert((await bodyText()).includes("Active"), "Active badge after DNS enable");
+      eq(dnsActions.length, 1, "one DNS PATCH");
+      eq(dnsActions[0].tool, "antigravity", "DNS PATCH tool");
+      eq(dnsActions[0].action, "enable", "DNS PATCH action");
+      // Mapping inputs unlock; edit + blur saves via alias PUT.
+      const mapping = page.locator('input[placeholder="provider/model-id"]').first();
+      assert(await mapping.isEnabled(), "mapping input unlocks with DNS active");
+      await mapping.fill("mock/mock-model");
+      await page.locator('h3:text-is("Antigravity")').first().click(); // blur (collapses card)
+      await waitCond(async () => aliasPuts.length > 0, "alias PUT on blur");
+      eq(aliasPuts[0].tool, "antigravity", "alias PUT tool");
+      assert(Object.values(aliasPuts[0].mappings).includes("mock/mock-model"),
+        `alias PUT mappings: ${JSON.stringify(aliasPuts[0].mappings)}`);
+      // Re-expand (blur click collapsed it), clear the mapping.
+      await header.click();
+      await waitBody("Stop DNS");
+      await page.locator('button[aria-label="Clear"]').first().click();
+      await waitCond(async () => aliasPuts.length > 1, "alias PUT on clear");
+      assert(Object.values(aliasPuts[1].mappings).every((v) => v === ""),
+        `clear PUT should empty the mapping: ${JSON.stringify(aliasPuts[1].mappings)}`);
+      await page.locator('button:has-text("Stop DNS")').first().click();
+      await waitBody("DNS off");
+      eq(dnsActions[1]?.action, "disable", "DNS disable PATCH");
+      return "DNS enable/disable PATCH, restart warning, mapping save+clear alias PUTs";
+    } finally {
+      await page.unroute("**/api/cli-tools/antigravity-mitm**").catch(() => {});
+    }
+  });
+
+  await dCheck("mitm UI: sudo modal validation + backend start error, windows admin gate", async () => {
+    const state = { running: false, certExists: false, certTrusted: false,
+      dnsStatus: { antigravity: false, copilot: false, kiro: false },
+      hasCachedPassword: false, needsSudoPassword: true, isWin: false, isAdmin: true,
+      mitmRouterBaseUrl: "http://localhost:20128" };
+    const posts = [];
+    await page.route("**/api/cli-tools/antigravity-mitm**", async (route) => {
+      const u = new URL(route.request().url());
+      if (u.pathname.endsWith("/alias")) return route.continue();
+      const method = route.request().method();
+      if (method === "GET") return fulfillJson(route, 200, state);
+      if (method === "POST") {
+        posts.push(JSON.parse(route.request().postData() || "{}"));
+        return fulfillJson(route, 500, { error: "e2e mitm start exploded" });
+      }
+      return route.continue();
+    });
+    try {
+      await gotoDeep("/dashboard/mitm");
+      await page.locator('button:has-text("Start Server")').first().waitFor({ timeout: 15000 });
+      await page.locator('button:has-text("Start Server")').first().click();
+      await waitBody("Sudo Password Required");
+      eq(posts.length, 0, "no start POST before sudo password");
+      await page.locator('button:text-is("Confirm")').first().click();
+      await waitAlert("Sudo password is required");
+      eq(posts.length, 0, "empty sudo password must not POST");
+      await page.locator('input[placeholder="Enter sudo password"]').first()
+        .fill("e2e-dummy-sudo");
+      await page.locator('button:text-is("Confirm")').first().click();
+      await waitBody("e2e mitm start exploded");
+      eq(posts.length, 1, "one start POST after password");
+      eq(posts[0].sudoPassword, "e2e-dummy-sudo", "sudo password forwarded in payload");
+      assert((await alertTexts()).some((t) => t.includes("e2e mitm start exploded")),
+        "backend start error should surface as role=alert");
+      await page.locator('button:text-is("Cancel")').first().click();
+      await sleep(400);
+      assert(!(await bodyText()).includes("Sudo Password Required"), "sudo modal cancels");
+      // Windows without admin: start hard-disabled with explanation.
+      Object.assign(state, { isWin: true, isAdmin: false, needsSudoPassword: false });
+      await gotoDeep("/dashboard/mitm");
+      await waitBody("Administrator required — restart OpenProxy as Administrator");
+      assert(await page.locator('button:has-text("Start Server")').first().isDisabled(),
+        "Start disabled for non-admin Windows");
+      return "sudo gate + empty-password validation, backend error alert, windows admin gate";
+    } finally {
+      await page.unroute("**/api/cli-tools/antigravity-mitm**").catch(() => {});
+    }
+  });
+
+  // Tunnel rows live on the endpoint page; row label span is the anchor.
+  const tunnelRowBtn = (label, text) => page.locator(
+    `xpath=//span[contains(@class,'min-w-[88px]') and normalize-space()='${label}']` +
+    `/ancestor::div[1]//button[contains(normalize-space(),'${text}')]`).first();
+
+  await dCheck("tunnel UI: real disabled rows, enable modal benefits/cancel, tailscale not-installed modal", async () => {
+    const status = (await req("GET", "/api/tunnel/status")).json;
+    assert(!status.tunnel.settingsEnabled && !status.tailscale.settingsEnabled,
+      "harness tunnel/tailscale should start disabled");
+    await page.route("**/api/tunnel/tailscale-check", (route) =>
+      fulfillJson(route, 200, { installed: false, loggedIn: false, platform: "linux" }));
+    try {
+      await gotoDeep("/dashboard/endpoint");
+      await waitBody("API Endpoint", 20000);
+      await tunnelRowBtn("Tunnel", "Enable").waitFor({ timeout: 15000 });
+      await tunnelRowBtn("Tailscale", "Enable").waitFor({ timeout: 15000 });
+      // Local endpoint URL lives in a readOnly input, not body text.
+      const inputValues = await page.locator("input").evaluateAll(
+        (is) => is.map((i) => i.value));
+      assert(inputValues.includes(`${BASE}/v1`),
+        `local endpoint row missing: ${JSON.stringify(inputValues.slice(0, 6))}`);
+      eq(await page.locator('[aria-label="Allow dashboard access via tunnel"]').count(), 0,
+        "dashboard-access toggle hidden while both tunnels are off");
+      await tunnelRowBtn("Tunnel", "Enable").click();
+      await waitBody("Cloudflare Tunnel");
+      const dlg = await dialogText();
+      for (const s of ["Enable Tunnel", "Access Anywhere", "Share Endpoint",
+        "Use in Cursor/Cline", "Encrypted", "Requires outbound port 7844", "Start Tunnel"])
+        assert(dlg.includes(s), `enable-tunnel modal missing ${s}: ${dlg.slice(0, 300)}`);
+      await page.locator('[role="dialog"] button:text-is("Cancel")').first().click();
+      await sleep(400);
+      eq(await page.locator('[role="dialog"]').count(), 0, "enable modal cancels without starting");
+      await tunnelRowBtn("Tailscale", "Enable").click();
+      await waitBody("Tailscale is not installed. Install it to enable Funnel.");
+      assert((await dialogText()).includes("Install Tailscale"),
+        "not-installed modal should offer install (not clicked)");
+      await page.locator('[role="dialog"] button:text-is("Cancel")').first().click();
+      await sleep(400);
+      eq(await page.locator('[role="dialog"]').count(), 0, "tailscale modal cancels");
+      return "both rows disabled with Enable, tunnel benefits modal, tailscale not-installed state";
+    } finally {
+      await page.unroute("**/api/tunnel/tailscale-check").catch(() => {});
+    }
+  });
+
+  await dCheck("tunnel UI: mocked enable -> reachable URL row, dashboard-access toggle, disable", async () => {
+    const tunnelUrl = "https://tunnel.e2e.local";
+    const state = { enabled: false };
+    const settingsPatches = [];
+    let enablePosts = 0, disablePosts = 0;
+    await page.route("**/api/tunnel/status", (route) => fulfillJson(route, 200, {
+      tunnel: { enabled: state.enabled, settingsEnabled: state.enabled,
+        tunnelUrl: state.enabled ? tunnelUrl : "", publicUrl: state.enabled ? tunnelUrl : "",
+        shortId: "e2e", running: state.enabled },
+      tailscale: { enabled: false, settingsEnabled: false, tunnelUrl: "", running: false },
+      download: { downloading: false, progress: 0 },
+    }));
+    await page.route("**/api/tunnel/enable", (route) => {
+      enablePosts++; state.enabled = true;
+      return fulfillJson(route, 200,
+        { success: true, tunnelUrl, publicUrl: tunnelUrl, shortId: "e2e" });
+    });
+    await page.route("**/api/tunnel/disable", (route) => {
+      disablePosts++; state.enabled = false;
+      return fulfillJson(route, 200, { success: true });
+    });
+    // Health probe against the fake tunnel host (CORS ping needs ACAO).
+    await page.route("https://tunnel.e2e.local/**", (route) => route.fulfill({
+      status: 200, contentType: "application/json",
+      headers: { "access-control-allow-origin": "*" }, body: '{"ok":true}',
+    }));
+    await page.route("**/api/settings", async (route) => {
+      if (route.request().method() === "PATCH") {
+        const body = JSON.parse(route.request().postData() || "{}");
+        if ("tunnelDashboardAccess" in body) {
+          settingsPatches.push(body);
+          return fulfillJson(route, 200, { success: true });
+        }
+      }
+      return route.continue();
+    });
+    try {
+      await gotoDeep("/dashboard/endpoint");
+      await tunnelRowBtn("Tunnel", "Enable").waitFor({ timeout: 15000 });
+      await tunnelRowBtn("Tunnel", "Enable").click();
+      await page.locator('[role="dialog"] button:has-text("Start Tunnel")').first().click();
+      // Enable POST + 2s health-ping cadence before the URL row shows.
+      await page.waitForFunction((u) =>
+        [...document.querySelectorAll("input")].some((i) => i.value === u),
+        `${tunnelUrl}/v1`, { timeout: 20000 });
+      eq(enablePosts, 1, "one tunnel enable POST");
+      const toggle = page.locator('[aria-label="Allow dashboard access via tunnel"]').first();
+      await toggle.waitFor({ timeout: 10000 });
+      const before = await toggle.getAttribute("aria-checked");
+      await toggle.click();
+      await waitCond(async () => settingsPatches.length > 0, "dashboard-access PATCH");
+      eq(settingsPatches[0].tunnelDashboardAccess, before !== "true",
+        "dashboard-access PATCH flips the setting");
+      await waitCond(async () =>
+        (await toggle.getAttribute("aria-checked")) === String(before !== "true"),
+        "dashboard-access switch flips");
+      await page.locator('button[title="Disable Tunnel"]').first().click();
+      await waitBody("The Cloudflare tunnel will be disconnected.");
+      await page.locator('[role="dialog"] button:text-is("Cancel")').first().click();
+      await sleep(400);
+      eq(disablePosts, 0, "disable cancel must not POST");
+      await page.locator('button[title="Disable Tunnel"]').first().click();
+      await page.locator('[role="dialog"] button:text-is("Disable")').first().click();
+      await tunnelRowBtn("Tunnel", "Enable").waitFor({ timeout: 15000 });
+      eq(disablePosts, 1, "one tunnel disable POST");
+      eq(await page.locator('[aria-label="Allow dashboard access via tunnel"]').count(), 0,
+        "dashboard-access toggle hides after disable");
+      return "enable POST + health ping -> URL row, dashboard-access PATCH flip, disable cancel+confirm";
+    } finally {
+      for (const p of ["**/api/tunnel/status", "**/api/tunnel/enable", "**/api/tunnel/disable",
+        "https://tunnel.e2e.local/**", "**/api/settings"])
+        await page.unroute(p).catch(() => {});
+    }
+  });
+
+  await dCheck("tunnel/tailscale UI: enable failures surface, tailscale connect + disable mocked", async () => {
+    const tsUrl = "https://ts.e2e.local";
+    const state = { tsEnabled: false, tsFail: true };
+    let tsDisablePosts = 0;
+    await page.route("**/api/tunnel/status", (route) => fulfillJson(route, 200, {
+      tunnel: { enabled: false, settingsEnabled: false, tunnelUrl: "", publicUrl: "", running: false },
+      tailscale: { enabled: state.tsEnabled, settingsEnabled: state.tsEnabled,
+        tunnelUrl: state.tsEnabled ? tsUrl : "", running: state.tsEnabled },
+      download: { downloading: false, progress: 0 },
+    }));
+    await page.route("**/api/tunnel/enable", (route) =>
+      fulfillJson(route, 500, { error: "e2e cloudflared exploded" }));
+    await page.route("**/api/tunnel/tailscale-check", (route) =>
+      fulfillJson(route, 200, { installed: true, loggedIn: true, platform: "linux" }));
+    await page.route("**/api/tunnel/tailscale-enable", (route) => {
+      if (state.tsFail) return fulfillJson(route, 500, { error: "e2e funnel exploded" });
+      state.tsEnabled = true;
+      return fulfillJson(route, 200, { success: true, tunnelUrl: tsUrl });
+    });
+    await page.route("**/api/tunnel/tailscale-disable", (route) => {
+      tsDisablePosts++; state.tsEnabled = false;
+      return fulfillJson(route, 200, { success: true });
+    });
+    await page.route("https://ts.e2e.local/**", (route) => route.fulfill({
+      status: 200, contentType: "application/json",
+      headers: { "access-control-allow-origin": "*" }, body: '{"ok":true}',
+    }));
+    try {
+      await gotoDeep("/dashboard/endpoint");
+      await tunnelRowBtn("Tunnel", "Enable").waitFor({ timeout: 15000 });
+      await tunnelRowBtn("Tunnel", "Enable").click();
+      await page.locator('[role="dialog"] button:has-text("Start Tunnel")').first().click();
+      await waitBody("e2e cloudflared exploded", 15000);
+      await tunnelRowBtn("Tunnel", "Enable").waitFor({ timeout: 10000 }); // retry affordance
+      // Tailscale: installed -> Connect -> backend error in the row.
+      await tunnelRowBtn("Tailscale", "Enable").click();
+      await waitBody("Tailscale installed");
+      await page.locator('[role="dialog"] button:text-is("Connect")').first().click();
+      await waitBody("e2e funnel exploded", 15000);
+      // Retry with a succeeding backend: URL row, then disable flow.
+      state.tsFail = false;
+      await tunnelRowBtn("Tailscale", "Enable").click();
+      await waitBody("Tailscale installed");
+      await page.locator('[role="dialog"] button:text-is("Connect")').first().click();
+      await page.waitForFunction((u) =>
+        [...document.querySelectorAll("input")].some((i) => i.value === u),
+        `${tsUrl}/v1`, { timeout: 20000 });
+      await page.locator('button[title="Disable Tailscale"]').first().click();
+      await waitBody("Tailscale Funnel will be stopped.");
+      await page.locator('[role="dialog"] button:text-is("Disable")').first().click();
+      await tunnelRowBtn("Tailscale", "Enable").waitFor({ timeout: 15000 });
+      eq(tsDisablePosts, 1, "one tailscale disable POST");
+      return "tunnel + tailscale backend errors in-row with retry; tailscale connect URL row + disable";
+    } finally {
+      for (const p of ["**/api/tunnel/status", "**/api/tunnel/enable",
+        "**/api/tunnel/tailscale-check", "**/api/tunnel/tailscale-enable",
+        "**/api/tunnel/tailscale-disable", "https://ts.e2e.local/**"])
+        await page.unroute(p).catch(() => {});
+    }
+  });
+
+  await dCheck("pxpipe UI: real status/stats/health rendered, window tabs, refresh refetches", async () => {
+    const status = (await req("GET", "/api/pxpipe/status")).json;
+    const stats = (await req("GET", "/api/pxpipe/stats")).json;
+    const health = (await req("POST", "/api/pxpipe/health")).json;
+    await gotoDeep("/dashboard/pxpipe");
+    await waitBody("PXPIPE Dashboard", 20000);
+    const expectedLabel = !status.installed ? "Not installed"
+      : health.healthy ? "Healthy" : status.running ? "Running" : "Stopped";
+    await waitBody(expectedLabel, 30000);
+    let text = await bodyText();
+    assert(text.includes(status.enabled ? "Enabled in pipeline" : "Disabled in pipeline"),
+      "pipeline enabled sublabel mismatch");
+    // Summary-card labels are CSS-uppercased in innerText; compare folded.
+    const folded = text.toLowerCase();
+    for (const label of ["Status", "Version", "Uptime", "Requests", "Compressed",
+      "Bypassed", "Token savings (estimated)", "Original tokens", "After PXPIPE",
+      "Saved", "Reduction", "Tokens saved — last 30 days", "History", "PXPIPE Logs"])
+      assert(folded.includes(label.toLowerCase()), `pxpipe section ${label} missing`);
+    for (const tab of ["Today", "Yesterday", "7 days", "30 days", "All time"])
+      assert(await page.locator(`button:text-is("${tab}")`).count() > 0,
+        `window tab ${tab} missing`);
+    const w = stats.windows.last7d;
+    assert(folded.includes(`requests ${w.requests}`), "7d requests card should match API");
+    // Health card mirrors the backend verdict + per-check list.
+    assert(text.includes(health.healthy ? "Healthy" : "Not healthy"), "health verdict missing");
+    for (const c of health.checks || [])
+      assert(text.includes(c.label), `health check ${c.label} missing`);
+    if (health.error) assert(text.includes(health.error), "health error reason missing");
+    if (!stats.recent?.length) {
+      assert(text.includes("No PXPIPE activity yet"), "empty history state missing");
+      assert(text.includes("No savings recorded yet"), "empty savings chart state missing");
+    }
+    const logs = (await req("GET", "/api/pxpipe/logs?limit=50")).json;
+    if (!logs.installLog)
+      assert(text.includes("No install log yet."), "empty install log state missing");
+    eq(await page.locator('a[href="/dashboard/token-saver"]').first()
+      .getAttribute("href"), "/dashboard/token-saver", "token saver settings link");
+    // Window tab switching is client-side over the same stats payload.
+    await page.locator('button:text-is("Today")').first().click();
+    await sleep(300);
+    text = await bodyText();
+    assert(text.toLowerCase().includes(`requests ${stats.windows.today.requests}`),
+      "today window should show today's requests");
+    // Refresh refetches status.
+    let statusHits = 0;
+    await page.route("**/api/pxpipe/status", (route) => { statusHits++; return route.continue(); });
+    try {
+      await page.locator('button:text-is("Refresh")').first().click();
+      await waitCond(async () => statusHits > 0, "refresh refetches pxpipe status");
+    } finally {
+      await page.unroute("**/api/pxpipe/status").catch(() => {});
+    }
+    return `label=${expectedLabel} installed=${status.installed} healthy=${health.healthy}; tabs + refresh wired`;
+  });
+
+  await dCheck("pxpipe UI: mocked populated stats, history reasons, chart, logs, window switch", async () => {
+    const win = (requests, compressed, bypassed) => ({
+      requests, compressed, bypassed, errors: 1,
+      tokensBeforeEst: 150000, tokensAfterEst: 60000, tokensSavedEst: 90000,
+      savedPct: 60, imagesGenerated: 12, avgCompressionMs: 34,
+    });
+    await page.route("**/api/pxpipe/status", (route) => fulfillJson(route, 200, {
+      installed: true, installing: false, version: "1.2.3", path: "/opt/pxpipe",
+      running: true, loadedAt: null, uptimeMs: 3660000, npmAvailable: true,
+      mode: "native-binary", enabled: true, autoInstall: true,
+      minChars: 25000, timeoutMs: 15000,
+    }));
+    await page.route("**/api/pxpipe/stats", (route) => fulfillJson(route, 200, {
+      windows: { today: win(11, 8, 3), yesterday: win(22, 15, 7),
+        last7d: win(77, 50, 27), last30d: win(201, 140, 61), all: win(999, 700, 299) },
+      timeline: [
+        { date: "2026-12-12", tokensSavedEst: 1000 },
+        { date: "2026-12-13", tokensSavedEst: 5000 },
+        { date: "2026-12-14", tokensSavedEst: 3000 },
+      ],
+      recent: [
+        { ts: Date.now() - 60000, provider: "claude", model: "opus-e2e", applied: true,
+          reason: "applied", tokensBeforeEst: 1500, tokensAfterEst: 600,
+          tokensSavedEst: 900, savedPct: 60, durationMs: 42 },
+        { ts: Date.now() - 120000, provider: "claude", model: "sonnet-e2e", applied: false,
+          reason: "below_threshold", durationMs: 3 },
+        { ts: Date.now() - 180000, model: "haiku-e2e", applied: false,
+          reason: "transform_error", detail: "e2e boom", durationMs: 9 },
+      ],
+    }));
+    await page.route("**/api/pxpipe/logs**", (route) => fulfillJson(route, 200,
+      { installLog: "e2e pxpipe install log line", events: [] }));
+    await page.route("**/api/pxpipe/health", (route) => fulfillJson(route, 200, {
+      healthy: true,
+      checks: [
+        { id: "installed", label: "PXPIPE installed", ok: true, detail: "v1.2.3" },
+        { id: "running", label: "PXPIPE running", ok: true, detail: null },
+      ],
+      error: null,
+    }));
+    try {
+      await gotoDeep("/dashboard/pxpipe");
+      await waitBody("PXPIPE Dashboard", 20000);
+      await waitBody("Healthy");
+      let text = await bodyText();
+      for (const s of ["Enabled in pipeline", "v1.2.3", "1h01m", "REQUESTS 77",
+        "COMPRESSED 50", "BYPASSED 27", "150.0K", "60.0K", "90.0K", "60%",
+        "Images generated: 12", "avg compression time: 34ms", "errors: 1",
+        "✓ PXPIPE installed", "e2e pxpipe install log line"])
+        assert(text.includes(s), `populated pxpipe missing ${JSON.stringify(s)}`);
+      assert(!text.includes("No savings recorded yet"), "chart should replace empty state");
+      assert(await page.locator(".recharts-wrapper svg").count() > 0,
+        "savings area chart svg missing");
+      // History rows: applied formatting + reason labels.
+      for (const s of ["claude/opus-e2e", "1.5K", "900", "42ms", "Compressed",
+        "claude/sonnet-e2e", "Below size threshold", "haiku-e2e", "Transform error"])
+        assert(text.includes(s), `history missing ${JSON.stringify(s)}`);
+      await page.locator('button:text-is("Today")').first().click();
+      await waitBody("REQUESTS 11");
+      await page.locator('button:text-is("All time")').first().click();
+      await waitBody("REQUESTS 999");
+      return "healthy running status, per-window cards, chart, history reason labels, install log";
+    } finally {
+      for (const p of ["**/api/pxpipe/status", "**/api/pxpipe/stats",
+        "**/api/pxpipe/logs**", "**/api/pxpipe/health"])
+        await page.unroute(p).catch(() => {});
+    }
+  });
+
+  await dCheck("pxpipe UI: status failure alerts but page renders, refresh recovers", async () => {
+    await page.route("**/api/pxpipe/status", (route) =>
+      fulfillJson(route, 500, { error: "e2e pxpipe status exploded" }));
+    try {
+      await gotoDeep("/dashboard/pxpipe");
+      await waitAlert("PXPIPE status: e2e pxpipe status exploded", 20000);
+      const text = await bodyText();
+      assert(text.includes("PXPIPE Dashboard") && text.includes("History"),
+        "page should still render around the failed status fetch");
+      await page.unroute("**/api/pxpipe/status");
+      await page.locator('button:text-is("Refresh")').first().click();
+      await waitCond(async () =>
+        !(await alertTexts()).some((t) => t.includes("e2e pxpipe status exploded")),
+        "alert clears after refresh against real API");
+      return "500 status -> labeled role=alert, page intact, Refresh recovers";
+    } finally {
+      await page.unroute("**/api/pxpipe/status").catch(() => {});
+    }
+  });
+
+  // Headroom lives on token-saver; its switch is in the Compress
+  // context row (other savers have their own switches).
+  const headroomSwitch = () => page.locator(
+    "xpath=//p[contains(normalize-space(),'Compress context')]" +
+    "/ancestor::div[contains(@class,'justify-between')][1]//button[@role='switch']").first();
+
+  await dCheck("headroom UI: real status label, gated toggle, setup modal contents", async () => {
+    const status = (await req("GET", "/api/headroom/status")).json;
+    const settings = (await req("GET", "/api/settings")).json;
+    await gotoDeep("/dashboard/token-saver");
+    await waitBody("Compress context", 20000);
+    const expectedLabel = status.running ? "Running"
+      : status.localUrl !== false && !status.installed ? "Not installed"
+      : status.localUrl !== false ? "Stopped" : "External";
+    await waitBody(expectedLabel, 30000);
+    const text = await bodyText();
+    assert(text.includes("Compress prompts via /v1/compress"),
+      "headroom description missing");
+    const sw = headroomSwitch();
+    await sw.waitFor({ timeout: 10000 });
+    eq(await sw.isDisabled(), !status.running,
+      "headroom toggle gated on proxy running");
+    eq(await sw.getAttribute("aria-checked"),
+      String(!!settings.headroomEnabled && !!status.running),
+      "headroom toggle checked = enabled && running");
+    await page.locator(`button:text-is("${status.running ? "Manage" : "Setup"}")`)
+      .first().click();
+    await waitBody("Proxy URL");
+    const dlg = await dialogText();
+    assert(dlg.includes(expectedLabel), `setup modal status label: ${dlg.slice(0, 200)}`);
+    assert(dlg.includes("Use a local proxy for Start/Stop"),
+      "proxy URL hint missing");
+    const urlInput = page.locator('[role="dialog"] input[placeholder="http://localhost:8787"]').first();
+    eq(await urlInput.inputValue(), settings.headroomUrl || "http://localhost:8787",
+      "proxy URL seeds from settings");
+    if (!status.installed && status.localUrl !== false && status.python)
+      assert(dlg.includes('pip install "headroom-ai[proxy]"'),
+        "install command missing for not-installed local mode");
+    if (status.canStart)
+      assert(dlg.includes("Start Headroom"), "start affordance missing when canStart");
+    await page.locator('[role="dialog"] button:text-is("Done")').first().click();
+    await sleep(400);
+    eq(await page.locator('[role="dialog"]').count(), 0, "setup modal closes via Done");
+    return `label=${expectedLabel} installed=${status.installed} running=${status.running} canStart=${status.canStart}`;
+  });
+
+  await dCheck("headroom UI: mocked start, dashboard link/iframe, enable toggle PATCH, stop", async () => {
+    const state = { installed: true, path: "/opt/headroom", running: false,
+      python: "python3.12", localUrl: true, canStart: true, version: "0.9.0",
+      extras: { code: false, ml: false }, url: "http://localhost:8787",
+      managedPid: null };
+    const settingsPatches = [];
+    let startPosts = 0, stopPosts = 0;
+    await page.route("**/api/headroom/status", (route) => fulfillJson(route, 200, state));
+    await page.route("**/api/headroom/extras**", (route) => fulfillJson(route, 200, {
+      available: ["code", "ml"], installed: true, version: "0.9.0",
+      extras: { code: false, ml: false },
+    }));
+    await page.route("**/api/headroom/start", (route) => {
+      startPosts++; state.running = true; state.managedPid = 4321;
+      return fulfillJson(route, 200, { success: true });
+    });
+    await page.route("**/api/headroom/stop", (route) => {
+      stopPosts++; state.running = false; state.managedPid = null;
+      return fulfillJson(route, 200, { success: true });
+    });
+    await page.route("**/api/headroom/proxy/**", (route) => route.fulfill({
+      status: 200, contentType: "text/html", body: "<p>e2e headroom dashboard</p>",
+    }));
+    await page.route("**/api/settings", async (route) => {
+      if (route.request().method() === "PATCH") {
+        const body = JSON.parse(route.request().postData() || "{}");
+        if ("headroomEnabled" in body || "headroomUrl" in body) {
+          settingsPatches.push(body);
+          return fulfillJson(route, 200, { success: true });
+        }
+      }
+      return route.continue();
+    });
+    try {
+      await gotoDeep("/dashboard/token-saver");
+      await waitBody("Compress context", 20000);
+      await waitBody("Stopped", 30000);
+      // Extras row renders from the extras endpoint (both not installed).
+      await waitBody("Compression extras", 30000);
+      let text = await bodyText();
+      assert(text.includes("v0.9.0") && text.includes("[code]") && text.includes("[ml]"),
+        "extras row missing version/[code]/[ml]");
+      await page.locator('button:text-is("Setup")').first().click();
+      await waitBody("Start Headroom");
+      // Proxy URL edit persists on blur (mocked settings PATCH).
+      const urlInput = page.locator('[role="dialog"] input[placeholder="http://localhost:8787"]').first();
+      await urlInput.fill("http://localhost:9999");
+      await page.locator('[role="dialog"] button:text-is("Recheck")').first().click();
+      await waitCond(async () =>
+        settingsPatches.some((p) => p.headroomUrl === "http://localhost:9999"),
+        "headroomUrl PATCH on blur");
+      await urlInput.fill("http://localhost:8787");
+      await page.locator('[role="dialog"] button:has-text("Start Headroom")').first().click();
+      await waitBody("Open Headroom Dashboard", 15000);
+      eq(startPosts, 1, "one headroom start POST");
+      const dashLink = page.locator('a[href="/api/headroom/proxy/dashboard"]').first();
+      assert(await dashLink.count() > 0, "proxied dashboard link missing while running");
+      eq(await page.locator('iframe[title="Headroom Dashboard"]').first()
+        .getAttribute("src"), "/api/headroom/proxy/dashboard", "dashboard iframe src");
+      await page.locator('[role="dialog"] button:text-is("Done")').first().click();
+      await sleep(400);
+      await waitBody("Manage");
+      const sw = headroomSwitch();
+      assert(await sw.isEnabled(), "toggle unlocks while proxy runs");
+      const before = await sw.getAttribute("aria-checked");
+      await sw.click();
+      await waitCond(async () =>
+        settingsPatches.some((p) => "headroomEnabled" in p), "headroomEnabled PATCH");
+      const enablePatch = settingsPatches.find((p) => "headroomEnabled" in p);
+      eq(enablePatch.headroomEnabled, before !== "true", "enable PATCH flips setting");
+      await waitCond(async () =>
+        (await sw.getAttribute("aria-checked")) === String(before !== "true"),
+        "switch flips after enable");
+      await page.locator('button:text-is("Manage")').first().click();
+      await waitBody("Stop Headroom");
+      await page.locator('[role="dialog"] button:has-text("Stop Headroom")').first().click();
+      await waitBody("Start Headroom", 15000);
+      eq(stopPosts, 1, "one headroom stop POST");
+      await page.locator('[role="dialog"] button:text-is("Done")').first().click();
+      await sleep(400);
+      assert(await headroomSwitch().isDisabled(), "toggle re-gates after stop");
+      return "start/stop POSTs, dashboard proxy link+iframe, URL + enable settings PATCHes";
+    } finally {
+      for (const p of ["**/api/headroom/status", "**/api/headroom/extras**",
+        "**/api/headroom/start", "**/api/headroom/stop",
+        "**/api/headroom/proxy/**", "**/api/settings"])
+        await page.unroute(p).catch(() => {});
+    }
+  });
+
+  await dCheck("headroom UI: extras toggle restarts proxy, ml install + uninstall confirms cancel", async () => {
+    const state = { installed: true, path: "/opt/headroom", running: true,
+      python: "python3.12", localUrl: true, canStart: true, version: "0.9.0",
+      extras: { code: true, ml: false }, url: "http://localhost:8787",
+      managedPid: 4321 };
+    const settingsPatches = [];
+    let restartPosts = 0, extrasPosts = 0, extrasDeletes = 0;
+    await page.route("**/api/headroom/status", (route) => fulfillJson(route, 200, state));
+    await page.route("**/api/headroom/extras**", (route) => {
+      const method = route.request().method();
+      if (method === "POST") extrasPosts++;
+      if (method === "DELETE") extrasDeletes++;
+      return fulfillJson(route, 200, {
+        available: ["code", "ml"], installed: true, version: "0.9.0",
+        extras: { code: true, ml: false },
+      });
+    });
+    await page.route("**/api/headroom/restart", (route) => {
+      restartPosts++;
+      return fulfillJson(route, 200, { success: true });
+    });
+    await page.route("**/api/headroom/proxy/**", (route) => route.fulfill({
+      status: 200, contentType: "text/html", body: "<p>e2e headroom dashboard</p>",
+    }));
+    await page.route("**/api/settings", async (route) => {
+      if (route.request().method() === "PATCH") {
+        const body = JSON.parse(route.request().postData() || "{}");
+        if ("headroomCodeAware" in body || "headroomKompress" in body) {
+          settingsPatches.push(body);
+          return fulfillJson(route, 200, { success: true });
+        }
+      }
+      return route.continue();
+    });
+    try {
+      await gotoDeep("/dashboard/token-saver");
+      await waitBody("Compression extras", 20000);
+      // Installed [code] extra: small switch + Uninstall; [ml] pending checkbox.
+      const codeSwitch = page.locator(
+        "xpath=//span[normalize-space()='[code]']/ancestor::div[1]//button[@role='switch']").first();
+      await codeSwitch.waitFor({ timeout: 10000 });
+      const before = await codeSwitch.getAttribute("aria-checked");
+      await codeSwitch.click();
+      await waitCond(async () => restartPosts > 0, "extra toggle restarts running proxy");
+      assert(settingsPatches.some((p) => p.headroomCodeAware === (before !== "true")),
+        `codeAware PATCH: ${JSON.stringify(settingsPatches)}`);
+      // Uninstall asks first; cancel sends no DELETE.
+      await page.locator('button[title="Uninstall [code]"]').first().click();
+      await waitBody("Remove [code]");
+      await page.locator('[role="dialog"] button:text-is("Cancel")').first().click();
+      await sleep(400);
+      eq(extrasDeletes, 0, "uninstall cancel must not DELETE");
+      // Selecting [ml] reveals install; the ~1GB confirm cancels cleanly.
+      const mlLabel = page.locator('label:has-text("[ml]")').first();
+      await mlLabel.locator('input[type="checkbox"]').check();
+      await page.locator('button:has-text("Install [proxy,ml]")').first().click();
+      await waitBody("downloads ~1 GB");
+      await page.locator('[role="dialog"] button:text-is("Cancel")').first().click();
+      await sleep(400);
+      eq(extrasPosts, 0, "ml install cancel must not POST");
+      return "code extra toggle PATCH + restart POST; uninstall/ml-install confirms cancel without calls";
+    } finally {
+      for (const p of ["**/api/headroom/status", "**/api/headroom/extras**",
+        "**/api/headroom/restart", "**/api/headroom/proxy/**", "**/api/settings"])
+        await page.unroute(p).catch(() => {});
+    }
+  });
+
+  await dCheck("headroom UI: external URL state, start failure alert, recheck refetches", async () => {
+    const state = { installed: false, path: null, running: false,
+      python: "python3.12", localUrl: false, canStart: false, version: null,
+      extras: { code: false, ml: false }, url: "http://headroom:8787",
+      managedPid: null };
+    let statusHits = 0;
+    await page.route("**/api/headroom/status", (route) => {
+      statusHits++;
+      return fulfillJson(route, 200, state);
+    });
+    await page.route("**/api/headroom/extras**", (route) => fulfillJson(route, 200, {
+      available: ["code", "ml"], installed: state.installed, version: state.version,
+      extras: { code: false, ml: false },
+    }));
+    await page.route("**/api/headroom/start", (route) =>
+      fulfillJson(route, 500, { error: "e2e headroom start exploded" }));
+    try {
+      await gotoDeep("/dashboard/token-saver");
+      await waitBody("Compress context", 20000);
+      await waitBody("External", 30000);
+      await page.locator('button:text-is("Setup")').first().click();
+      await waitBody("Start Headroom separately at the configured URL, then recheck.");
+      eq(await page.locator('[role="dialog"] button:has-text("Start Headroom")').count(), 0,
+        "no local start for external URL");
+      const hitsBefore = statusHits;
+      await page.locator('[role="dialog"] button:text-is("Recheck")').first().click();
+      await waitCond(async () => statusHits > hitsBefore, "Recheck refetches status");
+      await page.locator('[role="dialog"] button:text-is("Done")').first().click();
+      await sleep(400);
+      // Local + canStart, but the start call fails: error stays in modal.
+      Object.assign(state, { installed: true, localUrl: true, canStart: true,
+        version: "0.9.0", url: "http://localhost:8787" });
+      await gotoDeep("/dashboard/token-saver");
+      await waitBody("Stopped", 20000);
+      await page.locator('button:text-is("Setup")').first().click();
+      await page.locator('[role="dialog"] button:has-text("Start Headroom")').first().click();
+      await waitAlert("e2e headroom start exploded", 15000);
+      assert((await dialogText()).includes("Start Headroom"),
+        "start stays available after failure");
+      return "external state has no local start; Recheck refetches; start 500 alerts in modal";
+    } finally {
+      for (const p of ["**/api/headroom/status", "**/api/headroom/extras**",
+        "**/api/headroom/start"])
+        await page.unroute(p).catch(() => {});
+    }
   });
 
   await context.close();

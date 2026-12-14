@@ -192,6 +192,38 @@ profile Database Location showing a hardcoded
 `~/.openproxy/openproxy.sqlite` instead of the real
 `<data-dir>/openproxy.db`.
 
+## Deep page journeys (round 33)
+
+`deepPageChecks` continues into mitm, tunnel/tailscale (endpoint
+page), pxpipe and headroom (token-saver page): 169 → 183 checks
+with `--skip-build` (+1 cargo build check otherwise). Each area
+first renders its real harness state (MITM stopped with tool cards
+Server-off, both tunnels disabled, pxpipe not installed with empty
+history/logs, headroom not installed with a gated toggle) matched
+against the status APIs, then drives the privileged/sidecar flows
+through browser-route mocks only — no real sudo, DNS/hosts edit,
+cloudflared/tailscale, or sidecar start ever runs. MITM: start
+payload + port-443 conflict modal + Kill & Start, trust-cert PATCH,
+stop DELETE, DNS enable/disable with restart warning and model
+mapping save/clear alias PUTs, sudo-modal empty-password
+validation + backend start error alert, non-admin Windows gate.
+Tunnel: enable-modal benefits/cancel and tailscale not-installed
+modal, mocked enable → health ping → reachable URL row +
+dashboard-access settings PATCH flip + disable cancel/confirm,
+tunnel/tailscale backend errors in-row with retry, tailscale
+connect URL row + disable. Pxpipe: real status/stats/health cards,
+window tabs and Refresh refetch; mocked populated stats (per-window
+cards, savings chart, history reason labels, install log); status
+500 → labeled alert with the page intact and Refresh recovery.
+Headroom: setup-modal contents per real state, mocked start/stop
+with proxied dashboard link/iframe and proxy-URL + enable settings
+PATCHes, extras toggle restarting the proxy, [ml]-install and
+uninstall confirm-cancel without calls, external-URL state with no
+local start, Recheck refetch, and start-failure alert in the modal.
+No product bugs were found; three initial failures were harness
+assertions (CSS-uppercased card labels in `innerText`, endpoint URL
+living in a readOnly input) and were fixed in the checks.
+
 ## Live provider E2E (`live.mjs`, opt-in, real key)
 
 `live.mjs` is the counterpart to `run.mjs` for a **real**
