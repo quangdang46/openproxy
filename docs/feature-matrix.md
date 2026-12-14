@@ -74,8 +74,19 @@ dedup). Latest recorded verify (round 31,
 151/151 checks strict, live-mock E2E 21/21, catalog 171/173
 (allowlist 2), dispatch 129/129, i18n core 560/560,
 stripped release binary 42,225,560 B (~40.3 MiB, linux
-x86_64 at `ba3f79d`). The dated records above are history,
-not current counts.
+x86_64 at `ba3f79d`). Rounds 32–33 landed after that (usage dedupe
+mirrors / quota providers shape / real `databasePath` fixes, perf-guard
+p95 baseline, compatible dependency refresh with `hyper-util`
+0.1.22 held, `/v1/models` ETag/`304` + precompressed gzip
+~513 KB -> ~15 KB, `TCP_NODELAY` stream p95 68 ms -> 2.9 ms,
+i18n core 560 → 640 → 720). Latest recorded verify (round 33,
+2026-12-14, at `9654114`): workspace tests 2038 passed /
+0 failed / 8 ignored (round 32: 2032/0/7), web tests 73/73,
+E2E 184 checks (170 round 32), live-mock E2E 21/21, i18n core
+720/720 in all 34 locale files. Round 31 also closed the
+yanked-crate check (0 yanked / 326 external crates) and added
+`CONTRIBUTING.md`/`SECURITY.md`. The dated records above
+are history, not current counts.
 
 Live evidence (2026-12-13, round 13): one real OpenAI-compatible
 provider (`https://api-providers.ultrabuilders.xyz/v1`, model

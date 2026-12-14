@@ -451,31 +451,36 @@ Measured 2026-12-14 on the shared-CPU sandbox in a quiet
 window (existing release binary, not rebuilt for the
 measurement; sequential client-observed latency including
 body transfer, so these are upper bounds on handler cost, not
-handler timings). These are the checked-in baseline values:
+handler timings). The baseline was regenerated in round 33
+after the `TCP_NODELAY` fix below; these are the checked-in
+baseline values (`scripts/perf-baseline.json`):
 
 | Endpoint | p50 (ms) | p95 (ms) | Response |
 |----------|---------:|---------:|---------:|
-| `GET /api/health` | 0.64 | 0.82 | 11 B |
-| `GET /api/version` | 0.62 | 0.99 | 65 B |
-| `GET /api/settings` | 0.98 | 1.92 | ~1.6 KB |
-| `GET /api/providers` | 0.95 | 1.41 | ~0.5 KB |
-| `GET /v1/models` | 49.59 | 141.43 | ~513 KB |
-| `POST /v1/chat/completions` | 3.27 | 8.91 | ~0.3 KB |
-| `POST /v1/chat/completions` (stream) | 8.21 | 68.21 | ~0.4 KB |
-| `GET /api/usage/stats` | 2.12 | 5.97 | ~1.7 KB |
+| `GET /api/health` | 0.54 | 0.73 | 11 B |
+| `GET /api/version` | 0.56 | 0.93 | 65 B |
+| `GET /api/settings` | 0.86 | 1.12 | ~1.7 KB |
+| `GET /api/providers` | 0.86 | 1.10 | ~0.5 KB |
+| `GET /v1/models` | 48.36 | 57.58 | ~513 KB |
+| `POST /v1/chat/completions` | 2.78 | 4.09 | ~0.3 KB |
+| `POST /v1/chat/completions` (stream) | 2.21 | 2.89 | ~0.4 KB |
+| `GET /api/usage/stats` | 1.42 | 1.77 | ~1.9 KB |
 
 Two readings worth knowing. `GET /v1/models` is dominated by
 its ~513 KB catalog body: even with the body cache warm,
 client-observed latency is tens of ms because the whole body
 is transferred (and read by the client) on every call; the
 earlier ~1.7–5 ms figures for this endpoint were server-side
-cache-hit timings, not end-to-end. And streaming chat shows a
-tail after the first chunk (time-to-first-byte ~5 ms in a
-spot check, total frequently tens of ms), consistent with
-post-stream usage recording or connection teardown rather
-than upstream latency — the mock answers instantly. Neither
-is a guard failure; both are recorded here so a future change
-in either number is recognisable as a change.
+cache-hit timings, not end-to-end. The perf-guard client does
+not send `Accept-Encoding: gzip`, so the table shows the
+uncompressed body; real gzip clients get the precompressed
+~15 KB variant, and ETag revalidation returns `304` with no
+body (both round 33). The round-32 baseline also showed a
+streaming-chat tail (stream p95 68.21 ms) that turned out to
+be Nagle/delayed-ACK interaction, not handler cost:
+`TCP_NODELAY` on accepted sockets (round 33) cut stream p95
+to 2.89 ms. Both are recorded here so a future change in
+either number is recognisable as a change.
 
 ## Configuration (environment variables)
 

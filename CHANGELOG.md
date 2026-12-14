@@ -45,6 +45,9 @@ work on `main` toward that first Rust release line.
 - Guards wired into checks: provider-catalog drift, docs-vs-routes
   (`scripts/check-docs-routes.mjs`), icon-subset completeness,
   and i18n core completeness (`check:i18n`).
+- `CONTRIBUTING.md` and `SECURITY.md` (round 31); perf-guard
+  p95 regression check with checked-in baseline
+  (`scripts/perf-guard.mjs`, round 32).
 
 ### Changed
 
@@ -52,16 +55,22 @@ work on `main` toward that first Rust release line.
   (~350 ms/call -> ~1.7 ms/call), shared pooled upstream client,
   WAL + batched/group-commit usage writes (4 transactions/chat
   -> 1 batched transaction, round 23), web dist -56% (subset
-  icon font, slim Monaco, chunk split, round 22).
+  icon font, slim Monaco, chunk split, round 22),
+  `/v1/models` ETag/`304` + precompressed gzip (~513 KB ->
+  ~15 KB) and `TCP_NODELAY` on accepted sockets (streaming
+  p95 68 ms -> 2.9 ms, round 33).
 - Dependencies: Rust vulnerabilities 16 -> 0 and web advisories
   154 -> 0 (Astro 7, monaco 0.58, rsa 0.10, x25519-dalek 3);
-  chrono is out of the shipped Linux/macOS binary (internal
-  `core::time_compat`; Windows/dev remainder, so the
-  unmaintained-crate audit warning remains). See
+  chrono removed entirely (internal `core::time_compat`), so
+  the dependency audit is 0 vulnerabilities / 0 warnings, with
+  yanked crates 0/326 checked (round 31) and a compatible
+  refresh applied round 32 (`hyper-util` 0.1.22 held for its
+  HTTP/2-preface behavior change). See
   `docs/dependency-audit.md`.
-- Dashboard accessibility/i18n (rounds 23–26): AA contrast sweep
-  (all hues >=4.5:1 worst-case light/dark) and a pinned 214-key
-  i18n core translated into all 34 locale files (214/214);
+- Dashboard accessibility/i18n (rounds 23–33): AA contrast sweep
+  (all hues >=4.5:1 worst-case light/dark) and a pinned 720-key
+  i18n core translated into all 34 locale files (720/720;
+  560 round 31, 640 round 32);
   the extended tier (1,317-key union) is complete for fa, km,
   pt-BR, th, and zh-CN (1,317/1,317) and core-only elsewhere.
 - Dead code removed across rounds (superseded web components,
@@ -78,6 +87,8 @@ work on `main` toward that first Rust release line.
   wipe/duplicate/depth, OIDC fetch size cap, rotation overflow.
 - Translator parity residuals, xAI 400 handling, 57 missing
   provider logos, Google Fonts runtime fetch removed.
+- Usage dedupe mirrors, quota providers shape, and real
+  `databasePath` (round 32).
 
 ### Security
 
@@ -94,6 +105,11 @@ work on `main` toward that first Rust release line.
 
 ### Verification (unreleased, local; CI/CD ignored per owner)
 
+- Latest recorded verify (round 33, 2026-12-14, at `9654114`):
+  workspace tests 2038 passed / 0 failed / 8 ignored (2032/0/7
+  round 32, 2031/0/7 round 31), web tests 73/73, E2E 184 checks
+  (170 round 32, 151 round 31), live-mock E2E 21/21, i18n core
+  720/720.
 - Live evidence is narrow: one real OpenAI-compatible provider
   passed 21/21 end-to-end checks on 2026-12-13 (owner-supplied
   key, not recorded); other providers/IdPs/MITM/tunnel are

@@ -160,7 +160,8 @@ repo's GitHub releases) report. Release notes draft:
   feature/test matrices, dependency audit, release notes
 - `install.sh` — release installer (Linux/macOS, see above)
 - `.agents/skills/` — 13 agent skills for driving OpenProxy
-- `scripts/` — repo checks (docs/route accuracy)
+- `scripts/` — repo checks (docs/route accuracy, perf-guard
+  p95 baseline, SBOM generation)
 - `Dockerfile`, `docker-compose.yml`, `.env.example` — packaging
 
 Contributors: see [CONTRIBUTING.md](CONTRIBUTING.md) (agents:

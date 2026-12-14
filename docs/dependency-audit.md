@@ -1004,3 +1004,10 @@ yanked` exit 0 (340 crates, 0 vulnerabilities); workspace tests
 2032 passed / 0 failed / 7 ignored (after the hyper-util hold);
 web tests 73/73, build 249 pages; E2E 169/169 skip-build with
 browser (170 with build check); live mock 21/21 direct + relay.
+
+Round 33 added no new packages: the `/v1/models` gzip variant
+made `flate2` a direct dependency of the server crate, but it
+was already in the workspace tree via `openproxy-providers`,
+so `Cargo.lock` still resolves 340 packages. No audit re-run
+is recorded for round 33; the round-32 result above is the
+latest.
