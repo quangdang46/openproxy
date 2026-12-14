@@ -157,12 +157,15 @@ What it does:
 3. Downloads `openproxy-server-<os>-<arch>`,
    `openproxy-web-dist-X.Y.Z.tar.gz`, and `SHA256SUMS` from
    `https://github.com/quangdang46/openproxy/releases/download/vX.Y.Z/`
-   (curl, or wget if curl is absent) into a temp dir, and verifies
-   both artifacts' SHA-256 against `SHA256SUMS`
+   (curl, or wget if curl is absent) into a `mktemp` temp dir, and
+   verifies both artifacts' SHA-256 against `SHA256SUMS`
    (`sha256sum`/`shasum -a 256`). A missing checksum entry, a
    mismatch, or a missing hash tool aborts before anything is
    installed. The dashboard tarball must contain only `dist/...`
    paths (it is `tar -czf ... -C web dist`) or it is rejected.
+   The temp dir is registered for trap cleanup (below), so a
+   failed/interrupted download, checksum, or extract leaves no
+   partial artifacts behind.
 4. Installs without sudo (a system-wide location is the caller's
    choice via the dir overrides, never a default):
    - `$OPENPROXY_INSTALL_DIR` (default `~/.local/share/openproxy`):
@@ -191,10 +194,33 @@ platform, download URLs (templated until a version is pinned or
 resolved), and destinations, and makes no network requests and no
 writes.
 
-Upgrade = re-run the installer (binary + dashboard are staged and
-renamed into place; `DATA_DIR`, default `~/.openproxy`, is never
-touched). Note the in-app/CLI self-updater
-(`openproxy-server settings update --apply`) replaces only the
+Upgrade = re-run the installer (`DATA_DIR`, default
+`~/.openproxy`, is never touched). All four outputs — binary,
+dashboard, wrapper, and `VERSION` — are first staged in `mktemp`
+files/dirs next to their destinations (`.openproxy-server.tmp.*`,
+`web/.dist.new.*`, `.openproxy-version.tmp.*`) and only then
+renamed into place, with `VERSION` renamed last so it never
+claims a version whose install did not complete. Every staged
+path (plus the download temp dir and the `web/.dist.old.*`
+holding dir for the previous dashboard) is registered for trap
+cleanup on `EXIT`/`INT`/`TERM`/`HUP`: a failure or interruption
+at any phase — including a disk-full download, extract, or staged
+copy — removes exactly the partial staged artifacts that run
+created and, for any pre-rename failure, leaves the previous
+install fully intact. Cleanup never deletes pre-existing files
+(staged paths come from `mktemp`, never from a predictable name),
+restores the previous dashboard if the dashboard swap was
+interrupted mid-rename, and refuses to overwrite a destination
+that is a pre-existing directory. Long-running phases run under
+`wait` so a `TERM` sent to the installer process alone (not just
+Ctrl-C to the process group) also interrupts and cleans up
+promptly. Two honest limits: a rename failure after an earlier
+rename already landed does not roll that earlier output back
+(only the dashboard swap and `VERSION` are protected as above),
+and `SIGKILL`/power loss cannot run traps, so a staged temp left
+by those must be deleted manually (it is inert). Note the
+in-app/CLI self-updater (`openproxy-server settings update
+--apply`) replaces only the
 binary, not `web/dist`; re-run `install.sh` to refresh both.
 Uninstall = remove the install dir and the bin-dir wrapper.
 
@@ -241,6 +267,24 @@ OPENPROXY_RELEASE_BASE_URL="file:///tmp/openproxy-fake-release" \
 # hex digit in SHA256SUMS (or one byte of an asset) must make the
 # installer abort with "SHA-256 mismatch" and install nothing.
 ```
+
+The automated equivalent — fake-release fresh install, upgrade,
+same-version re-run, bin-dir == install-dir, wget fallback,
+tamper rejection, plus simulated disk-full (partial-write ENOSPC
+PATH shims for curl/cp/tar/cat/mv/mktemp) and `INT`/`TERM`/`HUP`
+interruption at each phase, asserting no staged-temp leftovers,
+an intact previous install, and untouched pre-existing sentinel
+files — is `tests/install.test.sh`:
+
+```sh
+sh tests/install.test.sh                    # installer under sh
+INSTALLER_SH=bash sh tests/install.test.sh  # installer under bash
+```
+
+The shims simulate the failure modes; they are not a real full
+filesystem, and the synthetic assets prove installer behavior,
+not that a fresh HEAD binary installs (rebuild and re-run the
+manual dry-run above at tag time).
 
 ### Release profile and binary size
 
@@ -388,6 +432,30 @@ median with the real dist, idle VmRSS ~16.3–17.1 MB.
 Next known clones:
 `uc_web_media`, `v1_audio_transcriptions_attempt`,
 `muse_web_media`, `veo_free_generate`.
+
+Round 41 boxed the audio attempts (`v1_audio_speech_attempt`,
+`v1_audio_transcriptions_attempt`): binary 39,428,352 ->
+38,529,792 B; `uc_web_media`/`muse_web_media`/`veo_free_generate`
+were already single-copy by then and boxing them measured
++307,072 B, so that was reverted. Round 42 measured the next
+three candidates the same way (`nm -S` on
+`libopenproxy_server.rlib`, baseline `07034b3` = round-41 Rust:
+binary 38,529,792 B, `.text` 28,261,553 B, rlib text symbols
+10,546,755 B, duplicate excess 926,023 B):
+`generic_oauth_routes::exchange_and_map` (2 copies, excess
+53,519 B), `build_v1_llm_models_uncached` (3 copies, excess
+45,834 B), and `run_v1_rotation` over the embeddings closure
+(3 copies, excess 40,438 B). Boxing all three with the usual
+`#[inline(never)]` `Pin<Box<dyn Future>>` wrapper collapsed each
+to one copy and cut duplicate excess to 712,695 B, but CGU
+reshuffling grew other poll machines by more: binary
+38,959,360 B (+429,568 B), `.text` +406,080 B. Subsets were no
+better: oauth-only 38,549,120 B (+19,328 B), models+embeddings
+39,062,912 B (+533,120 B). All three were therefore reverted —
+at ~140 KB of targeted excess the reshuffle noise (±400 KB)
+dominates, unlike the round-38/39/41 trims. Revisit only
+bundled with a larger trim or after the tree changes materially,
+and re-measure then; do not box these on clone counts alone.
 
 Evaluated and **not** applied:
 
