@@ -385,6 +385,98 @@ Evaluated and **not** applied:
   `.debug_*` sections); not written, to keep the profile to
   the one meaningful line.
 
+## Performance regression guard
+
+`scripts/perf-guard.mjs` guards per-request handler cost on the
+hot endpoints against `scripts/perf-baseline.json`. It is a
+regression guard, not a load test: requests are sequential
+(concurrency 1) after warmup, against an in-process mock
+OpenAI-compatible upstream, so the numbers isolate gateway
+overhead from upstream latency and from concurrency effects.
+Each endpoint is measured in seven interleaved rounds
+(`--rounds`) and the reported percentiles are the medians of
+the per-round values, so a CPU burst from neighbouring work
+on a shared host cannot by itself move the result.
+
+```sh
+cargo build --release --locked -p openproxy-server
+node scripts/perf-guard.mjs            # compare vs baseline
+node scripts/perf-guard.mjs --json     # machine-readable report
+node scripts/perf-guard.mjs --update-baseline   # regenerate baseline
+```
+
+By default it boots `target/release/openproxy-server` (falling
+back to `target/debug/`, or `--bin <path>` /
+`OPENPROXY_PERF_BIN`) on a loopback port with a throwaway data
+dir, seeds one provider node, connection, and API key through
+the dashboard API, and measures `GET /api/health`,
+`GET /api/version`, `GET /api/settings`, `GET /api/providers`,
+`GET /v1/models`, `POST /v1/chat/completions` (non-streaming
+and streaming), and `GET /api/usage/stats` — reporting p50/p95/
+p99 and error rate per endpoint. `--base-url <url>` (or
+`OPENPROXY_PERF_BASE_URL`) measures an already-running server
+instead; seeding still runs, so point it only at a throwaway
+instance. Exit codes: `0` within tolerance, `1` regression,
+error-rate breach, or baseline drift (an endpoint measured but
+not in the baseline, or vice versa), `2` usage/setup failure.
+
+The pass threshold per endpoint is
+`max(baselineP95 * p95Multiplier, baselineP95 + p95FloorMs)`,
+with the checked-in tolerance `p95Multiplier = 3`,
+`p95FloorMs = 40`, `maxErrorRate = 0.01`. That is deliberately
+generous: on a shared-CPU sandbox or CI runner, trivial
+endpoints show periodic scheduling stalls (observed at
+~50 ms under parallel build/test load) that have nothing to
+do with handler cost, and the guard must not flake on them;
+it exists to catch order-of-magnitude handler
+regressions (a lost cache, an accidental N+1, a blocking call
+on the request path), which clear a 3x/+40 ms bar easily.
+`--tolerance-scale <x>` (or `OPENPROXY_PERF_TOLERANCE_SCALE`)
+multiplies every threshold — below `1` tightens it (a scale of
+`0.01` is the quick way to prove the guard can fail), above
+`1` loosens it on a known-noisy host.
+
+Regenerate the baseline only on a quiet host, with a release
+binary built from the tree being committed, and review the
+diff: a baseline captured under load silently loosens every
+threshold (under sustained parallel load every endpoint's
+p95 inflated by an order of magnitude in the round-32
+measurements, median-of-rounds notwithstanding). For the
+same reason, a guard run under heavy parallel load can fail
+without any regression; re-run on a quiet host, or loosen
+with `--tolerance-scale`, before treating it as a finding. The baseline file records when and how it was
+generated (platform, Node version, binary profile).
+
+Measured 2026-12-14 on the shared-CPU sandbox in a quiet
+window (existing release binary, not rebuilt for the
+measurement; sequential client-observed latency including
+body transfer, so these are upper bounds on handler cost, not
+handler timings). These are the checked-in baseline values:
+
+| Endpoint | p50 (ms) | p95 (ms) | Response |
+|----------|---------:|---------:|---------:|
+| `GET /api/health` | 0.64 | 0.82 | 11 B |
+| `GET /api/version` | 0.62 | 0.99 | 65 B |
+| `GET /api/settings` | 0.98 | 1.92 | ~1.6 KB |
+| `GET /api/providers` | 0.95 | 1.41 | ~0.5 KB |
+| `GET /v1/models` | 49.59 | 141.43 | ~513 KB |
+| `POST /v1/chat/completions` | 3.27 | 8.91 | ~0.3 KB |
+| `POST /v1/chat/completions` (stream) | 8.21 | 68.21 | ~0.4 KB |
+| `GET /api/usage/stats` | 2.12 | 5.97 | ~1.7 KB |
+
+Two readings worth knowing. `GET /v1/models` is dominated by
+its ~513 KB catalog body: even with the body cache warm,
+client-observed latency is tens of ms because the whole body
+is transferred (and read by the client) on every call; the
+earlier ~1.7–5 ms figures for this endpoint were server-side
+cache-hit timings, not end-to-end. And streaming chat shows a
+tail after the first chunk (time-to-first-byte ~5 ms in a
+spot check, total frequently tens of ms), consistent with
+post-stream usage recording or connection teardown rather
+than upstream latency — the mock answers instantly. Neither
+is a guard failure; both are recorded here so a future change
+in either number is recognisable as a change.
+
 ## Configuration (environment variables)
 
 Only names actually read by the code are listed. `.env.example` is
