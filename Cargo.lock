@@ -1718,6 +1718,7 @@ dependencies = [
  "flate2",
  "futures-util",
  "getrandom 0.4.4",
+ "http-body",
  "hyper",
  "hyper-util",
  "js-values",

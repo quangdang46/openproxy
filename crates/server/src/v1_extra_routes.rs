@@ -1920,10 +1920,23 @@ pub async fn v1beta_options() -> Response {
 
 /// GET /v1beta/models — oracle `v1beta/models/route.js:21` over the
 /// embedded catalog (Rust `PROVIDER_MODELS` equivalent).
-pub async fn v1beta_models_get() -> Response {
-    let rows = openproxy_http_api::catalog::ai_models();
-    let body = openproxy_gateway::v1beta_models::models_list_body(&rows);
-    let mut resp = Json(body).into_response();
+pub async fn v1beta_models_get(headers: HeaderMap) -> Response {
+    // ~321 KB pure function of the embedded catalog: serialize /
+    // hash / compress once, serve ETag/304/gzip (see
+    // `conditional_json`); identity bytes are unchanged.
+    static BODY: std::sync::OnceLock<crate::conditional_json::ConditionalJsonBody> =
+        std::sync::OnceLock::new();
+    let mut resp = BODY
+        .get_or_init(|| {
+            let rows = openproxy_http_api::catalog::ai_models();
+            let body = openproxy_gateway::v1beta_models::models_list_body(&rows);
+            crate::conditional_json::ConditionalJsonBody::from_vec(
+                serde_json::to_vec(&body).unwrap_or_else(|_| b"{}".to_vec()),
+                crate::conditional_json::VARY_API_KEY,
+            )
+            .expose_validators()
+        })
+        .respond(&headers);
     resp.headers_mut().insert(
         axum::http::header::ACCESS_CONTROL_ALLOW_ORIGIN,
         HeaderValue::from_static("*"),

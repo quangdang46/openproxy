@@ -86,7 +86,7 @@ use std::time::Instant;
 use axum::{
     body::to_bytes,
     extract::{Query, State},
-    http::StatusCode,
+    http::{HeaderMap, StatusCode},
     response::{IntoResponse, Json, Response},
 };
 use openproxy_core::constants::{
@@ -1635,8 +1635,20 @@ fn build_catalog(rows: &[Value]) -> Value {
 
 /// GET /api/catalog (UI contract, `catalogStore.ts:38-53`). No JS
 /// route oracle; the embedded `ai_models()` snapshot is the source.
-pub async fn catalog_get() -> Response {
-    Json(build_catalog(&openproxy_http_api::catalog::ai_models())).into_response()
+/// The body (~100 KB) is a pure function of that static snapshot,
+/// so it is serialized/hashed once and served conditional/gzip
+/// (see `conditional_json`); identity bytes are unchanged.
+pub async fn catalog_get(headers: HeaderMap) -> Response {
+    static BODY: std::sync::OnceLock<crate::conditional_json::ConditionalJsonBody> =
+        std::sync::OnceLock::new();
+    BODY.get_or_init(|| {
+        let value = build_catalog(&openproxy_http_api::catalog::ai_models());
+        crate::conditional_json::ConditionalJsonBody::from_vec(
+            serde_json::to_vec(&value).unwrap_or_else(|_| b"{}".to_vec()),
+            crate::conditional_json::VARY_DASHBOARD,
+        )
+    })
+    .respond(&headers)
 }
 
 #[cfg(test)]

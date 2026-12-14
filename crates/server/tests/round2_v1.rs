@@ -301,8 +301,10 @@ async fn v1beta_generate_and_stream_via_mock() {
 async fn v1beta_models_list_and_tts_native_forward() {
     let mock = spawn_mock().await;
     let state = test_state("v1beta-tts", mock.port);
-    let (status, text) =
-        body_text(openproxy_server::v1_extra_routes::v1beta_models_get().await).await;
+    let (status, text) = body_text(
+        openproxy_server::v1_extra_routes::v1beta_models_get(axum::http::HeaderMap::new()).await,
+    )
+    .await;
     assert_eq!(status, axum::http::StatusCode::OK, "{text}");
     let v: Value = serde_json::from_str(&text).unwrap();
     assert!(

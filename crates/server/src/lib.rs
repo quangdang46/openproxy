@@ -146,6 +146,35 @@ impl AppState {
     }
 }
 
+/// Builder for the hot upstream streaming clients (shared chat/
+/// media dispatch here, MITM forwarder in `missing_api_routes`).
+///
+/// Socket tuning (round 34 audit, see `crate::serve` module docs):
+/// - `tcp_nodelay(true)` is reqwest's own default; set explicitly
+///   so a future default change cannot reintroduce the Nagle/
+///   delayed-ACK stall on the small writes of a streamed request/
+///   response exchange. Every other reqwest/wreq builder in the
+///   workspace inherits the same default-on behaviour (verified
+///   against reqwest 0.12 / wreq 0.16 sources), so they need no
+///   per-site opt-in.
+/// - `tcp_keepalive(60s)`: reqwest leaves `SO_KEEPALIVE` unset by
+///   default. These clients hold streams for up to 120–600 s and
+///   pool idle connections for reqwest's default 90 s; a provider
+///   that goes silent mid-stream (long reasoning) or a NAT/LB
+///   mapping that expires under a pooled connection otherwise
+///   surfaces only as a hung stream or a failed first write on
+///   reuse. A 60 s idle probe sits under both the 90 s pool-idle
+///   expiry and typical 60–120 s NAT idle windows, at the cost of
+///   one probe segment per idle minute. One-shot clients (token
+///   exchange, model lists, health probes) deliberately keep the
+///   unset default: their connections never idle that long.
+pub(crate) fn upstream_client_builder(timeout_secs: u64) -> reqwest::ClientBuilder {
+    reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(timeout_secs))
+        .tcp_nodelay(true)
+        .tcp_keepalive(std::time::Duration::from_secs(60))
+}
+
 /// Process-shared upstream HTTP client for a timeout budget.
 ///
 /// Chat/media dispatch used to build a fresh `reqwest::Client` per
@@ -153,12 +182,13 @@ impl AppState {
 /// away the connection pool, so every proxied request paid a new
 /// TCP (+TLS, for real upstreams) handshake to the provider.
 /// `Client` is an `Arc` handle — cloning the shared one is cheap and
-/// all clones share one pool. Config is exactly what the per-attempt
-/// builders used (timeout only; proxy env is read once at first use
-/// instead of per request). A build failure is cached and returned
-/// as the same error string the per-attempt build produced, so
-/// callers keep their existing 500 handling. Unknown budgets build
-/// fresh (no caller currently passes one).
+/// all clones share one pool. Config is the per-attempt builders'
+/// timeout plus the socket tuning in [`upstream_client_builder`]
+/// (proxy env is read once at first use instead of per request).
+/// A build failure is cached and returned as the same error string
+/// the per-attempt build produced, so callers keep their existing
+/// 500 handling. Unknown budgets build fresh (no caller currently
+/// passes one).
 pub(crate) fn shared_http_client(timeout_secs: u64) -> Result<reqwest::Client, String> {
     use std::sync::OnceLock;
     type Slot = OnceLock<Result<reqwest::Client, String>>;
@@ -170,15 +200,13 @@ pub(crate) fn shared_http_client(timeout_secs: u64) -> Result<reqwest::Client, S
         180 => &C180,
         300 => &C300,
         _ => {
-            return reqwest::Client::builder()
-                .timeout(std::time::Duration::from_secs(timeout_secs))
+            return upstream_client_builder(timeout_secs)
                 .build()
                 .map_err(|e| e.to_string());
         }
     };
     slot.get_or_init(|| {
-        reqwest::Client::builder()
-            .timeout(std::time::Duration::from_secs(timeout_secs))
+        upstream_client_builder(timeout_secs)
             .build()
             .map_err(|e| e.to_string())
     })
@@ -11180,6 +11208,7 @@ pub mod auth_routes;
 pub mod cli_tools_extra_routes;
 pub mod cli_tools_routes;
 pub mod combos_extra_routes;
+pub mod conditional_json;
 pub mod db_backups_routes;
 pub mod guard;
 pub mod key_access;
@@ -12286,6 +12315,13 @@ pub fn build_router_with_state_and_dir(
         // capped at 2 MiB by the guard before handlers run.
         .layer(axum::extract::DefaultBodyLimit::max(
             crate::guard::max_client_body_bytes(),
+        ))
+        // Conditional JSON (ETag/304/gzip for large allowlisted
+        // GETs) sits INSIDE the guard: layers added later wrap
+        // earlier ones, so the guard authenticates before this
+        // middleware can answer a revalidation with 304.
+        .layer(axum::middleware::from_fn(
+            crate::conditional_json::conditional_json_middleware,
         ))
         .layer(axum::middleware::from_fn(
             crate::xiaomi_mimo_routes::mimo_login_proxy,

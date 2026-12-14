@@ -54,13 +54,16 @@
 //! conditional/compression semantics with a content-derived ETag.
 
 use std::collections::HashSet;
-use std::io::Write as _;
 use std::sync::{Arc, Mutex, OnceLock};
 
-use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
+use axum::http::HeaderMap;
 use axum::response::Response;
 use serde_json::{json, Value};
-use sha2::Digest as _;
+
+#[cfg(test)]
+use crate::conditional_json::{accepts_gzip, if_none_match_matches};
+#[cfg(test)]
+use axum::http::{header, HeaderValue, StatusCode};
 
 use crate::AppState;
 
@@ -340,12 +343,6 @@ pub(crate) async fn v1_models_body_cached(
     Some(body)
 }
 
-/// Below this size gzip framing/CPU costs more than it saves
-/// (restricted per-key bodies can be tiny); identity is served
-/// even to gzip-accepting clients. The unrestricted catalog body
-/// is ~513 KiB, far above the threshold.
-const GZIP_MIN_BYTES: usize = 1024;
-
 /// Request headers the `/v1/models` representation depends on,
 /// besides the URL: content negotiation, the API-key headers the
 /// per-key filter reads (`models_routes::restricted_key_allow`),
@@ -356,172 +353,35 @@ const VARY: &str =
     "Accept-Encoding, Authorization, X-Api-Key, X-Goog-Api-Key, X-9r-Internal-Models-Fetch";
 
 /// One serialized `/v1/models` body plus its validators/variants.
-///
-/// ETags are strong and per-variant: `"<len>-<sha256[..16] hex>"`
-/// for identity and the same with a `-gzip` suffix for the gzip
-/// representation, since their bytes differ. The tag is a pure
-/// function of the body bytes, so it is stable across cache
-/// evictions/restarts for the same catalog and changes exactly
-/// when the body does — no separate invalidation to keep in sync.
-/// `If-None-Match` is evaluated against the variant that would be
-/// selected for this request's `Accept-Encoding` (RFC 9110
-/// §13.1.2), so a client that switches encodings re-fetches once.
-pub(crate) struct ModelsBody {
-    identity: Arc<[u8]>,
-    /// Computed on first gzip-accepting request, then shared.
-    /// For the cached unrestricted body that is once per catalog
-    /// change; for per-request bodies it is that request only.
-    gzip: OnceLock<Arc<[u8]>>,
-    /// Quoted identity ETag; the gzip tag inserts `-gzip`.
-    etag: String,
-}
+/// Thin wrapper over the shared
+/// [`crate::conditional_json::ConditionalJsonBody`] (strong
+/// per-variant ETags, lazy gzip, `private, no-cache`, exposed
+/// validators for cross-origin pollers) with this route's `Vary`.
+pub(crate) struct ModelsBody(crate::conditional_json::ConditionalJsonBody);
 
 impl ModelsBody {
     pub(crate) fn from_vec(body: Vec<u8>) -> Self {
-        let digest = sha2::Sha256::digest(&body);
-        let mut etag = format!("\"{}-", body.len());
-        for byte in &digest[..16] {
-            etag.push_str(&format!("{byte:02x}"));
-        }
-        etag.push('"');
-        Self {
-            identity: Arc::from(body),
-            gzip: OnceLock::new(),
-            etag,
-        }
+        Self(crate::conditional_json::ConditionalJsonBody::from_vec(body, VARY).expose_validators())
     }
 
     #[cfg(test)]
     pub(crate) fn identity(&self) -> &Arc<[u8]> {
-        &self.identity
+        self.0.identity()
     }
 
+    #[cfg(test)]
     fn etag_for(&self, gzip: bool) -> String {
-        if gzip {
-            format!("{}-gzip\"", &self.etag[..self.etag.len() - 1])
-        } else {
-            self.etag.clone()
-        }
+        self.0.etag_for(gzip)
     }
 
+    #[cfg(test)]
     fn gzip_bytes(&self) -> Arc<[u8]> {
-        Arc::clone(self.gzip.get_or_init(|| {
-            let mut encoder =
-                flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
-            // Writing to a Vec cannot fail; there is no fallback
-            // representation to serve under a gzip label.
-            encoder
-                .write_all(&self.identity)
-                .expect("gzip encode into Vec");
-            Arc::from(encoder.finish().expect("gzip finish into Vec"))
-        }))
+        self.0.gzip_bytes()
     }
 
-    /// Build the response for one request: 304 when
-    /// `If-None-Match` matches the selected variant, else 200
-    /// with the gzip variant when accepted (and worth it), else
-    /// the exact identity bytes. `Cache-Control: private,
-    /// no-cache` lets clients store the body but forces
-    /// revalidation, which is what makes the ETag useful without
-    /// ever serving a stale catalog; `private` because the
-    /// representation depends on the caller's API key.
     pub(crate) fn respond(&self, request_headers: &HeaderMap) -> Response {
-        let gzip = self.identity.len() >= GZIP_MIN_BYTES && accepts_gzip(request_headers);
-        let etag = self.etag_for(gzip);
-        let not_modified = if_none_match_matches(request_headers, &etag);
-        let mut resp = if not_modified {
-            let mut resp = Response::new(axum::body::Body::empty());
-            *resp.status_mut() = StatusCode::NOT_MODIFIED;
-            resp
-        } else if gzip {
-            let mut resp = Response::new(axum::body::Body::from(bytes::Bytes::from_owner(
-                self.gzip_bytes(),
-            )));
-            resp.headers_mut()
-                .insert(header::CONTENT_ENCODING, HeaderValue::from_static("gzip"));
-            resp.headers_mut().insert(
-                header::CONTENT_TYPE,
-                HeaderValue::from_static("application/json"),
-            );
-            resp
-        } else {
-            let mut resp = Response::new(axum::body::Body::from(bytes::Bytes::from_owner(
-                Arc::clone(&self.identity),
-            )));
-            resp.headers_mut().insert(
-                header::CONTENT_TYPE,
-                HeaderValue::from_static("application/json"),
-            );
-            resp
-        };
-        let headers = resp.headers_mut();
-        headers.insert(
-            header::ETAG,
-            HeaderValue::from_str(&etag).expect("etag is ASCII"),
-        );
-        headers.insert(header::VARY, HeaderValue::from_static(VARY));
-        headers.insert(
-            header::CACHE_CONTROL,
-            HeaderValue::from_static("private, no-cache"),
-        );
-        // ETag/Content-Encoding are not CORS-safelisted response
-        // headers; expose them so cross-origin pollers can
-        // revalidate too (the route already sends ACAO: *).
-        headers.insert(
-            header::ACCESS_CONTROL_EXPOSE_HEADERS,
-            HeaderValue::from_static("ETag, Content-Encoding"),
-        );
-        resp
+        self.0.respond(request_headers)
     }
-}
-
-/// Whether `Accept-Encoding` permits gzip: an explicit `gzip`
-/// entry wins (including `gzip;q=0` refusal), else a `*` entry
-/// with q>0 permits it. Absent header = identity only, preserving
-/// the pre-compression bytes for clients that never asked.
-/// Server preference: any q>0 gzip acceptance selects gzip.
-fn accepts_gzip(headers: &HeaderMap) -> bool {
-    let mut wildcard: Option<f32> = None;
-    for value in headers.get_all(header::ACCEPT_ENCODING) {
-        let Ok(value) = value.to_str() else { continue };
-        for entry in value.split(',') {
-            let mut parts = entry.split(';');
-            let token = parts.next().unwrap_or_default().trim();
-            let mut q = 1.0f32;
-            for param in parts {
-                if let Some(v) = param.trim().strip_prefix("q=") {
-                    q = v.trim().parse().unwrap_or(1.0);
-                }
-            }
-            if token.eq_ignore_ascii_case("gzip") {
-                return q > 0.0;
-            }
-            if token == "*" {
-                wildcard = Some(q);
-            }
-        }
-    }
-    wildcard.is_some_and(|q| q > 0.0)
-}
-
-/// Weak comparison per RFC 9110 §13.1.2: `*` matches any current
-/// representation, `W/` prefixes are ignored, and the quoted
-/// opaque tags must be byte-identical.
-fn if_none_match_matches(headers: &HeaderMap, etag: &str) -> bool {
-    for value in headers.get_all(header::IF_NONE_MATCH) {
-        let Ok(value) = value.to_str() else { continue };
-        for entry in value.split(',') {
-            let entry = entry.trim();
-            if entry == "*" {
-                return true;
-            }
-            let opaque = entry.strip_prefix("W/").unwrap_or(entry);
-            if opaque == etag {
-                return true;
-            }
-        }
-    }
-    false
 }
 
 #[cfg(test)]
