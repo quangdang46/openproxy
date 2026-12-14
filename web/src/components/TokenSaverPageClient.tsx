@@ -785,11 +785,22 @@ export default function TokenSaverPageClient() {
                   </a>
                 )}
               </div>
+              {/* Third-party HTML, same-origin via the proxy. The
+                  server confines it with an enforcing CSP
+                  (docs/headroom-isolation.md). allow-same-origin is
+                  retained for now: without it the frame gets an
+                  opaque origin and the dashboard's stats fetches
+                  lose the auth cookie and fail CORS. Dropping it
+                  needs the scoped-token/separate-origin work in
+                  that doc. No allow-top-navigation/popups/modals/
+                  downloads: the frame cannot navigate or spawn
+                  windows over the dashboard. */}
               <iframe
                 src={headroomDashboardHref}
                 title="Headroom Dashboard"
                 className="w-full h-64 rounded border border-border bg-surface-2"
                 sandbox="allow-scripts allow-same-origin allow-forms"
+                referrerPolicy="no-referrer"
               />
             </div>
           )}

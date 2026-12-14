@@ -2543,12 +2543,131 @@ const HOP_BY_HOP: [&str; 8] = [
     "upgrade",
 ];
 
+/// Enforcing CSP for third-party HTML served through the headroom
+/// proxy (round 37; see `docs/headroom-isolation.md`). The proxied
+/// dashboard is same-origin with the OpenProxy dashboard, so this
+/// confines its network surface to the proxy subtree: `connect-src`
+/// and `form-action` use a path-prefix source, so fetch/XHR/
+/// EventSource/beacon and form posts can reach
+/// `/api/headroom/proxy/*` (the rewritten stats/health/feed calls)
+/// but not `/api/*` generally and not any external origin.
+/// Subresources are same-origin/`data:`/`blob:` only, closing
+/// img/script/font URL beacons. Inline script/style stay allowed
+/// (the dashboard is a single-file page with inline code; the
+/// fetch rewrites in `headroom_proxy` are the evidence).
+///
+/// This is confinement, not full isolation: while the embedding
+/// iframe keeps `allow-same-origin` (required today so the
+/// dashboard's fetches carry the auth cookie and pass CORS), a
+/// framed script can still reach the parent DOM. The doc records
+/// why opaque-origin/separate-origin isolation is deferred and
+/// what it needs. Top-level navigation to the proxied dashboard
+/// (the "Open Headroom Dashboard" link, no iframe sandbox) is
+/// fully governed by this policy.
+pub const HEADROOM_HTML_CSP: &str = "default-src 'none'; \
+    script-src 'self' 'unsafe-inline'; \
+    style-src 'self' 'unsafe-inline'; \
+    img-src 'self' data: blob:; \
+    font-src 'self' data:; \
+    media-src 'self' data: blob:; \
+    connect-src /api/headroom/proxy/; \
+    form-action /api/headroom/proxy/; \
+    frame-src 'none'; \
+    worker-src 'none'; \
+    object-src 'none'; \
+    base-uri 'none'; \
+    frame-ancestors 'self'";
+
+/// OpenProxy's own cookies, which must never be forwarded to the
+/// headroom process: the dashboard JWT (`auth_token`), the OIDC
+/// flow cookies, and the MiMo login session cookie. The browser
+/// sends them to the proxy path because it is same-origin; the
+/// guard consumes them here, headroom has no use for them, and
+/// forwarding them would hand a third-party process a live
+/// dashboard session (same rule as `xiaomi_mimo_routes`, which
+/// never forwards the cookie header upstream). Other cookies
+/// (e.g. headroom's own, if it ever sets one through some other
+/// path) pass through unchanged.
+const OPENPROXY_COOKIES: [&str; 5] = [
+    "auth_token",
+    "oidc_state",
+    "oidc_nonce",
+    "oidc_code_verifier",
+    "9r_mimo_login",
+];
+
+/// Remove OpenProxy's own cookies from a `Cookie` header value.
+/// Returns `None` when nothing remains (drop the header).
+fn strip_openproxy_cookies(cookie_header: &str) -> Option<String> {
+    let kept: Vec<&str> = cookie_header
+        .split(';')
+        .map(str::trim)
+        .filter(|pair| !pair.is_empty())
+        .filter(|pair| {
+            let name = pair.split('=').next().unwrap_or_default().trim();
+            !OPENPROXY_COOKIES.contains(&name)
+        })
+        .collect();
+    if kept.is_empty() {
+        None
+    } else {
+        Some(kept.join("; "))
+    }
+}
+
+fn is_html_content_type(content_type: &str) -> bool {
+    content_type
+        .trim_start()
+        .to_ascii_lowercase()
+        .starts_with("text/html")
+}
+
+/// Isolation headers for a proxied headroom response. Mutates the
+/// collected upstream headers in place:
+///
+/// - `Set-Cookie` is always dropped: a cookie set through the
+///   proxy lands on the OpenProxy origin, so headroom (or a
+///   compromised/external sidecar) could toss/overwrite
+///   `auth_token` or fixate a session. Headroom's dashboard and
+///   stats endpoints need no cookie on our origin.
+/// - For HTML, our enforcing [`HEADROOM_HTML_CSP`] replaces any
+///   upstream CSP (an upstream policy must not widen or remove
+///   the confinement), the report-only slot is pinned to the
+///   same policy so the edge middleware's first-party
+///   report-only policy (designed for the Astro dashboard) is
+///   not also applied to third-party markup, and
+///   `X-Frame-Options: SAMEORIGIN` replaces any upstream value
+///   (framing by the dashboard iframe stays allowed, external
+///   framing does not).
+fn apply_headroom_response_isolation(headers: &mut axum::http::HeaderMap, content_type: &str) {
+    headers.remove(axum::http::header::SET_COOKIE);
+    if is_html_content_type(content_type) {
+        headers.insert(
+            axum::http::header::CONTENT_SECURITY_POLICY,
+            axum::http::HeaderValue::from_static(HEADROOM_HTML_CSP),
+        );
+        headers.insert(
+            axum::http::header::CONTENT_SECURITY_POLICY_REPORT_ONLY,
+            axum::http::HeaderValue::from_static(HEADROOM_HTML_CSP),
+        );
+        headers.insert(
+            axum::http::header::X_FRAME_OPTIONS,
+            axum::http::HeaderValue::from_static("SAMEORIGIN"),
+        );
+    }
+}
+
 /// Any-method reverse proxy for `/api/headroom/proxy/{*path}` — oracle
 /// `headroom/proxy/[...path]/route.js`. Target base = settings.headroomUrl
 /// (else HEADROOM_URL env, else `http://localhost:8787`); must be
 /// http/https. Hop-by-hop headers are stripped; cookie/authorization are
-/// stripped for non-loopback targets. For the `dashboard` path with
-/// text/html, `/stats|health|stats-history|transformations/feed` fetch
+/// stripped for non-loopback targets, OpenProxy's own cookies and
+/// internal `x-9r-*` headers are never forwarded (see
+/// [`strip_openproxy_cookies`]). Responses drop `Set-Cookie`, and
+/// HTML responses carry the enforcing confinement policy
+/// [`HEADROOM_HTML_CSP`] (see `docs/headroom-isolation.md`). For
+/// the `dashboard` path with text/html,
+/// `/stats|health|stats-history|transformations/feed` fetch
 /// paths are rewritten to `/api/headroom/proxy...`.
 pub async fn headroom_proxy(
     State(state): State<AppState>,
@@ -2594,6 +2713,21 @@ pub async fn headroom_proxy(
         if !loopback && (lower == "cookie" || lower == "authorization") {
             continue;
         }
+        // Internal OpenProxy headers (CLI token, proxy peer
+        // stamps) are for our guard, never for headroom.
+        if lower.starts_with("x-9r-") {
+            continue;
+        }
+        if lower == "cookie" {
+            // The guard already consumed the dashboard session;
+            // do not hand the JWT (or OIDC/MiMo flow cookies) to
+            // the headroom process. Non-OpenProxy cookies pass.
+            match value.to_str().ok().and_then(strip_openproxy_cookies) {
+                Some(filtered) => rb = rb.header(name, filtered),
+                None => continue,
+            }
+            continue;
+        }
         rb = rb.header(name, value);
     }
     if !body.is_empty() {
@@ -2618,6 +2752,7 @@ pub async fn headroom_proxy(
         }
         resp_headers.append(name, value.clone());
     }
+    apply_headroom_response_isolation(&mut resp_headers, &content_type);
     let bytes = match upstream.bytes().await {
         Ok(b) => b,
         Err(e) => return internal_error(&e.to_string()),
@@ -3135,6 +3270,121 @@ fn serde_urlencoded_parse(query: &str) -> crate::v1_models_subroutes::ModelsInfo
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn headroom_cookie_filter_drops_openproxy_cookies_only() {
+        // Dashboard JWT + flow cookies never reach headroom;
+        // unrelated cookies pass through untouched.
+        assert_eq!(
+            strip_openproxy_cookies(
+                "auth_token=jwt; headroom_pref=dark; oidc_state=s; \
+                 oidc_nonce=n; oidc_code_verifier=v; 9r_mimo_login=m; locale=en"
+            )
+            .as_deref(),
+            Some("headroom_pref=dark; locale=en")
+        );
+        // Nothing left -> header dropped entirely.
+        assert_eq!(strip_openproxy_cookies("auth_token=jwt"), None);
+        assert_eq!(strip_openproxy_cookies(""), None);
+        // Name match is exact: a cookie merely containing the
+        // name as a substring is not OpenProxy's.
+        assert_eq!(
+            strip_openproxy_cookies("xauth_token=keep; auth_token2=keep2").as_deref(),
+            Some("xauth_token=keep; auth_token2=keep2")
+        );
+    }
+
+    #[test]
+    fn headroom_html_csp_confines_network_to_proxy_subtree() {
+        let directives: std::collections::HashMap<&str, Vec<&str>> = HEADROOM_HTML_CSP
+            .split(';')
+            .map(str::trim)
+            .filter(|d| !d.is_empty())
+            .map(|d| {
+                let mut parts = d.split_whitespace();
+                (parts.next().unwrap(), parts.collect())
+            })
+            .collect();
+        // The dashboard's rewritten stats/health/feed fetches
+        // stay reachable; /api/* generally and external origins
+        // do not (path-prefix source, no 'self'/https: widening).
+        assert_eq!(directives["connect-src"], ["/api/headroom/proxy/"]);
+        assert_eq!(directives["form-action"], ["/api/headroom/proxy/"]);
+        assert_eq!(directives["default-src"], ["'none'"]);
+        assert_eq!(directives["object-src"], ["'none'"]);
+        assert_eq!(directives["base-uri"], ["'none'"]);
+        assert_eq!(directives["frame-src"], ["'none'"]);
+        assert_eq!(directives["worker-src"], ["'none'"]);
+        assert_eq!(directives["frame-ancestors"], ["'self'"]);
+        // Single-file dashboard: inline script/style must keep
+        // working, but no external script/style/img/font loads
+        // (URL beacons) and no eval.
+        assert_eq!(directives["script-src"], ["'self'", "'unsafe-inline'"]);
+        assert_eq!(directives["style-src"], ["'self'", "'unsafe-inline'"]);
+        assert!(!HEADROOM_HTML_CSP.contains("https:"));
+        assert!(!HEADROOM_HTML_CSP.contains("'unsafe-eval'"));
+        // No sandbox directive: opaque origin would break the
+        // dashboard's authenticated fetches today (see
+        // docs/headroom-isolation.md for the deferred design).
+        assert!(!directives.contains_key("sandbox"));
+    }
+
+    #[test]
+    fn headroom_response_isolation_strips_cookies_and_pins_html_headers() {
+        use axum::http::{HeaderMap, HeaderValue};
+        let mut headers = HeaderMap::new();
+        headers.append(
+            axum::http::header::SET_COOKIE,
+            HeaderValue::from_static("auth_token=tossed; Path=/"),
+        );
+        headers.append(
+            axum::http::header::SET_COOKIE,
+            HeaderValue::from_static("other=1; Path=/"),
+        );
+        headers.insert(
+            axum::http::header::CONTENT_SECURITY_POLICY,
+            HeaderValue::from_static("default-src *"),
+        );
+        headers.insert(
+            axum::http::header::X_FRAME_OPTIONS,
+            HeaderValue::from_static("ALLOWALL"),
+        );
+        apply_headroom_response_isolation(&mut headers, "text/html; charset=utf-8");
+        // Cookie tossing onto the OpenProxy origin is closed.
+        assert!(headers.get(axum::http::header::SET_COOKIE).is_none());
+        // Upstream CSP/XFO cannot widen the confinement.
+        assert_eq!(
+            headers
+                .get(axum::http::header::CONTENT_SECURITY_POLICY)
+                .and_then(|v| v.to_str().ok()),
+            Some(HEADROOM_HTML_CSP)
+        );
+        assert_eq!(
+            headers
+                .get(axum::http::header::CONTENT_SECURITY_POLICY_REPORT_ONLY)
+                .and_then(|v| v.to_str().ok()),
+            Some(HEADROOM_HTML_CSP)
+        );
+        assert_eq!(
+            headers
+                .get(axum::http::header::X_FRAME_OPTIONS)
+                .and_then(|v| v.to_str().ok()),
+            Some("SAMEORIGIN")
+        );
+
+        // Non-HTML (stats JSON): cookies still dropped, but no
+        // CSP is invented for a JSON response.
+        let mut headers = HeaderMap::new();
+        headers.append(
+            axum::http::header::SET_COOKIE,
+            HeaderValue::from_static("auth_token=tossed; Path=/"),
+        );
+        apply_headroom_response_isolation(&mut headers, "application/json");
+        assert!(headers.get(axum::http::header::SET_COOKIE).is_none());
+        assert!(headers
+            .get(axum::http::header::CONTENT_SECURITY_POLICY)
+            .is_none());
+    }
 
     #[test]
     fn lang_name_known_and_fallback() {
