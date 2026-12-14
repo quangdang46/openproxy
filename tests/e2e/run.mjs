@@ -1726,7 +1726,7 @@ async function deepPageChecks(browser, ctx) {
       const text = await bodyText();
       if (re.test(text)) return text;
       if (Date.now() > deadline)
-        throw new Error(`body never matched ${re}; tail: ${text.slice(-400)}`);
+        throw new Error(`body never matched ${re}; head: ${text.slice(0, 600)}; tail: ${text.slice(-400)}`);
       await sleep(250);
     }
   }
