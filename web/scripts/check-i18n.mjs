@@ -11,7 +11,7 @@
  *
  * Two tiers historically, because coverage was uneven (round 23 audit);
  * since round 40 the extended tier is empty (see below):
- *   CORE (web/scripts/i18n-core-keys.json, 1543 keys): required in EVERY
+ *   CORE (web/scripts/i18n-core-keys.json, 1648 keys): required in EVERY
  *     locale file. This is the original 198-key set every locale shipped
  *     with, plus the 16 strings passed to translate() explicitly in
  *     WebLoginButton.tsx (incl. its STAGES labels), which previously existed
@@ -199,6 +199,19 @@
  *     beyond the 51 are cognates/loanwords, e.g. API key in id/tl).
  *     The attribute scan below now requires every static JSX
  *     attribute literal to be a core key, like explicit translate().
+ *     Round 43 promoted the object-prop tier the same way: 105 static
+ *     label:/title: string literals in web/src object constants
+ *     (option lists, nav/header titles, confirm-modal titles, feature
+ *     labels) were still missing from the map and fell back to English
+ *     when rendered as text. All 105 were added to core and translated
+ *     into all 34 locales (1543 -> 1648 keys each); 19 are
+ *     unit/proper/technical strings kept identical everywhere (1D/200K/
+ *     300K/30d/500K/700K/7d/90D, Browser MCP, Exa, JSON (Base64),
+ *     Lite, n, STT, System One, Tavily, Ultra, 文 Lite, 文 Ultra),
+ *     the other 86 are real translations (identical values beyond the
+ *     19 are cognates/loanwords, e.g. Audio/Codec/Monitor/Vision).
+ *     The object-prop scan below now requires every static
+ *     label:/title: literal to be a core key, like attributes.
  *     CORE_KEY_FLOOR below ratchets the core count so
  *     deleting a core key from the manifest and every file still fails.
  *     Deleting/renaming a core key anywhere fails.
@@ -232,9 +245,11 @@
  * raw keys (JSON.parse would silently drop them), no empty values, no
  * keys with leading/trailing whitespace (runtime trims before lookup, so
  * such keys are unreachable), every explicit translate("...") literal
- * in web/src must be a core key, and every static JSX attribute literal
+ * in web/src must be a core key, every static JSX attribute literal
  * (placeholder/title/aria-label/aria-description/alt/label, round 42)
- * must be a core key. Dynamic translate(variable) call sites
+ * must be a core key, and every static object-prop literal
+ * (label:/title: "..." in object constants, round 43) must be a core
+ * key. Dynamic translate(variable) call sites
  * cannot be scanned; their strings must be added to core by hand (as the
  * WebLoginButton STAGES labels were).
  *
@@ -265,13 +280,15 @@ const WEB_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."
  * round 39, to 1317 in round 40 when the
  * 45 + 61 + 80 + 80 + 80 + 80 + 80 + 80 + 80 + 80 + 80 + 80 + 80 + 117
  * next-tier strings were promoted to core and translated into the 29
- * core-only locales (core is now the full union), and to 1543 in
+ * core-only locales (core is now the full union), to 1543 in
  * round 42 when the 226 static JSX attribute literals were promoted
+ * and translated into all 34 locales, and to 1648 in round 43 when
+ * the 105 static label:/title: object-prop literals were promoted
  * and translated into all 34 locales.
  * Raise it in the same
  * change that promotes more keys; never lower it to make a deletion pass.
  */
-export const CORE_KEY_FLOOR = 1543;
+export const CORE_KEY_FLOOR = 1648;
 
 /**
  * Ratchet baseline: extended keys each extended locale is still missing
@@ -394,7 +411,7 @@ export function explicitTranslateLiterals(srcDir) {
  * (no interpolation). Dynamic values (attr={expr}, template literals
  * with ${...}) cannot be scanned; their strings must be added to core
  * by hand. Object props (label: "..." in constants) are not DOM
- * attributes and are not scanned here.
+ * attributes; they are scanned separately by objectPropLiterals below.
  */
 export function attributeLiterals(srcDir) {
   const found = new Map(); // literal -> first "attr in file"
@@ -421,6 +438,47 @@ export function attributeLiterals(srcDir) {
           if (!found.has(literal))
             found.set(literal, `${attr}= in ${path.relative(srcDir, file)}`);
         }
+      }
+    }
+  }
+  return found;
+}
+
+/**
+ * Static object-prop literals (round 43): label:/title: "...",
+ * label:/title: '...' or label:/title: `...` (no interpolation) in
+ * object constants — option lists, nav/header titles, confirm-modal
+ * titles and feature labels that render as text, so the runtime
+ * text-node translation can only reach them if they are in the map.
+ * The lookbehind keeps aria-label:/data-label: and longer identifiers
+ * ending in label/title out; quoted keys ("label": ...) are not
+ * scanned (they only occur inside JSON example strings). Dynamic
+ * values (label: expr, template literals with ${...}, ternaries)
+ * cannot be scanned; their strings must be added to core by hand.
+ */
+export function objectPropLiterals(srcDir) {
+  const found = new Map(); // literal -> first "prop: in file"
+  const patterns = [
+    /(?<![\w$-])(label|title)\s*:\s*"((?:\\.|[^"\\\n])*)"/g,
+    /(?<![\w$-])(label|title)\s*:\s*'((?:\\.|[^'\\\n])*)'/g,
+    /(?<![\w$-])(label|title)\s*:\s*`([^`$]*)`/g,
+  ];
+  for (const file of walkSrc(srcDir)) {
+    const src = readFileSync(file, "utf8");
+    for (const [i, re] of patterns.entries()) {
+      for (const m of src.matchAll(re)) {
+        let literal = m[2];
+        try {
+          literal =
+            i === 0
+              ? JSON.parse(`"${m[2]}"`)
+              : m[2].replace(/\\'/g, "'").replace(/\\\\/g, "\\");
+        } catch {
+          // keep the raw literal
+        }
+        if (!literal.trim()) continue;
+        if (!found.has(literal))
+          found.set(literal, `${m[1]}: in ${path.relative(srcDir, file)}`);
       }
     }
   }
@@ -555,6 +613,15 @@ export function checkI18n({
       );
   }
 
+  // Static object-prop literals must be core (round 43).
+  const objectProp = objectPropLiterals(srcDir);
+  for (const [literal, where] of objectProp) {
+    if (!coreSet.has(literal.trim()))
+      errors.push(
+        `object-prop literal ${JSON.stringify(literal)} (${where}) is not a core key — add it to i18n-core-keys.json and translate it in every locale`,
+      );
+  }
+
   // Extended ratchet.
   const union = new Set();
   for (const obj of data.values()) for (const k of Object.keys(obj)) union.add(k);
@@ -592,6 +659,7 @@ export function checkI18n({
       unionKeys: union.size,
       explicitLiterals: explicit.size,
       attributeLiterals: attribute.size,
+      objectPropLiterals: objectProp.size,
       perLocale,
     },
   };
@@ -603,7 +671,8 @@ function main() {
     `i18n: ${stats.locales} locales (${stats.defaultLocale} = identity, no file), ` +
       `${stats.files} literal files, ${stats.coreKeys} core keys, ` +
       `${stats.unionKeys} keys in union, ${stats.explicitLiterals} explicit translate() literals, ` +
-      `${stats.attributeLiterals} static attribute literals`,
+      `${stats.attributeLiterals} static attribute literals, ` +
+      `${stats.objectPropLiterals} static object-prop literals`,
   );
   console.log("locale  keys  core-missing  missing-vs-union  identical-to-english");
   for (const [loc, s] of Object.entries(stats.perLocale)) {

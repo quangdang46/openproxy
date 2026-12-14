@@ -18,7 +18,10 @@
  * round 42 the 226 static JSX attribute literals (1317 -> 1543,
  * translated in all 34 locales; check-i18n now also requires every
  * static placeholder/title/aria-label/aria-description/alt/label
- * literal to be a core key);
+ * literal to be a core key) and round 43 the 105 static
+ * label:/title: object-prop literals (1543 -> 1648, translated in
+ * all 34 locales; check-i18n now also requires every static
+ * object-prop literal to be a core key);
  * the floor
  * assertions below pin that
  * count so a baseline edit cannot reopen it.
@@ -66,10 +69,14 @@ test("real tree: core complete in every locale, extended ratchet unchanged", () 
   assert.deepEqual(errors, []);
   assert.equal(stats.locales, 35); // incl. en (identity, no file)
   assert.equal(stats.files, 34);
-  assert.ok(stats.coreKeys >= 1543, `core keys: ${stats.coreKeys}`);
+  assert.ok(stats.coreKeys >= 1648, `core keys: ${stats.coreKeys}`);
   assert.ok(
     stats.attributeLiterals >= 400,
     `attribute literals: ${stats.attributeLiterals}`,
+  );
+  assert.ok(
+    stats.objectPropLiterals >= 230,
+    `object-prop literals: ${stats.objectPropLiterals}`,
   );
   assert.equal(stats.unionKeys, stats.coreKeys); // round 40: core = full union
   for (const [locale, s] of Object.entries<any>(stats.perLocale)) {
@@ -84,10 +91,11 @@ test("real tree: core complete in every locale, extended ratchet unchanged", () 
     assert.equal(stats.perLocale[locale].missingVsUnion, 0, locale);
     assert.equal(stats.perLocale[locale].keys, stats.unionKeys, locale);
   }
-  // Rounds 27-42: the 29 formerly core-only locales now carry the full
-  // 1543-key core (214 + 45 + 61 + 80 + 80 + 80 + 80 + 80 + 80 + 80 + 80
+  // Rounds 27-43: the 29 formerly core-only locales now carry the full
+  // 1648-key core (214 + 45 + 61 + 80 + 80 + 80 + 80 + 80 + 80 + 80 + 80
   // + 80 + 80 + 80 + 117 promoted next-tier strings + 226 round-42
-  // attribute literals), so each misses 0
+  // attribute literals + 105 round-43 object-prop literals), so each
+  // misses 0
   // keys vs the union.
   const extended = new Set(["fa", "km", "th", "pt-BR", "zh-CN"]);
   const coreOnly = Object.entries<any>(stats.perLocale).filter(
@@ -95,7 +103,7 @@ test("real tree: core complete in every locale, extended ratchet unchanged", () 
   );
   assert.equal(coreOnly.length, 29);
   for (const [locale, s] of coreOnly) {
-    assert.ok(s.keys >= 1543, `${locale} keys: ${s.keys}`);
+    assert.ok(s.keys >= 1648, `${locale} keys: ${s.keys}`);
     assert.equal(
       s.missingVsUnion,
       0,
