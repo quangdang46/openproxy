@@ -54,9 +54,14 @@ Notes:
   from the environment — never commit a key, token, cookie, or
   password anywhere (code, tests, docs, logs, PR text).
 - If you change routes, providers, or i18n strings, the guards
-  above (`check:providers`, `check:i18n` via the web tests,
-  `check-docs-routes.mjs`) must stay green; update the docs in
-  the same PR when behavior or counts change.
+  must stay green: `check:providers`, the web guard chain in
+  `pnpm test` (`check:icons`, `check:i18n`, `check:jsx-text`
+  incl. the ternary/attribute-branch ratchets,
+  `check:astro-text` incl. the script/meta/frontmatter
+  residual ratchet, `check:i18n-residual` for
+  branch/template/concat patterns, then `node --test`), and
+  `check-docs-routes.mjs`; update the docs in the same PR
+  when behavior or counts change.
 - The product version's single source of truth is
   `[workspace.package].version` in the root `Cargo.toml`,
   mirrored in `web/package.json`; keep them in sync and do not

@@ -9,8 +9,8 @@
 >
 > Evidence discipline: items under "Verified this round" were
 > run by the round-41 checklist worker. Items under "Recorded
-> evidence" cite the round-40 verification record in
-> `docs/releases/v0.3.0.md` and were **not** re-run by this
+> evidence" cite the round-46 verification record in
+> `docs/releases/v0.3.0.md` and were **not** re-run by that
 > worker; re-run them at tag time against the tagged commit.
 
 ## Verified this round (round 41, 2026-12-14)
@@ -92,28 +92,33 @@
     pre-fix installer failed 50 assertions, including that
     leftover).
 
-## Recorded evidence (round 43 coordinator verify)
+## Recorded evidence (round 47 coordinator verify)
 
-Coordinator re-ran the full suite at round 43 (2026-12-14;
-round-42 record superseded where counts moved); re-run all
+Coordinator re-ran the full suite at round 47 (2026-12-14;
+round-46 record superseded where counts moved); re-run all
 of these at tag time and update that table to the tagged
 commit.
 
 - [x] fmt + clippy `--workspace --all-targets -D warnings`
       clean; `cargo test --workspace`: 2072 passed /
       0 failed / 8 ignored.
-- [x] Web tests 99/99 (93/93 round 42); i18n complete
-      1,648/1,648 keys in all 34 locale files (226 static
-      attribute strings promoted round 42; 105 object-prop
-      strings promoted round 43, guard scans both);
+- [x] Web tests 151/151 (137/137 round 46); i18n complete
+      for the current key set, 2,228/2,228 keys in all 34
+      locale files (226 static attribute strings round 42;
+      105 object-prop round 43; composed Monaco skip-link
+      round 44; all 424 JSX-text literals promoted rounds
+      45–47, baseline empty; ternary/logical, Astro, and
+      attribute-branch baselines empty; residual baselines
+      90 branch + 175 template + 4 concat + 11 Astro-residual);
       Monaco skip-past-editor aria link + per-step editor
       labels; TODO/FIXME/UNKNOWN markers 0; Astro build
       249 pages.
 - [x] Install harness `tests/install.test.sh` 452/452
       under dash + bash (round 42 cleanup traps).
-- [x] E2E Chromium: 183/183 skip-build (184 incl. build
-      check); live-mock E2E 21/21 direct + 21/21 relay;
-      perf-guard 8/8.
+- [x] E2E Chromium: 185/185 skip-build (186 incl. build
+      check; 184 through round 43); live-mock E2E 21/21
+      direct + 21/21 relay; perf-guard 8/8 (round-43
+      record).
 - [x] Release binary 38,529,792 B (36.75 MiB) after round-41
       audio-future boxing (−898,560 B vs round 40;
       reproduced after the round-42 clone-candidate revert;

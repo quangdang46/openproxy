@@ -50,7 +50,12 @@ work on `main` toward that first Rust release line.
   redaction at log sites and in central error envelopes.
 - Guards wired into checks: provider-catalog drift, docs-vs-routes
   (`scripts/check-docs-routes.mjs`), icon-subset completeness,
-  and i18n core completeness (`check:i18n`).
+  i18n core completeness (`check:i18n`), and shrink-only
+  hardcoded-string ratchets for JSX text / ternary-logical /
+  attribute-branch strings (`check:jsx-text`), Astro template
+  text + script/meta/frontmatter residuals (`check:astro-text`),
+  and branch/template/concat residuals (`check:i18n-residual`),
+  all in the web `pnpm test` chain.
 - `CONTRIBUTING.md` and `SECURITY.md` (round 31); perf-guard
   p95 regression check with checked-in baseline
   (`scripts/perf-guard.mjs`, round 32).
@@ -99,15 +104,17 @@ work on `main` toward that first Rust release line.
   web 0 advisories across 659 package versions, SBOM
   unchanged at 999 components. See
   `docs/dependency-audit.md`.
-- Dashboard accessibility/i18n (rounds 23–43): AA contrast sweep
-  (all hues >=4.5:1 worst-case light/dark) and i18n complete:
-  all 34 locale files carry the full 1,648-key union
-  (1,648/1,648, core floor pinned at 1,648 round 43;
-  720 round 33, 800 round 34, 880 round 35, 960 round 36,
-  1,040 round 37, 1,120 round 38, 1,200 round 39,
-  1,317 round 40, 1,543 round 42, 1,648 round 43). Round 40 also fixed
-  the pricing count-wait flake at the root: the i18n
-  runtime reverted React's in-place text-node updates to
+- Dashboard accessibility/i18n (rounds 23–47): AA contrast sweep
+  (all hues >=4.5:1 worst-case light/dark) and i18n complete
+  for the current key set: all 34 locale files carry the full
+  2,228-key union (2,228/2,228, core floor pinned at 2,228
+  round 47; 720 round 33, 800 round 34, 880 round 35,
+  960 round 36, 1,040 round 37, 1,120 round 38, 1,200
+  round 39, 1,317 round 40, 1,543 round 42, 1,648 round 43,
+  1,663 round 44, 1,847 round 45, 2,136 round 46,
+  2,228 round 47).
+  Round 40 also fixed the pricing count-wait flake at
+  the root: the i18n runtime reverted React's in-place text-node updates to
   stale placeholders; it now adopts app-updated nodes
   (+4 regression tests). Round 41 taught the runtime to
   translate attributes (placeholder/title/aria-label/alt,
@@ -121,7 +128,23 @@ work on `main` toward that first Rust release line.
   design; `check:i18n` now scans `label:`/`title:`
   object-prop literals too) and gave Monaco a
   skip-past-editor link plus per-step editor aria labels
-  in the translator.
+  in the translator. Round 44 localized the composed Monaco
+  skip-link strings (core 1,648 -> 1,663) and added a JSX
+  text-node scan that pinned 424 hardcoded literals in a
+  shrink-only baseline; round 45 promoted 184 of them
+  (baseline 424 -> 240, core 1,663 -> 1,847) and pinned the
+  newly scanned residuals (95 ternary/logical strings,
+  4 Astro template strings); round 46 promoted a further
+  148 JSX literals (baseline 240 -> 92, still English
+  fallback) and all of the ternary/logical, Astro, and
+  46 attribute-branch strings (those baselines empty),
+  core 1,847 -> 2,136 in all 34 locales; round 47 promoted
+  the last 92 JSX literals (baseline 92 -> 0, core
+  2,136 -> 2,228) and added residual scans pinning
+  90 branch + 175 template + 4 concat patterns
+  (`check:i18n-residual`) and 11 Astro
+  script/meta/frontmatter literals (`check:astro-text`)
+  in shrink-only baselines.
 - Dead code removed across rounds (superseded web components,
   unused exports, `web/open-sse` JS copies, dead Node updater;
   round 43 final sweep removed dead anchors and stale seam
@@ -186,13 +209,16 @@ work on `main` toward that first Rust release line.
 
 ### Verification (unreleased, local; CI/CD ignored per owner)
 
-- Latest recorded verify (round 43, 2026-12-14):
+- Latest recorded verify (round 47, 2026-12-14):
   workspace tests 2072 passed / 0 failed / 8 ignored
-  (unchanged rounds 38–43), web tests 99/99 (93 round 42,
-  80 round 40), Astro build 249 pages,
-  E2E 184 checks (183/183 skip-build), live-mock E2E
-  21/21 direct + 21/21 relay, perf-guard 8/8, i18n
-  1,648/1,648 in all 34 locale files, install harness
+  (unchanged rounds 38–47), web tests 151/151 (137 round 46,
+  99 round 43, 93 round 42, 80 round 40), Astro build 249 pages,
+  E2E 186 checks (185/185 skip-build; 184 through round 43),
+  live-mock E2E 21/21 direct + 21/21 relay, i18n
+  2,228/2,228 in all 34 locale files with JSX-text/ternary/
+  Astro/attribute-branch baselines 0 and residual baselines
+  90 branch + 175 template + 4 concat + 11 Astro-residual,
+  perf-guard 8/8 (round-43 record), install harness
   452/452, CSP soak sweep 249/249 pages (round-38 sweep;
   round 39 removed the callback latent), release binary
   38,529,792 B (36.75 MiB, round-41 audio-future boxing;

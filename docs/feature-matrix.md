@@ -175,6 +175,33 @@ perf-guard 8/8, i18n 1,648/1,648 all locales, install
 harness 452/452, structural counts 238 routes / 358
 method handlers, catalog 171/173, dispatch 129/129,
 20 server-crate 501 sites, 13 skills, 14 crates.
+Rounds 44–46 landed after that (round 44: composed Monaco
+skip-link strings promoted, core 1,648 -> 1,663, +2 keyboard
+E2E checks for skip-link focus/locale; JSX text-node scan
+guard pinning 424 hardcoded literals in a shrink-only
+baseline; precise-501 construction sites 20 -> 15,
+byte-identical responses. Round 45: JSX-text batches 1–2
+promoted 184 literals, baseline 424 -> 240, core
+1,663 -> 1,847; ternary/logical scan pinned 96 (95 after
+batch 1) and Astro template scan pinned 4. Round 46:
+JSX-text batches promoted a further 148 literals, baseline
+240 -> 92; all remaining ternary/logical (93), Astro (4),
+and attribute-branch (46) strings promoted, those baselines
+empty; core 1,847 -> 2,136 in all 34 locale files.
+Round 47: last 92 JSX literals promoted (baseline 0,
+core 2,136 -> 2,228); residual scans pin 90 branch +
+175 template + 4 concat + 11 Astro-residual literals).
+Latest recorded verify (round 47, 2026-12-14): workspace
+tests 2072 passed / 0 failed / 8 ignored, web tests
+151/151, Astro build 249 pages, E2E 186 checks (185/185
+skip-build), live-mock E2E 21/21 direct + 21/21 relay,
+i18n 2,228/2,228 all locales, JSX-text/ternary/Astro/
+attribute-branch baselines 0, residual baselines
+90/175/4/11, structural
+counts 238 routes / 358 method handlers, catalog 171/173,
+dispatch 129/129, 15 server-crate 501 sites, 13 skills,
+14 crates (perf-guard 8/8 and install harness 452/452 are
+the round-43/42 records).
 Round 31 also closed the
 yanked-crate check (0 yanked / 326 external crates) and added
 `CONTRIBUTING.md`/`SECURITY.md`. The dated records above

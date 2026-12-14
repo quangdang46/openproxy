@@ -228,6 +228,16 @@ No product bugs were found; three initial failures were harness
 assertions (CSS-uppercased card labels in `innerText`, endpoint URL
 living in a readOnly input) and were fixed in the checks.
 
+## Keyboard journeys (round 44)
+
+Two keyboard checks were added for the translator Monaco
+skip link: it reveals on focus, Enter jumps past the editor
+to Load with per-step editor aria labels, and the skip-link
+plus editor aria label translate with the locale (vi). That
+took the harness to 185 checks with `--skip-build`
+(186 incl. the cargo build check), where it stands at
+round 46; `live.mjs` remains 21 checks.
+
 ## Live provider E2E (`live.mjs`, opt-in, real key)
 
 `live.mjs` is the counterpart to `run.mjs` for a **real**
