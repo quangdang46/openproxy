@@ -6372,7 +6372,21 @@ pub(crate) async fn refresh_github_oauth_connection(
     })
 }
 
-pub(crate) async fn refresh_kiro_oauth_connection(
+/// Boxed non-inlined boundary (round 39 binary trim, same pattern
+/// as `precise_dispatch::precise_chat_attempt`): the plain
+/// `async fn` poll was cloned into 8 codegen units (179,802 B
+/// total in the retained release rlib). Behavior is unchanged
+/// apart from one allocation per call, on a path that already
+/// does an upstream token-refresh HTTP request.
+#[inline(never)]
+pub(crate) fn refresh_kiro_oauth_connection<'a>(
+    state: &'a AppState,
+    conn: &'a Value,
+) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<Value, String>> + Send + 'a>> {
+    Box::pin(refresh_kiro_oauth_connection_inner(state, conn))
+}
+
+async fn refresh_kiro_oauth_connection_inner(
     state: &AppState,
     conn: &Value,
 ) -> Result<Value, String> {

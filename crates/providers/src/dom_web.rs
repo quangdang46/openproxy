@@ -1955,7 +1955,25 @@ async fn chatgpt_image_download(ctx: &ChatGptImageCtx, url: &str) -> Option<DomM
     })
 }
 
-async fn chatgpt_image_one(
+/// Boxed non-inlined boundary (round 39 binary trim, same pattern
+/// as the server crate's `precise_chat_attempt`): as a plain
+/// `async fn` awaited through the public image entry points, its
+/// `poll` state machine was cloned into 5 codegen units of the
+/// server crate (255,436 B total in the retained release rlib).
+/// The wrapper leaves one copy reached through the vtable;
+/// behavior is unchanged apart from one allocation per image,
+/// on a path that already does upstream HTTP polling.
+#[inline(never)]
+fn chatgpt_image_one<'a>(
+    ctx: &'a ChatGptImageCtx,
+    prompt: &'a str,
+    size: Option<&'a str>,
+    options: &'a ChatGptImageOptions,
+) -> std::pin::Pin<Box<dyn std::future::Future<Output = TransportResult<DomMedia>> + Send + 'a>> {
+    Box::pin(chatgpt_image_one_inner(ctx, prompt, size, options))
+}
+
+async fn chatgpt_image_one_inner(
     ctx: &ChatGptImageCtx,
     prompt: &str,
     size: Option<&str>,

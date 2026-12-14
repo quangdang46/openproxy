@@ -1835,8 +1835,34 @@ fn input_image(body: &Value) -> Option<String> {
 
 /// Shared precise media generation (image or video artifacts).
 /// Returns artifacts; UC rotated cookie is persisted here.
+/// Boxed non-inlined boundary (round 39 binary trim, same pattern
+/// as `precise_chat_attempt`): the plain `async fn` poll was
+/// cloned into 5 codegen units (278,062 B total in the retained
+/// release rlib). Behavior is unchanged apart from one
+/// allocation per call, on a path that already does upstream
+/// media generation.
+#[inline(never)]
 #[allow(clippy::too_many_arguments)]
-async fn precise_media_generate(
+fn precise_media_generate<'a>(
+    state: &'a AppState,
+    provider: &'a str,
+    connection: &'a Value,
+    model: &'a str,
+    kind: &'a str,
+    prompt: &'a str,
+    size: Option<&'a str>,
+    duration: Option<f64>,
+    resolution: Option<&'a str>,
+    n: u32,
+    image: Option<&'a str>,
+) -> Pin<Box<dyn Future<Output = Result<Vec<pm::MediaArtifact>, TransportError>> + Send + 'a>> {
+    Box::pin(precise_media_generate_inner(
+        state, provider, connection, model, kind, prompt, size, duration, resolution, n, image,
+    ))
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn precise_media_generate_inner(
     state: &AppState,
     provider: &str,
     connection: &Value,

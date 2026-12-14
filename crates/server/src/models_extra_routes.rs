@@ -1093,7 +1093,22 @@ async fn collect_response(resp: Response) -> (u16, Option<Value>, String) {
 /// in-process `/v1` handlers. Unknown kinds fall through to the llm
 /// ping exactly like oracle `ping.js` (only embedding/image/stt/
 /// systemone branch; everything else is the chat ping).
-pub async fn model_test_post(State(state): State<AppState>, Json(body): Json<Value>) -> Response {
+/// Boxed non-inlined boundary (round 39 binary trim, same pattern
+/// as `precise_dispatch::precise_chat_attempt`): the plain
+/// `async fn` poll was cloned into 4 codegen units (280,740 B
+/// total in the retained release rlib). Axum accepts the boxed
+/// future as the handler future; behavior is unchanged apart
+/// from one allocation per call, on a path that already pings
+/// an upstream model.
+#[inline(never)]
+pub fn model_test_post(
+    State(state): State<AppState>,
+    Json(body): Json<Value>,
+) -> std::pin::Pin<Box<dyn std::future::Future<Output = Response> + Send>> {
+    Box::pin(model_test_post_inner(State(state), Json(body)))
+}
+
+async fn model_test_post_inner(State(state): State<AppState>, Json(body): Json<Value>) -> Response {
     if !has_model(&body) {
         return err(StatusCode::BAD_REQUEST, "Model required");
     }
