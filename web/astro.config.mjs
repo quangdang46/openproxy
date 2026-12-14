@@ -45,18 +45,53 @@ export default defineConfig({
       // Optimize bundle size
       rollupOptions: {
         output: {
-          manualChunks(id) {
-            if (/node_modules\/(react|react-dom|react-is)\//.test(id)) return 'react-vendor';
-            // recharts (usage/pxpipe) is lazy-loaded per page; the previous
-            // single 'ui-vendor' chunk (recharts+xyflow+monaco-react,
-            // 555 KB) forced every lazy page to download all three
-            // libraries. xyflow deliberately has no manual chunk: naming
-            // one made Astro attach xyflow's CSS (15.5 KB) to every
-            // dashboard page, login included.
-            if (/node_modules\/recharts\//.test(id)) return 'recharts-vendor';
-            // zustand only: marked is lazy with ChangelogModal, lowdb is
-            // not imported by the client at all.
-            if (/node_modules\/zustand\//.test(id)) return 'utils-vendor';
+          // Rolldown code-splitting groups with priorities, replacing the
+          // old manualChunks function: manualChunks becomes a single
+          // group whose includeDependenciesRecursively (default true)
+          // let recharts-vendor claim the use-sync-external-store shim
+          // as its dependency, so utils-vendor (zustand, loaded by every
+          // page via the theme/settings stores) statically imported the
+          // whole 478 KB recharts chunk on login/landing/dashboard too.
+          // Higher-priority groups claim shared modules first.
+          codeSplitting: {
+            groups: [
+              {
+                name: 'react-vendor',
+                test: /node_modules\/(react|react-dom|react-is)\//,
+                priority: 40,
+              },
+              {
+                // zustand + its use-sync-external-store shim (also a
+                // recharts dependency). marked is lazy with
+                // ChangelogModal, lowdb is not imported by the client.
+                name: 'utils-vendor',
+                test: /node_modules\/(zustand|use-sync-external-store)\//,
+                priority: 30,
+              },
+              {
+                // Leaf UI primitives: the shared 'components' chunk is
+                // the union of every modal/card any page imports through
+                // the @/shared/components barrel (154 KB), and pages
+                // using only Button/Card/Input (login) paid for all of
+                // it. Primitives import nothing from the barrel, so this
+                // split cannot create a chunk cycle; pages that do use
+                // a modal simply load both chunks as before.
+                name: 'ui-primitives',
+                test: /\/src\/shared\/(components\/(Button|Card|Input|Modal|Badge|Toggle|Select|Loading|LoadError|SegmentedControl|Tooltip|Portal)\.tsx|utils\/cn\.ts|hooks\/useDialogFocus\.ts)$/,
+                priority: 20,
+              },
+              {
+                // recharts (usage/pxpipe) is lazy-loaded per page; the
+                // previous single 'ui-vendor' chunk (recharts+xyflow+
+                // monaco-react, 555 KB) forced every lazy page to
+                // download all three libraries. xyflow deliberately has
+                // no group: naming one made Astro attach xyflow's CSS
+                // (15.5 KB) to every dashboard page, login included.
+                name: 'recharts-vendor',
+                test: /node_modules\/recharts\//,
+                priority: 10,
+              },
+            ],
           },
         },
       },

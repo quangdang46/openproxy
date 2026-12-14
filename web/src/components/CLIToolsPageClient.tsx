@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { CardSkeleton } from "@/shared/components";
 import { CLI_TOOLS, MITM_TOOLS } from "@/shared/constants/cliTools";
-import { MitmLinkCard } from "./cli-tools";
+import MitmLinkCard from "./cli-tools/MitmLinkCard";
 import ToolSummaryCard from "./cli-tools/ToolSummaryCard";
 
 const STATUS_ENDPOINTS: Record<string, string> = {

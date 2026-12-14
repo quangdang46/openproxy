@@ -4,7 +4,8 @@ import { useState, useEffect } from "react";
 import { MITM_TOOLS } from "@/shared/constants/cliTools";
 import { getModelsByProviderId, useEnsureCatalog } from "@/shared/constants/models";
 import { isOpenAICompatibleProvider, isAnthropicCompatibleProvider } from "@/shared/constants/providers";
-import { MitmServerCard, MitmToolCard } from "@/components/cli-tools";
+import MitmServerCard from "@/components/cli-tools/MitmServerCard";
+import MitmToolCard from "@/components/cli-tools/MitmToolCard";
 import { useSettingsStore } from "@/store/settingsStore";
 
 interface MitmStatus {

@@ -1,28 +1,31 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, lazy, Suspense } from "react";
 import { CardSkeleton } from "@/shared/components";
 import { CLI_TOOLS, MITM_TOOLS } from "@/shared/constants/cliTools";
 import { getModelsByProviderId, PROVIDER_ID_TO_ALIAS, useEnsureCatalog } from "@/shared/constants/models";
 import { useSettingsStore } from "@/store/settingsStore";
-import {
-  ClaudeToolCard,
-  CodexToolCard,
-  DroidToolCard,
-  OpenClawToolCard,
-  HermesToolCard,
-  DefaultToolCard,
-  OpenCodeToolCard,
-  CoworkToolCard,
-  CopilotToolCard,
-  ClineToolCard,
-  KiloToolCard,
-  DeepSeekTuiToolCard,
-  JcodeToolCard,
-  GrokBuildToolCard,
-  GenericCliToolCard,
-  MitmLinkCard,
-} from "@/components/cli-tools";
+import MitmLinkCard from "./MitmLinkCard";
+
+// One card renders per toolId, so each card is its own lazy chunk.
+// Statically importing all of them through the cli-tools barrel made
+// this page (and, via the same barrel, the CLI-tools index and MITM
+// pages) download every tool's configuration UI (~267 KB chunk).
+const ClaudeToolCard = lazy(() => import("./ClaudeToolCard"));
+const CodexToolCard = lazy(() => import("./CodexToolCard"));
+const DroidToolCard = lazy(() => import("./DroidToolCard"));
+const OpenClawToolCard = lazy(() => import("./OpenClawToolCard"));
+const HermesToolCard = lazy(() => import("./HermesToolCard"));
+const DefaultToolCard = lazy(() => import("./DefaultToolCard"));
+const OpenCodeToolCard = lazy(() => import("./OpenCodeToolCard"));
+const CoworkToolCard = lazy(() => import("./CoworkToolCard"));
+const CopilotToolCard = lazy(() => import("./CopilotToolCard"));
+const ClineToolCard = lazy(() => import("./ClineToolCard"));
+const KiloToolCard = lazy(() => import("./KiloToolCard"));
+const DeepSeekTuiToolCard = lazy(() => import("./DeepSeekTuiToolCard"));
+const JcodeToolCard = lazy(() => import("./JcodeToolCard"));
+const GrokBuildToolCard = lazy(() => import("./GrokBuildToolCard"));
+const GenericCliToolCard = lazy(() => import("./GenericCliToolCard"));
 
 const CLOUD_URL: string | undefined = (import.meta.env as Record<string, string | undefined>)?.PUBLIC_CLOUD_URL;
 
@@ -276,7 +279,7 @@ export default function ToolDetailClient() {
         <h1 className="text-xl font-semibold text-text-main sm:text-2xl">{tool.name}</h1>
         <p className="text-sm text-text-muted">{tool.description}</p>
       </div>
-      {loading ? <CardSkeleton /> : renderToolCard()}
+      {loading ? <CardSkeleton /> : <Suspense fallback={<CardSkeleton />}>{renderToolCard()}</Suspense>}
     </div>
   );
 }

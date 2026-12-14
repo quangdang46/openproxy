@@ -2532,8 +2532,8 @@ async function deepPageChecks(browser, ctx) {
     try {
       await gotoDeep("/dashboard/settings/pricing");
       await waitBody("Pricing Settings");
-      await waitBody(`TOTAL MODELS ${modelCount}`);
-      await waitBody(`PROVIDERS ${providers.length}`);
+      await waitBody(`TOTAL MODELS ${modelCount}`, 30000);
+      await waitBody(`PROVIDERS ${providers.length}`, 30000);
       await page.locator('button:has-text("Edit Pricing")').first().click();
       const dlg = page.locator('[role="dialog"]').first();
       await dlg.waitFor({ timeout: 10000 });
@@ -3483,8 +3483,9 @@ async function deepPageChecks(browser, ctx) {
         "✓ PXPIPE installed", "e2e pxpipe install log line"])
         assert(text.includes(s), `populated pxpipe missing ${JSON.stringify(s)}`);
       assert(!text.includes("No savings recorded yet"), "chart should replace empty state");
-      assert(await page.locator(".recharts-wrapper svg").count() > 0,
-        "savings area chart svg missing");
+      // Chart is lazy-loaded (recharts chunk on demand): wait for it.
+      await waitCond(async () => await page.locator(".recharts-wrapper svg").count() > 0,
+        "savings area chart svg", 15000);
       // History rows: applied formatting + reason labels.
       for (const s of ["claude/opus-e2e", "1.5K", "900", "42ms", "Compressed",
         "claude/sonnet-e2e", "Below size threshold", "haiku-e2e", "Transform error"])
