@@ -1,6 +1,7 @@
 "use client";
 
 import { disclosureKeyDown } from "@/shared/utils/disclosure";
+import { translate } from "@/i18n/runtime";
 import { useState, useEffect, useCallback } from "react";
 import type { ChangeEvent } from "react";
 import { Card, Button, ModelSelectModal, ManualConfigModal } from "@/shared/components";
@@ -767,7 +768,7 @@ export default function GenericCliToolCard({
       <ManualConfigModal
         isOpen={showManualConfigModal}
         onClose={() => setShowManualConfigModal(false)}
-        title={`${tool.name} Configuration`}
+        title={`${tool.name} ${translate("Configuration")}`}
         configs={getManualConfigContent()}
       />
     </Card>

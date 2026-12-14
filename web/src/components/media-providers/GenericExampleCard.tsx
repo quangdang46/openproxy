@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { translate } from "@/i18n/runtime";
 import { Card } from "@/shared/components";
 import { AI_PROVIDERS, MEDIA_PROVIDER_KINDS, getProviderAlias, resolveProviderId } from "@/shared/constants/providers";
 import { getModelsByProviderId, useEnsureCatalog } from "@/shared/constants/models";
@@ -158,7 +159,7 @@ export function GenericExampleCard({ providerId, kind }: { providerId: string; k
       const res = await fetch(apiPathWithQuery, { method: kindConfig.endpoint.method, headers, body: JSON.stringify(body) });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        setError(data?.error?.message || data?.error || `HTTP ${res.status}`);
+        setError(data?.error?.message || data?.error || `${translate("HTTP")} ${res.status}`);
         return;
       }
       const ctype = res.headers.get("content-type") || "";

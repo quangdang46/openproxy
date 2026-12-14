@@ -10,7 +10,7 @@ import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
 import CacheStatsCard from "@/components/CacheStatsCard";
 import KeyAccessControls, { type KeyAccess } from "@/components/KeyAccessControls";
 import { CAVEMAN_LEVELS, WENYAN_LOCALES } from "@/shared/constants/caveman";
-import { getCurrentLocale, onLocaleChange } from "@/i18n/runtime";
+import { getCurrentLocale, onLocaleChange, translate } from "@/i18n/runtime";
 
 interface TunnelBenefit {
   icon: string;
@@ -396,7 +396,7 @@ export default function APIPageClient({ machineId }: APIPageClientProps) {
         setCavemanLevel(data.cavemanLevel || "full");
       }
       if (!statusRes.ok) {
-        setSettingsLoadError(`Failed to load tunnel status (${statusRes.status}).`);
+        setSettingsLoadError(`${translate("Failed to load tunnel status")} (${statusRes.status}).`);
       }
       if (statusRes.ok) {
         const data = await statusRes.json();

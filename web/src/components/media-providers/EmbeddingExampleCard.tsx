@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { translate } from "@/i18n/runtime";
 import { Card } from "@/shared/components";
 import { getProviderAlias, isCustomEmbeddingProvider } from "@/shared/constants/providers";
 import { getModelsByProviderId, useEnsureCatalog } from "@/shared/constants/models";
@@ -78,7 +79,7 @@ export function EmbeddingExampleCard({ providerId, customAlias }: { providerId: 
       const res = await fetch("/v1/embeddings", { method: "POST", headers, body: JSON.stringify(buildBody()) });
       const latencyMs = Date.now() - start;
       const data = await res.json();
-      if (!res.ok) { setError(data?.error?.message || data?.error || `HTTP ${res.status}`); return; }
+      if (!res.ok) { setError(data?.error?.message || data?.error || `${translate("HTTP")} ${res.status}`); return; }
       setResult({ data, latencyMs });
     } catch (e: any) {
       setError(e.message || "Network error");

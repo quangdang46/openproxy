@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { translate } from "@/i18n/runtime";
 import { Button, Modal } from "@/shared/components";
 
 const PLACEHOLDER = `[
@@ -59,7 +60,7 @@ export default function BulkImportCodexModal({ isOpen, onClose, onSuccess }: Bul
     try {
       parsed = JSON.parse(trimmed);
     } catch (err) {
-      setParseError(`Invalid JSON: ${(err as Error).message}`);
+      setParseError(`${translate("Invalid JSON")}: ${(err as Error).message}`);
       return;
     }
 
@@ -78,7 +79,7 @@ export default function BulkImportCodexModal({ isOpen, onClose, onSuccess }: Bul
       });
       const data: ImportResult = await res.json();
       if (!res.ok) {
-        setParseError((data as any)?.error || `Request failed: ${res.status}`);
+        setParseError((data as any)?.error || `${translate("Request failed")}: ${res.status}`);
         return;
       }
       setResult(data);
@@ -121,8 +122,8 @@ export default function BulkImportCodexModal({ isOpen, onClose, onSuccess }: Bul
                 result.failed > 0 ? "text-yellow-800 dark:text-yellow-400" : "text-green-800 dark:text-green-400"
               }`}
             >
-              {result.success > 0 && `✓ ${result.success} added`}
-              {result.failed > 0 ? `, ✗ ${result.failed} failed` : ""}
+              {result.success > 0 && <>✓ {result.success} added</>}
+              {result.failed > 0 ? <>, ✗ {result.failed} failed</> : ""}
             </div>
             {failedItems.length > 0 && (
               <ul className="rounded border border-accent/20 bg-sidebar/50 p-2 text-xs font-mono max-h-40 overflow-y-auto">

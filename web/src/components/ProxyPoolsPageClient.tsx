@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, useRef } from "react";
+import { translate } from "@/i18n/runtime";
 import { Badge, Button, Card, CardSkeleton, Input, Modal, Toggle, ConfirmModal } from "@/shared/components";
 import { useNotificationStore } from "@/store/notificationStore";
 
@@ -145,7 +146,7 @@ export default function ProxyPoolsPageClient() {
   const handleDelete = async (proxyPool) => {
     setConfirmState({
       title: "Delete Proxy Pool",
-      message: `Delete proxy pool "${proxyPool.name}"?`,
+      message: `${translate("Delete proxy pool")} "${proxyPool.name}"?`,
       onConfirm: async () => {
         setConfirmState(null);
         try {
@@ -158,7 +159,7 @@ export default function ProxyPoolsPageClient() {
 
           const data = await res.json();
           if (res.status === 409) {
-            notify.warning(`Cannot delete: ${data.boundConnectionCount || 0} connection(s) are still using this pool.`);
+            notify.warning(`${translate("Cannot delete")}: ${data.boundConnectionCount || 0} ${translate("connection(s) are still using this pool.")}`);
           } else {
             notify.error(data.error || "Failed to delete proxy pool");
           }
@@ -232,7 +233,7 @@ export default function ProxyPoolsPageClient() {
         } catch { failed += 1; }
       }
       await fetchProxyPools();
-      notify.success(`${isActive ? "Activated" : "Deactivated"} ${ok}${failed ? `, failed ${failed}` : ""}`);
+      notify.success(`${isActive ? "Activated" : "Deactivated"} ${ok}${failed ? `, ${translate("failed")} ${failed}` : ""}`);
     } finally {
       setBulkBusy(false);
     }
@@ -242,7 +243,7 @@ export default function ProxyPoolsPageClient() {
     if (selectedIds.length === 0) return;
     setConfirmState({
       title: "Delete Proxy Pools",
-      message: `Delete ${selectedIds.length} proxy pool(s)?`,
+      message: `${translate("Delete")} ${selectedIds.length} ${translate("proxy pool(s)")}?`,
       onConfirm: async () => {
         setConfirmState(null);
         setBulkBusy(true);
@@ -258,7 +259,7 @@ export default function ProxyPoolsPageClient() {
           }
           await fetchProxyPools();
           clearSelection();
-          notify.success(`Deleted ${ok}${blocked ? `, ${blocked} bound` : ""}${failed ? `, ${failed} failed` : ""}`);
+          notify.success(`${translate("Deleted")} ${ok}${blocked ? `, ${blocked} ${translate("bound")}` : ""}${failed ? `, ${failed} ${translate("failed")}` : ""}`);
         } finally {
           setBulkBusy(false);
         }
@@ -303,7 +304,7 @@ export default function ProxyPoolsPageClient() {
     if (deadIds.length > 0) {
       setConfirmState({
         title: "Disable Dead Proxies",
-        message: `Alive: ${alive}, Dead: ${deadIds.length}.\n\nDisable ${deadIds.length} dead proxies?`,
+        message: `${translate("Alive")}: ${alive}, ${translate("Dead")}: ${deadIds.length}.\n\n${translate("Disable")} ${deadIds.length} ${translate("dead proxies")}?`,
         onConfirm: async () => {
           setConfirmState(null);
           setBulkBusy(true);
@@ -318,14 +319,14 @@ export default function ProxyPoolsPageClient() {
               } catch {}
             }
             await fetchProxyPools();
-            notify.success(`Disabled ${deadIds.length} dead proxies`);
+            notify.success(`${translate("Disabled")} ${deadIds.length} ${translate("dead proxies")}`);
           } finally {
             setBulkBusy(false);
           }
         }
       });
     } else {
-      notify.success(`Health check done. Alive: ${alive}, Dead: ${deadIds.length}`);
+      notify.success(`${translate("Health check done")}. ${translate("Alive")}: ${alive}, ${translate("Dead")}: ${deadIds.length}`);
     }
   };
 
@@ -397,7 +398,7 @@ export default function ProxyPoolsPageClient() {
       if (res.ok) {
         await fetchProxyPools();
         closeVercelModal();
-        notify.success(`Deployed: ${data.deployUrl}`);
+        notify.success(`${translate("Deployed")}: ${data.deployUrl}`);
       } else {
         notify.error(data.error || "Deploy failed");
       }
@@ -422,7 +423,7 @@ export default function ProxyPoolsPageClient() {
       if (res.ok) {
         await fetchProxyPools();
         closeCloudflareModal();
-        notify.success(`Deployed: ${data.deployUrl}`);
+        notify.success(`${translate("Deployed")}: ${data.deployUrl}`);
       } else {
         notify.error(data.error || "Deploy failed");
       }
@@ -447,7 +448,7 @@ export default function ProxyPoolsPageClient() {
       if (res.ok) {
         await fetchProxyPools();
         closeDenoModal();
-        notify.success(`Deployed: ${data.deployUrl}`);
+        notify.success(`${translate("Deployed")}: ${data.deployUrl}`);
       } else {
         notify.error(data.error || "Deploy failed");
       }
@@ -472,7 +473,7 @@ export default function ProxyPoolsPageClient() {
       if (res.ok) {
         await fetchProxyPools();
         closeNetlifyModal();
-        notify.success(`Deployed: ${data.deployUrl}`);
+        notify.success(`${translate("Deployed")}: ${data.deployUrl}`);
       } else {
         notify.error(data.error || "Deploy failed");
       }
@@ -544,7 +545,7 @@ export default function ProxyPoolsPageClient() {
     });
 
     if (invalidLines.length > 0) {
-      notify.error(`Invalid proxy format:\n${invalidLines.join("\n")}`);
+      notify.error(`${translate("Invalid proxy format")}:\n${invalidLines.join("\n")}`);
       return;
     }
 
@@ -586,7 +587,7 @@ export default function ProxyPoolsPageClient() {
 
       await fetchProxyPools();
       setShowBatchImportModal(false);
-      notify.success(`Batch import completed: Created ${created}, Skipped ${skipped}, Failed ${failed}`);
+      notify.success(`${translate("Batch import completed")}: ${translate("Created")} ${created}, ${translate("Skipped")} ${skipped}, ${translate("Failed")} ${failed}`);
     } catch (error) {
       console.log("Error batch importing proxies:", error);
       notify.error("Batch import failed");
@@ -704,7 +705,7 @@ export default function ProxyPoolsPageClient() {
           <div className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2">
             <span aria-hidden="true" className="material-symbols-outlined text-[18px] text-primary">checklist</span>
             <span className="text-xs font-medium text-primary">
-              {selectedIds.length > 0 ? `${selectedIds.length} selected` : "All pools"}
+              {selectedIds.length > 0 ? <>{selectedIds.length} selected</> : "All pools"}
             </span>
             <div className="ml-auto flex flex-wrap items-center gap-2">
               <Button
@@ -713,7 +714,7 @@ export default function ProxyPoolsPageClient() {
                 onClick={handleHealthCheck}
                 disabled={healthChecking || bulkBusy || proxyPools.length === 0}
               >
-                {healthChecking ? `Checking ${healthProgress.current}/${healthProgress.total}` : "Health Check"}
+                {healthChecking ? <>Checking {healthProgress.current}/{healthProgress.total}</> : "Health Check"}
               </Button>
               {selectedIds.length > 0 && (
                 <>

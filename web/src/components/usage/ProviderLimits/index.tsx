@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import { translate } from "@/i18n/runtime";
 import ProviderIcon from "@/shared/components/ProviderIcon";
 import QuotaTable from "./QuotaTable";
 import Toggle from "@/shared/components/Toggle";
@@ -927,7 +928,7 @@ export default function ProviderLimits() {
         setAutoPingConfigs(previous);
         notify.error(
           error instanceof Error
-            ? `Failed to save auto-ping setting: ${error.message}`
+            ? `${translate("Failed to save auto-ping setting")}: ${error.message}`
             : "Failed to save auto-ping setting.",
         );
       }
@@ -1274,9 +1275,9 @@ export default function ProviderLimits() {
                           text={
                             resetCreditCount > 0
                               ? claudeReset
-                                ? `Use your reset now (${resetCreditCount} left, use by ${formatCreditDate(claudeReset.expiresAt)}) · refills ${formatClaudeResetClears(claudeReset.clears)}`
-                                : `Use one ${resetLabel}. Available: ${resetCreditCount}`
-                              : `No ${resetLabel}s available`
+                                ? `${translate("Use your reset now")} (${resetCreditCount} ${translate("left")}, ${translate("use by")} ${formatCreditDate(claudeReset.expiresAt)}) · ${translate("refills")} ${formatClaudeResetClears(claudeReset.clears)}`
+                                : `${translate("Use one")} ${resetLabel}. ${translate("Available")}: ${resetCreditCount}`
+                              : `${translate("No")} ${resetLabel}s ${translate("available")}`
                           }
                         >
                           <button
@@ -1292,8 +1293,8 @@ export default function ProviderLimits() {
                             }
                             aria-label={
                               resetCreditCount > 0
-                                ? `Use one ${resetLabel}. ${resetCreditCount} available.`
-                                : `No ${resetLabel}s available`
+                                ? `${translate("Use one")} ${resetLabel}. ${resetCreditCount} ${translate("available")}.`
+                                : `${translate("No")} ${resetLabel}s ${translate("available")}`
                             }
                             className={`flex h-8 min-w-10 items-center justify-center gap-1 rounded-lg border px-2 text-[11px] font-medium tabular-nums transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
                               resetCreditCount > 0
@@ -1340,7 +1341,7 @@ export default function ProviderLimits() {
                         activeModes.push(`Scheduled (${summary || "active"})`);
                       }
                       const tooltipText = activeModes.length > 0
-                        ? `Auto-ping active: ${activeModes.join(" + ")}. Click to configure.`
+                        ? `${translate("Auto-ping")} ${translate("active")}: ${activeModes.join(" + ")}. ${translate("Click to configure.")}`
                         : conn.provider === "codex"
                           ? "Auto-starts the next 5h Codex window after reset or on schedule. Click to configure."
                           : "Auto-starts a new window on quota reset or fixed schedule. Click to configure.";

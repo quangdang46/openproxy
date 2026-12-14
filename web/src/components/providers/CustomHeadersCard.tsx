@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { translate } from "@/i18n/runtime";
 import { Badge, Button, Card } from "@/shared/components";
 import { useNotificationStore } from "@/store/notificationStore";
 
@@ -82,21 +83,21 @@ export default function CustomHeadersCard({ providerId }: { providerId: string }
     const headers: Record<string, string> = {};
     const named = rows.filter((r) => r.name.trim());
     if (named.length > MAX_HEADERS) {
-      notify.error(`Too many headers (max ${MAX_HEADERS})`);
+      notify.error(`${translate("Too many headers")} (${translate("max")} ${MAX_HEADERS})`);
       return;
     }
     for (const r of named) {
       const name = r.name.trim();
       if (!HEADER_NAME_RE.test(name)) {
-        notify.error(`Invalid header name: ${name}`);
+        notify.error(`${translate("Invalid header name")}: ${name}`);
         return;
       }
       if (BLOCKED_HEADERS.includes(name.toLowerCase())) {
-        notify.error(`Header ${name} cannot be overridden`);
+        notify.error(`${translate("Header")} ${name} ${translate("cannot be overridden")}`);
         return;
       }
       if (name in headers) {
-        notify.error(`Duplicate header name: ${name}`);
+        notify.error(`${translate("Duplicate header name")}: ${name}`);
         return;
       }
       if (r.value !== builtin[name]) headers[name] = r.value;

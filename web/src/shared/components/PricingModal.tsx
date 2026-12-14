@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useId } from "react";
+import { translate } from "@/i18n/runtime";
 import { useDialogFocus } from "@/shared/hooks/useDialogFocus";
 import { getDefaultPricing } from "@/shared/constants/pricing";
 import { useNotificationStore } from "@/store/notificationStore";
@@ -75,7 +76,7 @@ export default function PricingModal({ isOpen, onClose, onSave }: PricingModalPr
         onClose();
       } else {
         const error = await response.json();
-        notify.error(`Failed to save pricing: ${error.error}`);
+        notify.error(`${translate("Failed to save pricing")}: ${error.error}`);
       }
     } catch (error) {
       console.error("Failed to save pricing:", error);

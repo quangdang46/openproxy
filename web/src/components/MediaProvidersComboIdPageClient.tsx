@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { translate } from "@/i18n/runtime";
 import { Card, Button, Input, Toggle, ModelSelectModal } from "@/shared/components";
 import ProviderIcon from "@/shared/components/ProviderIcon";
 import { AI_PROVIDERS, MEDIA_PROVIDER_KINDS } from "@/shared/constants/providers";
@@ -170,7 +171,7 @@ export default function MediaProvidersComboIdPageClient() {
   };
 
   const handleDelete = async () => {
-    if (!confirm(`Delete combo "${combo.name}"?`)) return;
+    if (!confirm(`${translate("Delete combo")} "${combo.name}"?`)) return;
     const res = await fetch(`/api/combos/${id}`, { method: "DELETE" });
     if (res.ok) window.location.href = getListingHref(combo.kind);
   };
@@ -191,7 +192,7 @@ export default function MediaProvidersComboIdPageClient() {
       const latencyMs = Date.now() - start;
       if (!res.ok) {
         const d = await res.json().catch(() => ({}));
-        setTestError(d?.error?.message || d?.error || `HTTP ${res.status}`);
+        setTestError(d?.error?.message || d?.error || `${translate("HTTP")} ${res.status}`);
         setTestResult({ json: JSON.stringify(d, null, 2), latencyMs });
         return;
       }
@@ -408,7 +409,7 @@ export default function MediaProvidersComboIdPageClient() {
         onDeselect={handleDeselectModel}
         activeProviders={connections}
         modelAliases={modelAliases}
-        title={`Add ${kindLabel} Model`}
+        title={`${translate("Add")} ${kindLabel} ${translate("Model")}`}
         kindFilter={combo.kind}
         addedModelValues={providers}
         closeOnSelect={false}

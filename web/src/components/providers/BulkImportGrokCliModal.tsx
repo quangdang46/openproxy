@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef } from "react";
+import { translate } from "@/i18n/runtime";
 import { Modal, Button } from "@/shared/components";
 
 const PLACEHOLDER = `[
@@ -128,7 +129,7 @@ export default function BulkImportGrokCliModal({ isOpen, onClose, onSuccess }: B
         accountsCount: allAccounts.length,
       });
     } catch (err) {
-      setParseError(`Error reading files: ${(err as Error).message}`);
+      setParseError(`${translate("Error reading files")}: ${(err as Error).message}`);
     }
   };
 
@@ -163,7 +164,7 @@ export default function BulkImportGrokCliModal({ isOpen, onClose, onSuccess }: B
     try {
       accounts = parseAccountsInput(jsonText);
     } catch (err) {
-      setParseError(`Invalid JSON: ${(err as Error).message}`);
+      setParseError(`${translate("Invalid JSON")}: ${(err as Error).message}`);
       return;
     }
 
@@ -182,7 +183,7 @@ export default function BulkImportGrokCliModal({ isOpen, onClose, onSuccess }: B
       const data: ImportResult = await res.json();
 
       if (!res.ok) {
-        setParseError((data as any)?.error || `Request failed: ${res.status}`);
+        setParseError((data as any)?.error || `${translate("Request failed")}: ${res.status}`);
         return;
       }
 

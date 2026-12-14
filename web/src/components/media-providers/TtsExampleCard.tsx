@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { translate } from "@/i18n/runtime";
 import { Card } from "@/shared/components";
 import { AI_PROVIDERS, getProviderAlias } from "@/shared/constants/providers";
 import { getModelsByProviderId } from "@/shared/constants/models";
@@ -379,7 +380,7 @@ export function TtsExampleCard({ providerId }: { providerId: string }) {
       setLatency(Date.now() - start);
       if (!res.ok) {
         const d = await res.json().catch(() => ({}));
-        setError(d?.error?.message || d?.error || `HTTP ${res.status}`);
+        setError(d?.error?.message || d?.error || `${translate("HTTP")} ${res.status}`);
         return;
       }
 

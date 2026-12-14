@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { translate } from "@/i18n/runtime";
 import { Button, Card } from "@/shared/components";
 
 /**
@@ -38,7 +39,7 @@ export default function CatalogSyncCard() {
     try {
       const res = await fetch("/api/models/catalog-sync", { cache: "no-store" });
       if (!res.ok) {
-        setError(`Could not read sync status (HTTP ${res.status}).`);
+        setError(`${translate("Could not read sync status")} (${translate("HTTP")} ${res.status}).`);
         return;
       }
       setState(await res.json());
@@ -63,7 +64,7 @@ export default function CatalogSyncCard() {
       if (!res.ok) {
         // The handler deliberately answers 503 with the last error rather than
         // 200 + success:false, so a 200 here really did sync.
-        setError(body?.error || `Sync failed (HTTP ${res.status}).`);
+        setError(body?.error || `${translate("Sync failed")} (${translate("HTTP")} ${res.status}).`);
       }
       await load();
     } catch {

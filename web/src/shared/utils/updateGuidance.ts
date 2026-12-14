@@ -34,9 +34,7 @@ export function buildUpdateGuidance(
     : "A new OpenProxy version is available.";
   return {
     headline,
-    body:
-      "This dashboard can't install updates itself. Run the update " +
-      "from a terminal instead, then restart OpenProxy:",
+    body: "This dashboard can't install updates itself. Run the update from a terminal instead, then restart OpenProxy:",
     checkCmd: UPDATE_CHECK_CMD,
     applyCmd: UPDATE_APPLY_CMD,
   };

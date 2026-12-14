@@ -26,6 +26,7 @@ import {
 // import Link from "next/link";  // ported: next.js -> Astro+React
 import { getErrorBadgeLabel, getErrorCode, getRelativeTime } from "@/shared/utils";
 import { useNotificationStore } from "@/store/notificationStore";
+import { translate } from "@/i18n/runtime";
 import { useHeaderSearchStore } from "@/store/headerSearchStore";
 import ModelAvailabilityBadge from "@/components/providers/ModelAvailabilityBadge";
 import AddApiKeyModal from "@/components/providers/AddApiKeyModal";
@@ -37,13 +38,16 @@ function describeFailure(
   res: { status?: number } | null | undefined,
   what = "complete the request",
 ) {
+  // Fragment-translated: `what` ranges over the callers' action
+  // phrases (core keys), so the composed message is translated
+  // at construction instead of exact-matched at runtime.
   if (res?.status === 401) {
-    return "Your session expired. Sign in again to " + what + ".";
+    return `${translate("Your session expired. Sign in again to")} ${translate(what)}.`;
   }
   if (res?.status === 403) {
-    return "Not authorized to " + what + ".";
+    return `${translate("Not authorized to")} ${translate(what)}.`;
   }
-  return `Failed to ${what} (${res?.status ?? "network error"}).`;
+  return `${translate("Failed to")} ${translate(what)} (${res?.status ?? translate("network error")}).`;
 }
 
 function getStatusDisplay(connected, error, errorCode, total = 0) {
@@ -192,7 +196,7 @@ export default function ProvidersPageClient() {
         } else {
           // Without nodes the custom-provider sections silently vanish,
           // which reads as "none configured".
-          notify.error(`Failed to load provider nodes (${nodesRes.status}).`);
+          notify.error(`${translate("Failed to load provider nodes")} (${nodesRes.status}).`);
         }
         if (proxyPoolsRes.ok)
           setProxyPools(proxyPoolsData.proxyPools || []);
@@ -394,7 +398,7 @@ export default function ProvidersPageClient() {
     const failedStatus =
       status?.status === "fulfilled" ? status.value.status : undefined;
     notify.error(
-      `${failed.length} of ${providerConns.length} connection(s) could not be ${newActive ? "enabled" : "disabled"} — ${describeFailure({ status: failedStatus }, newActive ? "enable connection" : "disable connection")}`,
+      `${failed.length} ${translate("of")} ${providerConns.length} ${translate("connection(s)")} ${translate("could not be")} ${translate(newActive ? "enabled" : "disabled")} — ${describeFailure({ status: failedStatus }, newActive ? "enable connection" : "disable connection")}`,
     );
     try {
       const res = await fetch("/api/providers", { cache: "no-store" });
@@ -464,11 +468,11 @@ export default function ProvidersPageClient() {
       if (data.summary) {
         const { passed, failed, total } = data.summary;
         if (total === 0) {
-          notify.warning(`No ${mode} providers connected`, "Nothing to test");
+          notify.warning(`${translate("No")} ${mode} ${translate("providers connected")}`, "Nothing to test");
         } else if (failed === 0) {
-          notify.success(`All ${total} tests passed`);
+          notify.success(`${translate("All")} ${total} ${translate("tests passed")}`);
         } else {
-          notify.warning(`${passed}/${total} passed, ${failed} failed`);
+          notify.warning(`${passed}/${total} ${translate("passed")}, ${failed} ${translate("failed")}`);
         }
       }
     } catch (error) {

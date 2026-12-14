@@ -6,6 +6,7 @@
 // combos/models, shown as removable badges. Entries are picked with the shared
 // ModelSelectModal (combos first, then provider models).
 import { useState } from "react";
+import { translate } from "@/i18n/runtime";
 import { ModelSelectModal, Toggle } from "@/shared/components";
 
 export interface KeyAccess {
@@ -100,8 +101,8 @@ export default function KeyAccessControls({
               <button
                 onClick={() => remove(entry)}
                 className="rounded text-text-muted hover:text-red-700 dark:hover:text-red-400"
-                title={`Remove ${entry}`}
-                aria-label={`Remove ${entry}`}
+                title={`${translate("Remove")} ${entry}`}
+                aria-label={`${translate("Remove")} ${entry}`}
               >
                 <span aria-hidden="true"
                   className="material-symbols-outlined leading-none"

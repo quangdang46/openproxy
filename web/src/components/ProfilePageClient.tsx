@@ -10,7 +10,7 @@ import { cn } from "@/shared/utils/cn";
 import { APP_CONFIG, fetchRuntimeVersion } from "@/shared/constants/config";
 import { LOCALE_FLAGS } from "@/shared/constants/locales";
 import { LOCALE_COOKIE, normalizeLocale } from "@/i18n/config";
-import { onLocaleChange } from "@/i18n/runtime";
+import { onLocaleChange, translate } from "@/i18n/runtime";
 
 interface Settings {
   requireLogin?: boolean;
@@ -791,7 +791,7 @@ export default function ProfilePageClient() {
         throw new Error((data as { error?: string }).error ?? "Failed to import database");
       }
       await fetchSettings({ force: true });
-      setDbStatus({ type: "success", message: `Database imported from ${file.name}` });
+      setDbStatus({ type: "success", message: `${translate("Database imported from")} ${file.name}` });
       pendingImportRef.current = null;
     } catch (err) {
       setDbStatus({
@@ -1040,9 +1040,9 @@ export default function ProfilePageClient() {
                 {settings.authMode === "sso" ||
                 settings.authMode === "oidc" ||
                 settings.authMode === "saml"
-                  ? `${settings.ssoType === "saml" ? "SAML 2.0" : "OIDC"} SSO active`
+                  ? `${settings.ssoType === "saml" ? "SAML 2.0" : "OIDC"} ${translate("SSO")} ${translate("active")}`
                   : settings.authMode === "both"
-                    ? `Password + ${settings.ssoType === "saml" ? "SAML 2.0" : "OIDC"} active`
+                    ? `${translate("Password")} + ${settings.ssoType === "saml" ? "SAML 2.0" : "OIDC"} ${translate("active")}`
                     : "Optional SSO via Okta, Entra ID, Keycloak, or OIDC"}
               </p>
             </div>

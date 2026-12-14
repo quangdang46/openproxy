@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+import { translate } from "@/i18n/runtime";
 import type { CSSProperties } from "react";
 import { Badge, Toggle, Tooltip, Portal } from "@/shared/components";
 import CooldownTimer from "./CooldownTimer";
@@ -93,9 +94,9 @@ export default function ConnectionRow({
     !!connection.providerSpecificData?.connectionProxyUrl;
   const hasAnyProxy = !!boundProxyPoolId || hasLegacyProxy;
   const proxyDisplayText = boundProxyPool
-    ? `Pool: ${boundProxyPool.name}`
+    ? `${translate("Pool")}: ${boundProxyPool.name}`
     : boundProxyPoolId
-      ? `Pool: ${boundProxyPoolId} (inactive/missing)`
+      ? `${translate("Pool")}: ${boundProxyPoolId} (${translate("inactive/missing")})`
       : hasLegacyProxy
         ? `Legacy: ${connection.providerSpecificData?.connectionProxyUrl}`
         : "";
@@ -106,7 +107,7 @@ export default function ConnectionRow({
     if (autoPing.reactiveOn) activeModes.push("On reset");
     if (autoPing.scheduleOn) activeModes.push(`Scheduled (${autoPing.scheduleSummary || "active"})`);
     if (activeModes.length > 0) {
-      return `Auto-ping active: ${activeModes.join(" + ")}. Click to configure.`;
+      return `${translate("Auto-ping")} ${translate("active")}: ${activeModes.join(" + ")}. ${translate("Click to configure.")}`;
     }
     return autoPing.provider === "codex"
       ? "Auto-starts the next 5h Codex window after reset or on schedule. Click to configure."

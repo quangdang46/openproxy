@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import { translate } from "@/i18n/runtime";
 
 import { useNotificationStore } from "@/store/notificationStore";
 
@@ -72,12 +73,12 @@ export default function SimulationModeToggle({ providerId, connectionId, onChang
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        notify.error(err.error || `Failed to set mode (${res.status})`);
+        notify.error(err.error || `${translate("Failed to set mode")} (${res.status})`);
         return;
       }
       await refresh();
       onChanged?.();
-      notify.success(`Simulation mode: ${next}`);
+      notify.success(`${translate("Simulation mode")}: ${next}`);
     } finally {
       setSaving(false);
     }

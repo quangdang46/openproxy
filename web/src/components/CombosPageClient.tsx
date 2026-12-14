@@ -14,6 +14,7 @@ import {
   removePoolModelAt,
 } from "@/shared/utils/capacityAdapterPool";
 import { fmtK } from "@/shared/utils/comboCaps";
+import { translate } from "@/i18n/runtime";
 import type { ComboStrategyConfig, ComboStrategyOption } from "@/types";
 
 const STRATEGY_OPTIONS: ComboStrategyOption[] = [
@@ -246,7 +247,7 @@ export default function CombosPage() {
       if (res.ok) {
         await fetchData();
         setShowCreateModal(false);
-        notify.success(`Combo "${data.name}" created`);
+        notify.success(`${translate("Combo")} "${data.name}" ${translate("created")}`);
       } else {
         const err = await res.json();
         notify.error(err.error || "Failed to create combo");
@@ -270,7 +271,7 @@ export default function CombosPage() {
       if (res.ok) {
         await fetchData();
         setEditingCombo(null);
-        notify.success(`Combo "${data.name}" updated`);
+        notify.success(`${translate("Combo")} "${data.name}" ${translate("updated")}`);
       } else {
         const err = await res.json();
         notify.error(err.error || "Failed to update combo");
@@ -322,7 +323,7 @@ export default function CombosPage() {
         await pruneStrategiesForNames([deleteTarget.name]);
         setCombos(combos.filter(c => c.id !== deleteTarget.id));
         setSelectedIds((prev) => prev.filter((x) => x !== deleteTarget.id));
-        notify.success(`Combo "${deleteTarget.name}" deleted`);
+        notify.success(`${translate("Combo")} "${deleteTarget.name}" ${translate("deleted")}`);
       } else {
         notify.error("Failed to delete combo");
       }
@@ -409,7 +410,7 @@ export default function CombosPage() {
       const previewRes = await fetch(`/api/combos/presets?source=${source}`);
       const preview = await previewRes.json();
       if (!previewRes.ok) {
-        notify.error(preview.error || `Failed to preview ${label}`);
+        notify.error(preview.error || `${translate("Failed to preview")} ${translate(label)}`);
         return;
       }
 
@@ -420,18 +421,18 @@ export default function CombosPage() {
       const total = items.length;
 
       if (total === 0) {
-        notify.info(`No ${label} models available to generate.`);
+        notify.info(`${translate("No")} ${translate(label)} ${translate("models available to generate.")}`);
         return;
       }
       if (toCreate === 0) {
-        notify.info(`All ${total} ${label} combos already exist. Nothing to create.`);
+        notify.info(`${translate("All")} ${total} ${translate(label)} ${translate("combos already exist. Nothing to create.")}`);
         return;
       }
 
       setPresetConfirm({ source, toCreate, toSkip, total });
     } catch (error) {
       console.log(`Error previewing ${label}:`, error);
-      notify.error(`Failed to preview ${label}`);
+      notify.error(`${translate("Failed to preview")} ${translate(label)}`);
     } finally {
       setPresetLoading(null);
     }
@@ -449,18 +450,22 @@ export default function CombosPage() {
       });
       const data = await res.json();
       if (!res.ok) {
-        notify.error(data.error || `Failed to generate ${label}`);
+        notify.error(data.error || `${translate("Failed to generate")} ${translate(label)}`);
         return;
       }
+      // Fragment-translated (like WebLoginButton's "Signed in
+      // as"): the count is dynamic, so the composed toast can
+      // never exact-match a core key at runtime.
+      const createdCount = data.createdCount ?? toCreate;
       notify.success(
-        `Created ${data.createdCount ?? toCreate} ${label} combo${(data.createdCount ?? toCreate) === 1 ? "" : "s"}` +
-          (toSkip > 0 ? ` (${toSkip} already existed)` : ""),
+        `${translate("Created")} ${createdCount} ${translate(label)} ${translate(createdCount === 1 ? "combo" : "combos")}` +
+          (toSkip > 0 ? ` (${toSkip} ${translate("already existed")})` : ""),
       );
       await fetchData();
       setPresetConfirm(null);
     } catch (error) {
       console.log(`Error generating ${label}:`, error);
-      notify.error(`Failed to generate ${label}`);
+      notify.error(`${translate("Failed to generate")} ${translate(label)}`);
     }
   };
 
@@ -498,9 +503,9 @@ export default function CombosPage() {
       clearSelection();
       setBulkDeleteOpen(false);
       if (failed > 0) {
-        notify.error(`Deleted with ${failed} failure${failed === 1 ? "" : "s"}.`);
+        notify.error(`${translate("Deleted with")} ${failed} ${translate("failure")}${failed === 1 ? "" : "s"}.`);
       } else {
-        notify.success(`Deleted ${ids.length} combo${ids.length === 1 ? "" : "s"}`);
+        notify.success(`${translate("Deleted")} ${ids.length} ${translate(ids.length === 1 ? "combo" : "combos")}`);
       }
     } catch (error) {
       console.log("Error bulk deleting combos:", error);
@@ -537,7 +542,7 @@ export default function CombosPage() {
       if (!res.ok) throw new Error(`settings PATCH ${res.status}`);
       setComboStrategies(updated);
       notify.success(
-        `Strategy updated for ${selectedCombos.length} combo${selectedCombos.length === 1 ? "" : "s"}`,
+        `${translate("Strategy updated for")} ${selectedCombos.length} ${translate(selectedCombos.length === 1 ? "combo" : "combos")}`,
       );
     } catch (error) {
       console.log("Error bulk updating combo strategy:", error);
@@ -680,8 +685,8 @@ export default function CombosPage() {
               />
               <span>
                 {someSelected
-                  ? `${selectedIds.length} selected`
-                  : `Select all (${filteredCombos.length})`}
+                  ? <>{selectedIds.length} selected</>
+                  : <>{translate("Select all")} ({filteredCombos.length})</>}
               </span>
             </label>
 
@@ -831,7 +836,7 @@ export default function CombosPage() {
         isOpen={!!presetConfirm}
         onClose={() => setPresetConfirm(null)}
         onConfirm={confirmGeneratePresets}
-        title={presetConfirm ? `Generate ${presetConfirm.source === "cursor" ? "Cursor Default" : "Claude Default"}` : "Confirm"}
+        title={presetConfirm ? `${translate("Generate")} ${presetConfirm.source === "cursor" ? "Cursor Default" : "Claude Default"}` : "Confirm"}
         message={
           presetConfirm ? (
             <>
@@ -927,7 +932,7 @@ function ComboCard({
                 onChange={onToggleSelect}
                 onClick={(e) => e.stopPropagation()}
                 className="h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary"
-                aria-label={`Select ${combo.name}`}
+                aria-label={`${translate("Select")} ${combo.name}`}
               />
             </label>
           )}
@@ -1020,7 +1025,7 @@ function ComboCard({
                 >
                   <span aria-hidden="true" className="material-symbols-outlined text-[13px]">gavel</span>
                   <span className="truncate">
-                    {judge || `Auto — ${combo.models[0] || "first model"}`}
+                    {judge || <>{translate("Auto")} — {combo.models[0] || translate("first model")}</>}
                   </span>
                 </button>
                 {judge && (
@@ -1273,7 +1278,7 @@ function CapacityAdapterCap({
           <Toggle
             checked={enabled}
             onChange={(v) => patch({ enabled: v })}
-            aria-label={`Enable ${cap.label} adapter`}
+            aria-label={`${translate("Enable")} ${cap.label} ${translate("adapter")}`}
           />
           <div className="size-8 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
             <span aria-hidden="true" className="material-symbols-outlined text-primary text-[18px]">{cap.icon}</span>
@@ -1293,7 +1298,7 @@ function CapacityAdapterCap({
               checked={roundRobin}
               onChange={(v) => patch({ roundRobin: v })}
               disabled={!enabled}
-              aria-label={`Round-robin ${cap.label} adapter`}
+              aria-label={`${translate("Round-robin")} ${cap.label} ${translate("adapter")}`}
             />
             <span>Round</span>
           </label>
@@ -1303,7 +1308,7 @@ function CapacityAdapterCap({
             size="sm"
             onClick={() => setShowModelSelect(true)}
             disabled={!enabled}
-            title={`Add ${cap.label} model`}
+            title={`${translate("Add")} ${cap.label} ${translate("model")}`}
           >
             Add Model
           </Button>
@@ -1412,7 +1417,7 @@ function CapacityAdapterCap({
           onSelect={handleAdd}
           onDeselect={handleDeselect}
           activeProviders={activeProviders}
-          title={`Add ${cap.label} Model`}
+          title={`${translate("Add")} ${cap.label} ${translate("Model")}`}
           addedModelValues={models}
           capFilter={cap.key}
           closeOnSelect={false}

@@ -1,6 +1,7 @@
 "use client";
 
 import { useTheme } from "@/shared/hooks/useTheme";
+import { translate } from "@/i18n/runtime";
 import { cn } from "@/shared/utils/cn";
 
 type ThemeToggleVariant = "default" | "card";
@@ -33,8 +34,8 @@ export default function ThemeToggle({ className, variant = "default" }: ThemeTog
     <button
       onClick={toggleTheme}
       className={cn(variants[variant], className)}
-      aria-label={`Switch to ${isDark ? "light" : "dark"} mode`}
-      title={`Switch to ${isDark ? "light" : "dark"} mode`}
+      aria-label={translate(isDark ? "Switch to light mode" : "Switch to dark mode")}
+      title={translate(isDark ? "Switch to light mode" : "Switch to dark mode")}
     >
       <span aria-hidden="true"
         className={cn(

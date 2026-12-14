@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { translate } from "@/i18n/runtime";
 import { Card, Button, CardSkeleton } from "@/shared/components";
 
 // ──────────────────────────────────────────────────────────────────────
@@ -147,7 +148,7 @@ function PayloadRulesEditor() {
           type: "error",
           text:
             err instanceof Error
-              ? `Failed to load payload rules: ${err.message}`
+              ? `${translate("Failed to load payload rules")}: ${err.message}`
               : "Failed to load payload rules",
         });
       } finally {
@@ -186,7 +187,7 @@ function PayloadRulesEditor() {
         type: "error",
         text:
           err instanceof Error
-            ? `Failed to save: ${err.message}`
+            ? `${translate("Failed to save")}: ${err.message}`
             : "Failed to save payload rules",
       });
     } finally {
@@ -318,7 +319,7 @@ function SystemPromptOverride() {
           type: "error",
           text:
             err instanceof Error
-              ? `Failed to load system prompt: ${err.message}`
+              ? `${translate("Failed to load system prompt")}: ${err.message}`
               : "Failed to load system prompt",
         });
       } finally {
@@ -355,7 +356,7 @@ function SystemPromptOverride() {
         type: "error",
         text:
           err instanceof Error
-            ? `Failed to save: ${err.message}`
+            ? `${translate("Failed to save")}: ${err.message}`
             : "Failed to save system prompt",
       });
     } finally {

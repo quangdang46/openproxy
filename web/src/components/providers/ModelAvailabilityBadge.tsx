@@ -8,6 +8,7 @@
  */
 
 import { useState, useEffect, useCallback, useRef } from "react";
+import { translate } from "@/i18n/runtime";
 import type { MouseEvent } from "react";
 import { Button } from "@/shared/components";
 import { useNotificationStore } from "@/store/notificationStore";
@@ -76,7 +77,7 @@ export default function ModelAvailabilityBadge(): React.ReactNode {
         body: JSON.stringify({ action: "clearCooldown", provider, model }),
       });
       if (res.ok) {
-        notify.success(`Cooldown cleared for ${model}`);
+        notify.success(`${translate("Cooldown cleared for")} ${model}`);
         await fetchStatus();
       } else {
         notify.error("Failed to clear cooldown");
@@ -117,7 +118,7 @@ export default function ModelAvailabilityBadge(): React.ReactNode {
         aria-label={
           isHealthy
             ? "All models operational"
-            : `${unavailableCount} model${unavailableCount !== 1 ? "s" : ""} with issues`
+            : `${unavailableCount} ${translate(unavailableCount !== 1 ? "models" : "model")} ${translate("with issues")}`
         }
       >
         <span aria-hidden="true" className="material-symbols-outlined text-[14px]">
@@ -125,7 +126,7 @@ export default function ModelAvailabilityBadge(): React.ReactNode {
         </span>
         {isHealthy
           ? "All models operational"
-          : `${unavailableCount} model${unavailableCount !== 1 ? "s" : ""} with issues`}
+          : <>{unavailableCount} {unavailableCount !== 1 ? "models" : "model"} with issues</>}
       </button>
 
       {expanded && (

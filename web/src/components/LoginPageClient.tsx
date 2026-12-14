@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { translate } from "@/i18n/runtime";
 import { Button, Card, Input } from "@/shared/components";
 
 const DEFAULT_OIDC_LABEL = "Sign in with OIDC";
@@ -134,7 +135,7 @@ export default function LoginPageClient() {
       const params = new URLSearchParams(window.location.search);
       const oidcError = params.get("error");
       if (oidcError) {
-        setError(`SSO sign-in failed: ${oidcError}`);
+        setError(`${translate("SSO sign-in failed")}: ${oidcError}`);
       }
     } catch {
       /* ignore */

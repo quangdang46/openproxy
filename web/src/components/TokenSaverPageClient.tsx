@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { Card, Button, Input, Modal, Toggle, ConfirmModal } from "@/shared/components";
 import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
-import { getCurrentLocale, onLocaleChange } from "@/i18n/runtime";
+import { getCurrentLocale, onLocaleChange, translate } from "@/i18n/runtime";
 import { CAVEMAN_LEVELS, WENYAN_LOCALES } from "@/shared/constants/caveman";
 import { useSettingsStore } from "@/store/settingsStore";
 
@@ -340,7 +340,7 @@ export default function TokenSaverPageClient() {
   const handleRemoveExtra = useCallback(
     (extra: string) => {
       setExtrasConfirm({
-        title: `Remove [${extra}]`,
+        title: `${translate("Remove")} [${extra}]`,
         message: `Remove [${extra}] and its packages?`,
         confirmText: "Remove",
         variant: "danger",
@@ -524,7 +524,7 @@ export default function TokenSaverPageClient() {
             <div className="flex items-center gap-2 flex-wrap">
               <span className="text-xs text-text-muted">
                 Compression extras
-                {headroomExtras.version ? ` · v${headroomExtras.version}` : ""}:
+                {headroomExtras.version ? <> · v{headroomExtras.version}</> : ""}:
               </span>
               {headroomExtras.available.map((extra) => {
                 const installed = !!(headroomExtras.extras as Record<string, boolean>)[extra];
@@ -554,7 +554,7 @@ export default function TokenSaverPageClient() {
                         onClick={() => handleRemoveExtra(extra)}
                         disabled={removingExtra === extra}
                         className="ml-1 text-error underline hover:opacity-80 disabled:opacity-50"
-                        title={`Uninstall [${extra}]`}
+                        title={`${translate("Uninstall")} [${extra}]`}
                       >
                         {removingExtra === extra ? "Uninstalling…" : "Uninstall"}
                       </button>
@@ -591,7 +591,7 @@ export default function TokenSaverPageClient() {
                 >
                   {extrasActionLoading
                     ? "Installing…"
-                    : `Install [proxy,${pendingExtras.join(",")}]`}
+                    : <>{translate("Install")} [proxy,{pendingExtras.join(",")}]</>}
                 </button>
               )}
             </div>

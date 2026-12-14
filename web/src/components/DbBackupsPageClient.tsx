@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { translate } from "@/i18n/runtime";
 import { Button, Card, Input } from "@/shared/components";
 import Modal, { ConfirmModal } from "@/shared/components/Modal";
 import { useSettingsStore } from "@/store/settingsStore";
@@ -91,7 +92,7 @@ export default function DbBackupsPageClient() {
     } catch (err) {
       setStatus({
         type: "error",
-        text: err instanceof Error ? `Failed to load backups: ${err.message}` : "Failed to load backups",
+        text: err instanceof Error ? `${translate("Failed to load backups")}: ${err.message}` : "Failed to load backups",
       });
     } finally {
       setLoading(false);
@@ -126,13 +127,13 @@ export default function DbBackupsPageClient() {
       if (json?.created === false) {
         setStatus({ type: "info", text: json?.message || "Backup skipped." });
       } else {
-        setStatus({ type: "success", text: `Snapshot created: ${json?.backup?.id ?? "(no id)"}` });
+        setStatus({ type: "success", text: `${translate("Snapshot created")}: ${json?.backup?.id ?? "(no id)"}` });
       }
       await fetchList();
     } catch (err) {
       setStatus({
         type: "error",
-        text: err instanceof Error ? `Failed to create backup: ${err.message}` : "Failed to create backup",
+        text: err instanceof Error ? `${translate("Failed to create backup")}: ${err.message}` : "Failed to create backup",
       });
     } finally {
       setBusy(false);
@@ -157,7 +158,7 @@ export default function DbBackupsPageClient() {
     } catch (err) {
       setStatus({
         type: "error",
-        text: err instanceof Error ? `Failed to delete: ${err.message}` : "Failed to delete",
+        text: err instanceof Error ? `${translate("Failed to delete")}: ${err.message}` : "Failed to delete",
       });
     } finally {
       setBusy(false);
@@ -183,13 +184,13 @@ export default function DbBackupsPageClient() {
       const r = json?.result;
       setStatus({
         type: "success",
-        text: `Cleanup ran (deleted ${r?.deletedFiles ?? 0}, kept ${r?.keptFiles ?? 0}).`,
+        text: `${translate("Cleanup ran")} (${translate("deleted")} ${r?.deletedFiles ?? 0}, ${translate("kept")} ${r?.keptFiles ?? 0}).`,
       });
       await fetchList();
     } catch (err) {
       setStatus({
         type: "error",
-        text: err instanceof Error ? `Cleanup failed: ${err.message}` : "Cleanup failed",
+        text: err instanceof Error ? `${translate("Cleanup failed")}: ${err.message}` : "Cleanup failed",
       });
     } finally {
       setBusy(false);
@@ -215,15 +216,15 @@ export default function DbBackupsPageClient() {
       const json = await res.json();
       setStatus({
         type: "success",
-        text: `Restored ${target.id} — ${json?.providerCount ?? 0} providers, ${
+        text: `${translate("Restored")} ${target.id} — ${json?.providerCount ?? 0} ${translate("providers")}, ${
           json?.comboCount ?? 0
-        } combos, ${json?.apiKeyCount ?? 0} API keys.`,
+        } ${translate("combos")}, ${json?.apiKeyCount ?? 0} ${translate("API keys")}.`,
       });
       await fetchList();
     } catch (err) {
       setStatus({
         type: "error",
-        text: err instanceof Error ? `Restore failed: ${err.message}` : "Restore failed",
+        text: err instanceof Error ? `${translate("Restore failed")}: ${err.message}` : "Restore failed",
       });
     } finally {
       setBusy(false);
@@ -259,7 +260,7 @@ export default function DbBackupsPageClient() {
     } catch (err) {
       setStatus({
         type: "error",
-        text: err instanceof Error ? `Export failed: ${err.message}` : "Export failed",
+        text: err instanceof Error ? `${translate("Export failed")}: ${err.message}` : "Export failed",
       });
     } finally {
       setBusy(false);
@@ -314,15 +315,15 @@ export default function DbBackupsPageClient() {
         const json = await res.json();
         setStatus({
           type: "success",
-          text: `Imported ${file.name} — ${json?.providerCount ?? 0} providers, ${
+          text: `${translate("Imported")} ${file.name} — ${json?.providerCount ?? 0} ${translate("providers")}, ${
             json?.comboCount ?? 0
-          } combos, ${json?.apiKeyCount ?? 0} API keys.`,
+          } ${translate("combos")}, ${json?.apiKeyCount ?? 0} ${translate("API keys")}.`,
         });
         await fetchList();
       } catch (err) {
         setStatus({
           type: "error",
-          text: err instanceof Error ? `Import failed: ${err.message}` : "Import failed",
+          text: err instanceof Error ? `${translate("Import failed")}: ${err.message}` : "Import failed",
         });
       } finally {
         setBusy(false);

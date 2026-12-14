@@ -1,6 +1,7 @@
 "use client";
 
 import { disclosureKeyDown } from "@/shared/utils/disclosure";
+import { translate } from "@/i18n/runtime";
 import { useState, useEffect, useCallback } from "react";
 import type { ChangeEvent, KeyboardEvent } from "react";
 import { Card, Button, Badge, Input, ModelSelectModal } from "@/shared/components";
@@ -144,7 +145,7 @@ export default function MitmToolCard({
       }
 
       if (action === "enable") {
-        setWarning(`Restart ${tool.name} to apply changes`);
+        setWarning(`${translate("Restart")} ${tool.name} ${translate("to apply changes")}`);
       }
 
       setShowPasswordModal(false);
@@ -350,7 +351,7 @@ export default function MitmToolCard({
         selectedModel={currentEditingAlias ? modelMappings[currentEditingAlias] : null}
         activeProviders={activeProviders}
         modelAliases={modelAliases}
-        title={`Select model for ${currentEditingAlias}`}
+        title={`${translate("Select model for")} ${currentEditingAlias}`}
       />
     </>
   );

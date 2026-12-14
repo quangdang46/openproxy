@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { translate } from "@/i18n/runtime";
 import type { ChangeEvent } from "react";
 import { Button, Badge, Input, Modal, Select } from "@/shared/components";
 import { planBulkAdd } from "@/shared/utils/bulkAdd";
@@ -287,7 +288,7 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
   if (!provider) return null;
 
   return (
-    <Modal isOpen={isOpen} title={`Add ${providerName || provider} ${credentialLabel}`} onClose={onClose}>
+    <Modal isOpen={isOpen} title={`${translate("Add")} ${providerName || provider} ${translate(credentialLabel)}`} onClose={onClose}>
       <div className="flex flex-col gap-4">
         {supportsBulk && (
           <div className="flex gap-2">
@@ -336,7 +337,7 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
                 }`}
               >
                 ✓ {bulkResult.success} added
-                {bulkResult.failed > 0 ? `, ✗ ${bulkResult.failed} failed` : ""}
+                {bulkResult.failed > 0 ? <>, ✗ {bulkResult.failed} failed</> : ""}
               </div>
             )}
             {bulkResult?.error && (

@@ -1,6 +1,7 @@
 "use client";
 
 import { disclosureKeyDown } from "@/shared/utils/disclosure";
+import { translate } from "@/i18n/runtime";
 import { announceCopy } from "@/shared/hooks/useCopyToClipboard";
 import { useState, useEffect, useRef } from "react";
 import type { ChangeEvent } from "react";
@@ -305,7 +306,7 @@ export default function HermesToolCard({
       if (res.ok) {
         // Remember the endpoint so it stays selectable next time
         rememberEndpoint(getEffectiveBaseUrl(), { tunnelPublicUrl, tailscaleUrl, cloudUrl });
-        setMessage({ type: "success", text: `Settings applied to ${profileLabel(activeProfile)}!` });
+        setMessage({ type: "success", text: `${translate("Settings applied to")} ${profileLabel(activeProfile)}!` });
         checkStatus();
         fetchProfiles();
       } else {
@@ -355,12 +356,12 @@ export default function HermesToolCard({
         rememberEndpoint(endpoint, { tunnelPublicUrl, tailscaleUrl, cloudUrl });
         const skipped = (data.results || []).filter((r: BulkResult) => r.status !== "updated");
         if (skipped.length === 0) {
-          setMessage({ type: "success", text: `Endpoint and API key applied to ${data.updated} profile(s).` });
+          setMessage({ type: "success", text: `${translate("Endpoint and API key applied to")} ${data.updated} ${translate("profile(s)")}.` });
         } else {
           const detail = skipped.map((r: BulkResult) => `${r.profile} — ${r.reason || r.status}`).join("; ");
           setMessage({
             type: data.updated > 0 ? "success" : "error",
-            text: `Updated ${data.updated} profile(s), skipped ${skipped.length}: ${detail}`,
+            text: `${translate("Updated")} ${data.updated} ${translate("profile(s)")}, ${translate("skipped")} ${skipped.length}: ${detail}`,
           });
         }
         fetchProfiles();
@@ -386,7 +387,7 @@ export default function HermesToolCard({
       });
       const data = await res.json();
       if (res.ok) {
-        setMessage({ type: "success", text: `Settings reset for ${profileLabel(activeProfile)}!` });
+        setMessage({ type: "success", text: `${translate("Settings reset for")} ${profileLabel(activeProfile)}!` });
         setSelectedModel("");
         setRoleModels({});
         setAudioEnabled(false);

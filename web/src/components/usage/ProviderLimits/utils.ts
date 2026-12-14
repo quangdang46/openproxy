@@ -1,4 +1,5 @@
 import { getModelsByProviderId } from "@/shared/constants/models";
+import { translate } from "@/i18n/runtime";
 
 // ─── Constants (9router ProviderLimits/utils.js contract) ───
 const QUOTA_CACHE_KEY = "quotaCacheData";
@@ -137,7 +138,7 @@ export function getConnectionsEmptyMessage(
       description:
         providerFilter === "all"
           ? "Try changing the account status filter to see more quota trackers."
-          : `No ${accountFilter === "inactive" ? "turned off" : accountFilter === "active" ? "active" : "matching"} accounts found for ${providerFilter}.`,
+          : `${translate("No")} ${translate(accountFilter === "inactive" ? "turned off" : accountFilter === "active" ? "active" : "matching")} ${translate("accounts found for")} ${providerFilter}.`,
     };
   }
   return {
@@ -149,12 +150,12 @@ export function getConnectionsEmptyMessage(
 }
 
 export function getPageSizeLabel(pageSize: number, isCustomPageSize: boolean) {
-  return isCustomPageSize ? `Custom: ${pageSize} / page` : `${pageSize} / page`;
+  return isCustomPageSize ? `${translate("Custom")}: ${pageSize} ${translate("/ page")}` : `${pageSize} ${translate("/ page")}`;
 }
 
 export function getConnectionsPaginationSummary(pagination: ConnectionsPagination) {
   const { start, end } = getConnectionsPageRange(pagination);
-  return `Showing ${start}-${end} of ${pagination.total}`;
+  return `${translate("Showing")} ${start}-${end} ${translate("of")} ${pagination.total}`;
 }
 
 export function getSafePagination(

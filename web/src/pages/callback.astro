@@ -139,7 +139,13 @@ import Layout from '@/layouts/Layout.astro';
         if (!code && !error) {
           var urlMsg = document.createElement('p');
           urlMsg.style.cssText = 'margin-top: 1rem; font-size: 0.75rem; word-break: break-all;';
-          urlMsg.textContent = 'Full URL: ' + window.location.href;
+          // Label in its own element so the runtime i18n pass can
+          // translate it exactly; concatenated with the href it
+          // could never match a core key.
+          var urlLabel = document.createElement('span');
+          urlLabel.textContent = 'Full URL:';
+          urlMsg.appendChild(urlLabel);
+          urlMsg.appendChild(document.createTextNode(' ' + window.location.href));
           card.appendChild(urlMsg);
 
           // Add a copy button

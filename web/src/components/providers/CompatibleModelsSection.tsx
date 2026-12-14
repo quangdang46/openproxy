@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { translate } from "@/i18n/runtime";
 import { Button } from "@/shared/components";
 import { useNotificationStore } from "@/store/notificationStore";
 import { getProviderCustomModelRows, type CustomModelEntry } from "@/shared/utils/providerCustomModels";
@@ -194,7 +195,7 @@ export default function CompatibleModelsSection({
       if (importedCount === 0) {
         notify.info("No new models were added.");
       } else {
-        notify.success(`Imported ${importedCount} model(s).`);
+        notify.success(`${translate("Imported")} ${importedCount} ${translate("model(s)")}.`);
       }
     } catch (error) {
       console.log("Error importing models:", error);

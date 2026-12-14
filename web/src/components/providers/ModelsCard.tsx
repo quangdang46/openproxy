@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useCallback, useEffect } from "react";
+import { translate } from "@/i18n/runtime";
 import { Card, Button, Modal, CapacityBadges } from "@/shared/components";
 import { getModelsByProviderId, useEnsureCatalog, type ModelCaps } from "@/shared/constants/models";
 import { getProviderAlias } from "@/shared/constants/providers";
@@ -11,9 +12,9 @@ import { useNotificationStore } from "@/store/notificationStore";
 // 401 (expired dashboard session) is the routine failure here and must not
 // read as a generic server fault — the fix is to sign in again.
 function describeFailure(res: { status?: number } | null | undefined, what: string) {
-  if (res?.status === 401) return `Your session expired. Sign in again to ${what}.`;
-  if (res?.status === 403) return `Not authorized to ${what}.`;
-  return `Failed to ${what} (${res?.status ?? "network error"}).`;
+  if (res?.status === 401) return `${translate("Your session expired. Sign in again to")} ${translate(what)}.`;
+  if (res?.status === 403) return `${translate("Not authorized to")} ${translate(what)}.`;
+  return `${translate("Failed to")} ${translate(what)} (${res?.status ?? translate("network error")}).`;
 }
 
 interface Model {

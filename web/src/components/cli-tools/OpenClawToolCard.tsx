@@ -1,6 +1,7 @@
 "use client";
 
 import { disclosureKeyDown } from "@/shared/utils/disclosure";
+import { translate } from "@/i18n/runtime";
 import { useState, useEffect, useRef } from "react";
 import type { ChangeEvent } from "react";
 import { Card, Button, ModelSelectModal, ManualConfigModal } from "@/shared/components";
@@ -414,7 +415,7 @@ export default function OpenClawToolCard({
                         type="text"
                         value={agentModels[agent.id] || ""}
                         onChange={(e: ChangeEvent<HTMLInputElement>) => setAgentModels(prev => ({ ...prev, [agent.id]: e.target.value }))}
-                        placeholder={`default (${selectedModel || "provider/model-id"})`}
+                        placeholder={`${translate("default")} (${selectedModel || "provider/model-id"})`}
                         className="w-full min-w-0 pl-2 pr-7 py-2 bg-surface rounded border border-border text-xs focus:outline-none focus:ring-1 focus:ring-primary/50 sm:py-1.5"
                       />
                       {agentModels[agent.id] && <button aria-label="Clear" onClick={() => setAgentModels(prev => ({ ...prev, [agent.id]: "" }))} className="absolute right-1 top-1/2 -translate-y-1/2 p-0.5 text-text-muted hover:text-red-700 dark:hover:text-red-400 rounded transition-colors" title="Clear"><span aria-hidden="true" className="material-symbols-outlined text-[14px]">close</span></button>}

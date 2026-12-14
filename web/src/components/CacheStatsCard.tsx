@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { translate } from "@/i18n/runtime";
 import Card from "@/shared/components/Card";
 
 interface CacheStats {
@@ -30,7 +31,7 @@ export default function CacheStatsCard() {
       try {
         const res = await fetch("/api/cache/stats", { cache: "no-store" });
         if (!res.ok) {
-          setError(`HTTP ${res.status}`);
+          setError(`${translate("HTTP")} ${res.status}`);
           return;
         }
         const data = (await res.json()) as CacheStats;

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef } from "react";
+import { translate } from "@/i18n/runtime";
 import { Card, Badge, Button, Modal, Select, Toggle, EditConnectionModal } from "@/shared/components";
 import { getStatusVariant as getConnectionStatusVariant } from "@/shared/utils/connectionStatus";
 import { ConfirmModal } from "@/shared/components/Modal";
@@ -89,8 +90,8 @@ function ConnectionRow({ connection, proxyPools, isOAuth, isFirst, isLast, onMov
   const hasAnyProxy = !!boundProxyPoolId || hasLegacyProxy;
 
   const proxyDisplayText = boundProxyPool
-    ? `Pool: ${boundProxyPool.name}`
-    : boundProxyPoolId ? `Pool: ${boundProxyPoolId} (inactive/missing)`
+    ? `${translate("Pool")}: ${boundProxyPool.name}`
+    : boundProxyPoolId ? `${translate("Pool")}: ${boundProxyPoolId} (${translate("inactive/missing")})`
     : hasLegacyProxy ? `Legacy: ${connection.providerSpecificData?.connectionProxyUrl}` : "";
 
   let maskedProxyUrl = "";
@@ -278,7 +279,7 @@ function AddApiKeyModal({ isOpen, provider, providerName, proxyPools, onSave, on
   if (!provider) return null;
 
   return (
-    <Modal isOpen={isOpen} title={`Add ${providerName || provider} API Key`} onClose={onClose}>
+    <Modal isOpen={isOpen} title={`${translate("Add")} ${providerName || provider} ${translate("API Key")}`} onClose={onClose}>
       <div className="flex flex-col gap-4">
         <div>
           <label className="text-xs text-text-muted mb-1 block">Name</label>
@@ -434,7 +435,7 @@ export default function ConnectionsCard({ providerId, isOAuth = false, loginProv
       // allowOverwrite opt-in) instead of failing quietly.
       const data = await res.json().catch(() => ({}));
       notify.error(
-        (data as { error?: string }).error || `Failed to save connection (${res.status})`,
+        (data as { error?: string }).error || `${translate("Failed to save connection")} (${res.status})`,
       );
     } catch (e) { console.log("save apikey error:", e); notify.error("Failed to save connection"); }
   };

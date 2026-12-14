@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { translate } from "@/i18n/runtime";
 import {
   Card,
   Button,
@@ -247,7 +248,7 @@ export default function ProvidersNewPageClient() {
             );
             return;
           }
-          notify.success(`${provider.name} connected`);
+          notify.success(`${provider.name} ${translate("connected")}`);
           goToDetail(id);
         } catch {
           notify.error("Failed to add provider key");

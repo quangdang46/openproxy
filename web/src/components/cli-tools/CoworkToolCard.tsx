@@ -1,6 +1,7 @@
 "use client";
 
 import { disclosureKeyDown } from "@/shared/utils/disclosure";
+import { translate } from "@/i18n/runtime";
 import { useState, useEffect, useMemo } from "react";
 import type { ChangeEvent } from "react";
 import {
@@ -140,21 +141,21 @@ export default function CoworkToolCard({
     if (tunnelEnabled && tunnelPublicUrl) {
       opts.push({
         value: "tunnel",
-        label: `Tunnel - ${tunnelPublicUrl}`,
+        label: `${translate("Tunnel")} - ${tunnelPublicUrl}`,
         url: ensureV1(tunnelPublicUrl),
       });
     }
     if (tailscaleEnabled && tailscaleUrl) {
       opts.push({
         value: "tailscale",
-        label: `Tailscale - ${tailscaleUrl}`,
+        label: `${translate("Tailscale")} - ${tailscaleUrl}`,
         url: ensureV1(tailscaleUrl),
       });
     }
     if (cloudEnabled && cloudUrl) {
       opts.push({
         value: "cloud",
-        label: `Cloud - ${cloudUrl}`,
+        label: `${translate("Cloud")} - ${cloudUrl}`,
         url: ensureV1(cloudUrl),
       });
     }

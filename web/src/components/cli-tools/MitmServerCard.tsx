@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import { translate } from "@/i18n/runtime";
 import type { ChangeEvent, KeyboardEvent } from "react";
 import { Card, Button, Badge, Input } from "@/shared/components";
 
@@ -126,7 +127,7 @@ export default function MitmServerCard({ apiKeys, cloudEnabled, onStatusChange }
           setPort443Conflict({ owner: data.portOwner, password });
           return;
         }
-        setActionError(data.error || `Failed to ${action} MITM server`);
+        setActionError(data.error || `${translate("Failed to")} ${action} ${translate("MITM server")}`);
         return;
       }
       setShowPasswordModal(false);

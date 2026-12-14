@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from "react";
+import { translate } from "@/i18n/runtime";
 // import { useParams, useRouter } from "next/navigation";  // ported: next.js -> Astro+React
 // import Link from "next/link";  // ported: next.js -> Astro+React
 // import Image from "next/image";  // ported: next.js -> Astro+React
@@ -52,9 +53,9 @@ function sleep(ms: number) {
 // trigger here (expired dashboard session) and must not read as a generic
 // server fault — the fix is to sign in again.
 function describeFailure(res: { status?: number } | null | undefined, what: string) {
-  if (res?.status === 401) return `Your session expired. Sign in again to ${what}.`;
-  if (res?.status === 403) return `Not authorized to ${what}.`;
-  return `Failed to ${what} (${res?.status ?? "network error"}).`;
+  if (res?.status === 401) return `${translate("Your session expired. Sign in again to")} ${translate(what)}.`;
+  if (res?.status === 403) return `${translate("Not authorized to")} ${translate(what)}.`;
+  return `${translate("Failed to")} ${translate(what)} (${res?.status ?? translate("network error")}).`;
 }
 
 export default function ProviderDetailPageClient() {
@@ -232,7 +233,7 @@ export default function ProviderDetailPageClient() {
     if (!ids || !ids.length) return;
     try {
       await am.disable(ids);
-      notify.success(`Disabled ${ids.length} model(s)`);
+      notify.success(`${translate("Disabled")} ${ids.length} ${translate("model(s)")}`);
     } catch (error) {
       console.log("Error disabling all models:", error);
       notify.error("Failed to disable models");
@@ -570,7 +571,7 @@ export default function ProviderDetailPageClient() {
       if (importedCount === 0) {
         notify.success("All models already exist, no new models added");
       } else {
-        notify.success(`Successfully added ${importedCount} models`);
+        notify.success(`${translate("Successfully added")} ${importedCount} ${translate("models")}`);
         await fetchCustomModels();
         if (typeof window !== "undefined") {
           window.dispatchEvent(new CustomEvent("customModelChanged"));
@@ -578,7 +579,7 @@ export default function ProviderDetailPageClient() {
       }
     } catch (error: any) {
       console.log("Error importing Qoder models:", error);
-      notify.error(`Error fetching models: ${error?.message || "unknown"}`);
+      notify.error(`${translate("Error fetching models")}: ${error?.message || translate("unknown")}`);
     } finally {
       setImportingQoderModels(false);
     }
@@ -627,7 +628,7 @@ export default function ProviderDetailPageClient() {
       if (importedCount === 0) {
         notify.success("All models already exist, no new models added");
       } else {
-        notify.success(`Successfully added ${importedCount} models`);
+        notify.success(`${translate("Successfully added")} ${importedCount} ${translate("models")}`);
         await fetchCustomModels();
         if (typeof window !== "undefined") {
           window.dispatchEvent(new CustomEvent("customModelChanged"));
@@ -635,7 +636,7 @@ export default function ProviderDetailPageClient() {
       }
     } catch (error: any) {
       console.log("Error importing Cline models:", error);
-      notify.error(`Error fetching models: ${error?.message || "unknown"}`);
+      notify.error(`${translate("Error fetching models")}: ${error?.message || translate("unknown")}`);
     } finally {
       setImportingClineModels(false);
     }
@@ -1007,7 +1008,7 @@ export default function ProviderDetailPageClient() {
       const onlyId = [...poolIds][0];
       if (onlyId === "__none__") return "All selected currently unbound";
       const pool = proxyPools.find((p) => p.id === onlyId);
-      return `All selected currently bound to ${pool?.name || onlyId}`;
+      return `${translate("All selected currently bound to")} ${pool?.name || onlyId}`;
     }
     return "Selected connections have mixed proxy bindings";
   })();
@@ -1047,7 +1048,7 @@ export default function ProviderDetailPageClient() {
       }
       if (failed > 0) {
         notify.error(
-          `${failed} of ${assignments.length} binding(s) failed — ${describeFailure({ status: failedStatus }, "apply proxy bindings")}`,
+          `${failed} ${translate("of")} ${assignments.length} ${translate("binding(s)")} ${translate("failed")} — ${describeFailure({ status: failedStatus }, "apply proxy bindings")}`,
         );
       }
       await fetchConnections();
@@ -1114,11 +1115,11 @@ export default function ProviderDetailPageClient() {
       setSelectedConnectionIds((prev) => prev.filter((id) => failedIds.includes(id)));
       if (failedIds.length > 0) {
         notify.error(
-          `Deleted ${deletedIds.size} connection(s), ${failedIds.length} failed — ${describeFailure({ status: failedStatus }, "delete connections")}`,
+          `${translate("Deleted")} ${deletedIds.size} ${translate("connection(s)")}, ${failedIds.length} ${translate("failed")} — ${describeFailure({ status: failedStatus }, "delete connections")}`,
         );
       } else {
         notify.success(
-          `Deleted ${deletedIds.size} connection${deletedIds.size > 1 ? "s" : ""}`,
+          `${translate("Deleted")} ${deletedIds.size} ${translate(deletedIds.size > 1 ? "connections" : "connection")}`,
         );
       }
     } finally {
@@ -1207,7 +1208,7 @@ export default function ProviderDetailPageClient() {
     <Modal
       isOpen={showBulkProxyModal}
       onClose={closeBulkProxyModal}
-      title={`Apply Proxy (${connections.length} connections)`}
+      title={`${translate("Apply Proxy")} (${connections.length} ${translate("connections")})`}
     >
       <div className="flex flex-col gap-3">
         <div className="flex flex-col">
@@ -1950,7 +1951,7 @@ export default function ProviderDetailPageClient() {
                   <option key={opt} value={opt}>
                     {opt === "auto"
                       ? "Thinking: Auto"
-                      : `Thinking: ${opt.charAt(0).toUpperCase() + opt.slice(1)}`}
+                      : `${translate("Thinking")}: ${opt.charAt(0).toUpperCase() + opt.slice(1)}`}
                   </option>
                 ))}
               </select>
@@ -2181,10 +2182,10 @@ export default function ProviderDetailPageClient() {
         isOpen={bulkDeletePending}
         onClose={() => !bulkDeleting && setBulkDeletePending(false)}
         onConfirm={confirmBulkDelete}
-        title={`Delete ${selectedConnectionIds.length} Connection${selectedConnectionIds.length === 1 ? "" : "s"}`}
+        title={`${translate("Delete")} ${selectedConnectionIds.length} ${translate(selectedConnectionIds.length === 1 ? "Connection" : "Connections")}`}
         message={
           selectedConnectionIds.length > 0
-            ? `Delete ${selectedConnectionIds.length} connection${selectedConnectionIds.length === 1 ? "" : "s"}? This cannot be undone.`
+            ? `${translate("Delete")} ${selectedConnectionIds.length} ${translate(selectedConnectionIds.length === 1 ? "connection" : "connections")}? ${translate("This cannot be undone.")}`
             : null
         }
         confirmText="Delete"
