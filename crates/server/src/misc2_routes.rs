@@ -1,6 +1,7 @@
-//! Misc/assorted endpoints not wired elsewhere (honest 501 / safe stubs).
+//! Misc/assorted endpoints (combos, dashboard chat, headroom,
+//! translator, kilo free-models).
 //!
-//! Registration (wire in `lib.rs` by the owning agent):
+//! Registered in `lib.rs`:
 //! ```rust,ignore
 //! pub mod misc2_routes;
 //! .route("/api/combos/test-model", axum::routing::post(misc2_routes::combos_test_model_post))

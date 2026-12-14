@@ -1,8 +1,7 @@
-//! Extra `/v1/*` handlers not yet registered in `lib.rs`.
+//! Extra `/v1/*` handlers, registered in `lib.rs`
+//! (`build_router_with_state_and_dir`).
 //!
-//! Routes (registration snippets live in
-//! `~/workspace/openproxy-work/A-routes.txt`; the coordinator merges
-//! them into `lib.rs`, including the `pub mod v1_extra_routes;` line):
+//! Routes:
 //!
 //! - `POST /v1/search` — oracle `js/9router/src/app/api/v1/search/route.js`
 //!   `js/9router/src/sse/handlers/search.js` + `open-sse/handlers/search/`.
@@ -29,8 +28,7 @@
 //! - `GET /v1beta/models`, `POST /v1beta/models/{*path}` — oracle
 //!   `js/9router/src/app/api/v1beta/models/{route,[...path]/route}.js`:
 //!   `:generateContent` / `:streamGenerateContent` (Gemini SSE, no
-//!   `[DONE]`), Gemini-native TTS forwarding. Registration snippet in
-//!   `~/workspace/openproxy-work/C2-routes.txt` (coordinator merges).
+//!   `[DONE]`), Gemini-native TTS forwarding.
 //! - `POST /v1/messages/count_tokens` — oracle
 //!   `api/v1/messages/count_tokens/route.js`: local estimation.
 //! - `GET /v1/audio/voices` — oracle `api/v1/audio/voices/route.js`.

@@ -8,9 +8,8 @@
 //! [`run_with_client`] executes against a dashboard server and
 //! returns `(exit_code, output)`.
 //!
-//! Seam: the server binary (`crates/server/src/main.rs`, coordinator
-//! owned) should dispatch here before starting the server, e.g.
-//! `if let Some((code, out)) = openproxy_cli::commands::run(&argv[1..])`
+//! The server binary (`crates/server/src/main.rs`) dispatches here before
+//! starting the server via `openproxy_cli::commands::run(&argv[1..])`,
 //! with `run` returning `None` for non-command argv (server flags).
 
 use serde_json::{Value, json};

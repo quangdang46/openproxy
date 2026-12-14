@@ -3518,8 +3518,8 @@ pub async fn provider_lease_connect(
 
 /// GET /api/oauth/{provider}/lease-status — oracle
 /// `[provider]/[action]/route.js:290-306`: read-only desktop broker
-/// probe. SEAM: route not yet registered in `lib.rs` (coordinator):
-/// `.route("/api/oauth/{provider}/lease-status", get(oauth_extra_routes::provider_lease_status))`.
+/// probe. Registered in `lib.rs` as
+/// `GET /api/oauth/{provider}/lease-status`.
 pub async fn provider_lease_status(
     AxPath(provider): AxPath<String>,
     Query(q): Query<Map<String, Value>>,

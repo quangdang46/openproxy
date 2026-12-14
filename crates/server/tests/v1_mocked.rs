@@ -17,12 +17,10 @@
 //! `/v1/search` dedicated providers, `/v1/systemone`,
 //! `/v1beta/models/...` Gemini native) against the same mock.
 //!
-//! The new `v1_extra_routes` handlers (`POST /v1/search`,
+//! The `v1_extra_routes` handlers (`POST /v1/search`,
 //! `POST /v1/web/fetch`, `POST /v1/messages`,
-//! `POST /v1/responses/compact`) are NOT registered in `lib.rs`
-//! yet — the coordinator merges their route lines (see
-//! `~/workspace/openproxy-work/A-routes.txt`) — so they are covered
-//! here only at the core level, not over HTTP.
+//! `POST /v1/responses/compact`) are registered in `lib.rs`; this
+//! file covers them at the core level against the same mock.
 
 use std::sync::{Arc, Mutex};
 

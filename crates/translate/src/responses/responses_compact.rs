@@ -8,7 +8,7 @@
 //! production pipeline is the server's chat handler, which this
 //! crate cannot depend on. Tests inject a fake.
 
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 
 /// The chat pipeline behind `/v1/responses/compact`
 /// (`handleChat`): takes the flagged request body, returns the
@@ -63,6 +63,3 @@ pub fn flag_compact(body: &Value) -> Value {
 pub async fn options() -> Result<Value, String> {
     Ok(json!({"status": 200, "headers": cors_headers()}))
 }
-
-#[allow(dead_code)]
-fn _anchor(_: Map<String, Value>) {}

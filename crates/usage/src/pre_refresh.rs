@@ -5,12 +5,10 @@
 //! with an inter-account delay so upstream providers (especially
 //! Google: `antigravity`/`gemini-cli`) are not burst.
 //!
-//! The existing Rust tick (`gateway::sse_background_refresh`, outside
-//! this slice's ownership) selects due connections but refreshes them
-//! back-to-back with no delay. This module is the missing core —
-//! selection, delay schedule and a fail-open sequential runner with
-//! injected clock/sleep/jitter/refresh — for that tick to call
-//! (wiring snippet in `~/workspace/openproxy-work/D3-routes.txt`).
+//! The Rust tick (`gateway::sse_background_refresh`) calls this module's
+//! selection, delay schedule and fail-open sequential runner (injected
+//! clock/sleep/jitter/refresh) so due connections are refreshed with an
+//! inter-account delay instead of back-to-back.
 
 use std::future::Future;
 use std::time::Duration;

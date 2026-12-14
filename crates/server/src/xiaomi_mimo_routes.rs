@@ -10,14 +10,11 @@
 //! through that existing session-only `api-key` import
 //! (`api-key/route.js:16,105-130`).
 //!
-//! Registration (coordinator, `crates/server/src/lib.rs`): declare
-//! `pub mod xiaomi_mimo_routes;`, add the two `login/*` routes next to the
-//! other xiaomi-mimo routes, and layer [`mimo_login_proxy`] *inside* the
-//! dashboard guard (i.e. `.layer(from_fn(mimo_login_proxy))` before the
-//! guard layer is added, `Extension<AppState>` outermost) so account-SPA
-//! paths (`/fe/…`, `/pass/…`, `/__mimo_login/mimo/…`) are relayed only for
-//! dashboard-authenticated requests carrying a live login session
-//! Exact snippet: `~/workspace/openproxy-work/A2-routes.txt`.
+//! Registration (`crates/server/src/lib.rs`): the two `login/*` routes sit
+//! next to the other xiaomi-mimo routes, and [`mimo_login_proxy`] is layered
+//! *inside* the dashboard guard so account-SPA paths (`/fe/…`, `/pass/…`,
+//! `/__mimo_login/mimo/…`) are relayed only for dashboard-authenticated
+//! requests carrying a live login session.
 //!
 //! Security / SSRF notes:
 //! - Upstream hosts are allow-listed: mimo-server base comes from the region

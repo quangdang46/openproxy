@@ -246,9 +246,9 @@ headless Chromium via the browser pool, plus loopback HTTP mocks
 for muse session renewal and chatgpt picture_v2. Not verified
 against live accounts; gemini mode-selection selectors are
 unvalidated in the oracle itself and fail closed (400) when the
-indicator does not confirm. Chat dispatch enumeration becomes
-129/129 wired once the coordinator lands the wiring (128 chat +
-uc-web media-only); gemini/muse additionally need a browser
+indicator does not confirm. Chat dispatch enumeration is
+129/129 wired (128 chat + uc-web media-only; asserted in
+`crates/server/tests/round6_dispatch.rs`); gemini/muse additionally need a browser
 binary and a real logged-in cookie session at runtime.
 
 ## Round-7 addendum (worker B): cursor bidi + devin MCP + qoder attachments + local-device Linux

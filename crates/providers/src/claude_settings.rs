@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
 
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 
 fn home_dir() -> PathBuf {
@@ -306,10 +306,4 @@ pub async fn delete() -> Result<Value, String> {
     write_json_pretty(&settings_path(), &current)
         .map_err(|e| format!("Failed to reset claude settings: {e}"))?;
     Ok(json!({"success": true, "message": "Settings reset successfully"}))
-}
-
-// ponytail: warn-free anchor for Map import used by json! expansion paths.
-#[allow(dead_code)]
-fn _anchor() -> Map<String, Value> {
-    Map::new()
 }

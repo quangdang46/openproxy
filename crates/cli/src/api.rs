@@ -361,7 +361,7 @@ pub fn get_web_login_status() -> Value {
 // Backend routes verified in `crates/server/src/lib.rs` (auto-import /
 // bulk-import / headroom / pricing / tags / cowork-mcp / proxy-pool
 // deploy / pxpipe / web-login). `commands.rs` is the argv layer over
-// these; the server binary dispatch is the coordinator seam.
+// these; the server binary dispatches to them in `main.rs`.
 pub fn oauth_auto_import(provider: &Value) -> Value {
     spec(
         "GET",
