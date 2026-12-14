@@ -102,14 +102,15 @@ commit.
 - [x] fmt + clippy `--workspace --all-targets -D warnings`
       clean; `cargo test --workspace`: 2072 passed /
       0 failed / 8 ignored.
-- [x] Web tests 151/151 (137/137 round 46); i18n complete
-      for the current key set, 2,228/2,228 keys in all 34
+- [x] Web tests 156/156 (151/151 round 47); i18n complete
+      for the current key set, 2,444/2,444 keys in all 34
       locale files (226 static attribute strings round 42;
       105 object-prop round 43; composed Monaco skip-link
       round 44; all 424 JSX-text literals promoted rounds
       45–47, baseline empty; ternary/logical, Astro, and
-      attribute-branch baselines empty; residual baselines
-      90 branch + 175 template + 4 concat + 11 Astro-residual);
+      attribute-branch baselines empty; branch/concat/
+      Astro-residual baselines empty round 48; residual
+      baselines 47 template + 291 static + 55 imperative);
       Monaco skip-past-editor aria link + per-step editor
       labels; TODO/FIXME/UNKNOWN markers 0; Astro build
       249 pages.

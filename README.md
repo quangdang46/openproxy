@@ -140,14 +140,14 @@ See [tests/e2e/README.md](tests/e2e/README.md) for both harnesses.
   Windows release binaries will be unsigned. There is no
   Windows installer.
 - Dashboard i18n: all 34 locale files carry the full
-  2,228-key set (round 47, incl. attribute, object-prop,
+  2,444-key set (round 48, incl. attribute, object-prop,
   composed Monaco skip-link, all JSX-text, ternary/logical,
   Astro and attribute-branch strings; those baselines are
   empty, guarded by `check:jsx-text`/`check:astro-text`);
-  residual scans pin 90 branch + 175 template + 4 concat
-  patterns and 11 Astro script/meta/frontmatter literals in
-  shrink-only baselines (`check:i18n-residual`,
-  `check:astro-text`), which still fall back to English,
+  residual scans pin 47 template patterns plus 291 static
+  and 55 imperative literals in shrink-only baselines
+  (`check:i18n-residual`; branch/concat/Astro-residual
+  baselines are empty), which still fall back to English,
   as do dynamic strings outside the
   set (see the draft release notes).
 - Dependency audit residuals are documented in

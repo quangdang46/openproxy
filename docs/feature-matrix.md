@@ -191,13 +191,16 @@ empty; core 1,847 -> 2,136 in all 34 locale files.
 Round 47: last 92 JSX literals promoted (baseline 0,
 core 2,136 -> 2,228); residual scans pin 90 branch +
 175 template + 4 concat + 11 Astro-residual literals).
-Latest recorded verify (round 47, 2026-12-14): workspace
+Round 48: all branch/concat/Astro-residual promoted
+(baselines 0), template 175 -> 47, core 2,228 -> 2,444,
+residual scan expanded to static (291) + imperative (55).
+Latest recorded verify (round 48, 2026-12-14): workspace
 tests 2072 passed / 0 failed / 8 ignored, web tests
-151/151, Astro build 249 pages, E2E 186 checks (185/185
+156/156, Astro build 249 pages, E2E 186 checks (185/185
 skip-build), live-mock E2E 21/21 direct + 21/21 relay,
-i18n 2,228/2,228 all locales, JSX-text/ternary/Astro/
+i18n 2,444/2,444 all locales, JSX-text/ternary/Astro/
 attribute-branch baselines 0, residual baselines
-90/175/4/11, structural
+template 47 / static 291 / imperative 55, structural
 counts 238 routes / 358 method handlers, catalog 171/173,
 dispatch 129/129, 15 server-crate 501 sites, 13 skills,
 14 crates (perf-guard 8/8 and install harness 452/452 are
