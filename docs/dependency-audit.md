@@ -1017,3 +1017,79 @@ round-32 refresh + audit above (0 vulnerabilities /
 0 warnings, `hyper-util` 0.1.22 held) is the latest recorded
 audit, not a round-39 re-verification. Re-run
 `cargo audit` / the web advisory check at tag time.
+
+## Round 41 — dependency audit re-run — 2026-12-14 (at `08b023a`)
+
+Fresh re-run of both ecosystems; supersedes the round-32 note
+above that no audit re-run was recorded for rounds 33–39.
+**No lockfile, manifest, or code changes** — nothing found
+required one, and the SBOM was not regenerated (deps unchanged:
+340 cargo packages + 659 web package versions = 999 components).
+
+### Rust: 0 vulnerabilities, 0 warnings, 0 yanked (fresh DB)
+
+- `cargo audit --deny yanked` (cargo-audit 0.23.0, fetch mode):
+  the advisory-DB fetch **did advance** this time — from
+  `9af89d8dc` (2026-12-11, 1641 advisories) to `2aa72f01d`
+  (2026-12-14 12:51 +0100, "Assigned RUSTSEC-2026-0673 to
+  slack-morphism, RUSTSEC-2026-0674 to uu_split"), loading
+  **1643 advisories**. Exit 0, 340 crate dependencies scanned,
+  0 vulnerabilities. As in round 31, fetch mode emitted
+  repeated `couldn't check if the package is yanked: registry:
+  request could not be completed in the allotted timeframe`
+  errors, so its exit code alone does not prove yanked-clean.
+- `cargo audit --no-fetch --deny yanked --json` against that
+  freshly fetched DB: exit 0, `vulnerabilities.count: 0`,
+  `warnings: {}` (no yanked/unmaintained/unsound/notice),
+  `advisory-count: 1643`, `dependency-count: 340`.
+- Yanked, live sparse-index sweep (round-31 method 1, re-run):
+  301/301 unique external crate names fetched from
+  `index.crates.io`, **326/326 locked versions present,
+  0 yanked, 0 missing, 326/326 index `cksum` values equal the
+  `Cargo.lock` checksums**. Control still detects yanking:
+  index shows `serde 1.0.229` as `yanked: true`.
+- Outdated: `cargo update --dry-run --verbose` exit 0 (lockfile
+  untouched). **6 packages** have compatible updates:
+  `autocfg 1.5.1→1.5.2`, `hyper-util 0.1.21→0.1.22` (**held**,
+  round-32 HTTP/2-preface behavior change — do not upgrade),
+  `rsqlite-vfs 0.1.1→0.2.0`, `sqlite-wasm-rs 0.5.5→0.6.3`
+  (0.x minor jumps), `tzdb 0.7.3→0.7.4`,
+  `tzdb_data 0.2.6→0.2.7`, plus removal of `hashbrown 0.16.1`.
+  14 more are behind latest on incompatible lines (aes, aes-gcm,
+  base64, generic-array, getrandom, hmac, matchit, md-5,
+  num-bigint, rand, reqwest, rusqlite, sha1, sha2). **None
+  applied**: no advisory or yanked version forces any of them;
+  the patch-level ones (autocfg/tzdb/tzdb_data) are candidates
+  for the next deliberate refresh, bundled with a decision on
+  the two 0.x minor jumps and the hyper-util hold.
+
+### Web: 0 advisories (live bulk endpoint)
+
+- `npx --yes pnpm@10.33.2 audit` (the `packageManager` pin):
+  still policy-blocked in this sandbox — registry responds 403
+  `POST /-/npm/v1/security/audits/quick not permitted by
+  policy` (fallback `/audits` also 403), exit 1. Unchanged
+  from the original audit; not a finding about the deps.
+- Same substitute as before, live: every name/version parsed
+  from `web/pnpm-lock.yaml`'s `packages:` section
+  (**659 package versions, 630 names**) POSTed to
+  `https://registry.npmjs.org/-/npm/v1/security/advisories/bulk`
+  — HTTP 200, **0 advisories** across all severities. Control
+  query proves the endpoint detects known-bad versions:
+  `dompurify 3.2.7` → 23 advisories, `lodash 4.17.20` → 4
+  (neither version is in the lockfile).
+- Outdated: `pnpm outdated --format json` exit 1 (outdated
+  exist, normal). 15 direct dependencies are behind `latest`
+  (node-forge, @types/react, @types/react-dom, react,
+  react-dom, react-is, @xyflow/react, better-sqlite3, lowdb,
+  ora, tailwindcss, typescript, undici, confbox,
+  material-symbols) but **0 have a compatible (`wanted`)
+  update** — `wanted == current` for all 15, so every one
+  needs a specifier/major decision, not a lockfile refresh.
+  None applied.
+
+### Files changed
+
+This section only. `Cargo.lock`, `web/pnpm-lock.yaml`, and all
+manifests untouched (`git status` scoped to them is clean);
+SBOM not regenerated because dependencies did not change.
