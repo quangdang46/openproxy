@@ -1468,6 +1468,15 @@ fn v1_video_error(status: StatusCode, message: &str) -> Response {
     resp
 }
 
+/// Precise 501 for a video provider whose connection/registry
+/// yields no base URL (create + poll, vertex + generic arms).
+fn video_missing_base_error(provider: &str) -> Response {
+    v1_video_error(
+        StatusCode::NOT_IMPLEMENTED,
+        &format!("/v1/videos not wired for provider \"{provider}\" (missing video base URL)"),
+    )
+}
+
 /// Bare CORS preflight answer for `/v1` routes whose oracle
 /// handler has no OPTIONS export (embeddings, audio, images,
 /// systemone, models): same header shape as the routes that do
@@ -1522,40 +1531,6 @@ fn v1_video_response(
     }
     resp.headers_mut().extend(v1_video_cors_methods(methods));
     resp
-}
-
-/// Registry-base video URL (unit-tested shaping; the handlers build
-/// per-connection URLs via `video_connection_base` so the baseUrl
-/// override and vertex adapter apply).
-#[allow(dead_code)]
-fn video_upstream_url(
-    provider: &str,
-    action_or_id: &str,
-    is_poll: bool,
-) -> Result<String, (StatusCode, String)> {
-    let cfg = openproxy_media::video::video_config(provider).ok_or_else(|| {
-        (
-            StatusCode::BAD_REQUEST,
-            format!("Provider '{provider}' does not support video generation"),
-        )
-    })?;
-    let base = cfg
-        .base_url
-        .unwrap_or_default()
-        .trim()
-        .trim_end_matches('/')
-        .to_string();
-    if base.is_empty() {
-        return Err((
-            StatusCode::NOT_IMPLEMENTED,
-            format!("/v1/videos not wired for provider \"{provider}\" (missing video base URL)"),
-        ));
-    }
-    if is_poll {
-        Ok(format!("{base}/{}", urlencoding_like_video(action_or_id)))
-    } else {
-        Ok(format!("{base}/{action_or_id}"))
-    }
 }
 
 fn urlencoding_like_video(s: &str) -> String {
@@ -10702,12 +10677,7 @@ async fn v1_video_proxy_create(
                 Err(message) => return v1_video_error(StatusCode::BAD_REQUEST, &message),
             };
             let Some(base) = video_connection_base(&connection, &cfg) else {
-                return v1_video_error(
-                    StatusCode::NOT_IMPLEMENTED,
-                    &format!(
-                        "/v1/videos not wired for provider \"{provider}\" (missing video base URL)"
-                    ),
-                );
+                return video_missing_base_error(&provider);
             };
             let mut instance =
                 json!({"prompt": parsed.get("prompt").cloned().unwrap_or(Value::Null)});
@@ -10767,12 +10737,7 @@ async fn v1_video_proxy_create(
             )
         } else {
             let Some(base) = video_connection_base(&connection, &cfg) else {
-                return v1_video_error(
-                    StatusCode::NOT_IMPLEMENTED,
-                    &format!(
-                        "/v1/videos not wired for provider \"{provider}\" (missing video base URL)"
-                    ),
-                );
+                return video_missing_base_error(&provider);
             };
             let url = if base.ends_with(&format!("/{action}")) {
                 base
@@ -11000,12 +10965,7 @@ async fn v1_video_get_handler(
         };
         vertex_token = Some(token);
         let Some(base) = video_connection_base(&connection, &cfg) else {
-            return v1_video_error(
-                StatusCode::NOT_IMPLEMENTED,
-                &format!(
-                    "/v1/videos not wired for provider \"{provider}\" (missing video base URL)"
-                ),
-            );
+            return video_missing_base_error(&provider);
         };
         let model_path = operation
             .split("/operations/")
@@ -11018,14 +10978,7 @@ async fn v1_video_get_handler(
     } else {
         match video_connection_base(&connection, &cfg) {
             Some(base) => format!("{base}/{}", urlencoding_like_video(&id)),
-            None => {
-                return v1_video_error(
-                    StatusCode::NOT_IMPLEMENTED,
-                    &format!(
-                        "/v1/videos not wired for provider \"{provider}\" (missing video base URL)"
-                    ),
-                );
-            }
+            None => return video_missing_base_error(&provider),
         }
     };
     let conn_id = connection
@@ -12608,10 +12561,14 @@ mod v1x_tests {
     fn video_poll_url_encoding() {
         assert_eq!(urlencoding_like_video("a/b"), "a%2Fb");
         assert_eq!(urlencoding_like_video("req-123_~."), "req-123_~.");
-        let u = video_upstream_url("xai", "req 1", true).expect("url");
-        assert_eq!(u, "https://api.x.ai/v1/videos/req%201");
-        let u2 = video_upstream_url("xai", "generations", false).expect("url2");
-        assert_eq!(u2, "https://api.x.ai/v1/videos/generations");
+        // Registry base the poll/create handlers join the encoded
+        // id onto (via `video_connection_base`).
+        assert_eq!(
+            openproxy_media::video::video_config("xai")
+                .and_then(|cfg| cfg.base_url)
+                .as_deref(),
+            Some("https://api.x.ai/v1/videos")
+        );
     }
     // ---- account locks + browser pool + live models ----
 

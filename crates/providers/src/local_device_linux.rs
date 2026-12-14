@@ -167,19 +167,6 @@ pub fn linux_synthesize_with_bin(
     result
 }
 
-pub fn linux_synthesize(
-    text: &str,
-    voice: Option<&str>,
-) -> TransportResult<(String, &'static str)> {
-    match linux_tts_bin() {
-        Some(bin) => linux_synthesize_with_bin(&bin, text, voice),
-        None => Err(TransportError::new(
-            501,
-            crate::precise_media::LOCAL_DEVICE_UNSUPPORTED,
-        )),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

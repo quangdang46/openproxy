@@ -298,7 +298,7 @@ const expect = [
   ["transport providers", transport, 129, "dispatch 129/129 denominator"],
   ["catalog total", transport + service, 171, "catalog 171/173"],
   ["dispatch wired", Number(dispatchWired), 129, "dispatch 129/129"],
-  ["501 sites", sites501, 20, "docs/releases/v0.3.0.md 501 inventory"],
+  ["501 sites", sites501, 15, "docs/releases/v0.3.0.md 501 inventory (20 through round 43; round 44 merged video/web-login helpers and removed a test-only dead site, trigger paths unchanged)"],
   ["skills", skills, 13, "README 13 agent skills"],
   ["crates", crates, 14, "release notes 14 crates"],
 ];

@@ -266,7 +266,7 @@ subcommand in main.rs, local-device voices route.
 | cursor AgentService | ✅ bidi HTTP/2 (exec/KV mid-stream replies, MCP tool_call, empty-turn tail retry, strict-proxy fail-closed) | `cursor_agent::cursor_chat_dispatch` / `cursor_agent_chat` |
 | devin-cli client tools | ✅ MCP bridge (native Rust stdio server via host subcommand, seeded results, ACP title/rawInput → tool_calls) | `precise_ide::devin_acp_chat_with_body` + `devin_mcp_bridge::run_client_tools_mcp_from_env` |
 | qoder attachments | ✅ upload rewrite inside qoder_chat (COSY multipart PUT, sha256 cache, stubs, 6MiB budget) | `qoder_attachment_rewrite::rewrite_qoder_message_attachments` |
-| local-device Linux | ✅ espeak-ng/espeak when installed (oracle has no Linux backend; precise 501 otherwise) | `local_device_linux::{linux_voices,linux_synthesize}` via precise_media |
+| local-device Linux | ✅ espeak-ng/espeak when installed (oracle has no Linux backend; precise 501 otherwise) | `local_device_linux::{linux_voices,linux_synthesize_with_bin}` via precise_media |
 
 Proven against local mocks only: scripted h2 AgentService
 (request_context + KV acks required before text), fake devin ACP

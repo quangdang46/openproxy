@@ -513,6 +513,22 @@ fn capture_needs_headed(config: &BrowserCaptureConfig) -> bool {
     }
 }
 
+/// Precise 501 when browser capture cannot start on this host
+/// (disabled by env, or no browser binary): names the manual
+/// capture fields; capture is never faked.
+fn web_login_browser_unavailable(error: String) -> Response {
+    (
+        StatusCode::NOT_IMPLEMENTED,
+        Json(json!({
+            "error": error,
+            "code": "web_login_browser_unavailable",
+            "manualCapture": ["cookieHeader", "cookies", "localStorage", "credential"],
+            "browserPool": crate::browser_pool_stats_json(),
+        })),
+    )
+        .into_response()
+}
+
 /// Start real browser capture on a blocking thread (oracle
 /// `startWebLogin` fire-and-forget, webLogin.js:140-163): pooled
 /// CDP lease first, spawn-per-login only as the honest fallback
@@ -520,28 +536,13 @@ fn capture_needs_headed(config: &BrowserCaptureConfig) -> bool {
 /// 501 when no browser exists.
 async fn start_browser_capture(state: &AppState, provider: &str, profile: &str) -> Response {
     if browser_capture_disabled() {
-        return (
-            StatusCode::NOT_IMPLEMENTED,
-            Json(json!({
-                "error": "Browser web-login capture is disabled on this host (OPENPROXY_WEB_LOGIN_BROWSER=off); supply cookieHeader/cookies/localStorage in this request for manual capture",
-                "code": "web_login_browser_unavailable",
-                "manualCapture": ["cookieHeader", "cookies", "localStorage", "credential"],
-                "browserPool": crate::browser_pool_stats_json(),
-            })),
-        )
-            .into_response();
+        return web_login_browser_unavailable(
+            "Browser web-login capture is disabled on this host (OPENPROXY_WEB_LOGIN_BROWSER=off); supply cookieHeader/cookies/localStorage in this request for manual capture"
+                .to_string(),
+        );
     }
     let Some(binary) = discover_browser_binary(None) else {
-        return (
-            StatusCode::NOT_IMPLEMENTED,
-            Json(json!({
-                "error": browser_unavailable_message(),
-                "code": "web_login_browser_unavailable",
-                "manualCapture": ["cookieHeader", "cookies", "localStorage", "credential"],
-                "browserPool": crate::browser_pool_stats_json(),
-            })),
-        )
-            .into_response();
+        return web_login_browser_unavailable(browser_unavailable_message());
     };
     let config_catalog = get_web_login_config(Some(provider)).expect("config checked by caller");
     let (login_url, cookie_domain) = match std::env::var("OPENPROXY_WEB_LOGIN_LOGIN_URL")
