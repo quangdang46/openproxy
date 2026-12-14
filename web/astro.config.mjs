@@ -41,6 +41,20 @@ export default defineConfig({
     optimizeDeps: {
       include: ['react', 'react-dom', 'react-is'],
     },
+    worker: {
+      // Vite only minifies worker bundles when build.minify is 'oxc';
+      // with 'terser' (below) it passes minify: undefined to Rolldown,
+      // so the Monaco editor/json workers shipped identifier-mangled
+      // but pretty-printed (~1.03 MB combined, ~28k lines). Vite spreads
+      // worker rolldownOptions.output after its own minify default, so
+      // setting it here minifies workers with Rolldown/oxc while the
+      // main bundle keeps terser (drop_console etc.).
+      rolldownOptions: {
+        output: {
+          minify: true,
+        },
+      },
+    },
     build: {
       // Optimize bundle size
       rollupOptions: {

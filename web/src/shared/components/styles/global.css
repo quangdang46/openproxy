@@ -311,127 +311,6 @@ select {
   color: var(--color-text-main);
 }
 
-@theme inline {
-  /* Claude brand accents */
-  --color-brand-coral: var(--color-brand-coral);
-  --color-brand-coral-active: var(--color-brand-coral-active);
-  --color-brand-magenta: var(--color-brand-magenta);
-  --color-brand-blue: var(--color-brand-blue);
-  --color-brand-blue-deep: var(--color-brand-blue-deep);
-  --color-brand-blue-700: var(--color-brand-blue-700);
-  --color-brand-blue-200: var(--color-brand-blue-200);
-  --color-brand-cyan: var(--color-brand-cyan);
-  --color-brand-purple: var(--color-brand-purple);
-  --color-accent-teal: var(--color-accent-teal);
-  --color-accent-amber: var(--color-accent-amber);
-
-  /* Brand scale (legacy compat) */
-  --color-brand-50: var(--color-brand-50);
-  --color-brand-100: var(--color-brand-100);
-  --color-brand-200: var(--color-brand-200);
-  --color-brand-300: var(--color-brand-300);
-  --color-brand-400: var(--color-brand-400);
-  --color-brand-500: var(--color-brand-500);
-  --color-brand-600: var(--color-brand-600);
-  --color-brand-700: var(--color-brand-700);
-  --color-brand-800: var(--color-brand-800);
-  --color-brand-900: var(--color-brand-900);
-
-  /* Surface tokens */
-  --color-canvas: var(--color-canvas);
-  --color-surface-base: var(--color-surface-base);
-  --color-surface-soft: var(--color-surface-soft);
-  --color-surface-card: var(--color-surface-card);
-  --color-surface-cream-strong: var(--color-surface-cream-strong);
-  --color-surface-dark: var(--color-surface-dark);
-  --color-surface-dark-elevated: var(--color-surface-dark-elevated);
-  --color-surface-dark-soft: var(--color-surface-dark-soft);
-  --color-hairline: var(--color-hairline);
-  --color-hairline-soft: var(--color-hairline-soft);
-  --color-footer-bg: var(--color-footer-bg);
-
-  /* Text tokens */
-  --color-ink: var(--color-ink);
-  --color-ink-strong: var(--color-ink-strong);
-  --color-charcoal: var(--color-charcoal);
-  --color-body-strong: var(--color-body-strong);
-  --color-body: var(--color-body);
-  --color-slate: var(--color-slate);
-  --color-steel: var(--color-steel);
-  --color-stone: var(--color-stone);
-  --color-muted: var(--color-muted);
-  --color-muted-soft: var(--color-muted-soft);
-  --color-on-primary: var(--color-on-primary);
-  --color-on-dark: var(--color-on-dark);
-  --color-on-dark-soft: var(--color-on-dark-soft);
-
-  /* Legacy semantic aliases */
-  --color-primary: var(--color-primary);
-  --color-primary-hover: var(--color-primary-hover);
-  --color-primary-active: var(--color-primary-active);
-  --color-primary-disabled: var(--color-primary-disabled);
-  --color-bg: var(--color-bg);
-  --color-bg-alt: var(--color-bg-alt);
-  --color-surface: var(--color-surface);
-  --color-surface-2: var(--color-surface-2);
-  --color-surface-3: var(--color-surface-3);
-  --color-sidebar: var(--color-sidebar);
-  --color-border: var(--color-border);
-  --color-border-subtle: var(--color-border-subtle);
-  --color-text: var(--color-text);
-  --color-text-main: var(--color-text-main);
-  --color-text-muted: var(--color-text-muted);
-  --color-text-subtle: var(--color-text-subtle);
-  --color-accent: var(--color-brand-coral);
-  --color-success-bg: var(--color-success-bg);
-  --color-success-text: var(--color-success-text);
-  --color-danger: var(--color-danger);
-  --color-success: var(--color-success);
-  --color-warning: var(--color-warning);
-  --color-info: var(--color-info);
-
-  /* Static fallbacks */
-  --color-bg-light: #FAF9F5;
-  --color-bg-dark: #181715;
-  --color-surface-light: #FAF9F5;
-  --color-sidebar-light: #FAF9F5;
-  --color-sidebar-dark: #181715;
-  --color-border-light: #E6DFD8;
-  --color-border-dark: #2C2A26;
-  --color-text-main-light: #141413;
-  --color-text-main-dark: #FAF9F5;
-  --color-text-muted-light: #3D3D3A;
-  --color-text-muted-dark: #C8C4BB;
-
-  /* Radius */
-  --radius-xs: var(--radius-xs);
-  --radius-sm: var(--radius-sm);
-  --radius-md: var(--radius-md);
-  --radius-lg: var(--radius-lg);
-  --radius-xl: var(--radius-xl);
-  --radius-xxl: var(--radius-xxl);
-  --radius-xxxl: var(--radius-xxxl);
-  --radius-hero: var(--radius-hero);
-  --radius-pill: var(--radius-pill);
-  --radius-brand: var(--radius-brand);
-  --radius-brand-lg: var(--radius-brand-lg);
-
-  /* Shadows */
-  --shadow-soft: var(--shadow-soft);
-  --shadow-card: var(--shadow-card);
-  --shadow-atmospheric: var(--shadow-atmospheric);
-  --shadow-modal: var(--shadow-modal);
-  --shadow-focus: var(--shadow-focus);
-  --shadow-elevated: var(--shadow-elevated);
-  --shadow-elev: var(--shadow-elev);
-  --shadow-warm: var(--shadow-warm);
-
-  /* Font */
-  --font-sans: var(--font-sans);
-  --font-serif: var(--font-serif);
-  --font-mono: var(--font-mono);
-}
-
 /* ============================================================
    Base
    ============================================================ */
@@ -449,13 +328,6 @@ body {
 h1, h2, h3 {
   letter-spacing: -0.01em;
 }
-.font-display, .type-display-xl, .type-display-lg, .type-display-md, .type-display-sm,
-h1.font-display, h2.font-display, h3.font-display, .display-serif {
-  font-family: var(--font-serif);
-  font-weight: 400;
-  letter-spacing: -0.02em;
-}
-
 /* Code blocks pick up JetBrains Mono via the font-mono utility. */
 code, pre, kbd, samp {
   font-family: var(--font-mono);
@@ -494,118 +366,14 @@ input, textarea {
 }
 
 /* ============================================================
-   Typography utilities — Claude editorial scale
-
-   The display tokens render in Instrument Serif at weight 400 with
-   negative tracking (the editorial voice). Title + body tokens stay
-   in Inter sans for readability.
+   Typography utilities — only the tokens with call sites in src
+   (Input/SegmentedControl, Sidebar). The rest of the editorial
+   scale was dead CSS shipped render-blocking on every page.
    ============================================================ */
-.type-hero-display {
-  font-family: var(--font-serif);
-  font-size: 80px;
-  line-height: 1.05;
-  letter-spacing: -2px;
-  font-weight: 400;
-}
-.type-display-xl {
-  font-family: var(--font-serif);
-  font-size: 64px;
-  line-height: 1.05;
-  letter-spacing: -1.5px;
-  font-weight: 400;
-}
-.type-display-lg {
-  font-family: var(--font-serif);
-  font-size: 48px;
-  line-height: 1.10;
-  letter-spacing: -1px;
-  font-weight: 400;
-}
-.type-display-md {
-  font-family: var(--font-serif);
-  font-size: 36px;
-  line-height: 1.15;
-  letter-spacing: -0.5px;
-  font-weight: 400;
-}
-.type-display-sm {
-  font-family: var(--font-serif);
-  font-size: 28px;
-  line-height: 1.20;
-  letter-spacing: -0.3px;
-  font-weight: 400;
-}
-.type-heading-lg {
-  font-size: 40px;
-  line-height: 1.20;
-  letter-spacing: -1px;
-  font-weight: 600;
-}
-.type-heading-md {
-  font-size: 32px;
-  line-height: 1.25;
-  letter-spacing: -0.5px;
-  font-weight: 600;
-}
-.type-heading-sm {
-  font-size: 24px;
-  line-height: 1.30;
-  font-weight: 600;
-}
-.type-title-lg {
-  font-size: 22px;
-  line-height: 1.30;
-  font-weight: 500;
-}
-.type-card-title {
-  font-size: 20px;
-  line-height: 1.40;
-  font-weight: 600;
-}
-.type-title-md {
-  font-size: 18px;
-  line-height: 1.40;
-  font-weight: 500;
-}
-.type-title-sm {
-  font-size: 16px;
-  line-height: 1.40;
-  font-weight: 500;
-}
-.type-subtitle {
-  font-size: 18px;
-  line-height: 1.50;
-  font-weight: 500;
-}
-.type-body-md {
-  font-size: 16px;
-  line-height: 1.50;
-  font-weight: 400;
-}
-.type-body-md-bold {
-  font-size: 16px;
-  line-height: 1.50;
-  font-weight: 700;
-}
-.type-body-sm {
-  font-size: 14px;
-  line-height: 1.50;
-  font-weight: 400;
-}
 .type-body-sm-medium {
   font-size: 14px;
   line-height: 1.50;
   font-weight: 500;
-}
-.type-caption {
-  font-size: 13px;
-  line-height: 1.40;
-  font-weight: 500;
-}
-.type-caption-bold {
-  font-size: 13px;
-  line-height: 1.40;
-  font-weight: 600;
 }
 .type-caption-uppercase {
   font-size: 12px;
@@ -614,23 +382,6 @@ input, textarea {
   font-weight: 500;
   text-transform: uppercase;
 }
-.type-micro {
-  font-size: 12px;
-  line-height: 1.50;
-  font-weight: 400;
-}
-.type-button-md {
-  font-size: 14px;
-  line-height: 1.0;
-  font-weight: 500;
-}
-.type-code {
-  font-family: var(--font-mono);
-  font-size: 14px;
-  line-height: 1.60;
-  font-weight: 400;
-}
-
 /* ============================================================
    Scrollbar (custom-scrollbar utility kept for compat)
    ============================================================ */
@@ -648,59 +399,6 @@ input, textarea {
   background-color: var(--color-ink);
 }
 
-/* Thin horizontal scrollbar — ink colored */
-.scroll-thin-x {
-  scrollbar-width: thin;
-  scrollbar-color: rgba(10, 10, 10, 0.45) transparent;
-}
-.dark .scroll-thin-x {
-  scrollbar-color: rgba(244, 244, 244, 0.45) transparent;
-}
-.scroll-thin-x::-webkit-scrollbar { height: 3px; }
-.scroll-thin-x::-webkit-scrollbar-track { background: transparent; }
-.scroll-thin-x::-webkit-scrollbar-thumb {
-  background: rgba(10, 10, 10, 0.45);
-  border-radius: 3px;
-}
-.dark .scroll-thin-x::-webkit-scrollbar-thumb {
-  background: rgba(244, 244, 244, 0.45);
-}
-
-/* ============================================================
-   Reusable card chrome — Claude editorial (flat color-block first)
-   ============================================================ */
-.card-soft {
-  background-color: var(--color-canvas);
-  border: 1px solid var(--color-hairline);
-  border-radius: var(--radius-lg);
-}
-.card-cream {
-  background-color: var(--color-surface-card);
-  border: 1px solid var(--color-hairline-soft);
-  border-radius: var(--radius-lg);
-}
-.card-dark {
-  background-color: var(--color-surface-dark);
-  color: var(--color-on-dark);
-  border-radius: var(--radius-lg);
-}
-.card-coral {
-  background-color: var(--color-brand-coral);
-  color: var(--color-on-primary);
-  border-radius: var(--radius-lg);
-}
-.card-elev {
-  background-color: var(--color-canvas);
-  border: 1px solid var(--color-hairline);
-  box-shadow: var(--shadow-card);
-  border-radius: var(--radius-lg);
-}
-
-/* Editorial hero gradient — cream wash, no harsh top */
-.bg-hero-gradient {
-  background: linear-gradient(180deg, var(--color-surface-soft) 0%, var(--color-canvas) 100%);
-}
-
 /* macOS Vibrancy — warm cream translucency */
 .bg-vibrancy {
   backdrop-filter: blur(20px);
@@ -710,27 +408,6 @@ input, textarea {
 .dark .bg-vibrancy {
   background: rgba(24, 23, 21, 0.78);
 }
-
-/* On-dark surface helpers — used inside dark product mockup cards */
-.on-dark {
-  background-color: var(--color-surface-dark);
-  color: var(--color-on-dark);
-}
-.on-dark .text-muted-on-dark { color: var(--color-on-dark-soft); }
-
-/* macOS Traffic Lights */
-.traffic-lights {
-  display: flex;
-  gap: 8px;
-}
-.traffic-light {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-}
-.traffic-light.red { background: #FF5F56; }
-.traffic-light.yellow { background: #FFBD2E; }
-.traffic-light.green { background: #27C93F; }
 
 /* Material Symbols */
 .material-symbols-outlined {
@@ -775,18 +452,6 @@ button {
 }
 .animate-pulse { animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
 
-@keyframes border-glow {
-  0%, 100% {
-    box-shadow: 0 0 5px rgba(204, 120, 92, 0.30), 0 0 10px rgba(204, 120, 92, 0.20);
-    border-color: rgba(204, 120, 92, 0.50);
-  }
-  50% {
-    box-shadow: 0 0 10px rgba(204, 120, 92, 0.50), 0 0 20px rgba(204, 120, 92, 0.30);
-    border-color: rgba(204, 120, 92, 0.80);
-  }
-}
-.animate-border-glow { animation: border-glow 2s ease-in-out infinite; }
-
 @keyframes slideInFromRight {
   from { transform: translateX(100%); opacity: 0; }
   to { transform: translateX(0); opacity: 1; }
@@ -795,15 +460,10 @@ button {
   from { opacity: 0; }
   to { opacity: 1; }
 }
-@keyframes slideInFromTop {
-  from { transform: translateY(-10px); opacity: 0; }
-  to { transform: translateY(0); opacity: 1; }
-}
 /* Call sites reference these unprefixed (Drawer, Modal, HeaderMenu) — the
    `animate-` aliases never resolved to anything. */
 .slide-in-right { animation: slideInFromRight 0.25s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
 .fade-in { animation: fadeIn 0.2s ease-out forwards; }
-.slide-in-top { animation: slideInFromTop 0.18s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
 
 /* ============================================================
    Landing-grid utility (accent-tinted grid, faint on the canvas)
