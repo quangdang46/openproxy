@@ -1,0 +1,128 @@
+# REMAINING — Việc còn lại của OpenProxy
+
+> Trạng thái tại thời điểm tạm dừng: **2026-12-14**, `main` ở commit `876034d`
+> (`feat(web): round 51 i18n residual work in progress`), tree sạch, đã push lên
+> `quangdang46/openproxy`. Chủ dự án yêu cầu tạm dừng nghỉ ngơi; **không tự chạy
+> vòng mới** cho đến khi được yêu cầu tiếp tục. File này là điểm bắt đầu khi resume.
+
+## Bối cảnh ngắn
+
+- Mục tiêu: rebuild toàn bộ backend 9Router (JS) bằng Rust thành sản phẩm
+  OpenProxy hoàn chỉnh, crates trong `crates/` phục vụ UI trong `web/`, nối
+  end-to-end, không JS fallback im lặng, bản cuối không phụ thuộc Node/N-API.
+- Repo dev duy nhất: `quangdang46/openproxy` (đã migrate từ
+  `openproxy-rust-next` ngày 2026-12-13, các repo local cũ đã xoá).
+- Quy tắc làm việc đã thống nhất:
+  - Push thường xuyên lên `main` sau mỗi vòng đã verify, không chờ nhắc.
+  - Spawn coordinator + subagent song song theo batch khi tiếp tục.
+  - **Bỏ qua CI/CD** (không tốn vòng cho `.github/workflows`, không báo trạng
+    thái CI trừ khi được hỏi lại).
+  - Không tự tag release, không dùng credential thật trừ khi chủ dự án cung
+    cấp/cho phép. Credential gửi qua chat **không được lưu** vào file/memory.
+  - Không bịa route/feature không có ở bản gốc 9Router.
+  - Báo cáo thẳng bằng số liệu thật; không gọi là "GOAL-complete" hay
+    "production-ready" khi còn gap bên dưới.
+
+## Trạng thái đã đạt (vòng 50, commit `ee5b26c`, đã verify đầy đủ)
+
+- Parity code với 9Router ở phần implement được local: **238 route / 358 method
+  handler**, method gap 0; chat dispatch **129/129 provider**; catalog
+  **171/173** (qwen, topaz nằm trong allowlist có chủ đích — xem mục gap);
+  `not wired` trong product path = 0; TODO/FIXME/UNKNOWN = 0;
+  precise-501 còn **15 site** (oracle-faithful hoặc phụ thuộc môi trường).
+- Verify vòng 50: `cargo test` **2072 passed / 0 failed / 8 ignored**;
+  clippy `-D warnings` sạch; web test **162/162**; Astro build **249 trang**;
+  E2E **185/185** skip-build (186 gồm build check); live mock **21/21** cả
+  direct lẫn relay; perf-guard **8/8**; install harness **452/452** cả `sh`
+  lẫn `bash`; `check-docs-routes` OK.
+- i18n: core **2839 key × 34 locale**, mọi tier baseline cũ
+  (JSX/ternary/Astro/attr-branch/branch/template/concat/imperative/static)
+  đều về 0; position tier còn pin **39** (xem việc dở bên dưới).
+- Bảo mật/dependency: cargo audit **0 vuln / 0 warning / 0 yanked** (kiểm tra
+  tươi 2026-12-14), web **0 advisory**; chrono đã gỡ hoàn toàn; SBOM 999
+  component (`scripts/generate-sbom.mjs`).
+- Binary release ~**38,5 MB** (36,75 MiB), startup ~34 ms, RSS idle ~17 MB.
+- Live thật đã chứng minh **một** provider OpenAI-compatible (21/21 ngày
+  2026-12-13, qua relay local vì sandbox chặn egress trực tiếp — direct Rust
+  TLS egress trong sandbox chưa được chứng minh, đây là giới hạn sandbox,
+  không phải kết luận về sản phẩm).
+- `install.sh` thật (SHA-256 verify) đã test bằng fake-release; chưa có bằng
+  chứng live vì chưa tag. Release notes `docs/releases/v0.3.0.md` là draft,
+  **chưa có tag nào**; checklist ở `docs/releases/rc-checklist.md`.
+
+## Việc dở dang cần làm đầu tiên khi resume
+
+1. **Hoàn tất vòng 51** (commit `876034d` là WIP, chưa verify): coordinator bị
+   dừng giữa chừng, E2E đang chạy bị terminate. Nội dung WIP: promote 39
+   position-tier string, thêm baseline call/className/word, quét Astro
+   frontmatter, đồng bộ docs. Khi resume:
+   - Chạy lại toàn bộ verify tuần tự (tránh chạy song song `cargo test` +
+     astro build — từng gây SIGTERM do tranh CPU ở vòng 44).
+   - Kiểm tra số i18n core mới sau WIP và cập nhật docs/README/CHANGELOG cho khớp.
+   - Nếu WIP có lỗi, sửa tiếp trên nền `876034d`, không revert mù.
+2. Sau vòng 51, các residual i18n còn được document là chưa quét: single-word
+   return (đa số enum), generic call args, className template, `.astro`
+   frontmatter còn lại; console.* (~142 chuỗi) cố ý không gate vì là log dev.
+   Bản dịch hiện là machine-authored, chưa native review.
+
+## Quyết định chờ chủ dự án (trả lời một lần là đủ)
+
+1. **Tag `v0.3.0`** trên `quangdang46/openproxy` ngay hay chưa. Tag sẽ kích
+   hoạt release workflow lần đầu chạy thật, mở khoá bằng chứng live cho
+   `install.sh` và URL skill. Khi tag: rebuild + dry-run + verify release thật
+   theo `docs/releases/rc-checklist.md`. Không tự tag khi chưa có lệnh rõ.
+2. **PR-review clause**: waiver cho các vòng đi thẳng vào `main`, hay chuyển
+   sang PR flow từ nay.
+3. **Live-test mở rộng**: chọn provider/IdP/MITM/tunnel/DOM/headroom nào test
+   tiếp, kèm credential do chủ dự án cung cấp (dùng `tests/e2e/live.mjs`).
+4. **Brand contrast**: coral `#CC785C` (trắng trên coral 3,28:1, không đạt AA
+   chữ nhỏ) đổi sang `#A9583E` (5,06:1) hay giữ nguyên.
+5. **WAL NORMAL vs FULL**: khuyến nghị giữ NORMAL (nhanh hơn ~70–85× đo trên
+   VM này; mất điện có thể mất các transaction gần nhất, DB không corrupt).
+6. **CSP enforcing flip**: hiện vẫn report-only (phase 1 + phase-2 hash);
+   quyết thứ tự flip sau soak, gồm quyết định cho headroom (confinement CSP
+   đang enforcing có thể chặn CDN subresource của dashboard thật — chưa verify
+   live).
+7. **Native review / asset thật**: 34 logo initials mark và bản dịch i18n
+   (2839+ key) cần người bản xứ duyệt / đầu tư asset thật.
+8. **hyper-util 0.1.22**: chấp nhận thay đổi xử lý HTTP/2 preface dở dang, hay
+   giữ pin 0.1.21 (test `dribbled_http2_preface_is_cut` fail trên 0.1.22).
+9. **`license = "MIT"`** cho 14 workspace crate (license audit khuyến nghị).
+10. **Fat LTO / codegen-units=1**: đo trên máy rảnh nếu muốn (thin LTO đã đo
+    và bị loại: gzip +0,07%).
+11. **GitHub token**: cần cung cấp lại mỗi khi push nếu môi trường không còn
+    credential (không lưu token ở đâu cả).
+
+## Gap / blocker còn lại (không được tuyên bố hoàn thành 100%)
+
+- Live verification ngoài một provider đã test: provider khác, Xiaomi MiMo,
+  OIDC/SAML IdP thật, headed login gặp Cloudflare/Google SSO/Turnstile, MITM
+  cert-trust/hosts cần quyền, PXPIPE/tunnel cài đặt mạng thật, kiro/grok live,
+  pattern fetch của headroom dashboard — đều cần credential/quyền thật.
+- DOM provider (gemini-web, muse-web, chatgpt-web) cần Chromium + cookie đăng
+  nhập thật lúc runtime; browsermcp dùng profile Chromium riêng, không phải
+  tab Chrome đang chạy của người dùng như extension gốc.
+- Windows runtime chưa test trên máy thật (chỉ cross-clippy/link sạch;
+  `host_offset` dùng kernel32 FFI thay chrono).
+- Catalog 171/173: qwen (upstream deprecated) và topaz (media, không có
+  config) nằm allowlist — implement thêm sẽ là bịa, không tuyên bố 173/173.
+- CI xanh chưa từng đạt từ vòng 10 trở đi (Actions bị chặn ở mức account,
+  chưa xác nhận nguyên nhân) — và theo chỉ thị hiện tại thì bỏ qua CI/CD.
+- Astro head copy (meta/title) vẫn tiếng Anh ở runtime kể cả khi đã promote key.
+
+## Cách verify khi resume (tuần tự)
+
+```sh
+cargo fmt --check
+cargo clippy --workspace --all-targets --locked --offline -D warnings
+cargo test --workspace --locked --offline
+cd web && pnpm test && pnpm build   # test gồm các check i18n/icon
+node tests/e2e/run.mjs --skip-build # cần playwright-core + chromium qua env, xem tests/e2e/README.md
+node tests/e2e/live.mjs             # mock mặc định; live cần env credential
+node scripts/perf-guard.mjs
+sh tests/install.test.sh && bash tests/install.test.sh
+node scripts/check-docs-routes.mjs
+```
+
+Log tiến độ từng vòng nằm ngoài repo ở `~/workspace/openproxy-work/`
+(`PROGRESS-2026-12-14-roundNN.md` cho các vòng gần nhất) nếu môi trường còn giữ.
