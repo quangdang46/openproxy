@@ -10,7 +10,7 @@
  * rather than blank/crash — but they are still gaps.
  *
  * Two tiers, because coverage is honestly uneven (round 23 audit):
- *   CORE (web/scripts/i18n-core-keys.json, 1120 keys): required in EVERY
+ *   CORE (web/scripts/i18n-core-keys.json, 1200 keys): required in EVERY
  *     locale file. This is the original 198-key set every locale shipped
  *     with, plus the 16 strings passed to translate() explicitly in
  *     WebLoginButton.tsx (incl. its STAGES labels), which previously existed
@@ -161,11 +161,22 @@
  *     They were translated into all 29 core-only locales
  *     (1040 -> 1120 keys each; union unchanged). The only
  *     identical-to-English values among the 80 are genuine cognates
- *     (General in es/ro, Notifications in fr).
+ *     (General in es/ro, Notifications in fr). Round 39 promoted
+ *     the next 80 the same way: the only 2+-occurrence strings left are
+ *     still the proper/technical/fragment tokens skipped in earlier
+ *     rounds, so the 80 highest-value remaining translatable UI strings
+ *     were promoted (landing, relay-deploy, provider, pricing and chat
+ *     surfaces plus their short companion fragments, in alphabetical
+ *     order), skipping proper-name and technical-token strings at that
+ *     tier. They were translated into all 29 core-only locales
+ *     (1120 -> 1200 keys each; union unchanged). No value among the 80
+ *     is identical to English; proper names and technical terms
+ *     (Cloudflare/Vercel/Deno/Cursor/Kiro/API/JSON/URL) are kept inside
+ *     otherwise translated strings.
  *     CORE_KEY_FLOOR below ratchets the core count so
  *     deleting a core key from the manifest and every file still fails.
  *     Deleting/renaming a core key anywhere fails.
- *   EXTENDED (the remaining 197 keys in the union of all files): only
+ *   EXTENDED (the remaining 117 keys in the union of all files): only
  *     fa/km/th/zh-CN/pt-BR carry extended translations; the other 29
  *     locales are core-only and those strings fall back to English there.
  *     That large untranslated block is documented, not machine-filled.
@@ -222,14 +233,15 @@ const WEB_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."
  * to 259 in round 27, to 320 in round 28, to 400 in round 29, to
  * 480 in round 30, to 560 in round 31, to 640 in round 32, to
  * 720 in round 33, to 800 in round 34, to 880 in round 35, to 960 in
- * round 36, to 1040 in round 37 and to 1120 in round 38 when the
- * 45 + 61 + 80 + 80 + 80 + 80 + 80 + 80 + 80 + 80 + 80 + 80 next-tier
+ * round 36, to 1040 in round 37, to 1120 in round 38 and to 1200 in
+ * round 39 when the
+ * 45 + 61 + 80 + 80 + 80 + 80 + 80 + 80 + 80 + 80 + 80 + 80 + 80 next-tier
  * strings were promoted to core and translated into the 29 core-only
  * locales.
  * Raise it in the same
  * change that promotes more keys; never lower it to make a deletion pass.
  */
-export const CORE_KEY_FLOOR = 1120;
+export const CORE_KEY_FLOOR = 1200;
 
 /**
  * Ratchet baseline: extended keys each extended locale is still missing

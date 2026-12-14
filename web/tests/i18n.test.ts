@@ -12,8 +12,9 @@
  * (480 -> 560), round 32 the next 80 (560 -> 640), round 33
  * the next 80 (640 -> 720), round 34 the next 80 (720 -> 800),
  * round 35 the next 80 (800 -> 880), round 36 the next 80
- * (880 -> 960), round 37 the next 80 (960 -> 1040) and round 38 the
- * next 80 (1040 -> 1120); the floor
+ * (880 -> 960), round 37 the next 80 (960 -> 1040), round 38 the
+ * next 80 (1040 -> 1120) and round 39 the next 80 (1120 -> 1200);
+ * the floor
  * assertions below pin that
  * count so a baseline edit cannot reopen it.
  *
@@ -60,7 +61,7 @@ test("real tree: core complete in every locale, extended ratchet unchanged", () 
   assert.deepEqual(errors, []);
   assert.equal(stats.locales, 35); // incl. en (identity, no file)
   assert.equal(stats.files, 34);
-  assert.ok(stats.coreKeys >= 1120, `core keys: ${stats.coreKeys}`);
+  assert.ok(stats.coreKeys >= 1200, `core keys: ${stats.coreKeys}`);
   assert.ok(stats.unionKeys > stats.coreKeys);
   for (const [locale, s] of Object.entries<any>(stats.perLocale)) {
     assert.equal(s.coreMissing, 0, `${locale} missing core keys`);
@@ -74,9 +75,9 @@ test("real tree: core complete in every locale, extended ratchet unchanged", () 
     assert.equal(stats.perLocale[locale].missingVsUnion, 0, locale);
     assert.equal(stats.perLocale[locale].keys, stats.unionKeys, locale);
   }
-  // Rounds 27-38: the 29 core-only locales carry the full 1120-key core
-  // (214 + 45 + 61 + 80 + 80 + 80 + 80 + 80 + 80 + 80 + 80 + 80 + 80
-  // promoted next-tier strings), so each misses at most the remaining 197
+  // Rounds 27-39: the 29 core-only locales carry the full 1200-key core
+  // (214 + 45 + 61 + 80 + 80 + 80 + 80 + 80 + 80 + 80 + 80 + 80 + 80 + 80
+  // promoted next-tier strings), so each misses at most the remaining 117
   // extended keys vs the union.
   const extended = new Set(["fa", "km", "th", "pt-BR", "zh-CN"]);
   const coreOnly = Object.entries<any>(stats.perLocale).filter(
@@ -84,9 +85,9 @@ test("real tree: core complete in every locale, extended ratchet unchanged", () 
   );
   assert.equal(coreOnly.length, 29);
   for (const [locale, s] of coreOnly) {
-    assert.ok(s.keys >= 1120, `${locale} keys: ${s.keys}`);
+    assert.ok(s.keys >= 1200, `${locale} keys: ${s.keys}`);
     assert.ok(
-      s.missingVsUnion <= 197,
+      s.missingVsUnion <= 117,
       `${locale} missing vs union: ${s.missingVsUnion}`,
     );
   }
