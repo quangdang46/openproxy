@@ -1646,5 +1646,20 @@
  "Yesterday": "昨天",
  "文 Full": "文 完整",
  "文 Lite": "文 Lite",
- "文 Ultra": "文 Ultra"
+ "文 Ultra": "文 Ultra",
+ "Client Request editor": "用戶端請求編輯器",
+ "Client Response editor": "用戶端回應編輯器",
+ "OpenAI Intermediate editor": "OpenAI 中間格式編輯器",
+ "OpenAI Response editor": "OpenAI 回應編輯器",
+ "Provider Response editor": "提供者回應編輯器",
+ "Skip past Client Request editor": "跳過用戶端請求編輯器",
+ "Skip past Client Response editor": "跳過用戶端回應編輯器",
+ "Skip past OpenAI Intermediate editor": "跳過OpenAI 中間格式編輯器",
+ "Skip past OpenAI Response editor": "跳過OpenAI 回應編輯器",
+ "Skip past Provider Response editor": "跳過提供者回應編輯器",
+ "Skip past Source Body editor": "跳過來源內容編輯器",
+ "Skip past Target Request editor": "跳過目標請求編輯器",
+ "Skip past editor": "跳過編輯器",
+ "Source Body editor": "來源內容編輯器",
+ "Target Request editor": "目標請求編輯器"
 }

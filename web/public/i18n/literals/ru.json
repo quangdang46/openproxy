@@ -1646,5 +1646,20 @@
  "Yesterday": "Вчера",
  "文 Full": "文 Полный",
  "文 Lite": "文 Lite",
- "文 Ultra": "文 Ultra"
+ "文 Ultra": "文 Ultra",
+ "Client Request editor": "Редактор: Запрос клиента",
+ "Client Response editor": "Редактор: Ответ клиента",
+ "OpenAI Intermediate editor": "Редактор: Промежуточный формат OpenAI",
+ "OpenAI Response editor": "Редактор: Ответ OpenAI",
+ "Provider Response editor": "Редактор: Ответ поставщика",
+ "Skip past Client Request editor": "Пропустить редактор: Запрос клиента",
+ "Skip past Client Response editor": "Пропустить редактор: Ответ клиента",
+ "Skip past OpenAI Intermediate editor": "Пропустить редактор: Промежуточный формат OpenAI",
+ "Skip past OpenAI Response editor": "Пропустить редактор: Ответ OpenAI",
+ "Skip past Provider Response editor": "Пропустить редактор: Ответ поставщика",
+ "Skip past Source Body editor": "Пропустить редактор: Тело источника",
+ "Skip past Target Request editor": "Пропустить редактор: Целевой запрос",
+ "Skip past editor": "Пропустить редактор",
+ "Source Body editor": "Редактор: Тело источника",
+ "Target Request editor": "Редактор: Целевой запрос"
 }

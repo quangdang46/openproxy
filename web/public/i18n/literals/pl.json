@@ -1646,5 +1646,20 @@
  "Yesterday": "Wczoraj",
  "文 Full": "文 Pełny",
  "文 Lite": "文 Lite",
- "文 Ultra": "文 Ultra"
+ "文 Ultra": "文 Ultra",
+ "Client Request editor": "Edytor: Żądanie klienta",
+ "Client Response editor": "Edytor: Odpowiedź klienta",
+ "OpenAI Intermediate editor": "Edytor: Format pośredni OpenAI",
+ "OpenAI Response editor": "Edytor: Odpowiedź OpenAI",
+ "Provider Response editor": "Edytor: Odpowiedź dostawcy",
+ "Skip past Client Request editor": "Pomiń edytor: Żądanie klienta",
+ "Skip past Client Response editor": "Pomiń edytor: Odpowiedź klienta",
+ "Skip past OpenAI Intermediate editor": "Pomiń edytor: Format pośredni OpenAI",
+ "Skip past OpenAI Response editor": "Pomiń edytor: Odpowiedź OpenAI",
+ "Skip past Provider Response editor": "Pomiń edytor: Odpowiedź dostawcy",
+ "Skip past Source Body editor": "Pomiń edytor: Treść źródłowa",
+ "Skip past Target Request editor": "Pomiń edytor: Żądanie docelowe",
+ "Skip past editor": "Pomiń edytor",
+ "Source Body editor": "Edytor: Treść źródłowa",
+ "Target Request editor": "Edytor: Żądanie docelowe"
 }

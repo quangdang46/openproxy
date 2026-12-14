@@ -1646,5 +1646,20 @@
  "Yesterday": "I går",
  "文 Full": "文 Full",
  "文 Lite": "文 Lite",
- "文 Ultra": "文 Ultra"
+ "文 Ultra": "文 Ultra",
+ "Client Request editor": "Klientforespørsel-editor",
+ "Client Response editor": "Klientsvar-editor",
+ "OpenAI Intermediate editor": "OpenAI-mellomformat-editor",
+ "OpenAI Response editor": "OpenAI-respons-editor",
+ "Provider Response editor": "Leverandørsvar-editor",
+ "Skip past Client Request editor": "Hopp over Klientforespørsel-editoren",
+ "Skip past Client Response editor": "Hopp over Klientsvar-editoren",
+ "Skip past OpenAI Intermediate editor": "Hopp over OpenAI-mellomformat-editoren",
+ "Skip past OpenAI Response editor": "Hopp over OpenAI-respons-editoren",
+ "Skip past Provider Response editor": "Hopp over Leverandørsvar-editoren",
+ "Skip past Source Body editor": "Hopp over Kildeinnhold-editoren",
+ "Skip past Target Request editor": "Hopp over Målforespørsel-editoren",
+ "Skip past editor": "Hopp over editoren",
+ "Source Body editor": "Kildeinnhold-editor",
+ "Target Request editor": "Målforespørsel-editor"
 }

@@ -1646,5 +1646,20 @@
  "Yesterday": "Χθες",
  "文 Full": "文 Πλήρες",
  "文 Lite": "文 Lite",
- "文 Ultra": "文 Ultra"
+ "文 Ultra": "文 Ultra",
+ "Client Request editor": "Επεξεργαστής: Αίτημα πελάτη",
+ "Client Response editor": "Επεξεργαστής: Απόκριση πελάτη",
+ "OpenAI Intermediate editor": "Επεξεργαστής: Ενδιάμεση μορφή OpenAI",
+ "OpenAI Response editor": "Επεξεργαστής: Απόκριση OpenAI",
+ "Provider Response editor": "Επεξεργαστής: Απόκριση παρόχου",
+ "Skip past Client Request editor": "Παράλειψη επεξεργαστή: Αίτημα πελάτη",
+ "Skip past Client Response editor": "Παράλειψη επεξεργαστή: Απόκριση πελάτη",
+ "Skip past OpenAI Intermediate editor": "Παράλειψη επεξεργαστή: Ενδιάμεση μορφή OpenAI",
+ "Skip past OpenAI Response editor": "Παράλειψη επεξεργαστή: Απόκριση OpenAI",
+ "Skip past Provider Response editor": "Παράλειψη επεξεργαστή: Απόκριση παρόχου",
+ "Skip past Source Body editor": "Παράλειψη επεξεργαστή: Σώμα πηγής",
+ "Skip past Target Request editor": "Παράλειψη επεξεργαστή: Αίτημα στόχου",
+ "Skip past editor": "Παράλειψη επεξεργαστή",
+ "Source Body editor": "Επεξεργαστής: Σώμα πηγής",
+ "Target Request editor": "Επεξεργαστής: Αίτημα στόχου"
 }

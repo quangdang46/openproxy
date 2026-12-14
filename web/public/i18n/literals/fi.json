@@ -1646,5 +1646,20 @@
  "Yesterday": "Eilen",
  "文 Full": "文 Täysi",
  "文 Lite": "文 Lite",
- "文 Ultra": "文 Ultra"
+ "文 Ultra": "文 Ultra",
+ "Client Request editor": "Asiakaspyyntö-editori",
+ "Client Response editor": "Asiakkaan vastaus-editori",
+ "OpenAI Intermediate editor": "OpenAI-välimuoto-editori",
+ "OpenAI Response editor": "OpenAI-vastaus-editori",
+ "Provider Response editor": "Palveluntarjoajan vastaus-editori",
+ "Skip past Client Request editor": "Ohita Asiakaspyyntö-editori",
+ "Skip past Client Response editor": "Ohita Asiakkaan vastaus-editori",
+ "Skip past OpenAI Intermediate editor": "Ohita OpenAI-välimuoto-editori",
+ "Skip past OpenAI Response editor": "Ohita OpenAI-vastaus-editori",
+ "Skip past Provider Response editor": "Ohita Palveluntarjoajan vastaus-editori",
+ "Skip past Source Body editor": "Ohita Lähteen runko-editori",
+ "Skip past Target Request editor": "Ohita Kohdepyyntö-editori",
+ "Skip past editor": "Ohita editori",
+ "Source Body editor": "Lähteen runko-editori",
+ "Target Request editor": "Kohdepyyntö-editori"
 }

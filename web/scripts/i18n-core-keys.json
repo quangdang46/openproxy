@@ -1646,5 +1646,20 @@
  "Yesterday",
  "文 Full",
  "文 Lite",
- "文 Ultra"
+ "文 Ultra",
+ "Client Request editor",
+ "Client Response editor",
+ "OpenAI Intermediate editor",
+ "OpenAI Response editor",
+ "Provider Response editor",
+ "Skip past Client Request editor",
+ "Skip past Client Response editor",
+ "Skip past OpenAI Intermediate editor",
+ "Skip past OpenAI Response editor",
+ "Skip past Provider Response editor",
+ "Skip past Source Body editor",
+ "Skip past Target Request editor",
+ "Skip past editor",
+ "Source Body editor",
+ "Target Request editor"
 ]

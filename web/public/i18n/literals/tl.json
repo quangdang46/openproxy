@@ -1646,5 +1646,20 @@
  "Yesterday": "Kahapon",
  "文 Full": "文 Buo",
  "文 Lite": "文 Lite",
- "文 Ultra": "文 Ultra"
+ "文 Ultra": "文 Ultra",
+ "Client Request editor": "Editor: Kahilingan ng Client",
+ "Client Response editor": "Editor: Tugon ng Client",
+ "OpenAI Intermediate editor": "Editor: Panggitnang format ng OpenAI",
+ "OpenAI Response editor": "Editor: Tugon ng OpenAI",
+ "Provider Response editor": "Editor: Tugon ng Provider",
+ "Skip past Client Request editor": "Laktawan ang editor: Kahilingan ng Client",
+ "Skip past Client Response editor": "Laktawan ang editor: Tugon ng Client",
+ "Skip past OpenAI Intermediate editor": "Laktawan ang editor: Panggitnang format ng OpenAI",
+ "Skip past OpenAI Response editor": "Laktawan ang editor: Tugon ng OpenAI",
+ "Skip past Provider Response editor": "Laktawan ang editor: Tugon ng Provider",
+ "Skip past Source Body editor": "Laktawan ang editor: Katawan ng Pinagmulan",
+ "Skip past Target Request editor": "Laktawan ang editor: Target na request",
+ "Skip past editor": "Laktawan ang editor",
+ "Source Body editor": "Editor: Katawan ng Pinagmulan",
+ "Target Request editor": "Editor: Target na request"
 }

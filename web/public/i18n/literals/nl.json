@@ -1646,5 +1646,20 @@
  "Yesterday": "Gisteren",
  "文 Full": "文 Volledig",
  "文 Lite": "文 Lite",
- "文 Ultra": "文 Ultra"
+ "文 Ultra": "文 Ultra",
+ "Client Request editor": "Clientverzoek-editor",
+ "Client Response editor": "Clientantwoord-editor",
+ "OpenAI Intermediate editor": "OpenAI-tussenformaat-editor",
+ "OpenAI Response editor": "OpenAI-respons-editor",
+ "Provider Response editor": "Providerantwoord-editor",
+ "Skip past Client Request editor": "Clientverzoek-editor overslaan",
+ "Skip past Client Response editor": "Clientantwoord-editor overslaan",
+ "Skip past OpenAI Intermediate editor": "OpenAI-tussenformaat-editor overslaan",
+ "Skip past OpenAI Response editor": "OpenAI-respons-editor overslaan",
+ "Skip past Provider Response editor": "Providerantwoord-editor overslaan",
+ "Skip past Source Body editor": "Brontekst-editor overslaan",
+ "Skip past Target Request editor": "Doelverzoek-editor overslaan",
+ "Skip past editor": "Editor overslaan",
+ "Source Body editor": "Brontekst-editor",
+ "Target Request editor": "Doelverzoek-editor"
 }

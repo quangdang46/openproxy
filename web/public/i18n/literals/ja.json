@@ -1646,5 +1646,20 @@
  "Yesterday": "昨日",
  "文 Full": "文 フル",
  "文 Lite": "文 Lite",
- "文 Ultra": "文 Ultra"
+ "文 Ultra": "文 Ultra",
+ "Client Request editor": "クライアントリクエストエディター",
+ "Client Response editor": "クライアントレスポンスエディター",
+ "OpenAI Intermediate editor": "OpenAI 中間形式エディター",
+ "OpenAI Response editor": "OpenAI レスポンスエディター",
+ "Provider Response editor": "プロバイダーレスポンスエディター",
+ "Skip past Client Request editor": "クライアントリクエストエディターをスキップ",
+ "Skip past Client Response editor": "クライアントレスポンスエディターをスキップ",
+ "Skip past OpenAI Intermediate editor": "OpenAI 中間形式エディターをスキップ",
+ "Skip past OpenAI Response editor": "OpenAI レスポンスエディターをスキップ",
+ "Skip past Provider Response editor": "プロバイダーレスポンスエディターをスキップ",
+ "Skip past Source Body editor": "ソースボディエディターをスキップ",
+ "Skip past Target Request editor": "対象リクエストエディターをスキップ",
+ "Skip past editor": "エディターをスキップ",
+ "Source Body editor": "ソースボディエディター",
+ "Target Request editor": "対象リクエストエディター"
 }

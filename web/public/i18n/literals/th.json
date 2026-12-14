@@ -1646,5 +1646,20 @@
  "Yesterday": "เมื่อวาน",
  "文 Full": "文 เต็ม",
  "文 Lite": "文 Lite",
- "文 Ultra": "文 Ultra"
+ "文 Ultra": "文 Ultra",
+ "Client Request editor": "ตัวแก้ไข คำขอจากลูกค้า",
+ "Client Response editor": "ตัวแก้ไข การตอบกลับลูกค้า",
+ "OpenAI Intermediate editor": "ตัวแก้ไข OpenAI Intermediate",
+ "OpenAI Response editor": "ตัวแก้ไข OpenAI Response",
+ "Provider Response editor": "ตัวแก้ไข Provider Response",
+ "Skip past Client Request editor": "ข้ามตัวแก้ไข คำขอจากลูกค้า",
+ "Skip past Client Response editor": "ข้ามตัวแก้ไข การตอบกลับลูกค้า",
+ "Skip past OpenAI Intermediate editor": "ข้ามตัวแก้ไข OpenAI Intermediate",
+ "Skip past OpenAI Response editor": "ข้ามตัวแก้ไข OpenAI Response",
+ "Skip past Provider Response editor": "ข้ามตัวแก้ไข Provider Response",
+ "Skip past Source Body editor": "ข้ามตัวแก้ไข Source Body",
+ "Skip past Target Request editor": "ข้ามตัวแก้ไข Target Request",
+ "Skip past editor": "ข้ามตัวแก้ไข",
+ "Source Body editor": "ตัวแก้ไข Source Body",
+ "Target Request editor": "ตัวแก้ไข Target Request"
 }

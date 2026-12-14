@@ -1646,5 +1646,20 @@
  "Yesterday": "دیروز",
  "文 Full": "文 کامل",
  "文 Lite": "文 Lite",
- "文 Ultra": "文 Ultra"
+ "文 Ultra": "文 Ultra",
+ "Client Request editor": "ویرایشگر درخواست مشتری",
+ "Client Response editor": "ویرایشگر پاسخ مشتری",
+ "OpenAI Intermediate editor": "ویرایشگر قالب میانی OpenAI",
+ "OpenAI Response editor": "ویرایشگر پاسخ OpenAI",
+ "Provider Response editor": "ویرایشگر پاسخ ارائه‌دهنده",
+ "Skip past Client Request editor": "رد کردن ویرایشگر درخواست مشتری",
+ "Skip past Client Response editor": "رد کردن ویرایشگر پاسخ مشتری",
+ "Skip past OpenAI Intermediate editor": "رد کردن ویرایشگر قالب میانی OpenAI",
+ "Skip past OpenAI Response editor": "رد کردن ویرایشگر پاسخ OpenAI",
+ "Skip past Provider Response editor": "رد کردن ویرایشگر پاسخ ارائه‌دهنده",
+ "Skip past Source Body editor": "رد کردن ویرایشگر بدنه منبع",
+ "Skip past Target Request editor": "رد کردن ویرایشگر درخواست هدف",
+ "Skip past editor": "رد کردن ویرایشگر",
+ "Source Body editor": "ویرایشگر بدنه منبع",
+ "Target Request editor": "ویرایشگر درخواست هدف"
 }

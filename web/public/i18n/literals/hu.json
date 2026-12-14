@@ -1646,5 +1646,20 @@
  "Yesterday": "Tegnap",
  "文 Full": "文 Teljes",
  "文 Lite": "文 Lite",
- "文 Ultra": "文 Ultra"
+ "文 Ultra": "文 Ultra",
+ "Client Request editor": "Klienskérés szerkesztő",
+ "Client Response editor": "Kliensválasz szerkesztő",
+ "OpenAI Intermediate editor": "OpenAI köztes formátum szerkesztő",
+ "OpenAI Response editor": "OpenAI-válasz szerkesztő",
+ "Provider Response editor": "Szolgáltatói válasz szerkesztő",
+ "Skip past Client Request editor": "Klienskérés szerkesztő átugrása",
+ "Skip past Client Response editor": "Kliensválasz szerkesztő átugrása",
+ "Skip past OpenAI Intermediate editor": "OpenAI köztes formátum szerkesztő átugrása",
+ "Skip past OpenAI Response editor": "OpenAI-válasz szerkesztő átugrása",
+ "Skip past Provider Response editor": "Szolgáltatói válasz szerkesztő átugrása",
+ "Skip past Source Body editor": "Forrástörzs szerkesztő átugrása",
+ "Skip past Target Request editor": "Célkérés szerkesztő átugrása",
+ "Skip past editor": "Szerkesztő átugrása",
+ "Source Body editor": "Forrástörzs szerkesztő",
+ "Target Request editor": "Célkérés szerkesztő"
 }

@@ -1646,5 +1646,20 @@
  "Yesterday": "Hôm qua",
  "文 Full": "文 Đầy đủ",
  "文 Lite": "文 Lite",
- "文 Ultra": "文 Ultra"
+ "文 Ultra": "文 Ultra",
+ "Client Request editor": "Trình soạn thảo Yêu cầu máy khách",
+ "Client Response editor": "Trình soạn thảo Phản hồi máy khách",
+ "OpenAI Intermediate editor": "Trình soạn thảo Định dạng trung gian OpenAI",
+ "OpenAI Response editor": "Trình soạn thảo Phản hồi OpenAI",
+ "Provider Response editor": "Trình soạn thảo Phản hồi của nhà cung cấp",
+ "Skip past Client Request editor": "Bỏ qua trình soạn thảo Yêu cầu máy khách",
+ "Skip past Client Response editor": "Bỏ qua trình soạn thảo Phản hồi máy khách",
+ "Skip past OpenAI Intermediate editor": "Bỏ qua trình soạn thảo Định dạng trung gian OpenAI",
+ "Skip past OpenAI Response editor": "Bỏ qua trình soạn thảo Phản hồi OpenAI",
+ "Skip past Provider Response editor": "Bỏ qua trình soạn thảo Phản hồi của nhà cung cấp",
+ "Skip past Source Body editor": "Bỏ qua trình soạn thảo Nội dung nguồn",
+ "Skip past Target Request editor": "Bỏ qua trình soạn thảo Yêu cầu đích",
+ "Skip past editor": "Bỏ qua trình soạn thảo",
+ "Source Body editor": "Trình soạn thảo Nội dung nguồn",
+ "Target Request editor": "Trình soạn thảo Yêu cầu đích"
 }

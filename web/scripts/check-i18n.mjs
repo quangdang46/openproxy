@@ -284,11 +284,14 @@ const WEB_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."
  * round 42 when the 226 static JSX attribute literals were promoted
  * and translated into all 34 locales, and to 1648 in round 43 when
  * the 105 static label:/title: object-prop literals were promoted
- * and translated into all 34 locales.
+ * and translated into all 34 locales, and to 1663 in round 44 when
+ * the 15 composed Monaco skip-link/editor-label strings
+ * (`Skip past {step} editor`, `{step} editor`, `Skip past editor`)
+ * were promoted and translated into all 34 locales.
  * Raise it in the same
  * change that promotes more keys; never lower it to make a deletion pass.
  */
-export const CORE_KEY_FLOOR = 1648;
+export const CORE_KEY_FLOOR = 1663;
 
 /**
  * Ratchet baseline: extended keys each extended locale is still missing

@@ -1646,5 +1646,20 @@
  "Yesterday": "کل",
  "文 Full": "文 مکمل",
  "文 Lite": "文 Lite",
- "文 Ultra": "文 Ultra"
+ "文 Ultra": "文 Ultra",
+ "Client Request editor": "کلائنٹ درخواست ایڈیٹر",
+ "Client Response editor": "کلائنٹ جواب ایڈیٹر",
+ "OpenAI Intermediate editor": "OpenAI درمیانی فارمیٹ ایڈیٹر",
+ "OpenAI Response editor": "OpenAI جواب ایڈیٹر",
+ "Provider Response editor": "فراہم کنندہ کا جواب ایڈیٹر",
+ "Skip past Client Request editor": "کلائنٹ درخواست ایڈیٹر چھوڑیں",
+ "Skip past Client Response editor": "کلائنٹ جواب ایڈیٹر چھوڑیں",
+ "Skip past OpenAI Intermediate editor": "OpenAI درمیانی فارمیٹ ایڈیٹر چھوڑیں",
+ "Skip past OpenAI Response editor": "OpenAI جواب ایڈیٹر چھوڑیں",
+ "Skip past Provider Response editor": "فراہم کنندہ کا جواب ایڈیٹر چھوڑیں",
+ "Skip past Source Body editor": "ماخذ باڈی ایڈیٹر چھوڑیں",
+ "Skip past Target Request editor": "ہدف درخواست ایڈیٹر چھوڑیں",
+ "Skip past editor": "ایڈیٹر چھوڑیں",
+ "Source Body editor": "ماخذ باڈی ایڈیٹر",
+ "Target Request editor": "ہدف درخواست ایڈیٹر"
 }

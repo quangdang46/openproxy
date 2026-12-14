@@ -1646,5 +1646,20 @@
  "Yesterday": "कल",
  "文 Full": "文 पूर्ण",
  "文 Lite": "文 Lite",
- "文 Ultra": "文 Ultra"
+ "文 Ultra": "文 Ultra",
+ "Client Request editor": "क्लाइंट अनुरोध संपादक",
+ "Client Response editor": "क्लाइंट प्रतिक्रिया संपादक",
+ "OpenAI Intermediate editor": "OpenAI मध्यवर्ती प्रारूप संपादक",
+ "OpenAI Response editor": "OpenAI प्रतिक्रिया संपादक",
+ "Provider Response editor": "प्रदाता प्रतिक्रिया संपादक",
+ "Skip past Client Request editor": "क्लाइंट अनुरोध संपादक छोड़ें",
+ "Skip past Client Response editor": "क्लाइंट प्रतिक्रिया संपादक छोड़ें",
+ "Skip past OpenAI Intermediate editor": "OpenAI मध्यवर्ती प्रारूप संपादक छोड़ें",
+ "Skip past OpenAI Response editor": "OpenAI प्रतिक्रिया संपादक छोड़ें",
+ "Skip past Provider Response editor": "प्रदाता प्रतिक्रिया संपादक छोड़ें",
+ "Skip past Source Body editor": "स्रोत बॉडी संपादक छोड़ें",
+ "Skip past Target Request editor": "लक्ष्य अनुरोध संपादक छोड़ें",
+ "Skip past editor": "संपादक छोड़ें",
+ "Source Body editor": "स्रोत बॉडी संपादक",
+ "Target Request editor": "लक्ष्य अनुरोध संपादक"
 }

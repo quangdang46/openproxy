@@ -1646,5 +1646,20 @@
   "Yesterday": "ម្សិលមិញ",
   "文 Full": "文 ពេញ",
   "文 Lite": "文 Lite",
-  "文 Ultra": "文 Ultra"
+  "文 Ultra": "文 Ultra",
+ "Client Request editor": "កម្មវិធីនិពន្ធ សំណើរបស់ Client",
+ "Client Response editor": "កម្មវិធីនិពន្ធ ការឆ្លើយតបទៅ Client",
+ "OpenAI Intermediate editor": "កម្មវិធីនិពន្ធ OpenAI Intermediate",
+ "OpenAI Response editor": "កម្មវិធីនិពន្ធ ការឆ្លើយតប OpenAI",
+ "Provider Response editor": "កម្មវិធីនិពន្ធ ការឆ្លើយតបពីអ្នកផ្តល់សេវា",
+ "Skip past Client Request editor": "រំលងកម្មវិធីនិពន្ធ សំណើរបស់ Client",
+ "Skip past Client Response editor": "រំលងកម្មវិធីនិពន្ធ ការឆ្លើយតបទៅ Client",
+ "Skip past OpenAI Intermediate editor": "រំលងកម្មវិធីនិពន្ធ OpenAI Intermediate",
+ "Skip past OpenAI Response editor": "រំលងកម្មវិធីនិពន្ធ ការឆ្លើយតប OpenAI",
+ "Skip past Provider Response editor": "រំលងកម្មវិធីនិពន្ធ ការឆ្លើយតបពីអ្នកផ្តល់សេវា",
+ "Skip past Source Body editor": "រំលងកម្មវិធីនិពន្ធ ខ្លឹមសារសំណើដើម",
+ "Skip past Target Request editor": "រំលងកម្មវិធីនិពន្ធ សំណើគោលដៅ",
+ "Skip past editor": "រំលងកម្មវិធីនិពន្ធ",
+ "Source Body editor": "កម្មវិធីនិពន្ធ ខ្លឹមសារសំណើដើម",
+ "Target Request editor": "កម្មវិធីនិពន្ធ សំណើគោលដៅ"
 }

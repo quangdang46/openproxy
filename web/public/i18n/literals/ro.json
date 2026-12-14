@@ -1646,5 +1646,20 @@
  "Yesterday": "Ieri",
  "文 Full": "文 Complet",
  "文 Lite": "文 Lite",
- "文 Ultra": "文 Ultra"
+ "文 Ultra": "文 Ultra",
+ "Client Request editor": "Editor: Cerere client",
+ "Client Response editor": "Editor: Răspuns client",
+ "OpenAI Intermediate editor": "Editor: Format intermediar OpenAI",
+ "OpenAI Response editor": "Editor: Răspuns OpenAI",
+ "Provider Response editor": "Editor: Răspuns furnizor",
+ "Skip past Client Request editor": "Sari peste editor: Cerere client",
+ "Skip past Client Response editor": "Sari peste editor: Răspuns client",
+ "Skip past OpenAI Intermediate editor": "Sari peste editor: Format intermediar OpenAI",
+ "Skip past OpenAI Response editor": "Sari peste editor: Răspuns OpenAI",
+ "Skip past Provider Response editor": "Sari peste editor: Răspuns furnizor",
+ "Skip past Source Body editor": "Sari peste editor: Corp sursă",
+ "Skip past Target Request editor": "Sari peste editor: Cerere țintă",
+ "Skip past editor": "Sari peste editor",
+ "Source Body editor": "Editor: Corp sursă",
+ "Target Request editor": "Editor: Cerere țintă"
 }

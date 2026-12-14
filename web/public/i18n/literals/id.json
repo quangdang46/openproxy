@@ -1646,5 +1646,20 @@
  "Yesterday": "Kemarin",
  "文 Full": "文 Penuh",
  "文 Lite": "文 Lite",
- "文 Ultra": "文 Ultra"
+ "文 Ultra": "文 Ultra",
+ "Client Request editor": "Editor Permintaan Klien",
+ "Client Response editor": "Editor Respons Klien",
+ "OpenAI Intermediate editor": "Editor Format perantara OpenAI",
+ "OpenAI Response editor": "Editor Respons OpenAI",
+ "Provider Response editor": "Editor Respons Penyedia",
+ "Skip past Client Request editor": "Lewati editor Permintaan Klien",
+ "Skip past Client Response editor": "Lewati editor Respons Klien",
+ "Skip past OpenAI Intermediate editor": "Lewati editor Format perantara OpenAI",
+ "Skip past OpenAI Response editor": "Lewati editor Respons OpenAI",
+ "Skip past Provider Response editor": "Lewati editor Respons Penyedia",
+ "Skip past Source Body editor": "Lewati editor Badan Sumber",
+ "Skip past Target Request editor": "Lewati editor Permintaan target",
+ "Skip past editor": "Lewati editor",
+ "Source Body editor": "Editor Badan Sumber",
+ "Target Request editor": "Editor Permintaan target"
 }

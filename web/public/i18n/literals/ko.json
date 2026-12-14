@@ -1646,5 +1646,20 @@
  "Yesterday": "어제",
  "文 Full": "文 전체",
  "文 Lite": "文 Lite",
- "文 Ultra": "文 Ultra"
+ "文 Ultra": "文 Ultra",
+ "Client Request editor": "클라이언트 요청 편집기",
+ "Client Response editor": "클라이언트 응답 편집기",
+ "OpenAI Intermediate editor": "OpenAI 중간 형식 편집기",
+ "OpenAI Response editor": "OpenAI 응답 편집기",
+ "Provider Response editor": "제공업체 응답 편집기",
+ "Skip past Client Request editor": "클라이언트 요청 편집기 건너뛰기",
+ "Skip past Client Response editor": "클라이언트 응답 편집기 건너뛰기",
+ "Skip past OpenAI Intermediate editor": "OpenAI 중간 형식 편집기 건너뛰기",
+ "Skip past OpenAI Response editor": "OpenAI 응답 편집기 건너뛰기",
+ "Skip past Provider Response editor": "제공업체 응답 편집기 건너뛰기",
+ "Skip past Source Body editor": "소스 본문 편집기 건너뛰기",
+ "Skip past Target Request editor": "대상 요청 편집기 건너뛰기",
+ "Skip past editor": "편집기 건너뛰기",
+ "Source Body editor": "소스 본문 편집기",
+ "Target Request editor": "대상 요청 편집기"
 }

@@ -1646,5 +1646,20 @@
  "Yesterday": "গতকাল",
  "文 Full": "文 পূর্ণ",
  "文 Lite": "文 Lite",
- "文 Ultra": "文 Ultra"
+ "文 Ultra": "文 Ultra",
+ "Client Request editor": "ক্লায়েন্ট অনুরোধ সম্পাদক",
+ "Client Response editor": "ক্লায়েন্ট প্রতিক্রিয়া সম্পাদক",
+ "OpenAI Intermediate editor": "OpenAI মধ্যবর্তী ফরম্যাট সম্পাদক",
+ "OpenAI Response editor": "OpenAI প্রতিক্রিয়া সম্পাদক",
+ "Provider Response editor": "সরবরাহকারীর প্রতিক্রিয়া সম্পাদক",
+ "Skip past Client Request editor": "ক্লায়েন্ট অনুরোধ সম্পাদক এড়িয়ে যান",
+ "Skip past Client Response editor": "ক্লায়েন্ট প্রতিক্রিয়া সম্পাদক এড়িয়ে যান",
+ "Skip past OpenAI Intermediate editor": "OpenAI মধ্যবর্তী ফরম্যাট সম্পাদক এড়িয়ে যান",
+ "Skip past OpenAI Response editor": "OpenAI প্রতিক্রিয়া সম্পাদক এড়িয়ে যান",
+ "Skip past Provider Response editor": "সরবরাহকারীর প্রতিক্রিয়া সম্পাদক এড়িয়ে যান",
+ "Skip past Source Body editor": "উৎস বডি সম্পাদক এড়িয়ে যান",
+ "Skip past Target Request editor": "লক্ষ্য অনুরোধ সম্পাদক এড়িয়ে যান",
+ "Skip past editor": "সম্পাদক এড়িয়ে যান",
+ "Source Body editor": "উৎস বডি সম্পাদক",
+ "Target Request editor": "লক্ষ্য অনুরোধ সম্পাদক"
 }

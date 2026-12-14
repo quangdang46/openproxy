@@ -1646,5 +1646,20 @@
  "Yesterday": "אתמול",
  "文 Full": "文 מלא",
  "文 Lite": "文 Lite",
- "文 Ultra": "文 Ultra"
+ "文 Ultra": "文 Ultra",
+ "Client Request editor": "עורך בקשת לקוח",
+ "Client Response editor": "עורך תגובת לקוח",
+ "OpenAI Intermediate editor": "עורך פורמט ביניים של OpenAI",
+ "OpenAI Response editor": "עורך תגובת OpenAI",
+ "Provider Response editor": "עורך תגובת הספק",
+ "Skip past Client Request editor": "דלג על עורך בקשת לקוח",
+ "Skip past Client Response editor": "דלג על עורך תגובת לקוח",
+ "Skip past OpenAI Intermediate editor": "דלג על עורך פורמט ביניים של OpenAI",
+ "Skip past OpenAI Response editor": "דלג על עורך תגובת OpenAI",
+ "Skip past Provider Response editor": "דלג על עורך תגובת הספק",
+ "Skip past Source Body editor": "דלג על עורך גוף המקור",
+ "Skip past Target Request editor": "דלג על עורך בקשת יעד",
+ "Skip past editor": "דלג על העורך",
+ "Source Body editor": "עורך גוף המקור",
+ "Target Request editor": "עורך בקשת יעד"
 }

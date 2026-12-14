@@ -92,8 +92,9 @@ import "monaco-editor/editor/contrib/structuralDiff/common/structuralDiff.contri
 import "monaco-editor/editor/contrib/suggest/browser/suggestController.js";
 import "monaco-editor/editor/common/standaloneStrings.js";
 import "../../node_modules/monaco-editor/esm/vs/base/browser/ui/codicons/codicon/codicon-modifiers.css";
-import { useId } from "react";
+import { useEffect, useId, useState } from "react";
 import Editor, { loader, type EditorProps } from "@monaco-editor/react";
+import { onLocaleChange, translate } from "@/i18n/runtime";
 import EditorWorker from "monaco-editor/editor/editor.worker?worker";
 import JsonWorker from "monaco-editor/language/json/json.worker?worker";
 
@@ -134,24 +135,48 @@ export default function MonacoEditor(props: EditorProps) {
   // positioned ancestor guaranteed, the link's static position
   // overlays the editor's top-left corner instead of some distant
   // ancestor's. The link names the editor from the caller's
-  // options.ariaLabel (which labels Monaco's focusable textarea) so
+  // options.ariaLabel (which labels Monaco's focusable textbox) so
   // several editors on one page stay distinguishable in a links
-  // list. Both nodes sit outside the data-i18n-skip wrapper, so the
-  // skip text remains translatable by the runtime i18n pass.
+  // list. Both nodes sit outside the data-i18n-skip wrapper.
+  //
+  // i18n: the composed strings ("Skip past <step> editor", and the
+  // caller's "<step> editor" ariaLabel) never match a literal-map
+  // key by concatenation, so they stayed English in every locale —
+  // the ariaLabel doubly so, since Monaco puts it on the textbox
+  // inside the data-i18n-skip wrapper where the runtime pass will
+  // not touch attributes. The full composed strings are core keys
+  // (web/scripts/i18n-core-keys.json, translated in all locales;
+  // web/tests/monacoAriaSkip.test.ts derives them from the
+  // Translator steps and pins their presence), so route both
+  // through translate() explicitly here. Re-render on locale change
+  // so a switch re-translates the link text and pushes the new
+  // ariaLabel into Monaco via updateOptions; the initial load also
+  // notifies (RuntimeI18nProvider reloads on mount), and a mount
+  // after that reads the already-loaded map at render.
   // useId() contains ":", valid in an id but awkward in a fragment
   // href, so strip it.
   const afterId = `monaco-after-${useId().replace(/:/g, "")}`;
   const label = props.options?.ariaLabel;
+  const [, setLocaleTick] = useState(0);
+  useEffect(
+    () => onLocaleChange(() => setLocaleTick((tick) => tick + 1)),
+    [],
+  );
   return (
     <>
       <a
         href={`#${afterId}`}
         className="sr-only focus:not-sr-only focus:absolute focus:z-[90] focus:rounded-lg focus:bg-surface focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-ink focus:shadow-lg"
       >
-        {label ? `Skip past ${label}` : "Skip past editor"}
+        {label ? translate(`Skip past ${label}`) : translate("Skip past editor")}
       </a>
       <Editor
         {...props}
+        options={
+          label
+            ? { ...props.options, ariaLabel: translate(label) }
+            : props.options
+        }
         wrapperProps={{ ...props.wrapperProps, "data-i18n-skip": "true" }}
       />
       <span id={afterId} tabIndex={-1} className="sr-only outline-none" />

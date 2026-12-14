@@ -1646,5 +1646,20 @@
  "Yesterday": "أمس",
  "文 Full": "文 كامل",
  "文 Lite": "文 Lite",
- "文 Ultra": "文 Ultra"
+ "文 Ultra": "文 Ultra",
+ "Client Request editor": "محرر طلب العميل",
+ "Client Response editor": "محرر استجابة العميل",
+ "OpenAI Intermediate editor": "محرر تنسيق OpenAI الوسيط",
+ "OpenAI Response editor": "محرر استجابة OpenAI",
+ "Provider Response editor": "محرر استجابة الموفر",
+ "Skip past Client Request editor": "تخطَّ محرر طلب العميل",
+ "Skip past Client Response editor": "تخطَّ محرر استجابة العميل",
+ "Skip past OpenAI Intermediate editor": "تخطَّ محرر تنسيق OpenAI الوسيط",
+ "Skip past OpenAI Response editor": "تخطَّ محرر استجابة OpenAI",
+ "Skip past Provider Response editor": "تخطَّ محرر استجابة الموفر",
+ "Skip past Source Body editor": "تخطَّ محرر نص المصدر",
+ "Skip past Target Request editor": "تخطَّ محرر الطلب المستهدف",
+ "Skip past editor": "تخطَّ المحرر",
+ "Source Body editor": "محرر نص المصدر",
+ "Target Request editor": "محرر الطلب المستهدف"
 }

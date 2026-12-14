@@ -1646,6 +1646,86 @@ async function keyboardChecks(browser, ctx) {
     return `${stops.length} stops full cycle; model + history menus Enter/Escape; message typing + Shift+Enter newline`;
   });
 
+  await kbCheck("keyboard: translator Monaco skip link reveals on focus, Enter jumps past editor to Load, per-step aria labels", async () => {
+    await gotoKb("/dashboard/translator");
+    // Monaco is lazy; step 1 is expanded by default.
+    await page.locator('a[href^="#monaco-after-"]').first().waitFor({ timeout: 15000 });
+    await page.locator('.monaco-editor [role="textbox"][aria-label="Client Request editor"]').first()
+      .waitFor({ state: "attached", timeout: 15000 }); // Monaco textbox is not "visible" to Playwright
+    // Visually hidden until focused (sr-only 1px box).
+    const hidden = await page.evaluate(() => {
+      const r = document.querySelector('a[href^="#monaco-after-"]').getBoundingClientRect();
+      return { width: r.width, height: r.height };
+    });
+    assert(hidden.width <= 1 && hidden.height <= 1,
+      `Monaco skip link should be visually hidden before focus, got ${hidden.width}x${hidden.height}`);
+    const skip = await tabTo(
+      (f) => f.href.startsWith("#monaco-after-"), "Monaco skip-past-editor link");
+    eq(skip.text, "Skip past Client Request editor", "skip link names the step editor");
+    assert(skip.width > 50 && skip.height > 10,
+      `skip link should reveal itself on focus, got ${Math.round(skip.width)}x${Math.round(skip.height)}`);
+    await page.keyboard.press("Enter");
+    await sleep(200);
+    const landed = await page.evaluate(() => ({
+      tag: document.activeElement?.tagName || "",
+      id: document.activeElement?.id || "",
+    }));
+    assert(landed.tag === "SPAN" && landed.id.startsWith("monaco-after-"),
+      `skip link Enter should focus the after-editor target, got ${landed.tag}#${landed.id}`);
+    // Next Tab lands on the first control after the editor, not in
+    // Monaco's Tab-capturing textbox.
+    await page.keyboard.press("Tab");
+    const after = await settledFocus("first control after Monaco editor");
+    assert(after.label === "Load from file" && after.text.includes("Load"),
+      `Tab after skip target should reach Load, got ${describe(after)}`);
+    // Expand step 2 by keyboard: its editor gets its own aria label
+    // and its own skip link, distinct from step 1's.
+    await tabTo(
+      (f) => f.tag === "BUTTON" && f.text.includes("Source Body"),
+      "Source Body step header");
+    await page.keyboard.press("Enter");
+    await page.locator('.monaco-editor [role="textbox"][aria-label="Source Body editor"]').first()
+      .waitFor({ state: "attached", timeout: 15000 });
+    const labels = await page.evaluate(() => ({
+      editors: [...document.querySelectorAll('.monaco-editor [role="textbox"][aria-label]')]
+        .map((el) => el.getAttribute("aria-label")),
+      skips: [...document.querySelectorAll('a[href^="#monaco-after-"]')]
+        .map((el) => el.textContent.trim()),
+    }));
+    assert(labels.editors.includes("Client Request editor") &&
+      labels.editors.includes("Source Body editor"),
+      `per-step editor aria labels missing: ${JSON.stringify(labels.editors)}`);
+    assert(labels.skips.includes("Skip past Client Request editor") &&
+      labels.skips.includes("Skip past Source Body editor"),
+      `per-step skip links missing: ${JSON.stringify(labels.skips)}`);
+    return `skip link hidden -> revealed "${skip.text}" -> Enter past editor -> Load; step 2 label + skip link distinct`;
+  });
+
+  await kbCheck("keyboard: translator Monaco skip link + editor aria label translate with locale (vi)", async () => {
+    // Composed strings are core i18n keys routed through
+    // translate(); the aria label sits inside Monaco's
+    // data-i18n-skip wrapper, so this also proves the explicit
+    // translation path, not just the runtime text-node pass.
+    await context.addCookies([{ name: "locale", value: "vi", url: BASE }]);
+    try {
+      await gotoKb("/dashboard/translator");
+      await page.locator('.monaco-editor [role="textbox"][aria-label="Trình soạn thảo Yêu cầu máy khách"]')
+        .first().waitFor({ state: "attached", timeout: 15000 });
+      const skip = await tabTo(
+        (f) => f.href.startsWith("#monaco-after-"), "vi Monaco skip-past-editor link");
+      eq(skip.text, "Bỏ qua trình soạn thảo Yêu cầu máy khách",
+        "skip link text in vi locale");
+      await page.keyboard.press("Enter");
+      await sleep(200);
+      const landedId = await page.evaluate(() => document.activeElement?.id || "");
+      assert(landedId.startsWith("monaco-after-"),
+        `vi skip link Enter should focus after-editor target, got #${landedId}`);
+      return `vi editor aria label + skip link "${skip.text}", Enter jumps past editor`;
+    } finally {
+      await context.clearCookies();
+    }
+  });
+
   await context.close();
 }
 

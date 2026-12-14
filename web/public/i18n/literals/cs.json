@@ -1646,5 +1646,20 @@
  "Yesterday": "Včera",
  "文 Full": "文 Plný",
  "文 Lite": "文 Lite",
- "文 Ultra": "文 Ultra"
+ "文 Ultra": "文 Ultra",
+ "Client Request editor": "Editor: Požadavek klienta",
+ "Client Response editor": "Editor: Odpověď klienta",
+ "OpenAI Intermediate editor": "Editor: Meziformát OpenAI",
+ "OpenAI Response editor": "Editor: Odpověď OpenAI",
+ "Provider Response editor": "Editor: Odpověď poskytovatele",
+ "Skip past Client Request editor": "Přeskočit editor: Požadavek klienta",
+ "Skip past Client Response editor": "Přeskočit editor: Odpověď klienta",
+ "Skip past OpenAI Intermediate editor": "Přeskočit editor: Meziformát OpenAI",
+ "Skip past OpenAI Response editor": "Přeskočit editor: Odpověď OpenAI",
+ "Skip past Provider Response editor": "Přeskočit editor: Odpověď poskytovatele",
+ "Skip past Source Body editor": "Přeskočit editor: Zdrojové tělo",
+ "Skip past Target Request editor": "Přeskočit editor: Cílový požadavek",
+ "Skip past editor": "Přeskočit editor",
+ "Source Body editor": "Editor: Zdrojové tělo",
+ "Target Request editor": "Editor: Cílový požadavek"
 }

@@ -1646,5 +1646,20 @@
  "Yesterday": "Dün",
  "文 Full": "文 Tam",
  "文 Lite": "文 Lite",
- "文 Ultra": "文 Ultra"
+ "文 Ultra": "文 Ultra",
+ "Client Request editor": "İstemci İsteği düzenleyicisi",
+ "Client Response editor": "İstemci Yanıtı düzenleyicisi",
+ "OpenAI Intermediate editor": "OpenAI Ara Biçimi düzenleyicisi",
+ "OpenAI Response editor": "OpenAI Yanıtı düzenleyicisi",
+ "Provider Response editor": "Sağlayıcı Yanıtı düzenleyicisi",
+ "Skip past Client Request editor": "İstemci İsteği düzenleyicisini atla",
+ "Skip past Client Response editor": "İstemci Yanıtı düzenleyicisini atla",
+ "Skip past OpenAI Intermediate editor": "OpenAI Ara Biçimi düzenleyicisini atla",
+ "Skip past OpenAI Response editor": "OpenAI Yanıtı düzenleyicisini atla",
+ "Skip past Provider Response editor": "Sağlayıcı Yanıtı düzenleyicisini atla",
+ "Skip past Source Body editor": "Kaynak Gövdesi düzenleyicisini atla",
+ "Skip past Target Request editor": "Hedef istek düzenleyicisini atla",
+ "Skip past editor": "Düzenleyiciyi atla",
+ "Source Body editor": "Kaynak Gövdesi düzenleyicisi",
+ "Target Request editor": "Hedef istek düzenleyicisi"
 }
