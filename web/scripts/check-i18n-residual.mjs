@@ -149,9 +149,98 @@
  *              that is also assigned/returned for display is
  *              still caught by the position tier at that site.
  *
- * Still documented residuals: single-word return/arrow
- * literals, generic call arguments, className templates, and
- * .astro frontmatter beyond check-astro-text.mjs's tiers.
+ * Round 51 closes the three residuals the round-50 header
+ * left documented, as three more shrink-only tiers (own
+ * baselines/ceilings, disjoint from the position tier so its
+ * baseline is untouched):
+ *
+ *   word       single-word static/branch leaves in return
+ *              statements and concise arrow bodies, but only
+ *              capitalised label shapes ("Expired", "Now",
+ *              "Per-Turn", "Saving..."). Lowercase single
+ *              tokens stay unscanned: the audit found them
+ *              dominated by enum/status/locale/icon tokens
+ *              (configured, other, not_configured,
+ *              folder_shared, en, browser, password), and a
+ *              return/arrow position carries no target name
+ *              to prove copy the way the position tier's
+ *              copy-named targets do. ALL-CAPS tokens stay
+ *              unscanned too (error-badge codes AUTH/QUOTA/
+ *              ERR, timezone UTC — tags, not labels), as do
+ *              paths, URLs, colours, versions and symbols
+ *              (isCopyCandidate). A lowercase label returned
+ *              by a *Label helper (queued/testing) therefore
+ *              remains a documented residual.
+ *   call       prose string leaves / template / concat
+ *              patterns in generic call arguments — any call
+ *              or new expression no earlier tier owns
+ *              (announceCopy("Copy failed"),
+ *              setTsProgress("Waiting for …"),
+ *              requestUserAuth(url, "Open Login Page"),
+ *              describeFailure(res, "delete alias"),
+ *              backendErrorMessage(data, "Failed to …"),
+ *              useState("Hello, this is …"), a non-thrown
+ *              new Error("Failed to read file"), tagged
+ *              templates, calls nested in template
+ *              substitutions). Eligibility is the prose rule
+ *              (isProsePattern) plus the position tier's
+ *              class-list/shell/CSS/markup exclusions; static
+ *              HTML arguments pin their text fragments
+ *              (document.write("<p>Connecting to …</p>")).
+ *              Single-word call arguments stay unscanned
+ *              (enum/key/format tokens: "Binding", "RIFF"),
+ *              as do match-needle and DOM-query callees
+ *              (includes/startsWith/replace/split,
+ *              querySelector/getAttribute/createElement/
+ *              addEventListener/classList, …), clipboard
+ *              payload callees (copy/handleCopy/writeText —
+ *              the payload is copied, not displayed), the
+ *              sinks earlier tiers own (translate/alert/
+ *              confirm/prompt/notify methods, set*Error|
+ *              Message|Warning, console methods, .push,
+ *              insertAdjacentHTML/
+ *              setAttribute, thrown Error constructors), and
+ *              prose nested in array/object arguments
+ *              (foo(["Save changes"]) — copy-named object
+ *              props are the static tier's).
+ *   classname  className/class attribute values (static,
+ *              expression, template and its substitution
+ *              branches), cn/clsx/classNames/twMerge/cva
+ *              arguments, classList.* arguments and
+ *              className: object props, scanned for the
+ *              opposite anomaly: a token that is not
+ *              class-shaped. Class tokens are lowercase
+ *              utility/custom names with -/_/:/[/] etc.
+ *              (flex, text-text-muted, hover:bg-primary/10,
+ *              bg-[#262626], top-[calc(100%+10px)],
+ *              material-symbols-outlined) and never pin; a
+ *              capitalised label word or sentence punctuation
+ *              inside a class position (className={`flex
+ *              ${x} Save changes`}) pins the whole literal/
+ *              pattern, since copy there renders nothing and
+ *              was almost certainly misplaced. Lowercase
+ *              prose in a class position is indistinguishable
+ *              from a class list and stays a documented
+ *              residual. Round-51 audit: every className/cn
+ *              literal in the tree is pure class tokens, so
+ *              this tier starts at zero eligible / zero
+ *              missing with a zero ceiling.
+ * Round-51 audit: word 9 eligible, 7 in core, 2 missing
+ * (Expired, Now — formatTimeRemaining/formatRelativeTime);
+ * call 39 eligible, 23 in core, 16 missing; classname 0
+ * eligible. The word/call missing sets are disjoint from
+ * the position baseline (and from each other); three call
+ * literals already in core also appear in the branch/
+ * position tiers at other sites, as with earlier tiers.
+ * Inventories cross-checked against the TypeScript compiler
+ * AST at introduction (identical eligible sets).
+ *
+ * Still documented residuals: lowercase/ALL-CAPS single-word
+ * return/arrow tokens, single-word generic call arguments,
+ * prose nested in generic-call array/object arguments,
+ * lowercase prose in class positions, class strings held in
+ * plain variables, and .astro frontmatter beyond
+ * check-astro-text.mjs's tiers.
  * Round-50 audit: position 83 eligible, 43 in core, 40 missing
  * (pinned); consoleDev 142 unique dev-only literals/patterns
  * inventoried, none gated. The earlier tiers' eligible sets
@@ -254,8 +343,23 @@ export const RESIDUAL_IMPERATIVE_BASELINE_MAX = 0;
  * return/variable/assignment/arrow literals missing from core
  * (see the audit note in the header). Same shrink-only rule.
  * Console literals are dev-only and have no ceiling/baseline.
+ * Lowered 39 -> 0 in round 51 when all 39 pinned entries were
+ * promoted: the 35 static literals added to core and translated
+ * into all 34 locales, and the 4 composed patterns restructured
+ * onto full-sentence placeholder keys (translate("Connect {0}",
+ * name), "Failed to add {0} ({1})", "Legacy: {0}", "in {0}"),
+ * likewise translated into all 34 locales.
  */
-export const RESIDUAL_POSITION_BASELINE_MAX = 39;
+export const RESIDUAL_POSITION_BASELINE_MAX = 0;
+/**
+ * Round-51 word/call/classname ceilings: the introduction
+ * counts of eligible literals missing from core (see the
+ * header; classname starts at zero — the audit found only
+ * class tokens). Same shrink-only rule thereafter.
+ */
+export const RESIDUAL_WORD_BASELINE_MAX = 2;
+export const RESIDUAL_CALL_BASELINE_MAX = 16;
+export const RESIDUAL_CLASSNAME_BASELINE_MAX = 0;
 
 /**
  * Exact composed patterns that are not untranslated copy: their
@@ -478,6 +582,98 @@ function isCopyPattern(pattern, parts) {
   if (isNonCopyPattern(pattern)) return false;
   return parts.some((part) => isCopyCandidate(part.trim()));
 }
+
+/**
+ * Round-51 word eligibility: a single-word return/arrow leaf
+ * that is label-shaped — capitalised word, optionally
+ * hyphen/apostrophe-joined or carrying trailing ellipsis /
+ * sentence punctuation ("Expired", "Per-Turn", "Saving...").
+ * Lowercase tokens (enum/status/locale/icon) and ALL-CAPS
+ * tokens (badge codes, timezones) never pin; see header.
+ */
+export function isSingleWordLabel(text) {
+  if (/\s/.test(text) || !isCopyCandidate(text)) return false;
+  return /^[A-Z][a-z]+(?:[-'][A-Z]?[a-z]+)*[.…!?:]?$/.test(text)
+    || /^[A-Z][a-z]+\.\.\.$/.test(text);
+}
+
+/**
+ * Round-51 call eligibility: prose (the isProsePattern rule)
+ * in a generic call argument, minus class lists, shell
+ * commands, CSS declarations and markup/selector/config
+ * shapes. Applies to static/branch leaves and to template/
+ * concat patterns ({…} placeholders) alike; single-word
+ * arguments are never prose, so enum/key tokens stay out.
+ * Static HTML is split into text fragments by the caller
+ * before this check, like the imperative tier.
+ */
+export function isCallCopyCandidate(text) {
+  if (!isProsePattern(text)) return false;
+  if (/^([<[]|\{(?!…\})|[.#])/.test(text)) return false; // markup/JSON/selector, not a {…} placeholder
+  if (SHELL_COMMAND.test(text)) return false;
+  if (isClassList(text.replaceAll("{…}", "x"))) return false;
+  if (isCssDeclarations(text)) return false;
+  return true;
+}
+
+/**
+ * Round-51 classname eligibility: a literal/pattern in a
+ * class position pins only when some whitespace-separated
+ * token is not class-shaped. Class tokens are lowercase
+ * utility/custom names, optionally variant-prefixed and/or
+ * carrying arbitrary values (hover:bg-primary/10,
+ * bg-[#262626], top-[calc(100%+10px)], shadow-[var(--x)],
+ * material-symbols-outlined, -mt-2, !font-bold, w-1/2).
+ * A capitalised label word, an apostrophe, or sentence
+ * punctuation is copy-shaped, not a class.
+ */
+export function isClassToken(token) {
+  // Arbitrary values/variants ([...]) may carry uppercase hex,
+  // CSS vars and calc() expressions; strip them before the
+  // lowercase-token test. The important modifier may lead
+  // (!flex), follow a variant (dark:!text-…) or trail (p-4!).
+  const stripped = token.replace(/\[[^\]]*\]/g, "[]");
+  return /^[!]?-?[a-z0-9][a-z0-9\-_/:.\[\]()%#,+!]*$/.test(stripped)
+    || /^\[\](?::.*)?$/.test(stripped);
+}
+export function isClassNameCopyCandidate(text) {
+  const tokens = text.replaceAll("{…}", " ").split(/\s+/).filter(Boolean);
+  if (!tokens.length) return false;
+  return tokens.some((token) => !isClassToken(token)
+    && /[A-Za-z]/.test(token));
+}
+
+/** Class-list builder callees routed to the classname tier. */
+const CLASS_BUILDER_IDENTS = new Set([
+  "cn", "clsx", "classNames", "twMerge", "cva",
+]);
+/**
+ * Generic-call callees whose string argument is a needle,
+ * key, selector, event/type name or payload, never displayed
+ * copy (round 51; see header). Matched on the final callee
+ * name, bare or member, except the copy-payload set, which
+ * is bare-only so announceCopy-style sinks still pin.
+ */
+const NON_COPY_CALL_METHODS = new Set([
+  // string/array match needles, separators, transforms
+  "includes", "startsWith", "endsWith", "indexOf", "lastIndexOf",
+  "match", "matchAll", "search", "replace", "replaceAll",
+  "split", "join", "padStart", "padEnd",
+  // DOM query / construction / attribute & event names
+  "querySelector", "querySelectorAll", "getElementById",
+  "getElementsByClassName", "getElementsByTagName",
+  "getElementsByTagNameNS", "getElementsByName",
+  "createElement", "createElementNS", "closest", "matches",
+  "getAttribute", "hasAttribute", "removeAttribute",
+  "addEventListener", "removeEventListener", "execCommand",
+  "setProperty", "removeProperty", "getPropertyValue",
+  // storage keys, binary writers, locale formatters
+  "getItem", "setItem", "removeItem", "writeString", "matchMedia",
+  "toLocaleString", "toLocaleDateString", "toLocaleTimeString",
+]);
+const COPY_PAYLOAD_IDENTS = new Set([
+  "copy", "handleCopy", "copyToClipboard",
+]);
 
 function walkSrc(dir, out = []) {
   for (const entry of readdirSync(dir)) {
@@ -1236,7 +1432,8 @@ function sliceEnd(tokens, start, delimiters) {
  * Scan one TS/TSX source string. Returns
  * { branch: [{text,line}], template: [...], concat: [...],
  *   static: [...], imperative: [...], position: [...],
- *   consoleDev: [...] }
+ *   consoleDev: [...], word: [...], call: [...],
+ *   classname: [...] }
  * eligible literals in copy positions (see header; consoleDev
  * is the dev-only inventory, never gated). Exported for tests.
  */
@@ -1342,6 +1539,42 @@ export function scanResidualSource(src) {
     }
     records.push(...kept);
   };
+  // Round 51: parse a slice of an arbitrary token array (the
+  // main stream, or a template substitution's own array, where
+  // calls/returns hide from the main anchors) into one of the
+  // word/call/classname tiers. Every leaf form is considered;
+  // the tier's eligibility function decides. With htmlSplit, a
+  // static HTML leaf pins its text fragments instead of the
+  // markup (document.write("<p>Connecting to …</p>")).
+  const parseTierSlice = (toks, start, end, form, eligible,
+    { htmlSplit = false } = {}) => {
+    if (start >= end) return;
+    const mark = records.length;
+    parseExpression(toks, start, end,
+      { noBranch: false, proseOnly: false, collectStatic: true }, records);
+    const kept = [];
+    for (const r of records.splice(mark)) {
+      if (r.noUpgrade && form !== "classname") continue;
+      if (htmlSplit && r.form === "static" && r.text.includes("<")) {
+        for (const fragment of r.text.split(/<[^>]*>/)) {
+          const text = decodeEntities(fragment).trim();
+          if (text && eligible(text)) kept.push({ ...r, form, text });
+        }
+      } else if (eligible(r.text)) {
+        kept.push({ ...r, form });
+      }
+    }
+    records.push(...kept);
+  };
+  const parseWordSlice = (toks, start, end) =>
+    parseTierSlice(toks, start, end, "word",
+      (text) => isSingleWordLabel(text));
+  const parseCallSlice = (toks, start, end) =>
+    parseTierSlice(toks, start, end, "call",
+      (text) => isCallCopyCandidate(text), { htmlSplit: true });
+  const parseClassNameSlice = (toks, start, end) =>
+    parseTierSlice(toks, start, end, "classname",
+      (text) => isClassNameCopyCandidate(text));
 
   // JSX regions: children (template/concat only — branch strings
   // are the round-45 tier) and copy attributes (branch only for
@@ -1353,6 +1586,18 @@ export function scanResidualSource(src) {
       if (region.element.excluded) continue;
       if (SKIP_TAGS.has(region.element.tag)) continue;
       parseSlice(region.start, region.end, { noBranch: true, proseOnly: false });
+    } else if (region.kind === "attr-static"
+        && (region.name === "className" || region.name === "class")) {
+      // Round 51 classname tier: static class values pin only
+      // a non-class token (see header); data-i18n-skip does not
+      // exempt a misplaced label from the anomaly check.
+      const text = decodeEntities(region.value).trim();
+      if (text && isClassNameCopyCandidate(text)) {
+        records.push({ form: "classname", text, pos: region.pos });
+      }
+    } else if (region.kind === "attr"
+        && (region.name === "className" || region.name === "class")) {
+      parseClassNameSlice(tokens, region.start, region.end);
     } else if (region.kind === "attr-static") {
       if (region.ancestorSkip || region.element.i18nSkip) continue;
       if (!isStaticCopyAttribute(region.name)) continue;
@@ -1407,6 +1652,174 @@ export function scanResidualSource(src) {
   const inConsole = (k) => Boolean(consoleFlags[k]);
   const POSITION_ASSIGN_OPS = new Set(["=", "+=", "||=", "??=", "&&="]);
 
+  // Round 51 word tier: return / concise-arrow anchors over a
+  // token array (main stream, then template substitutions).
+  // Independent of the position anchors so the two baselines
+  // stay disjoint: a capitalised single word is never prose
+  // and a return/arrow has no copy-named target.
+  const scanWordAnchors = (toks, skipAt = () => false) => {
+    for (let k = 0; k < toks.length; k++) {
+      const t = toks[k];
+      if (!skipAt(k) && t.type === "ident" && t.value === "return"
+          && !(toks[k - 1]?.type === "punct"
+            && (toks[k - 1].value === "." || toks[k - 1].value === "?."))) {
+        parseWordSlice(toks, k + 1, sliceEnd(toks, k + 1, new Set([";"])));
+      } else if (!skipAt(k) && t.type === "punct" && t.value === "=>"
+          && !(toks[k + 1]?.type === "punct" && toks[k + 1].value === "{")) {
+        parseWordSlice(toks, k + 1,
+          sliceEnd(toks, k + 1, new Set([",", ";"])));
+      }
+      if (t.type === "template") {
+        for (const sub of t.subs) {
+          scanWordAnchors(sub, skipAt(k) ? () => true : undefined);
+        }
+      }
+    }
+  };
+  scanWordAnchors(tokens, inConsole);
+
+  // Round 51 call/classname tiers: every call-shaped '(' in a
+  // token array (main stream, then template substitutions,
+  // where describeFailure/backendErrorMessage calls hide).
+  // The callee chain is recovered by walking back over
+  // .ident / ?.ident; element-access callees take their name
+  // from a string key, call-result callees are unnamed. Owned
+  // sinks and non-copy callees are excluded (see header);
+  // class builders and classList.* route to classname.
+  const CALL_KEYWORDS = new Set([
+    "if", "for", "while", "switch", "catch", "with", "function",
+    "return", "typeof", "void", "delete", "else", "do", "case",
+    "in", "of", "instanceof", "yield", "await", "throw", "new",
+    "class", "extends", "const", "let", "var",
+  ]);
+  const scanCallAnchors = (toks, skipAt = () => false) => {
+    const punctAt = (k, v) =>
+      toks[k]?.type === "punct" && toks[k].value === v;
+    const identAt = (k, v) =>
+      toks[k]?.type === "ident" && (v === undefined || toks[k].value === v);
+    for (let k = 0; k < toks.length; k++) {
+      const t = toks[k];
+      if (t.type === "template") {
+        // Tagged template: foo`Save changes here` is a call
+        // argument; a bare/returned/awaited template is not.
+        if (!skipAt(k) && identAt(k - 1)
+            && !CALL_KEYWORDS.has(toks[k - 1].value)) {
+          const name = toks[k - 1].value;
+          if (CLASS_BUILDER_IDENTS.has(name)) {
+            parseClassNameSlice(toks, k, k + 1);
+          } else if (!NON_COPY_CALL_METHODS.has(name)
+              && !COPY_PAYLOAD_IDENTS.has(name)
+              && !SINK_IDENTS.has(name) && name !== "prompt") {
+            parseCallSlice(toks, k, k + 1);
+          }
+        }
+        for (const sub of t.subs) {
+          scanCallAnchors(sub, skipAt(k) ? () => true : undefined);
+        }
+        continue;
+      }
+      if (!punctAt(k, "(") || skipAt(k)) continue;
+      // Recover the callee chain ending just before '('.
+      let chain = null;
+      let calleeStart = k;
+      if (identAt(k - 1)) {
+        chain = [toks[k - 1].value];
+        calleeStart = k - 1;
+        while ((punctAt(calleeStart - 1, ".")
+            || punctAt(calleeStart - 1, "?."))
+            && identAt(calleeStart - 2)) {
+          chain.unshift(toks[calleeStart - 2].value);
+          calleeStart -= 2;
+        }
+      } else if (punctAt(k - 1, "?.") && identAt(k - 2)) {
+        chain = [toks[k - 2].value];
+        calleeStart = k - 2;
+        while ((punctAt(calleeStart - 1, ".")
+            || punctAt(calleeStart - 1, "?."))
+            && identAt(calleeStart - 2)) {
+          chain.unshift(toks[calleeStart - 2].value);
+          calleeStart -= 2;
+        }
+      } else if (punctAt(k - 1, "]")) {
+        chain = toks[k - 2]?.type === "string" && punctAt(k - 3, "[")
+          ? [toks[k - 2].value] : [];
+        calleeStart = k - 1;
+      } else if (punctAt(k - 1, ")") || toks[k - 1]?.type === "template") {
+        chain = []; // call-result / IIFE callee: unnamed
+        calleeStart = k - 1;
+      } else {
+        continue; // grouping, condition, parameter list, …
+      }
+      const name = chain[chain.length - 1];
+      if (name !== undefined && CALL_KEYWORDS.has(name)) continue;
+      // Method/function declaration: a body brace (possibly
+      // after a return-type annotation) follows the parameter
+      // list. Mixin calls (class X extends Bar(…)) are calls.
+      const close = sliceEnd(toks, k + 1, new Set());
+      let after = close + 1;
+      if (punctAt(after, ":")) {
+        let depth = 0;
+        after++;
+        while (after < toks.length) {
+          const u = toks[after];
+          if (u.type === "punct") {
+            if (u.value === "(" || u.value === "[" || u.value === "{") {
+              if (u.value === "{" && depth === 0) break;
+              depth++;
+            } else if (u.value === ")" || u.value === "]"
+                || u.value === "}") {
+              if (depth === 0) break;
+              depth--;
+            } else if (depth === 0
+                && (u.value === ";" || u.value === "=")) break;
+          }
+          after++;
+        }
+      }
+      if (punctAt(after, "{") && !identAt(calleeStart - 1, "extends")
+          && !identAt(calleeStart - 1, "new")) continue;
+      // Route or exclude by callee (see header).
+      const bare = chain.length === 1;
+      const isClassCall = (name !== undefined
+          && CLASS_BUILDER_IDENTS.has(name))
+        || (chain.includes("classList")
+          && ["add", "remove", "toggle", "replace", "contains"]
+            .includes(name));
+      if (!isClassCall) {
+        if (chain[0] === "console"
+            || (["window", "globalThis", "self"].includes(chain[0])
+              && chain[1] === "console")) continue;
+        if (bare && (SINK_IDENTS.has(name) || name === "prompt"
+            || SINK_SETTER.test(name)
+            || COPY_PAYLOAD_IDENTS.has(name))) continue;
+        if (chain.length === 2 && chain[0] === "notify"
+            && NOTIFY_METHODS.has(name)) continue;
+        if (chain.length === 2 && chain[0] === "window"
+            && ["alert", "confirm", "prompt"].includes(name)) continue;
+        if (name === "push" || name === "insertAdjacentHTML"
+            || name === "setAttribute") continue;
+        if (name !== undefined && NON_COPY_CALL_METHODS.has(name)) continue;
+        if (name === "writeText") continue; // clipboard payload
+        if (bare && name === "RegExp") continue;
+        if (chain[0] === "Intl") continue;
+        // Thrown Error constructors are the imperative tier's;
+        // a non-thrown new Error("…") pins here.
+        if (bare && ERROR_CONSTRUCTORS.has(name)
+            && identAt(calleeStart - 1, "new")
+            && identAt(calleeStart - 2, "throw")) continue;
+      }
+      let argStart = k + 1;
+      for (;;) {
+        const argEnd = sliceEnd(toks, argStart, new Set([","]));
+        if (isClassCall) parseClassNameSlice(toks, argStart, argEnd);
+        else parseCallSlice(toks, argStart, argEnd);
+        if (!punctAt(argEnd, ",")) break;
+        argStart = argEnd + 1;
+      }
+    }
+  };
+  scanCallAnchors(tokens, inConsole);
+
   for (let k = 0; k < tokens.length; k++) {
     const t = tokens[k];
 
@@ -1418,6 +1831,14 @@ export function scanResidualSource(src) {
         && isPunct(k + 1, ":")
         && (isPunct(k - 1, "{") || isPunct(k - 1, ","))) {
       parseStaticSlice(k + 2, sliceEnd(tokens, k + 2, new Set([",", ";"])));
+      continue;
+    }
+    // Quoted className object key (round 51 classname tier).
+    if (t.type === "string" && t.value === "className"
+        && isPunct(k + 1, ":")
+        && (isPunct(k - 1, "{") || isPunct(k - 1, ","))) {
+      parseClassNameSlice(tokens, k + 2,
+        sliceEnd(tokens, k + 2, new Set([",", ";"])));
       continue;
     }
     // Element-access assignment: obj["label"] = "Save" (round 50).
@@ -1461,6 +1882,15 @@ export function scanResidualSource(src) {
       continue;
     }
 
+    // className object prop (round 51 classname tier):
+    // { className: `flex ${x}` } pins only a non-class token.
+    if (t.value === "className" && isPunct(k + 1, ":")
+        && !isPunct(k - 1, ".") && !isPunct(k - 1, "?.")
+        && !isPunct(k - 1, "?")) {
+      parseClassNameSlice(tokens, k + 2,
+        sliceEnd(tokens, k + 2, new Set([",", ";"])));
+      continue;
+    }
     // Copy-bearing object prop: { label: cond ? "Save" : "Cancel" }
     // Static leaves pin in the static tier, except label:/title:
     // statics, which check-i18n.mjs already requires in core.
@@ -1639,11 +2069,13 @@ export function scanResidualSource(src) {
 
   const out = {
     branch: [], template: [], concat: [], static: [], imperative: [],
-    position: [], consoleDev: [],
+    position: [], consoleDev: [], word: [], call: [], classname: [],
   };
   // Position/console anchors overlap by design (a declarator is
   // also an assignment shape; chained assignments share a leaf),
-  // so those two lists dedupe by text+line.
+  // as do the round-51 anchors (a return inside a concise
+  // arrow, a call inside a className template substitution),
+  // so those lists dedupe by text+line.
   const seenPosition = new Set();
   for (const record of records) {
     if (record.form === "static") {
@@ -1654,7 +2086,8 @@ export function scanResidualSource(src) {
     if (record.form === "imperative" && record.staticOrigin
         && !isStaticCopyCandidate(record.text)) continue;
     const entry = { text: record.text, line: lineAt(record.pos) };
-    if (record.form === "position" || record.form === "consoleDev") {
+    if (["position", "consoleDev", "word", "call", "classname"]
+        .includes(record.form)) {
       const key = `${record.form}\0${entry.line}\0${entry.text}`;
       if (seenPosition.has(key)) continue;
       seenPosition.add(key);
@@ -1692,6 +2125,15 @@ export function residualImperativeLiterals(srcDir) {
 }
 export function residualPositionLiterals(srcDir) {
   return tierLiterals(srcDir, "position");
+}
+export function residualWordLiterals(srcDir) {
+  return tierLiterals(srcDir, "word");
+}
+export function residualCallLiterals(srcDir) {
+  return tierLiterals(srcDir, "call");
+}
+export function residualClassNameLiterals(srcDir) {
+  return tierLiterals(srcDir, "classname");
 }
 /** Dev-only console.* inventory (round 50): counted, never gated. */
 export function consoleDevLiterals(srcDir = path.join(WEB_ROOT, "src")) {
@@ -1749,6 +2191,21 @@ export const checkResidualPosition = makeCheck(
   "position", "i18n-residual-position-baseline.json",
   RESIDUAL_POSITION_BASELINE_MAX, "residual position string",
 );
+/** Single-word return/arrow residual guard (round 51). */
+export const checkResidualWord = makeCheck(
+  "word", "i18n-residual-word-baseline.json",
+  RESIDUAL_WORD_BASELINE_MAX, "residual single-word string",
+);
+/** Generic call-argument residual guard (round 51). */
+export const checkResidualCall = makeCheck(
+  "call", "i18n-residual-call-baseline.json",
+  RESIDUAL_CALL_BASELINE_MAX, "residual call-argument string",
+);
+/** className-template residual guard (round 51). */
+export const checkResidualClassName = makeCheck(
+  "classname", "i18n-residual-classname-baseline.json",
+  RESIDUAL_CLASSNAME_BASELINE_MAX, "residual className string",
+);
 
 function main() {
   const prune = process.argv.includes("--prune-baseline");
@@ -1795,6 +2252,27 @@ function main() {
       newMissingPrefix: "residual position string ",
       ...checkResidualPosition(),
     },
+    {
+      label: "residual-word",
+      noun: "eligible residual single-word return/arrow literals",
+      baselineFile: "i18n-residual-word-baseline.json",
+      newMissingPrefix: "residual single-word string ",
+      ...checkResidualWord(),
+    },
+    {
+      label: "residual-call",
+      noun: "eligible residual generic call-argument literals",
+      baselineFile: "i18n-residual-call-baseline.json",
+      newMissingPrefix: "residual call-argument string ",
+      ...checkResidualCall(),
+    },
+    {
+      label: "residual-classname",
+      noun: "eligible residual className literals",
+      baselineFile: "i18n-residual-classname-baseline.json",
+      newMissingPrefix: "residual className string ",
+      ...checkResidualClassName(),
+    },
   ];
   for (const { label, noun, stats } of tiers) {
     console.log(
@@ -1834,7 +2312,7 @@ function main() {
     for (const e of errors) console.error(`  - ${e}`);
     process.exit(1);
   }
-  console.log("\ncheck-i18n-residual OK: no new hardcoded branch/template/concat/static/imperative/position copy; baseline ratchets unchanged.");
+  console.log("\ncheck-i18n-residual OK: no new hardcoded branch/template/concat/static/imperative/position/word/call/className copy; baseline ratchets unchanged.");
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

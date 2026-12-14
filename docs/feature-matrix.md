@@ -289,7 +289,8 @@ plus the per-family handler modules in `crates/server/src/`
 `missing_api_routes.rs`, `v1_extra_routes.rs`, …). Every endpoint
 named in README/docs/skills is re-checked against that route table
 by `node scripts/check-docs-routes.mjs` (round 22; also guards the
-238-route / 171-catalog / 129-dispatch / 20-501-site counts). The
+238-route / 358-handler / 171-catalog / 129-dispatch /
+15-501-site counts). The
 round-12 oracle inventory (oracle 175 routes, method gaps 0, web
 190 endpoints / 2 known non-routes, dispatch 129/129) is a dated
 record: the oracle tree and its audit script are not in this repo,

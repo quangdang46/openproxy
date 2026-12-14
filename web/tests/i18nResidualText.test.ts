@@ -24,6 +24,17 @@
  * into a dev-only inventory (142 unique) and deliberately not
  * gated — log lines are not UI copy and need no translation.
  *
+ * Round 51 adds word/call/classname tiers for the residuals
+ * round 50 documented: capitalised single-word return/arrow
+ * labels (9 eligible / 7 in core / 2 missing), prose generic
+ * call arguments (39 / 23 / 16), and non-class tokens in
+ * className/cn positions (0 eligible — only class tokens in
+ * the tree, zero ceiling). Lowercase/ALL-CAPS single tokens
+ * (enum/icon/badge codes), single-word call arguments,
+ * match-needle/DOM-query/clipboard-payload callees and
+ * lowercase class tokens stay unscanned; see the guard
+ * header for the full exclusion list.
+ *
  * The planted tests build tiny temp src trees (plus temp
  * baselines) and prove the guard fails on new hardcoded copy in
  * each form and on stale/over-ceiling baseline entries, without
@@ -45,17 +56,27 @@ import {
   checkResidualStatic,
   checkResidualImperative,
   checkResidualPosition,
+  checkResidualWord,
+  checkResidualCall,
+  checkResidualClassName,
   consoleDevLiterals,
   scanResidualSource,
   isProsePattern,
   isCopyNamedTarget,
   isPositionCopyCandidate,
+  isSingleWordLabel,
+  isCallCopyCandidate,
+  isClassNameCopyCandidate,
+  isClassToken,
   RESIDUAL_BRANCH_BASELINE_MAX,
   RESIDUAL_TEMPLATE_BASELINE_MAX,
   RESIDUAL_CONCAT_BASELINE_MAX,
   RESIDUAL_STATIC_BASELINE_MAX,
   RESIDUAL_IMPERATIVE_BASELINE_MAX,
   RESIDUAL_POSITION_BASELINE_MAX,
+  RESIDUAL_WORD_BASELINE_MAX,
+  RESIDUAL_CALL_BASELINE_MAX,
+  RESIDUAL_CLASSNAME_BASELINE_MAX,
 } from "../scripts/check-i18n-residual.mjs";
 
 function withTempTree(
@@ -63,6 +84,7 @@ function withTempTree(
   baselines: {
     branch?: string[]; template?: string[]; concat?: string[];
     static?: string[]; imperative?: string[]; position?: string[];
+    word?: string[]; call?: string[]; classname?: string[];
   },
   fn: (opts: {
     srcDir: string;
@@ -72,6 +94,9 @@ function withTempTree(
     staticBaselinePath: string;
     imperativeBaselinePath: string;
     positionBaselinePath: string;
+    wordBaselinePath: string;
+    callBaselinePath: string;
+    classnameBaselinePath: string;
   }) => void,
 ) {
   const dir = mkdtempSync(path.join(tmpdir(), "openproxy-i18n-residual-"));
@@ -87,6 +112,9 @@ function withTempTree(
       staticBaselinePath: path.join(dir, "static-baseline.json"),
       imperativeBaselinePath: path.join(dir, "imperative-baseline.json"),
       positionBaselinePath: path.join(dir, "position-baseline.json"),
+      wordBaselinePath: path.join(dir, "word-baseline.json"),
+      callBaselinePath: path.join(dir, "call-baseline.json"),
+      classnameBaselinePath: path.join(dir, "classname-baseline.json"),
     };
     writeFileSync(paths.branchBaselinePath, JSON.stringify(baselines.branch ?? []));
     writeFileSync(paths.templateBaselinePath, JSON.stringify(baselines.template ?? []));
@@ -94,6 +122,9 @@ function withTempTree(
     writeFileSync(paths.staticBaselinePath, JSON.stringify(baselines.static ?? []));
     writeFileSync(paths.imperativeBaselinePath, JSON.stringify(baselines.imperative ?? []));
     writeFileSync(paths.positionBaselinePath, JSON.stringify(baselines.position ?? []));
+    writeFileSync(paths.wordBaselinePath, JSON.stringify(baselines.word ?? []));
+    writeFileSync(paths.callBaselinePath, JSON.stringify(baselines.call ?? []));
+    writeFileSync(paths.classnameBaselinePath, JSON.stringify(baselines.classname ?? []));
     fn(paths);
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -245,6 +276,8 @@ test("already-guarded and non-copy forms are not rescanned", () => {
   assert.deepEqual(found.branch, []);
   assert.deepEqual(found.template, []);
   assert.deepEqual(found.concat, []);
+  // Round 51: the className template is pure class tokens.
+  assert.deepEqual(found.classname, []);
 });
 
 test("scanner: sub-branch, wrapped plain and prose rules", () => {
@@ -507,7 +540,7 @@ test("position exclusions: enum/class/shell/example/console stay ungated", () =>
     // DOM sinks belong to the imperative tier, not position.
     `export const e = (el: HTMLElement) => { el.textContent = "Brand new DOM copy"; };`,
     `export const f = () => { document.title = "Brand new tab title"; };`,
-    // Generic call arguments stay unscanned.
+    // Generic call arguments: round-51 call tier, not position.
     `export const x = format("Brand new call argument copy");`,
     // Console output is dev-only: inventoried, never gated.
     `export const g = (err: unknown) => console.error("Brand new console copy", err);`,
@@ -516,6 +549,12 @@ test("position exclusions: enum/class/shell/example/console stay ungated", () =>
   ].join("\n");
   const found = scanResidualSource(src);
   assert.deepEqual(found.position, []);
+  // Lowercase single-word returns are enum-shaped: no word pin.
+  assert.deepEqual(found.word, []);
+  assert.deepEqual(
+    found.call.map((r: { text: string }) => r.text),
+    ["Brand new call argument copy"],
+  );
   assert.deepEqual(
     found.consoleDev.map((r: { text: string }) => r.text).sort(),
     [
@@ -563,6 +602,211 @@ test("position stale and over-ceiling baseline entries fail", () => {
         overCeiling.errors.some((e: string) => e.includes("ratchet ceiling")),
         `expected a ceiling error, got: ${overCeiling.errors.join("; ")}`,
       );
+    },
+  );
+});
+
+// --- Round 51: single-word return/arrow, generic call args, className ---
+
+test("real tree: word/call/classname tiers pass their ratchets", () => {
+  const word = checkResidualWord();
+  const call = checkResidualCall();
+  const classname = checkResidualClassName();
+  assert.deepEqual(word.errors, []);
+  assert.deepEqual(call.errors, []);
+  assert.deepEqual(classname.errors, []);
+  // Count-agnostic like the position tier: baseline file +
+  // ceiling are the ratchet (word 9/7/2, call 39/23/16,
+  // classname 0/0/0 at round-51 introduction).
+  assert.equal(RESIDUAL_WORD_BASELINE_MAX, 2);
+  assert.equal(RESIDUAL_CALL_BASELINE_MAX, 16);
+  assert.equal(RESIDUAL_CLASSNAME_BASELINE_MAX, 0);
+  assert.equal(word.stats.baseline, word.stats.missing);
+  assert.ok(word.stats.missing <= RESIDUAL_WORD_BASELINE_MAX);
+  assert.ok(word.stats.literals >= 9, `word eligible: ${word.stats.literals}`);
+  assert.equal(call.stats.baseline, call.stats.missing);
+  assert.ok(call.stats.missing <= RESIDUAL_CALL_BASELINE_MAX);
+  assert.ok(call.stats.literals >= 39, `call eligible: ${call.stats.literals}`);
+  // Every className/cn literal in the tree is pure class tokens.
+  assert.equal(classname.stats.literals, 0);
+  assert.equal(classname.stats.missing, 0);
+  assert.equal(classname.stats.baseline, 0);
+});
+
+test("planted single-word return/arrow labels fail", () => {
+  withTempTree(
+    {
+      "Planted.ts": [
+        `export function a() { return "Brandnew"; }`,
+        `export const b = (ok: boolean) => (ok ? "Readyish" : "Waitingish");`,
+        `export function c() { return "Save"; }`,
+        "export const d = () => `Brandnewer ${(() => \"Brandnewest\")()}`;",
+      ].join("\n") + "\n",
+    },
+    {},
+    (opts) => {
+      const { errors } = checkResidualWord({
+        srcDir: opts.srcDir,
+        baselinePath: opts.wordBaselinePath,
+      });
+      for (const planted of ["Brandnew", "Readyish", "Waitingish", "Brandnewest"]) {
+        assert.ok(
+          errors.some((e: string) => e.includes(JSON.stringify(planted))),
+          `expected a planted word error for ${planted}, got: ${errors.join("; ")}`,
+        );
+      }
+      // "Save" is a core key, so it must not error.
+      assert.ok(!errors.some((e: string) => e.includes('"Save"')));
+    },
+  );
+});
+
+test("planted generic call-argument copy fails", () => {
+  withTempTree(
+    {
+      "Planted.ts": [
+        `export const a = () => announceCopy("Brand new copy failure");`,
+        "export const b = () => setProgress(`Waiting for brand new thing...`);",
+        `export const c = (url: string) => helpers.openPage(url, "Open Brand New Page");`,
+        `export const d = () => reject(new Error("Brand new read failure"));`,
+        `export const e = (tab: any) => tab.document.write("<p>Brand new connecting copy</p>");`,
+        "export const f = (res: any) => notify.error(`Failed — ${describeFailure(res, \"brand new action\")}`);",
+        "export const g = () => tag`Brand new tagged copy`;",
+        `export const h = (ok: boolean) => describeFailure(null, ok ? "enable brand new thing" : "disable brand new thing");`,
+        `export const i = () => useState("Brand new example sentence here.");`,
+      ].join("\n") + "\n",
+    },
+    {},
+    (opts) => {
+      const { errors } = checkResidualCall({
+        srcDir: opts.srcDir,
+        baselinePath: opts.callBaselinePath,
+      });
+      for (const planted of [
+        "Brand new copy failure", "Waiting for brand new thing...",
+        "Open Brand New Page", "Brand new read failure",
+        "Brand new connecting copy", "brand new action",
+        "Brand new tagged copy", "enable brand new thing",
+        "disable brand new thing", "Brand new example sentence here.",
+      ]) {
+        assert.ok(
+          errors.some((e: string) => e.includes(JSON.stringify(planted))),
+          `expected a planted call error for ${planted}, got: ${errors.join("; ")}`,
+        );
+      }
+    },
+  );
+});
+
+test("planted className copy fails", () => {
+  withTempTree(
+    {
+      "Planted.tsx": [
+        "export const A = ({ x }: { x: string }) => <div className={`flex ${x} Save changes`} />;",
+        `export const B = () => <div className="flex Brandnew" />;`,
+        `export const C = ({ ok }: { ok: boolean }) => <div className={cn("flex", ok ? "Brandnewer" : "text-red-500")} />;`,
+        `export const o = { className: "flex Brandnewest" };`,
+        `export const d = (el: HTMLElement) => el.classList.add("Brandnewish");`,
+      ].join("\n") + "\n",
+    },
+    {},
+    (opts) => {
+      const { errors } = checkResidualClassName({
+        srcDir: opts.srcDir,
+        baselinePath: opts.classnameBaselinePath,
+      });
+      for (const planted of [
+        "flex {…} Save changes", "flex Brandnew", "Brandnewer",
+        "flex Brandnewest", "Brandnewish",
+      ]) {
+        assert.ok(
+          errors.some((e: string) => e.includes(JSON.stringify(planted))),
+          `expected a planted classname error for ${planted}, got: ${errors.join("; ")}`,
+        );
+      }
+    },
+  );
+});
+
+test("word/call/classname exclusions: enum/icon/class/needle stay unscanned", () => {
+  const src = [
+    // Single-word enum/status/locale/icon/badge tokens.
+    `export function a() { return "configured"; }`,
+    `export const b = (ok: boolean) => (ok ? "ready" : "AUTH");`,
+    `export function c() { return "folder_shared"; }`,
+    `export function d() { return "en"; }`,
+    // Match needles, DOM queries, clipboard payloads, media
+    // queries, owned sinks, console, single-word arguments.
+    `export const e = (s: string) => s.includes("brand new needle");`,
+    `export const f = () => document.querySelector('[aria-label="Open menu"]');`,
+    `export const g = () => handleCopy("cargo run -- --port 4623");`,
+    `export const h = () => navigator.clipboard.writeText("Brand new payload copy");`,
+    `export const i = () => window.matchMedia("(prefers-color-scheme: dark)");`,
+    `export const j = () => notify.error("Owned sink copy here");`,
+    `export const k = () => setError("Owned setter copy here");`,
+    `export const l = () => console.error(format("Console only call copy"));`,
+    `export const m = () => announceCopy("Failed");`,
+    `export const n = () => format("flex items-center gap-3");`,
+    `export const o = () => { throw new Error("Owned thrown copy here"); };`,
+    // Utility/custom class tokens, incl. important modifiers,
+    // arbitrary values and icon-font classes.
+    `export const P = ({ ok }: { ok: boolean }) => <div className={\`flex items-center \${ok ? "text-green-800 dark:!text-green-400" : "bg-[#FF5F56] p-4!"} top-[calc(100%+10px)] material-symbols-outlined\`} />;`,
+    `export const Q = () => <div className={cn("w-full sm:w-auto !bg-white hover:!bg-gray-100", "text-[10px] px-1.5!")} />;`,
+    `export const R = () => <span className="material-symbols-outlined text-[18px]" />;`,
+  ].join("\n");
+  const found = scanResidualSource(src);
+  assert.deepEqual(found.word, []);
+  assert.deepEqual(found.call, []);
+  assert.deepEqual(found.classname, []);
+});
+
+test("word/call/classname eligibility rules", () => {
+  assert.equal(isSingleWordLabel("Expired"), true);
+  assert.equal(isSingleWordLabel("Per-Turn"), true);
+  assert.equal(isSingleWordLabel("Saving..."), true);
+  assert.equal(isSingleWordLabel("configured"), false);
+  assert.equal(isSingleWordLabel("AUTH"), false);
+  assert.equal(isSingleWordLabel("folder_shared"), false);
+  assert.equal(isCallCopyCandidate("Copy failed"), true);
+  assert.equal(isCallCopyCandidate("{…} mock mode"), true);
+  assert.equal(isCallCopyCandidate("Failed"), false);
+  assert.equal(isCallCopyCandidate("flex items-center gap-3"), false);
+  assert.equal(isCallCopyCandidate("pip install headroom-ai"), false);
+  assert.equal(isClassToken("dark:!text-green-400"), true);
+  assert.equal(isClassToken("bg-[#27C93F]"), true);
+  assert.equal(isClassToken("top-[calc(100%+10px)]"), true);
+  assert.equal(isClassToken("Save"), false);
+  assert.equal(isClassNameCopyCandidate("flex items-center"), false);
+  assert.equal(isClassNameCopyCandidate("flex Save changes"), true);
+});
+
+test("word/call/classname stale and over-ceiling baseline entries fail", () => {
+  withTempTree(
+    { "Planted.ts": `export function a() { return "Save"; }\n` },
+    {
+      word: ["No longer present word"],
+      call: ["No longer present call copy"],
+      classname: ["No longer present classname"],
+    },
+    (opts) => {
+      for (const [check, baselinePath] of [
+        [checkResidualWord, opts.wordBaselinePath],
+        [checkResidualCall, opts.callBaselinePath],
+        [checkResidualClassName, opts.classnameBaselinePath],
+      ] as const) {
+        const stale = check({ srcDir: opts.srcDir, baselinePath });
+        assert.ok(
+          stale.errors.some((e: string) => e.includes("stale entry")),
+          `expected a stale-entry error, got: ${stale.errors.join("; ")}`,
+        );
+        const overCeiling = check({
+          srcDir: opts.srcDir, baselinePath, baselineMax: 0,
+        });
+        assert.ok(
+          overCeiling.errors.some((e: string) => e.includes("ratchet ceiling")),
+          `expected a ceiling error, got: ${overCeiling.errors.join("; ")}`,
+        );
+      }
     },
   );
 });

@@ -21,7 +21,16 @@
  * constants/object props — with its own shrink-only baseline
  * (11 at introduction: 9 callback.astro script strings, Layout's
  * meta description and default title; 1 eligible literal,
- * 'Copied!', was already core).
+ * 'Copied!', was already core). Round 51 expands the
+ * frontmatter category (renamed defaults, hint/tooltip-style
+ * names and props, quoted/branch/array label:/title: forms,
+ * copy arrays, {…} patterns, plus the residual guard's gated
+ * tiers run over the frontmatter code) and wires Layout's
+ * previously ignored description prop to the meta tag; the
+ * baseline stays at ceiling 0. Head copy (<title>/<meta>)
+ * stays English at runtime — the runtime only walks
+ * document.body — so core membership pins the source string,
+ * not a localized tab/social preview (see guard header).
  * See the web/scripts/check-astro-text.mjs header for the
  * design, the precise scope, and the exclusion rules.
  *
@@ -40,7 +49,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 // @ts-expect-error plain .mjs guard script, no type declarations
@@ -49,6 +58,7 @@ import {
   scanAstroTextSource,
   scanAstroAttrBranchSource,
   scanAstroResidualSource,
+  scanAstroFrontmatterSource,
   ASTRO_TEXT_BASELINE_MAX,
   ASTRO_RESIDUAL_BASELINE_MAX,
 } from "../scripts/check-astro-text.mjs";
@@ -115,6 +125,34 @@ test("real tree: no new hardcoded Astro template text, baseline ratchet unchange
   assert.equal(stats.residualMissing, 0);
   assert.equal(stats.residualBaseline, stats.residualMissing);
   assert.ok(stats.residualBaseline <= ASTRO_RESIDUAL_BASELINE_MAX);
+  // Round-51 frontmatter audit: Layout's default title and
+  // default description are the eligible frontmatter literals,
+  // both already core, so the expanded scan adds no missing
+  // literal and the shared baseline stays at its zero ceiling.
+  const fm = stats.residualByCategory.frontmatter;
+  assert.ok(fm.literals >= 2, `frontmatter literals: ${fm.literals}`);
+  assert.equal(fm.inCore, fm.literals);
+  assert.equal(fm.missing, 0);
+});
+
+test("Layout description prop is wired to the meta tag with a core default", () => {
+  // Round 51: Props declared description but the meta tag was a
+  // hardcoded literal, so a page passing description= was
+  // silently ignored. The default is the same core string the
+  // meta literal carried; head copy still renders English at
+  // runtime (document.body-only walk, see guard header).
+  const layout = readFileSync(
+    new URL("../src/layouts/Layout.astro", import.meta.url),
+    "utf8",
+  );
+  assert.ok(
+    layout.includes("description: pageDescription = 'One endpoint for all your AI providers."),
+    "Layout frontmatter must default pageDescription",
+  );
+  assert.ok(
+    layout.includes('<meta name="description" content={pageDescription} />'),
+    "meta description must render pageDescription",
+  );
 });
 
 test("planted new hardcoded template text fails, naming string and location", () => {
@@ -493,6 +531,104 @@ test("residual scanner: frontmatter constants/objects and non-copy exclusions", 
       ["frontmatter", "Long subtitle copy"],
     ],
   );
+});
+
+test("planted new frontmatter defaults/patterns/prose fail by category", () => {
+  withTempTree(
+    {
+      "Planted.astro":
+        "---\n" +
+        "const { description: desc = 'Brand new renamed description' } = Astro.props;\n" +
+        "const pageTitle = 'Welcome to ' + name;\n" +
+        "const bullets = ['Brand new bullet copy here'];\n" +
+        "function fallback() { return 'Brand new returned prose copy'; }\n" +
+        "---\n<p>Cancel</p>\n",
+    },
+    [],
+    (opts) => {
+      const { errors } = checkAstroText(opts);
+      for (const literal of [
+        "Brand new renamed description",
+        "Welcome to {…}",
+        "Brand new bullet copy here",
+        "Brand new returned prose copy",
+      ]) {
+        assert.ok(
+          errors.some(
+            (e: string) =>
+              e.includes(`Astro residual frontmatter string "${literal}"`) &&
+              e.includes("Planted.astro:"),
+          ),
+          `expected a planted frontmatter error for ${literal}, got: ${errors.join("; ")}`,
+        );
+      }
+    },
+  );
+});
+
+test("frontmatter scanner round 51: renamed defaults, copy names/props, arrays, patterns", () => {
+  const src =
+    "---\n" +
+    "const { description: desc = 'Renamed description copy', title: titleText = 'Renamed title copy' } = Astro.props;\n" +
+    "const helperText = 'Helper text copy';\n" +
+    "const hint = 'Hint copy here';\n" +
+    "const card = { text: 'Card text copy', tooltip: 'Card tooltip copy', pageTitle: 'Card page title', errorMessage: 'Card error message', \"label\": 'Quoted label copy', \"title\": 'Quoted title copy', label: compact ? 'Short label copy' : 'Long label copy', labels: ['Save', 'Cancel'] };\n" +
+    "const labels = [['Nested label copy'], other, compact ? 'Alpha branch label' : 'Bravo branch label', compact ? 'Hi ' + name : 'Hello there friend'];\n" +
+    "const bullets = ['First bullet copy here', 'install'];\n" +
+    "const notes = { notes: ['First note copy here'] };\n" +
+    "const greeting = `Welcome back, ${name}`;\n" +
+    "const pageTitle = 'Welcome to ' + name;\n" +
+    "props.title = 'Member title copy';\n" +
+    "const fallback = 'Something went wrong, please retry.';\n" +
+    "---\n<p>Cancel</p>\n";
+  assert.deepEqual(
+    scanAstroFrontmatterSource(src).map((r: { text: string }) => r.text),
+    [
+      "Renamed description copy",
+      "Renamed title copy",
+      "Helper text copy",
+      "Hint copy here",
+      "Card text copy",
+      "Card tooltip copy",
+      "Card page title",
+      "Card error message",
+      "Quoted label copy",
+      "Quoted title copy",
+      "Short label copy",
+      "Long label copy",
+      "Save",
+      "Cancel",
+      "Nested label copy",
+      "Alpha branch label",
+      "Bravo branch label",
+      "Hi {…}",
+      "Hello there friend",
+      "First bullet copy here",
+      "First note copy here",
+      "Welcome back, {…}",
+      "Welcome to {…}",
+      "Member title copy",
+      "Something went wrong, please retry.",
+    ],
+  );
+});
+
+test("frontmatter scanner exclusions: imports, params, enums, console, class lists", () => {
+  const src =
+    "---\n" +
+    "import Layout from '@/layouts/Layout.astro';\n" +
+    "const isDashboard = Astro.url.pathname.startsWith('/dashboard');\n" +
+    "export function getStaticPaths() { return [{ params: { id: '_dynamic' } }]; }\n" +
+    "const mode = compact ? 'configured' : 'other';\n" +
+    "const theme = 'dark';\n" +
+    "const cls = 'mb-3 text-xl font-semibold';\n" +
+    "const steps = ['install', 'build'];\n" +
+    "console.log('Frontmatter debug copy here');\n" +
+    "// const pageTitle = 'Commented title copy';\n" +
+    "---\n<Layout><p>Cancel</p></Layout>\n";
+  // console.* is dev-only and ungated (residual guard parity);
+  // enum/class/path/route-param strings carry no copy signal.
+  assert.deepEqual(scanAstroFrontmatterSource(src), []);
 });
 
 test("stale residual baseline entry fails until pruned (ratchet only shrinks)", () => {

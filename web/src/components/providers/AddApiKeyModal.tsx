@@ -175,7 +175,7 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
             const data = await res.json().catch(() => ({}));
             firstError =
               (data as { error?: string }).error ||
-              `Failed to add ${entry.name} (${res.status})`;
+              translate("Failed to add {0} ({1})", entry.name, res.status);
           }
         }
       } catch {

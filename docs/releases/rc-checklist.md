@@ -9,7 +9,7 @@
 >
 > Evidence discipline: items under "Verified this round" were
 > run by the round-41 checklist worker. Items under "Recorded
-> evidence" cite the round-46 verification record in
+> evidence" cite the round-50 verification record in
 > `docs/releases/v0.3.0.md` and were **not** re-run by that
 > worker; re-run them at tag time against the tagged commit.
 
@@ -92,7 +92,7 @@
     pre-fix installer failed 50 assertions, including that
     leftover).
 
-## Recorded evidence (round 49 record)
+## Recorded evidence (round 50 record)
 
 Latest recorded evidence is the round-50 record
 (2026-12-14; earlier records superseded where counts
@@ -126,7 +126,8 @@ table to the tagged commit.
       reproduced after the round-42 clone-candidate revert;
       not the binary used in the dry-run above).
 - [x] Provider catalog 171/173 (qwen + topaz allowlisted),
-      chat dispatch 129/129, 238 routes; dependency audit
+      chat dispatch 129/129, 238 routes / 358 method
+      handlers, 15 server-crate 501 sites; dependency audit
       re-run fresh round 41: Rust 0 vulnerabilities /
       0 warnings / 0 yanked (advisory DB refreshed
       2026-12-14), web 0 advisories (live registry bulk

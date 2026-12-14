@@ -30,6 +30,7 @@ interface Props {
 
 const {
   title: pageTitle = 'OpenProxy - AI Infrastructure Management',
+  description: pageDescription = 'One endpoint for all your AI providers. Manage keys, monitor usage, and scale efficiently.',
   clientRouter = true,
 } = Astro.props;
 const isDashboard = Astro.url.pathname.startsWith('/dashboard');
@@ -39,7 +40,7 @@ const isDashboard = Astro.url.pathname.startsWith('/dashboard');
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width" />
-    <meta name="description" content={'One endpoint for all your AI providers. Manage keys, monitor usage, and scale efficiently.'} />
+    <meta name="description" content={pageDescription} />
     <meta name="generator" content={Astro.generator} />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="theme-color" content="#0a0a0a" />

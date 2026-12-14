@@ -317,7 +317,10 @@ const WEB_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."
 // entries promoted and translated into all 34 locales); static
 // batch 2 adds the next 100 likewise. Round 50 adds the final
 // 91 static-baseline entries likewise (static baseline now 0).
-export const CORE_KEY_FLOOR = 2839;
+// Round 51 adds the 39 position-baseline entries likewise (35
+// static literals plus 4 placeholder keys for the composed
+// patterns; position baseline now 0).
+export const CORE_KEY_FLOOR = 2878;
 
 /**
  * Ratchet baseline: extended keys each extended locale is still missing

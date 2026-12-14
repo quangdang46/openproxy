@@ -54,7 +54,8 @@ work on `main` toward that first Rust release line.
   hardcoded-string ratchets for JSX text / ternary-logical /
   attribute-branch strings (`check:jsx-text`), Astro template
   text + script/meta/frontmatter residuals (`check:astro-text`),
-  and branch/template/concat residuals (`check:i18n-residual`),
+  and branch/template/concat/static/imperative/position
+  residuals (`check:i18n-residual`),
   all in the web `pnpm test` chain.
 - `CONTRIBUTING.md` and `SECURITY.md` (round 31); perf-guard
   p95 regression check with checked-in baseline

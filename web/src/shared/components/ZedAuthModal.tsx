@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { Modal, Button, Input } from "@/shared/components";
 import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
+import { translate } from "@/i18n/runtime";
 
 /**
  * Zed Connect modal (Codex-style, 9router ZedAuthModal.js parity):
@@ -323,7 +324,7 @@ export default function ZedAuthModal({ isOpen, providerInfo, onSuccess, onClose 
     onClose();
   };
 
-  const title = `Connect ${providerInfo?.name || "Zed"}`;
+  const title = translate("Connect {0}", providerInfo?.name || "Zed");
   const showBrowserUi = phase === "browser" || phase === "error" || phase === "ide-found";
 
   return (

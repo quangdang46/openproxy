@@ -98,7 +98,7 @@ export default function ConnectionRow({
     : boundProxyPoolId
       ? `${translate("Pool")}: ${boundProxyPoolId} (${translate("inactive/missing")})`
       : hasLegacyProxy
-        ? `Legacy: ${connection.providerSpecificData?.connectionProxyUrl}`
+        ? translate("Legacy: {0}", connection.providerSpecificData?.connectionProxyUrl ?? "")
         : "";
 
   const autoPingTooltip = (() => {

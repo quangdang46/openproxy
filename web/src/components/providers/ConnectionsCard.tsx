@@ -92,7 +92,7 @@ function ConnectionRow({ connection, proxyPools, isOAuth, isFirst, isLast, onMov
   const proxyDisplayText = boundProxyPool
     ? `${translate("Pool")}: ${boundProxyPool.name}`
     : boundProxyPoolId ? `${translate("Pool")}: ${boundProxyPoolId} (${translate("inactive/missing")})`
-    : hasLegacyProxy ? `Legacy: ${connection.providerSpecificData?.connectionProxyUrl}` : "";
+    : hasLegacyProxy ? translate("Legacy: {0}", connection.providerSpecificData?.connectionProxyUrl ?? "") : "";
 
   let maskedProxyUrl = "";
   const rawProxyUrl = boundProxyPool?.proxyUrl || connection.providerSpecificData?.connectionProxyUrl;

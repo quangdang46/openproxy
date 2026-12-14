@@ -180,7 +180,7 @@ export default function QuotaTable({
           // refreshes at resetAt. Bonus/one-shot packs set recurring:false
           // and their resetAt is a hard expiry, so word it as "expires".
           const recurring = quota.recurring !== false;
-          const countdownLabel = recurring ? `in ${countdown}` : `${translate("expires in")} ${countdown}`;
+          const countdownLabel = recurring ? translate("in {0}", countdown) : `${translate("expires in")} ${countdown}`;
 
           return (
             <div

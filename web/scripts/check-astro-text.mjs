@@ -120,6 +120,50 @@
  * description=, set:text/set:html or aria-valuetext literals
  * exist yet; those rules guard new copy only.
  *
+ * Round 51 expands category (c), whose round-47 name/prop sets
+ * left real frontmatter copy unscanned: renamed defaults
+ * ({ description: desc = '...' } — the target name has no copy
+ * signal), hint/tooltip/headline/subheading/helperText/
+ * errorText-style names, text:/hint:/tooltip:/desc:/ariaLabel:/
+ * pageTitle:/errorMessage:-style and plural object props,
+ * quoted "label":/"title": keys and the branch/array/concat/
+ * template forms of label:/title: that check-i18n.mjs's static
+ * regex cannot see, mixed/nested/branch array elements,
+ * bullets/notes/steps/features-style copy arrays (prose
+ * elements only), and composed values pinned as {…} patterns.
+ * On top of those frontmatter rules, the residual guard's
+ * gated tiers (branch/template/concat/static/imperative/
+ * position) now run over the frontmatter code itself —
+ * frontmatter is plain TS, so return/assignment prose, member
+ * assignments (props.title = '...'), sink arguments and throw
+ * messages feeding a title/description/template prop pin here
+ * exactly as they do in .ts/.tsx; console.* stays dev-only
+ * and ungated. Findings dedupe on text+line and share the
+ * residual baseline (still ceiling 0: the round-51 audit found
+ * no missing frontmatter literal — Layout's default title and
+ * default description are the only eligible frontmatter
+ * literals in the tree, both already core; the description
+ * default moved from a hardcoded <meta> literal into
+ * frontmatter when Layout's declared-but-ignored description
+ * prop was wired to the meta tag, so the residual total is
+ * unchanged). The CLI prints the frontmatter category counts
+ * separately (astro-frontmatter line).
+ *
+ * Head-copy caveat (applies to (b), (c) and Layout title=/
+ * description= props): requiring these strings in core does
+ * NOT localize them at runtime today. The runtime
+ * (web/src/i18n/runtime.ts) only walks and observes
+ * document.body; <title> and <meta> live in <head>, which is
+ * never processed, and Layout.astro hardcodes <html lang="en">.
+ * Browser-tab titles, meta descriptions and social-preview
+ * copy therefore stay English in every locale even though
+ * their source strings are translated in the locale files.
+ * Promotion pins the English source so a future server-side or
+ * head-aware runtime translation has keys to look up; it is
+ * not evidence the head copy is localized. Body copy set from
+ * frontmatter (template text, tracked attributes) does
+ * localize through the normal runtime walk.
+ *
  * Not scanned:
  *   - <style> raw contents (no content: "..." copy exists; a
  *     pseudo-element string would be a new residual);
@@ -133,6 +177,14 @@
  *     directives) and input value= (the runtime never touches
  *     value; a submit-button label would be a new residual)
  *     stay outside both tiers.
+ *   - frontmatter strings with no copy signal, mirroring the
+ *     residual guard's documented residuals: generic call
+ *     arguments, single-word return/arrow literals, enum/status
+ *     tokens, import specifiers, route params ('_dynamic') and
+ *     path prefixes ('/dashboard'). A copy string routed
+ *     through a generic call or a non-copy-named single-word
+ *     variable first is not tracked — bind it to a copy name
+ *     or add it to core by hand.
  *
  * Round 46: the 4 baseline literals were promoted to core and
  * translated into every locale, so the baseline is empty with a
@@ -195,6 +247,13 @@ import {
   scanJsxAttrBranchSource,
   scanJsxTextSource,
 } from "./check-jsx-text.mjs";
+import {
+  COPY_ARRAY_PROPS,
+  isCopyNamedTarget,
+  isProsePattern,
+  isStaticCopyProp,
+  scanResidualSource,
+} from "./check-i18n-residual.mjs";
 
 const WEB_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -392,9 +451,16 @@ function staticExprString(rawExpr) {
 }
 
 /**
- * Copy-named identifier: the whole name or its last camelCase /
- * snake_case segment is a copy word (title, pageTitle,
- * metaDescription, SITE_TITLE, headings, ariaLabel, ...).
+ * Copy-named identifier (round 51 expansion): the round-47
+ * last-segment copy words (title, pageTitle, metaDescription,
+ * SITE_TITLE, headings, placeholder, alt, ...) unioned with
+ * check-i18n-residual.mjs's position-tier name parts anywhere in
+ * the name (helperText, errorText, titleText, hint, tooltip,
+ * headline, subheading, desc, ...), so the frontmatter and .ts
+ * tiers agree on what a copy-bearing name is. placeholder/alt
+ * stay copy words here even though the position tier excludes
+ * placeholder (format examples in .ts code): a frontmatter
+ * placeholder/alt default is page copy by construction.
  */
 const COPY_NAME_WORDS = new Set([
   "title", "titles", "description", "descriptions", "heading",
@@ -402,68 +468,302 @@ const COPY_NAME_WORDS = new Set([
   "caption", "captions", "placeholder", "placeholders",
   "message", "messages", "alt",
 ]);
-function isCopyName(ident) {
-  const segments = ident
+function nameSegments(ident) {
+  return ident
     .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
+    .replace(/([A-Z]+)([A-Z][a-z])/g, "$1_$2")
     .toLowerCase()
-    .split("_")
+    .split(/[^a-z]+/)
     .filter(Boolean);
-  return segments.length > 0 && COPY_NAME_WORDS.has(segments[segments.length - 1]);
+}
+function isCopyName(ident) {
+  const segments = nameSegments(ident);
+  return isCopyNamedTarget(ident)
+    || (segments.length > 0 && COPY_NAME_WORDS.has(segments[segments.length - 1]));
 }
 
 /**
- * Object-prop keys whose string values are copy, minus label:/
- * title: (check-i18n.mjs round-43 tier already requires those
- * core in .astro files; see header).
+ * Copy-array variable names the copy-name test misses (round
+ * 51): bullets/notes/steps/features/benefits/highlights (and
+ * bulletPoints/featureList-style suffixes) hold copy lines, but
+ * only prose elements pin — an enum array (steps: ['install',
+ * 'build']) stays unscanned, mirroring the residual static
+ * tier's copy-array prose rule. headings/titles/labels arrays
+ * already pin every element via isCopyName.
  */
-const COPY_PROP_KEYS = new Set([
-  "description", "subtitle", "heading", "caption", "placeholder",
-  "alt", "aria-label", "message",
+const COPY_ARRAY_WORDS = new Set([
+  "bullet", "bullets", "note", "notes", "step", "steps",
+  "feature", "features", "benefit", "benefits",
+  "highlight", "highlights",
 ]);
+const COPY_ARRAY_SUFFIXES = new Set(["points", "list", "items", "lines", "entries"]);
+function isCopyArrayName(ident) {
+  const segments = nameSegments(ident);
+  if (!segments.length) return false;
+  if (COPY_ARRAY_WORDS.has(segments[segments.length - 1])) return true;
+  return segments.length > 1
+    && COPY_ARRAY_WORDS.has(segments[segments.length - 2])
+    && COPY_ARRAY_SUFFIXES.has(segments[segments.length - 1]);
+}
 
 /**
- * Pure string-array literal at code[pos] === "[": returns
- * [{ text, offset }] for each element when the array holds only
- * string literals, commas and whitespace, else null.
+ * Object-prop keys whose string values are copy (round 51:
+ * the residual static tier's isStaticCopyProp set — text/hint/
+ * tooltip/headline/subheading/helperText/emptyText/header/
+ * footer/body/desc/ariaLabel and *Label/*Title/*Message-style
+ * suffixed keys — plus aria-label), minus exact label:/title:.
+ * A plain unquoted label:/title: literal is already required
+ * core by check-i18n.mjs's round-43 tier in .astro files, so it
+ * is not double-pinned; the forms that tier cannot see (quoted
+ * "label": keys, branch/array/concat/template values,
+ * parenthesized literals) are scanned here.
  */
-function parseStringArray(code, pos) {
-  const items = [];
+function isCopyPropKey(key) {
+  if (key === "label" || key === "title") return false;
+  if (key === "aria-label" || isStaticCopyProp(key)) return true;
+  // Plural copy props (labels:, headings:, titles:) hold copy
+  // lines like their singular forms; copy-array props
+  // (notes:, descriptions:, ...) are handled prose-only by
+  // the caller before this test.
+  const singular = key.endsWith("s") ? key.slice(0, -1) : key;
+  return singular === "label" || singular === "title"
+    || isStaticCopyProp(singular);
+}
+
+/**
+ * Static parts of the template literal at code[pos] === "`":
+ * { parts, end, interpolated }, or null. parseJsString joins
+ * the parts; pattern pinning needs them separate so each
+ * substitution becomes one {…} placeholder.
+ */
+function parseTemplateParts(code, pos) {
+  if (code[pos] !== "`") return null;
+  const parts = [];
+  let part = "";
   let i = pos + 1;
   const n = code.length;
-  while (i < n) {
-    while (i < n && /[\s,]/.test(code[i])) i++;
-    if (code[i] === "]") return items;
-    const parsed = parseJsString(code, i);
-    if (!parsed || parsed.interpolated) return null;
-    items.push({ text: parsed.text, offset: i });
-    i = parsed.end;
+  while (i < n && code[i] !== "`") {
+    if (code[i] === "\\") {
+      const e = code[i + 1];
+      if (e === undefined) { i++; break; }
+      const simple = { n: "\n", r: "\r", t: "\t", b: "\b", f: "\f", v: "\v", 0: "\0" };
+      part += simple[e] ?? e;
+      i += 2;
+      continue;
+    }
+    if (code[i] === "$" && code[i + 1] === "{") {
+      parts.push(part);
+      part = "";
+      i = findExpressionEnd(code, i + 1);
+      continue;
+    }
+    part += code[i];
+    i++;
+  }
+  parts.push(part);
+  return { parts, end: Math.min(n, i + 1), interpolated: parts.length > 1 };
+}
+
+/** Is a composed {…} pattern copy by its static parts? */
+function isCopyPatternText(pattern, parts) {
+  if (pattern.includes("://")) return false;
+  return isProsePattern(pattern)
+    || parts.some((part) => isCopyCandidate(part.trim()));
+}
+
+/**
+ * Render branches of a top-level ternary/logical expression:
+ * [{ text, offset }] for the arms that can render (ternary
+ * then/else, both sides of ||/??, the right of &&), or null
+ * when the expression has no top-level branch operator. This
+ * keeps a branch concatenation (cond ? 'Hi ' + name : 'Hello')
+ * from being misread as one top-level concatenation.
+ */
+function splitRenderBranches(body) {
+  const n = body.length;
+  let depth = 0;
+  for (let i = 0; i < n; i++) {
+    const c = body[i];
+    if (c === '"' || c === "'" || c === "`") {
+      i = parseJsString(body, i).end - 1;
+      continue;
+    }
+    if (c === "(" || c === "[" || c === "{") depth++;
+    else if (c === ")" || c === "]" || c === "}") depth--;
+    else if (depth === 0 && c === "?" && body[i + 1] !== "." && body[i + 1] !== "?") {
+      // Find the matching ':' (nested ternaries count up).
+      let nested = 1;
+      let innerDepth = 0;
+      for (let j = i + 1; j < n; j++) {
+        const d = body[j];
+        if (d === '"' || d === "'" || d === "`") {
+          j = parseJsString(body, j).end - 1;
+          continue;
+        }
+        if (d === "(" || d === "[" || d === "{") innerDepth++;
+        else if (d === ")" || d === "]" || d === "}") innerDepth--;
+        else if (innerDepth === 0 && d === "?" && body[j + 1] !== "." && body[j + 1] !== "?") nested++;
+        else if (innerDepth === 0 && d === ":" && --nested === 0) {
+          return [
+            { text: body.slice(i + 1, j), offset: i + 1 },
+            { text: body.slice(j + 1), offset: j + 1 },
+          ];
+        }
+      }
+      return null;
+    } else if (depth === 0 && (body.startsWith("||", i) || body.startsWith("??", i))) {
+      return [
+        { text: body.slice(0, i), offset: 0 },
+        { text: body.slice(i + 2), offset: i + 2 },
+      ];
+    } else if (depth === 0 && body.startsWith("&&", i)) {
+      return [{ text: body.slice(i + 2), offset: i + 2 }];
+    }
   }
   return null;
 }
 
 /**
- * Frontmatter residual copy (round 47, category c): string
- * literals bound to copy-named identifiers (assignment or
- * default, incl. pure string arrays) and object-prop values
- * under COPY_PROP_KEYS. `code` is the frontmatter body; returned
- * offsets are relative to it. Eligibility filtering happens in
- * the caller.
+ * Copy findings of one frontmatter value expression: plain /
+ * ternary / logical string leaves (jsxExpressionStringLeaves),
+ * plus a single {…} pattern finding when the value itself is a
+ * concatenation or interpolated template building copy
+ * ('Welcome ' + name, `Welcome ${name}` — a composed string can
+ * never match a core key, so it pins as a pattern exactly like
+ * the residual template/concat tiers; promotion means
+ * restructuring, not translating the pattern). With
+ * skipPlainStatic, a bare plain literal is dropped (the
+ * check-i18n.mjs-owned label:/title: form; see isCopyPropKey).
+ * Offsets are relative to `expr`.
+ */
+function frontmatterValueFindings(expr, { skipPlainStatic = false } = {}) {
+  const lead = expr.length - expr.trimStart().length;
+  let body = expr.trim();
+  let bodyOffset = lead;
+  // Strip whole-expression parentheses: ('Hi ' + name) is the
+  // same composed copy; a parenthesized plain literal is NOT
+  // the check-i18n-owned form, so it must still pin below.
+  let parenthesized = false;
+  while (body.startsWith("(") && findExpressionEnd(body, 0) === body.length) {
+    parenthesized = true;
+    body = body.slice(1, -1);
+    bodyOffset += 1 + (body.length - body.trimStart().length);
+    body = body.trim();
+  }
+  const branches = splitRenderBranches(body);
+  if (branches) {
+    // Branch leaves are never the check-i18n-owned plain form,
+    // so skipPlainStatic does not propagate into the arms.
+    return branches.flatMap((branch) =>
+      frontmatterValueFindings(branch.text)
+        .map((finding) => ({ ...finding, offset: bodyOffset + branch.offset + finding.offset })));
+  }
+  const operands = splitConcat(body);
+  if (operands.length > 1) {
+    let pattern = "";
+    const parts = [];
+    let hasLiteral = false;
+    for (const operand of operands) {
+      const trimmed = operand.text.trim();
+      const parsed = parseJsString(trimmed, 0);
+      const template = parseTemplateParts(trimmed, 0);
+      if (parsed && !parsed.interpolated && parsed.end === trimmed.length) {
+        pattern += parsed.text;
+        parts.push(parsed.text);
+        hasLiteral = true;
+      } else if (template && template.end === trimmed.length) {
+        pattern += template.parts.join("{…}");
+        parts.push(...template.parts);
+        hasLiteral = true;
+      } else {
+        pattern += "{…}";
+      }
+    }
+    if (!hasLiteral || !isCopyPatternText(pattern.trim(), parts)) return [];
+    return [{ text: pattern.trim(), offset: bodyOffset, pattern: true }];
+  }
+  const template = parseTemplateParts(body, 0);
+  if (template?.interpolated && template.end === body.length) {
+    const pattern = template.parts.join("{…}").trim();
+    if (!isCopyPatternText(pattern, template.parts)) return [];
+    return [{ text: pattern, offset: bodyOffset, pattern: true }];
+  }
+  const plain = parseJsString(body, 0);
+  if (skipPlainStatic && !parenthesized
+      && plain && !plain.interpolated && plain.end === body.length) {
+    return [];
+  }
+  return jsxExpressionStringLeaves(expr)
+    .map((leaf) => ({ text: leaf.text, offset: leaf.offset }));
+}
+
+/**
+ * Copy elements of the array literal at code[pos] === "["
+ * (round 51: mixed, nested and branch/template elements, not
+ * only the round-47 pure string arrays). Object elements are
+ * skipped here — their copy props are scanned by the
+ * object-prop rule wherever they nest. Returns
+ * [{ text, offset, pattern? }] with offsets relative to code.
+ */
+function parseArrayCopyElements(code, pos) {
+  const items = [];
+  const n = code.length;
+  let i = pos + 1;
+  while (i < n) {
+    while (i < n && /[\s,]/.test(code[i])) i++;
+    if (i >= n || code[i] === "]") break;
+    const elementStart = i;
+    const elementEnd = expressionExtent(code, i);
+    const element = code.slice(elementStart, elementEnd);
+    const trimmed = element.trim();
+    const trimmedStart = elementStart + (element.length - element.trimStart().length);
+    if (trimmed.startsWith("[")) {
+      items.push(...parseArrayCopyElements(code, trimmedStart));
+    } else if (!trimmed.startsWith("{")) {
+      for (const finding of frontmatterValueFindings(element)) {
+        items.push({ ...finding, offset: elementStart + finding.offset });
+      }
+    }
+    i = Math.max(elementEnd, elementStart + 1);
+  }
+  return items;
+}
+
+/**
+ * Frontmatter residual copy (round 47 category c, expanded
+ * round 51): string literals bound to copy-named identifiers
+ * (assignment or default, incl. array elements), renamed
+ * destructuring/parameter defaults under a copy source key
+ * ({ description: desc = '...' }, { title: titleText = '...' }
+ * — the target name carries no copy signal, the source key
+ * does), copy-array variables (prose elements only), and
+ * object-prop values under copy keys (see isCopyPropKey;
+ * copy-array props pin prose elements only). Composed
+ * concat/template values pin as {…} patterns. This is unioned
+ * with the residual scanner's tiers over the same code in
+ * scanAstroSource (return/assignment prose, member assignments,
+ * sink arguments, branch/template/concat forms in every copy
+ * position); the rules here cover what those tiers deliberately
+ * leave out (placeholder/alt defaults, single-word label/title
+ * arrays, quoted and array label:/title: forms). `code` is the
+ * frontmatter body; returned offsets are relative to it.
+ * Eligibility filtering happens in the caller, except the
+ * prose-only rule, which is applied here.
  */
 function scanFrontmatterResidual(code) {
   const clean = blankComments(code);
   const found = [];
-  const recordValue = (pos) => {
+  const recordValue = (pos, { proseOnly = false, skipPlainStatic = false } = {}) => {
     // pos is just past '=' or ':' plus whitespace.
-    if (clean[pos] === "[") {
-      for (const item of parseStringArray(clean, pos) ?? []) found.push(item);
-      return;
-    }
-    // Plain, ternary and logical string leaves of the value
-    // expression (call arguments and concatenations stay opaque,
-    // as in the JSX tiers).
-    const expr = clean.slice(pos, expressionExtent(clean, pos));
-    for (const leaf of jsxExpressionStringLeaves(expr)) {
-      found.push({ text: leaf.text, offset: pos + leaf.offset });
+    const findings = clean[pos] === "["
+      ? parseArrayCopyElements(clean, pos)
+      : frontmatterValueFindings(
+        clean.slice(pos, expressionExtent(clean, pos)),
+        { skipPlainStatic },
+      ).map((finding) => ({ ...finding, offset: pos + finding.offset }));
+    for (const finding of findings) {
+      if (proseOnly && !isProsePattern(finding.text.trim())) continue;
+      found.push(finding);
     }
   };
   // ident = '...' / ident = [...] — declarations, destructuring
@@ -472,15 +772,46 @@ function scanFrontmatterResidual(code) {
   // copy-name test is the false-positive filter: imports, route
   // params and path constants never match it.
   for (const m of clean.matchAll(/(?<![\w$.])([A-Za-z_$][\w$]*)\s*=(?![=>])\s*/g)) {
-    if (isCopyName(m[1])) recordValue(m.index + m[0].length);
+    const pos = m.index + m[0].length;
+    if (isCopyName(m[1])) recordValue(pos);
+    else if (isCopyArrayName(m[1]) && clean[pos] === "[") {
+      recordValue(pos, { proseOnly: true });
+    }
+  }
+  // key: target = '...' — renamed destructuring and parameter
+  // defaults (also title: string = '...' annotations). The
+  // source key is the copy signal, whatever the target is
+  // called. An object-literal { title: x = '...' } assignment
+  // expression matches too; its value is copy under title:
+  // either way.
+  for (const m of clean.matchAll(
+    /(?<![\w$-])([A-Za-z][\w-]*|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')\s*:\s*[A-Za-z_$][\w$]*\s*=(?![=>])\s*/g,
+  )) {
+    let key = m[1];
+    if (key.startsWith('"') || key.startsWith("'")) key = parseJsString(key, 0)?.text ?? key;
+    if (COPY_ARRAY_PROPS.has(key)) {
+      recordValue(m.index + m[0].length, { proseOnly: true });
+    } else if (key === "label" || key === "title" || isCopyPropKey(key) || isCopyName(key)) {
+      recordValue(m.index + m[0].length);
+    }
   }
   // key: '...' / key: [...] — object props. Quoted keys included;
   // the lookbehind keeps aria-label: from also matching label:
   // style suffixes and member access out.
   for (const m of clean.matchAll(/(?<![\w$-])([A-Za-z][\w-]*|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')\s*:\s*/g)) {
     let key = m[1];
-    if (key.startsWith('"') || key.startsWith("'")) key = parseJsString(key, 0)?.text ?? key;
-    if (COPY_PROP_KEYS.has(key)) recordValue(m.index + m[0].length);
+    const quoted = key.startsWith('"') || key.startsWith("'");
+    if (quoted) key = parseJsString(key, 0)?.text ?? key;
+    const pos = m.index + m[0].length;
+    if (COPY_ARRAY_PROPS.has(key)) {
+      recordValue(pos, { proseOnly: true });
+    } else if (key === "label" || key === "title") {
+      // Plain unquoted literal: check-i18n.mjs round-43 tier.
+      // Quoted keys and every other form pin here.
+      recordValue(pos, { skipPlainStatic: !quoted });
+    } else if (isCopyPropKey(key)) {
+      recordValue(pos);
+    }
   }
   return found;
 }
@@ -742,6 +1073,17 @@ export function scanAstroResidualSource(src) {
   return scanAstroSource(src).residual;
 }
 
+/**
+ * Scan one .astro source string. Returns [{ text, line }] for
+ * every eligible frontmatter literal (rounds 47+51; see
+ * header). Exported for tests.
+ */
+export function scanAstroFrontmatterSource(src) {
+  return scanAstroSource(src).residual
+    .filter(({ category }) => category === "frontmatter")
+    .map(({ text, line }) => ({ text, line }));
+}
+
 function scanAstroSource(src) {
   const found = [];
   const foundAttrBranch = [];
@@ -779,24 +1121,60 @@ function scanAstroSource(src) {
    * Record one residual literal (round 47). HTML values
    * (innerHTML/set:html) are split into the text-node fragments
    * the runtime would look up; every fragment is normalized and
-   * eligibility-filtered like template text.
+   * eligibility-filtered like template text. preFiltered
+   * findings (composed {…} patterns and the residual scanner's
+   * own tiers, round 51) already passed their eligibility
+   * rules, so only normalization applies. Frontmatter findings
+   * dedupe on text+line: the frontmatter rules and the residual
+   * tiers intentionally overlap there.
    */
-  function recordResidual(raw, start, category, html = false) {
+  function recordResidualAtLine(raw, line, category, { html = false, preFiltered = false } = {}) {
     const fragments = html ? raw.split(/<[^>]*>/) : [raw];
     for (const fragment of fragments) {
       const text = normalizeAstroText(fragment);
-      if (!text || !isCopyCandidate(text)) continue;
-      foundResidual.push({ text, line: lineAt(start), category });
+      if (!text || (!preFiltered && !isCopyCandidate(text))) continue;
+      if (category === "frontmatter"
+          && foundResidual.some((r) => r.category === category && r.text === text && r.line === line)) {
+        continue;
+      }
+      foundResidual.push({ text, line, category });
     }
+  }
+  function recordResidual(raw, start, category, html = false) {
+    recordResidualAtLine(raw, lineAt(start), category, { html });
   }
 
   // Frontmatter copy (category c) — scanned before the template
   // walk; data-i18n-skip cannot apply to server-side code.
+  // Round 51 unions two scanners over the same code: the
+  // frontmatter rules above (copy-named/rename-default/array
+  // forms) and check-i18n-residual.mjs's gated tiers, because
+  // frontmatter is plain TS — every copy position those tiers
+  // guard in .ts/.tsx (copy props, sink arguments, return /
+  // variable / assignment / arrow prose, branch/template/concat
+  // patterns, throw/push/DOM-sink imperative forms) is equally
+  // user-visible when it feeds a page title, description or
+  // template prop. console.* stays dev-only and ungated, as in
+  // the residual guard.
   const fm = frontmatterRange(src);
   if (fm) {
     const code = src.slice(fm[0], fm[1]);
-    for (const { text, offset } of scanFrontmatterResidual(code)) {
-      recordResidual(text, fm[0] + offset, "frontmatter");
+    for (const { text, offset, pattern } of scanFrontmatterResidual(code)) {
+      recordResidualAtLine(text, lineAt(fm[0] + offset), "frontmatter", {
+        preFiltered: Boolean(pattern),
+      });
+    }
+    const baseLine = lineAt(fm[0]);
+    // Every gated residual tier (branch/template/concat/static/
+    // imperative/position today); consoleDev is the one
+    // dev-only inventory and stays ungated.
+    for (const [tier, findings] of Object.entries(scanResidualSource(code))) {
+      if (tier === "consoleDev") continue;
+      for (const { text, line } of findings) {
+        recordResidualAtLine(text, baseLine + line - 1, "frontmatter", {
+          preFiltered: true,
+        });
+      }
     }
   }
 
@@ -1187,6 +1565,20 @@ export function checkAstroText({
         `from the baseline in the same change (or run --prune-baseline)`,
     );
   }
+  // Per-category unique-literal counts (first occurrence wins,
+  // as in astroResidualLiterals) so the frontmatter tier's
+  // size is visible without splitting the shared baseline.
+  const residualByCategory = {
+    script: { literals: 0, inCore: 0, missing: 0 },
+    meta: { literals: 0, inCore: 0, missing: 0 },
+    frontmatter: { literals: 0, inCore: 0, missing: 0 },
+  };
+  for (const [literal, { category }] of residualLiterals) {
+    const bucket = residualByCategory[category];
+    bucket.literals++;
+    if (coreSet.has(literal)) bucket.inCore++;
+    else bucket.missing++;
+  }
 
   return {
     errors,
@@ -1209,6 +1601,7 @@ export function checkAstroText({
       residualMissing: residualMissing.size,
       residualBaseline: residualBaseline.length,
       residualBaselineMax: ASTRO_RESIDUAL_BASELINE_MAX,
+      residualByCategory,
     },
   };
 }
@@ -1228,6 +1621,12 @@ function main() {
     `astro-residual: ${stats.residualLiterals} eligible Astro script/meta/frontmatter literals, ` +
       `${stats.residualInCore} in core, ${stats.residualMissing} missing ` +
       `(baseline ${stats.residualBaseline}/${stats.residualBaselineMax})`,
+  );
+  const fmStats = stats.residualByCategory.frontmatter;
+  console.log(
+    `astro-frontmatter: ${fmStats.literals} eligible Astro frontmatter literals, ` +
+      `${fmStats.inCore} in core, ${fmStats.missing} missing ` +
+      `(shared residual baseline ${stats.residualBaseline}/${stats.residualBaselineMax})`,
   );
   if (prune) {
     const newMissing = errors.filter(
