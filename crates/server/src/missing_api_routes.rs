@@ -689,6 +689,11 @@ fn spawn_mitm_proxy(
                 accepted = listener.accept() => {
                     match accepted {
                         Ok((stream, _peer)) => {
+                            // Same Nagle/delayed-ACK stall as the main
+                            // listener (see `crate::serve`): streamed
+                            // MITM responses would otherwise wait ~40ms
+                            // per small write on keep-alive connections.
+                            let _ = stream.set_nodelay(true);
                             // Over-cap connections are closed
                             // immediately, not queued (as in
                             // `crate::serve`).

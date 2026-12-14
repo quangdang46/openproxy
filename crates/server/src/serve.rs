@@ -34,6 +34,20 @@
 //!   closed immediately instead of queueing unbounded tasks.
 //!   Streaming connections count against the cap for their whole
 //!   lifetime, hence the generous default.
+//! - **`TCP_NODELAY` on every accepted socket**: tokio/hyper/axum
+//!   leave Nagle on by default (axum's docs show opting in via
+//!   `tap_io`). For streamed responses hyper flushes the head +
+//!   first chunk, then writes each following SSE chunk — and the
+//!   terminating chunk — as its own small write; Nagle holds
+//!   those until the client ACKs the previous segment, and
+//!   clients on reused keep-alive connections delay that ACK
+//!   (~40 ms on Linux), so the stream tail (and, for trickling
+//!   tokens, every chunk after the first) stalls a full
+//!   delayed-ACK interval. Measured before this fix against a
+//!   local mock upstream: head+chunk at ~2 ms, 5-byte terminator
+//!   at ~43 ms on 39/40 reused-connection samples. Node and Go
+//!   servers disable Nagle by default; a latency-sensitive SSE
+//!   gateway must too.
 //!
 //! Honest limits: a slow request *body*
 //! after complete headers is deliberately not timed out here —
@@ -173,6 +187,12 @@ pub async fn serve(
             },
             () = &mut shutdown => break,
         };
+
+        // Disable Nagle (see module docs): small streamed writes
+        // must not wait for the client's delayed ACK. A failure
+        // here is non-fatal — the connection still works, just
+        // with the old tail latency — so never refuse to serve.
+        let _ = stream.set_nodelay(true);
 
         // Over-cap connections are closed immediately (drop), not
         // queued: slowloris sockets must not pile up in the
@@ -322,6 +342,32 @@ mod tests {
                             Ok::<_, std::io::Error>(bytes::Bytes::from(format!("chunk{n}\n"))),
                             n + 1,
                         ))
+                    });
+                    Body::from_stream(stream)
+                }),
+            )
+            .route(
+                "/stream-once",
+                get(|| async {
+                    // One chunk, then a brief pend before end-of-body:
+                    // hyper flushes head+chunk while the body is
+                    // pending (as it does waiting for upstream EOF),
+                    // so the terminating chunk is a separate small
+                    // write — the Nagle/delayed-ACK tail shape.
+                    let stream = futures_util::stream::unfold(0u8, |n| async move {
+                        match n {
+                            0 => Some((
+                                Ok::<_, std::io::Error>(bytes::Bytes::from_static(
+                                    b"data: hello\n\n",
+                                )),
+                                1,
+                            )),
+                            1 => {
+                                tokio::time::sleep(Duration::from_millis(5)).await;
+                                None
+                            }
+                            _ => None,
+                        }
                     });
                     Body::from_stream(stream)
                 }),
@@ -512,6 +558,65 @@ mod tests {
             started.elapsed() > Duration::from_millis(600),
             "stream finished suspiciously fast: {:?}",
             started.elapsed()
+        );
+    }
+
+    /// Regression (round 33 streaming tail): accepted sockets must
+    /// have Nagle disabled. Without `TCP_NODELAY`, hyper's small
+    /// terminating-chunk write waits for the client's delayed ACK
+    /// (~40 ms on Linux) on reused keep-alive connections — the
+    /// head+first chunk arrived at ~2 ms and the 5-byte terminator
+    /// at ~43 ms in 39/40 measured samples against a mock
+    /// upstream. The client socket here deliberately keeps its
+    /// defaults (delayed ACK included), like a real SSE client.
+    #[tokio::test]
+    async fn stream_tail_is_not_held_by_nagle_on_keep_alive() {
+        let addr = spawn(fast_config()).await;
+        let mut stream = TcpStream::connect(addr).await.unwrap();
+        // Sequential requests on one reused connection. The first
+        // two are warmup: fresh connections get quickack, which
+        // masks the stall; it only bites once the connection is
+        // reused, as with pooled HTTP clients.
+        let mut tails = Vec::new();
+        for i in 0..7 {
+            stream
+                .write_all(b"GET /stream-once HTTP/1.1\r\nHost: x\r\n\r\n")
+                .await
+                .unwrap();
+            let mut buf = Vec::new();
+            let mut chunk = [0u8; 1024];
+            let mut first_at = None;
+            let started = std::time::Instant::now();
+            tokio::time::timeout(Duration::from_secs(5), async {
+                while !buf.ends_with(b"0\r\n\r\n") {
+                    let n = stream.read(&mut chunk).await.unwrap();
+                    assert!(n > 0, "closed before stream terminator");
+                    if first_at.is_none() {
+                        first_at = Some(started.elapsed());
+                    }
+                    buf.extend_from_slice(&chunk[..n]);
+                }
+            })
+            .await
+            .expect("stream-once response timed out");
+            assert!(
+                String::from_utf8_lossy(&buf).contains("data: hello"),
+                "{}",
+                String::from_utf8_lossy(&buf)
+            );
+            if i >= 2 {
+                tails.push(started.elapsed() - first_at.unwrap());
+            }
+        }
+        tails.sort();
+        let median = tails[tails.len() / 2];
+        eprintln!("stream tail after first chunk (keep-alive): {tails:?}");
+        // The body itself pends 5 ms before ending, so a healthy
+        // tail is ~5 ms; Nagle + delayed ACK makes it ~45 ms.
+        // 25 ms separates the two with room for scheduler noise.
+        assert!(
+            median < Duration::from_millis(25),
+            "stream tail held by Nagle/delayed ACK: median {median:?}, tails {tails:?}"
         );
     }
 
