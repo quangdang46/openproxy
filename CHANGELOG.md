@@ -67,7 +67,9 @@ work on `main` toward that first Rust release line.
   fix so pages stop downloading recharts up front (initial
   JS login 953 KB -> 249 KB, -74%, round 35); Monaco
   workers minified (1,032,457 -> 805,027 B, -22%) and dead
-  global CSS dropped (round 36).
+  global CSS dropped (round 36); boxed the four most-cloned
+  attempt futures, release binary 42,836,864 ->
+  39,734,784 B (-3,102,080, -7.2%; gzip -6.6%, round 38).
 - Dependencies: Rust vulnerabilities 16 -> 0 and web advisories
   154 -> 0 (Astro 7, monaco 0.58, rsa 0.10, x25519-dalek 3);
   chrono removed entirely (internal `core::time_compat`), so
@@ -76,13 +78,14 @@ work on `main` toward that first Rust release line.
   refresh applied round 32 (`hyper-util` 0.1.22 held for its
   HTTP/2-preface behavior change). See
   `docs/dependency-audit.md`.
-- Dashboard accessibility/i18n (rounds 23–36): AA contrast sweep
-  (all hues >=4.5:1 worst-case light/dark) and a pinned 960-key
-  i18n core translated into all 34 locale files (960/960;
-  720 round 33, 800 round 34, 880 round 35);
+- Dashboard accessibility/i18n (rounds 23–38): AA contrast sweep
+  (all hues >=4.5:1 worst-case light/dark) and a pinned 1,120-key
+  i18n core translated into all 34 locale files (1,120/1,120;
+  720 round 33, 800 round 34, 880 round 35, 960 round 36,
+  1,040 round 37);
   the extended tier (1,317-key union) is complete for fa, km,
   pt-BR, th, and zh-CN (1,317/1,317) and core-only elsewhere
-  (357 extended keys remaining).
+  (197 extended keys remaining).
 - Dead code removed across rounds (superseded web components,
   unused exports, `web/open-sse` JS copies, dead Node updater).
 
@@ -99,6 +102,11 @@ work on `main` toward that first Rust release line.
   provider logos, Google Fonts runtime fetch removed.
 - Usage dedupe mirrors, quota providers shape, and real
   `databasePath` (round 32).
+- E2E harness artifact isolation: server runs in a temp cwd so
+  `logs/translator/*` no longer leaks into the repo (`logs/`
+  gitignored), and the pricing check asserts every stage
+  instead of masking failures behind modal defaults
+  (round 38).
 
 ### Security
 
@@ -119,15 +127,26 @@ work on `main` toward that first Rust release line.
   `Sec-Fetch-Site` mutations on `/api/*` rejected with 403,
   and `Content-Security-Policy-Report-Only` on HTML
   (enforcement pending soak; `docs/csp-rollout.md`).
+  Rounds 37–38: a second report-only policy carrying
+  inline-script `sha256-` hashes (phase 2, enforcement
+  still off), enforcing confinement CSP on proxied
+  headroom HTML with own-cookie/`x-9r-*` headers no
+  longer forwarded upstream and upstream `Set-Cookie`
+  dropped (`docs/headroom-isolation.md`), and a full-dist
+  CSP soak sweep (249/249 pages; dist-wide hash union
+  fixes 250 cross-page soft-navigation violations; OAuth
+  callback listeners now stamp both report-only
+  policies).
 
 ### Verification (unreleased, local; CI/CD ignored per owner)
 
-- Latest recorded verify (round 36, 2026-12-14, at `3973da3`):
-  workspace tests 2056 passed / 0 failed / 8 ignored (2052/0/8
-  round 35, 2042/0/8 round 34, 2038/0/8 round 33), web tests
-  73/73, Astro build 249 pages, E2E 184 checks (183/183
-  skip-build; unchanged rounds 34–36), live-mock E2E 21/21
-  direct + 21/21 relay, perf-guard 8/8, i18n core 960/960.
+- Latest recorded verify (round 38, 2026-12-14, at `6ced744`):
+  workspace tests 2072 passed / 0 failed / 8 ignored (2069/0/8
+  round 37, 2056/0/8 round 36), web tests 73/73, Astro build
+  249 pages, E2E 184 checks (183/183 skip-build; unchanged
+  rounds 34–38), live-mock E2E 21/21 direct + 21/21 relay,
+  perf-guard 8/8, i18n core 1,120/1,120, CSP soak sweep
+  249/249 pages, release binary 39,734,784 B.
 - Live evidence is narrow: one real OpenAI-compatible provider
   passed 21/21 end-to-end checks on 2026-12-13 (owner-supplied
   key, not recorded); other providers/IdPs/MITM/tunnel are

@@ -91,6 +91,24 @@ i18n core 960/960 in all 34 locale files, structural counts
 238 routes / 358 method handlers (352 through round 34;
 +6 CORS `OPTIONS` handlers round 35), catalog 171/173,
 dispatch 129/129, 20 server-crate 501 sites, 13 skills,
+14 crates. Rounds 37–38 landed after that (CSP phase-2 second
+report-only policy with inline-script `sha256-` hashes,
+enforcing confinement CSP on proxied headroom HTML plus
+cookie/header isolation, full-dist CSP soak sweep 249/249
+pages with dist-wide hash union and OAuth-callback CSP,
+E2E temp-cwd artifact isolation + pricing stage assertions,
+boxed attempt futures cutting the release binary
+42,836,864 -> 39,734,784 B; i18n core 960 → 1,040 → 1,120).
+Latest recorded verify (round 38, 2026-12-14, at `6ced744`):
+workspace tests 2072 passed / 0 failed / 8 ignored
+(round 37: 2069/0/8, round 36: 2056/0/8), web tests 73/73,
+Astro build 249 pages, E2E 184 checks (183/183 skip-build +
+build check), live-mock E2E 21/21 direct + 21/21 relay,
+perf-guard 8/8, CSP soak sweep 249/249 pages, i18n core
+1,120/1,120 in all 34 locale files (197 extended keys
+remaining in the 29 core-only locales), structural counts
+238 routes / 358 method handlers, catalog 171/173,
+dispatch 129/129, 20 server-crate 501 sites, 13 skills,
 14 crates. Round 31 also closed the
 yanked-crate check (0 yanked / 326 external crates) and added
 `CONTRIBUTING.md`/`SECURITY.md`. Still not tagged (v0.3.0 is an

@@ -158,11 +158,13 @@ repo's GitHub releases) report. Release notes draft:
 - `tests/e2e/` — real-HTTP end-to-end harnesses (mock + live)
 - `docs/` — [build & release](docs/build-and-release.md),
   feature/test matrices, dependency audit, CSP rollout
-  ([docs/csp-rollout.md](docs/csp-rollout.md)), release notes
+  ([docs/csp-rollout.md](docs/csp-rollout.md)), headroom
+  isolation ([docs/headroom-isolation.md](docs/headroom-isolation.md)),
+  release notes
 - `install.sh` — release installer (Linux/macOS, see above)
 - `.agents/skills/` — 13 agent skills for driving OpenProxy
 - `scripts/` — repo checks (docs/route accuracy, perf-guard
-  p95 baseline, SBOM generation)
+  p95 baseline, SBOM generation, CSP soak sweep)
 - `Dockerfile`, `docker-compose.yml`, `.env.example` — packaging
 
 Contributors: see [CONTRIBUTING.md](CONTRIBUTING.md) (agents:
