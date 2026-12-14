@@ -153,9 +153,12 @@ const WEB_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."
  * Ratchet ceiling for the baseline: the round-44 count of eligible
  * JSX text literals missing from core. Lower it (or leave it) as
  * entries are promoted to core and pruned; never raise it to make
- * new hardcoded text pass — translate the string instead.
+ * new hardcoded text pass — translate the string instead. Round 47
+ * promoted the last 92 entries to core (translated into every
+ * locale), so the baseline is empty and the ceiling is zero — any
+ * new hardcoded JSX text fails until it is translated.
  */
-export const JSX_TEXT_BASELINE_MAX = 92;
+export const JSX_TEXT_BASELINE_MAX = 0;
 
 /**
  * Ratchet ceiling for the ternary/logical baseline: the round-45
@@ -1265,7 +1268,7 @@ export function jsxAttrBranchLiterals(srcDir) {
  * literal -> first location for literals not in core, and stale
  * is the sorted list of baseline entries no longer missing.
  */
-function checkBaselineTier({
+export function checkBaselineTier({
   literals, coreKeysPath, baselinePath, baselineFile, baselineMax,
   kind, baselineKind, translateHint,
 }) {

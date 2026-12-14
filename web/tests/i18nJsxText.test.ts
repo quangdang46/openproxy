@@ -97,10 +97,10 @@ test("real tree: no new hardcoded JSX text, baseline ratchet unchanged", () => {
   // promoted to core, missing/baseline may only shrink. The exact
   // ceiling assertion pins the ratchet so a baseline edit cannot
   // silently reopen it.
-  assert.equal(JSX_TEXT_BASELINE_MAX, 92); // round 46 batches
+  assert.equal(JSX_TEXT_BASELINE_MAX, 0); // round 47 promoted the last 92
   assert.ok(stats.literals >= 1113, `eligible literals: ${stats.literals}`);
-  assert.ok(stats.inCore >= 689, `in core: ${stats.inCore}`);
-  assert.ok(stats.missing <= 92, `missing: ${stats.missing}`);
+  assert.ok(stats.inCore >= 1113, `in core: ${stats.inCore}`);
+  assert.ok(stats.missing <= 0, `missing: ${stats.missing}`);
   assert.equal(stats.baseline, stats.missing);
   assert.ok(stats.baseline <= JSX_TEXT_BASELINE_MAX);
 });
@@ -174,7 +174,8 @@ test("stale baseline entry fails until pruned (ratchet only shrinks)", () => {
 test("baselined pre-existing string passes, unbaselined twin fails", () => {
   const src = `export const P = () => <p>Legacy untranslated copy</p>;\n`;
   withTempTree({ "Legacy.tsx": src }, ["Legacy untranslated copy"], (opts) => {
-    assert.deepEqual(checkJsxText(opts).errors, []);
+    // baselineMax override: the real ceiling is 0 since round 47.
+    assert.deepEqual(checkJsxText({ ...opts, baselineMax: 1 }).errors, []);
   });
   withTempTree({ "Legacy.tsx": src }, [], (opts) => {
     assert.ok(checkJsxText(opts).errors.length > 0);
