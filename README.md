@@ -157,7 +157,8 @@ repo's GitHub releases) report. Release notes draft:
 - `web/` — Astro dashboard (static build → `web/dist`)
 - `tests/e2e/` — real-HTTP end-to-end harnesses (mock + live)
 - `docs/` — [build & release](docs/build-and-release.md),
-  feature/test matrices, dependency audit, release notes
+  feature/test matrices, dependency audit, CSP rollout
+  ([docs/csp-rollout.md](docs/csp-rollout.md)), release notes
 - `install.sh` — release installer (Linux/macOS, see above)
 - `.agents/skills/` — 13 agent skills for driving OpenProxy
 - `scripts/` — repo checks (docs/route accuracy, perf-guard

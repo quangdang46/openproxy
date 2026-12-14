@@ -475,8 +475,14 @@ cache-hit timings, not end-to-end. The perf-guard client does
 not send `Accept-Encoding: gzip`, so the table shows the
 uncompressed body; real gzip clients get the precompressed
 ~15 KB variant, and ETag revalidation returns `304` with no
-body (both round 33). The round-32 baseline also showed a
-streaming-chat tail (stream p95 68.21 ms) that turned out to
+body (both round 33; rounds 34–35 extended the same
+ETag/`304` + gzip treatment to the other large JSON
+endpoints — `/api/models` ~399 KB -> ~35 KB,
+`/v1beta/models` ~321 KB -> ~23 KB, `/api/catalog`
+~100 KB -> ~14 KB — behind a bounded LRU gzip cache of
+32 entries / 8 MiB, with auth checked before any `304`
+and credential-bearing paths excluded). The round-32
+baseline also showed a streaming-chat tail (stream p95 68.21 ms) that turned out to
 be Nagle/delayed-ACK interaction, not handler cost:
 `TCP_NODELAY` on accepted sockets (round 33) cut stream p95
 to 2.89 ms. Both are recorded here so a future change in

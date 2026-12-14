@@ -58,7 +58,16 @@ work on `main` toward that first Rust release line.
   icon font, slim Monaco, chunk split, round 22),
   `/v1/models` ETag/`304` + precompressed gzip (~513 KB ->
   ~15 KB) and `TCP_NODELAY` on accepted sockets (streaming
-  p95 68 ms -> 2.9 ms, round 33).
+  p95 68 ms -> 2.9 ms, round 33); ETag/gzip extended to the
+  other large JSON endpoints (`/api/models` ~399 KB ->
+  ~35 KB, `/v1beta/models` ~321 KB -> ~23 KB,
+  `/api/catalog` ~100 KB -> ~14 KB; auth precedes `304`,
+  credential paths excluded, round 34) behind a bounded LRU
+  gzip cache (32 entries, 8 MiB, round 35); web code-split
+  fix so pages stop downloading recharts up front (initial
+  JS login 953 KB -> 249 KB, -74%, round 35); Monaco
+  workers minified (1,032,457 -> 805,027 B, -22%) and dead
+  global CSS dropped (round 36).
 - Dependencies: Rust vulnerabilities 16 -> 0 and web advisories
   154 -> 0 (Astro 7, monaco 0.58, rsa 0.10, x25519-dalek 3);
   chrono removed entirely (internal `core::time_compat`), so
@@ -67,12 +76,13 @@ work on `main` toward that first Rust release line.
   refresh applied round 32 (`hyper-util` 0.1.22 held for its
   HTTP/2-preface behavior change). See
   `docs/dependency-audit.md`.
-- Dashboard accessibility/i18n (rounds 23–33): AA contrast sweep
-  (all hues >=4.5:1 worst-case light/dark) and a pinned 720-key
-  i18n core translated into all 34 locale files (720/720;
-  560 round 31, 640 round 32);
+- Dashboard accessibility/i18n (rounds 23–36): AA contrast sweep
+  (all hues >=4.5:1 worst-case light/dark) and a pinned 960-key
+  i18n core translated into all 34 locale files (960/960;
+  720 round 33, 800 round 34, 880 round 35);
   the extended tier (1,317-key union) is complete for fa, km,
-  pt-BR, th, and zh-CN (1,317/1,317) and core-only elsewhere.
+  pt-BR, th, and zh-CN (1,317/1,317) and core-only elsewhere
+  (357 extended keys remaining).
 - Dead code removed across rounds (superseded web components,
   unused exports, `web/open-sse` JS copies, dead Node updater).
 
@@ -101,15 +111,23 @@ work on `main` toward that first Rust release line.
   and OAuth-callback listeners, bounded sidecar/CDP/MCP spawns
   with process-group tree kill, logout session revocation via
   token-epoch bump, 413 on oversized bodies, strict CLI arg
-  parsing, oracle-shaped error envelopes.
+  parsing, oracle-shaped error envelopes. Rounds 35–36:
+  security headers (nosniff, `Referrer-Policy: same-origin`,
+  `X-Frame-Options: SAMEORIGIN` on HTML), CORS preflight
+  fixed on the public-LLM surface, `x-forwarded-host`/`proto`
+  honored only from a trusted hop, cross-site
+  `Sec-Fetch-Site` mutations on `/api/*` rejected with 403,
+  and `Content-Security-Policy-Report-Only` on HTML
+  (enforcement pending soak; `docs/csp-rollout.md`).
 
 ### Verification (unreleased, local; CI/CD ignored per owner)
 
-- Latest recorded verify (round 33, 2026-12-14, at `9654114`):
-  workspace tests 2038 passed / 0 failed / 8 ignored (2032/0/7
-  round 32, 2031/0/7 round 31), web tests 73/73, E2E 184 checks
-  (170 round 32, 151 round 31), live-mock E2E 21/21, i18n core
-  720/720.
+- Latest recorded verify (round 36, 2026-12-14, at `3973da3`):
+  workspace tests 2056 passed / 0 failed / 8 ignored (2052/0/8
+  round 35, 2042/0/8 round 34, 2038/0/8 round 33), web tests
+  73/73, Astro build 249 pages, E2E 184 checks (183/183
+  skip-build; unchanged rounds 34–36), live-mock E2E 21/21
+  direct + 21/21 relay, perf-guard 8/8, i18n core 960/960.
 - Live evidence is narrow: one real OpenAI-compatible provider
   passed 21/21 end-to-end checks on 2026-12-13 (owner-supplied
   key, not recorded); other providers/IdPs/MITM/tunnel are

@@ -71,7 +71,27 @@ i18n core 560 → 640 → 720). Latest recorded verify (round 33,
 2026-12-14, at `9654114`): workspace tests 2038 passed /
 0 failed / 8 ignored (round 32: 2032/0/7), web tests 73/73,
 E2E 184 checks (170 round 32), live-mock E2E 21/21, i18n core
-720/720 in all 34 locale files. Round 31 also closed the
+720/720 in all 34 locale files. Rounds 34–36 landed after that
+(ETag/`304` + gzip beyond `/v1/models` — `/api/models`
+~399 KB -> ~35 KB, `/v1beta/models` ~321 KB -> ~23 KB,
+`/api/catalog` ~100 KB -> ~14 KB, auth before `304`,
+credential paths excluded — behind a bounded LRU gzip cache;
+security headers, CORS preflight fix, trusted-hop
+`x-forwarded-host`/`proto`, cross-site `Sec-Fetch-Site`
+mutation 403, CSP report-only on HTML; web code-split fix,
+initial JS login -74%, Monaco workers minified -22%; E2E
+pricing/headroom condition polling instead of fixed sleeps;
+i18n core 720 → 800 → 880 → 960). Latest recorded verify
+(round 36, 2026-12-14, at `3973da3`): workspace tests
+2056 passed / 0 failed / 8 ignored (round 35: 2052/0/8,
+round 34: 2042/0/8), web tests 73/73, Astro build 249 pages,
+E2E 184 checks (183/183 skip-build + build check),
+live-mock E2E 21/21 direct + 21/21 relay, perf-guard 8/8,
+i18n core 960/960 in all 34 locale files, structural counts
+238 routes / 358 method handlers (352 through round 34;
++6 CORS `OPTIONS` handlers round 35), catalog 171/173,
+dispatch 129/129, 20 server-crate 501 sites, 13 skills,
+14 crates. Round 31 also closed the
 yanked-crate check (0 yanked / 326 external crates) and added
 `CONTRIBUTING.md`/`SECURITY.md`. Still not tagged (v0.3.0 is an
 owner decision);
