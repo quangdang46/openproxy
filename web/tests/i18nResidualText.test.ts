@@ -15,6 +15,15 @@
  * expanded-position strings, branch strings in return/variable
  * positions, string arrays, throw/console copy, .astro).
  *
+ * Round 50 adds the position tier: static/branch leaves in
+ * return / concise-arrow / scalar-variable / generic-assignment
+ * positions (prose anywhere, or a copy-named target), template/
+ * concat patterns in assignment/arrow positions, pinned in
+ * i18n-residual-position-baseline.json (83 eligible / 43 in
+ * core / 40 missing at introduction). console.* is scanned
+ * into a dev-only inventory (142 unique) and deliberately not
+ * gated — log lines are not UI copy and need no translation.
+ *
  * The planted tests build tiny temp src trees (plus temp
  * baselines) and prove the guard fails on new hardcoded copy in
  * each form and on stale/over-ceiling baseline entries, without
@@ -35,20 +44,25 @@ import {
   checkResidualConcat,
   checkResidualStatic,
   checkResidualImperative,
+  checkResidualPosition,
+  consoleDevLiterals,
   scanResidualSource,
   isProsePattern,
+  isCopyNamedTarget,
+  isPositionCopyCandidate,
   RESIDUAL_BRANCH_BASELINE_MAX,
   RESIDUAL_TEMPLATE_BASELINE_MAX,
   RESIDUAL_CONCAT_BASELINE_MAX,
   RESIDUAL_STATIC_BASELINE_MAX,
   RESIDUAL_IMPERATIVE_BASELINE_MAX,
+  RESIDUAL_POSITION_BASELINE_MAX,
 } from "../scripts/check-i18n-residual.mjs";
 
 function withTempTree(
   files: Record<string, string>,
   baselines: {
     branch?: string[]; template?: string[]; concat?: string[];
-    static?: string[]; imperative?: string[];
+    static?: string[]; imperative?: string[]; position?: string[];
   },
   fn: (opts: {
     srcDir: string;
@@ -57,6 +71,7 @@ function withTempTree(
     concatBaselinePath: string;
     staticBaselinePath: string;
     imperativeBaselinePath: string;
+    positionBaselinePath: string;
   }) => void,
 ) {
   const dir = mkdtempSync(path.join(tmpdir(), "openproxy-i18n-residual-"));
@@ -71,12 +86,14 @@ function withTempTree(
       concatBaselinePath: path.join(dir, "concat-baseline.json"),
       staticBaselinePath: path.join(dir, "static-baseline.json"),
       imperativeBaselinePath: path.join(dir, "imperative-baseline.json"),
+      positionBaselinePath: path.join(dir, "position-baseline.json"),
     };
     writeFileSync(paths.branchBaselinePath, JSON.stringify(baselines.branch ?? []));
     writeFileSync(paths.templateBaselinePath, JSON.stringify(baselines.template ?? []));
     writeFileSync(paths.concatBaselinePath, JSON.stringify(baselines.concat ?? []));
     writeFileSync(paths.staticBaselinePath, JSON.stringify(baselines.static ?? []));
     writeFileSync(paths.imperativeBaselinePath, JSON.stringify(baselines.imperative ?? []));
+    writeFileSync(paths.positionBaselinePath, JSON.stringify(baselines.position ?? []));
     fn(paths);
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -261,8 +278,9 @@ test("real tree: static/imperative tiers pass their ratchets", () => {
   // rounds move these numbers; the baseline file + ceiling in
   // the guard script are the ratchet, this only pins that the
   // baseline exactly covers the missing set within the ceiling.
+  assert.equal(RESIDUAL_STATIC_BASELINE_MAX, 0); // round 50 promoted the final 91
   assert.equal(statik.stats.baseline, statik.stats.missing);
-  assert.ok(statik.stats.missing <= RESIDUAL_STATIC_BASELINE_MAX);
+  assert.equal(statik.stats.missing, 0, `static missing: ${statik.stats.missing}`);
   assert.equal(imperative.stats.baseline, imperative.stats.missing);
   assert.ok(imperative.stats.missing <= RESIDUAL_IMPERATIVE_BASELINE_MAX);
 });
@@ -391,6 +409,154 @@ test("static/imperative stale and over-ceiling baseline entries fail", () => {
       const overCeiling = checkResidualStatic({
         srcDir: opts.srcDir,
         baselinePath: opts.staticBaselinePath,
+        baselineMax: 0,
+      });
+      assert.ok(
+        overCeiling.errors.some((e: string) => e.includes("ratchet ceiling")),
+        `expected a ceiling error, got: ${overCeiling.errors.join("; ")}`,
+      );
+    },
+  );
+});
+
+// --- Round 50: return/variable/assignment/arrow positions + console ---
+
+test("real tree: position tier passes its ratchet, console is dev-only", () => {
+  const position = checkResidualPosition();
+  assert.deepEqual(position.errors, []);
+  // Count-agnostic like the static tier: the baseline file +
+  // ceiling in the guard script are the ratchet (83 eligible /
+  // 43 in core / 40 missing at round-50 introduction).
+  assert.equal(position.stats.baseline, position.stats.missing);
+  assert.ok(position.stats.missing <= RESIDUAL_POSITION_BASELINE_MAX);
+  assert.ok(position.stats.literals >= 40, `position eligible: ${position.stats.literals}`);
+  // Console literals are inventoried, never gated: a large
+  // dev-only set exists and none of it is in the baseline.
+  assert.ok(consoleDevLiterals().size >= 100, `consoleDev: ${consoleDevLiterals().size}`);
+});
+
+test("planted position copy fails in return/var/assignment/arrow positions", () => {
+  withTempTree(
+    {
+      "Planted.ts": [
+        `export function a(ok: boolean) { return ok ? "Brand new return branch" : "Other return branch copy"; }`,
+        `export function b() { return "Brand new return static copy"; }`,
+        `export const c = () => "Brand new arrow copy";`,
+        `export const modalTitle = ok ? "Brand new title" : "Save";`,
+        `export const label = "Brandnewlabel";`,
+        `export let message: string; message = "Brand new assigned message";`,
+        `export const d = (state: any) => { state.errorMessage = "Brand new member error"; state["hint"] = "Brand new element hint"; };`,
+        `export const e = (msg: string) => { msg += " and brand new fragment"; return msg; };`,
+        `export const f = (label?: string) => { label ||= "Brand new default label"; return label; };`,
+        `export function g(label = "Brand new param label") { return label; }`,
+        `export const h = ({ message = "Brand new destructured message" }: any) => message;`,
+        "export const i = (name: string) => { let firstError = \"\"; firstError = `Brand new failure for ${name} today`; return firstError; };",
+        `export const j = (err: string) => { let text = ""; text = "Brand new concat failure: " + err; return text; };`,
+        "export const heading = `Brandnew ${name}`;",
+      ].join("\n") + "\n",
+    },
+    {},
+    (opts) => {
+      const { errors } = checkResidualPosition({
+        srcDir: opts.srcDir,
+        baselinePath: opts.positionBaselinePath,
+      });
+      for (const planted of [
+        "Brand new return branch", "Other return branch copy",
+        "Brand new return static copy", "Brand new arrow copy",
+        "Brand new title", "Brandnewlabel",
+        "Brand new assigned message", "Brand new member error",
+        "Brand new element hint", "and brand new fragment",
+        "Brand new default label", "Brand new param label",
+        "Brand new destructured message",
+        "Brand new failure for {…} today",
+        "Brand new concat failure: {…}", "Brandnew {…}",
+      ]) {
+        assert.ok(
+          errors.some((e: string) => e.includes(JSON.stringify(planted))),
+          `expected a planted position error for ${planted}, got: ${errors.join("; ")}`,
+        );
+      }
+      // "Save" is a core key, so it must not error.
+      assert.ok(!errors.some((e: string) => e.includes('"Save"')));
+    },
+  );
+});
+
+test("position exclusions: enum/class/shell/example/console stay ungated", () => {
+  const src = [
+    // Single-word return/arrow literals: enum/status dominated.
+    `export function a() { return "configured"; }`,
+    `export const b = (ok: boolean) => (ok ? "ready" : "waiting");`,
+    // Utility-class lists in variable/assignment positions.
+    `export const cls = ok ? "border-red-300 bg-red-50 text-red-800" : "relative flex items-center gap-3 px-3";`,
+    `export let bgClass: string; bgClass = "bg-red-500/10 border-red-500/30";`,
+    // Shell commands and CSS declarations are displayed code.
+    `export function c() { return "cargo install brandnewtool"; }`,
+    `export const d = (el: any) => { el.style.cssText = "position:absolute;width:1px;"; };`,
+    // Placeholder-named variables hold format examples.
+    `export const credentialPlaceholder = ok ? "eyJhbGciOi..." : "xai-...";`,
+    'export const PLACEHOLDER = "[\\n {\\"email\\": \\"a@example.com\\"}\\n]";',
+    // Type-literal aliases are not assignments.
+    `export type Label = "Brand new type literal";`,
+    // Lowercase single tokens under copy-ish names: command/enum.
+    `export const runHint = ok ? command : "hermes";`,
+    `export const outputExt = ok ? "pcm" : "wav";`,
+    `export let message: string; message = "failed";`,
+    `export let label: string; label = "sign-in";`,
+    // DOM sinks belong to the imperative tier, not position.
+    `export const e = (el: HTMLElement) => { el.textContent = "Brand new DOM copy"; };`,
+    `export const f = () => { document.title = "Brand new tab title"; };`,
+    // Generic call arguments stay unscanned.
+    `export const x = format("Brand new call argument copy");`,
+    // Console output is dev-only: inventoried, never gated.
+    `export const g = (err: unknown) => console.error("Brand new console copy", err);`,
+    "export const h = (x: string) => console.log(`Brand new console template ${x}`);",
+    `export const i = (ok: boolean) => window.console.warn(ok ? "Brand new console branch" : "Other console branch");`,
+  ].join("\n");
+  const found = scanResidualSource(src);
+  assert.deepEqual(found.position, []);
+  assert.deepEqual(
+    found.consoleDev.map((r: { text: string }) => r.text).sort(),
+    [
+      "Brand new console branch", "Brand new console copy",
+      "Brand new console template {…}", "Other console branch",
+    ],
+  );
+  assert.ok(found.imperative.some((r: { text: string }) => r.text === "Brand new DOM copy"));
+});
+
+test("position eligibility: copy-named targets and prose rule", () => {
+  assert.equal(isCopyNamedTarget("errorMessage"), true);
+  assert.equal(isCopyNamedTarget("modalTitle"), true);
+  assert.equal(isCopyNamedTarget("streamErr"), true);
+  assert.equal(isCopyNamedTarget("outputExt"), false);
+  assert.equal(isCopyNamedTarget("credentialPlaceholder"), false);
+  assert.equal(isCopyNamedTarget("cssText"), false);
+  assert.equal(isCopyNamedTarget("NAV_ITEM_BASE"), false);
+  assert.equal(isPositionCopyCandidate("Save", "label"), true);
+  assert.equal(isPositionCopyCandidate("failed", "message"), false);
+  assert.equal(isPositionCopyCandidate("Brand new copy", null), true);
+  assert.equal(isPositionCopyCandidate("configured", null), false);
+  assert.equal(isPositionCopyCandidate("cargo install brandnewtool", null), false);
+});
+
+test("position stale and over-ceiling baseline entries fail", () => {
+  withTempTree(
+    { "Planted.ts": `export function a() { return "Save changes now"; }\n` },
+    { position: ["No longer present position copy"] },
+    (opts) => {
+      const stale = checkResidualPosition({
+        srcDir: opts.srcDir,
+        baselinePath: opts.positionBaselinePath,
+      });
+      assert.ok(
+        stale.errors.some((e: string) => e.includes("stale entry")),
+        `expected a stale position error, got: ${stale.errors.join("; ")}`,
+      );
+      const overCeiling = checkResidualPosition({
+        srcDir: opts.srcDir,
+        baselinePath: opts.positionBaselinePath,
         baselineMax: 0,
       });
       assert.ok(

@@ -108,11 +108,56 @@
  *              sinks (bare alert/confirm were already round-47
  *              sinks; prompt and the window.* forms were not).
  *
- * Still documented residuals: branch strings in return/variable
- * positions (above), console.* (not user-visible), generic
- * assignments and copy-named scalar variables, className
- * templates, and .astro frontmatter beyond check-astro-text.
- * mjs's tiers.
+ * Round 50 adds one more tier for the positions rounds 47-48
+ * left unscanned, plus an explicit dev-only classification:
+ *
+ *   position   static/branch string leaves in return statements
+ *              and concise arrow bodies, scalar variable
+ *              declarations, and generic assignments (plain,
+ *              member and element-access targets; =, +=, ||=,
+ *              ??=, &&= — which also covers parameter /
+ *              destructuring defaults, class fields and enum
+ *              members). Assignment and arrow positions also
+ *              pin template/concat patterns (return/variable
+ *              template/concat already pin in their round-47
+ *              tiers; a copy-named variable template/concat
+ *              below the prose rule pins here instead, so no
+ *              literal is double-pinned). These positions do
+ *              not by themselves prove user visibility, so
+ *              eligibility is stricter than the copy positions
+ *              above (isPositionCopyCandidate): prose (the
+ *              isProsePattern rule) in any of them, or a
+ *              copy-named target (label/message/errorText/…
+ *              name parts; placeholder is deliberately not a
+ *              copy part — placeholder-named variables hold
+ *              format examples) with a non-enum-shaped literal.
+ *              Utility-class lists, shell commands, markup /
+ *              JSON / config snippets, hyphenated tokens and
+ *              lowercase single tokens (enum/icon/command
+ *              shaped) are excluded, as are the DOM text-sink
+ *              assignments the imperative tier already owns.
+ *              Single-word return/arrow literals and generic
+ *              call arguments stay unscanned: the audit found
+ *              them dominated by enum/status tokens and
+ *              non-copy arguments respectively.
+ *   console.*  scanned and inventoried (scanResidualSource's
+ *              consoleDev list, counted in the CLI summary)
+ *              but classified dev-only and NOT gated: console
+ *              output reaches developer tools, not the UI, so
+ *              no baseline pins it and new log lines do not
+ *              fail the guard or need translating. A string
+ *              that is also assigned/returned for display is
+ *              still caught by the position tier at that site.
+ *
+ * Still documented residuals: single-word return/arrow
+ * literals, generic call arguments, className templates, and
+ * .astro frontmatter beyond check-astro-text.mjs's tiers.
+ * Round-50 audit: position 83 eligible, 43 in core, 40 missing
+ * (pinned); consoleDev 142 unique dev-only literals/patterns
+ * inventoried, none gated. The earlier tiers' eligible sets
+ * were unchanged by the round-50 anchors on the same tree
+ * (branch 118, template 0, concat 0, static 401,
+ * imperative 36).
  *
  * Eligibility is isCopyCandidate from check-jsx-text.mjs (URLs,
  * hostnames, paths, versions, identifier-shaped tokens, shell
@@ -199,8 +244,18 @@ export const RESIDUAL_CONCAT_BASELINE_MAX = 0;
 // Round 49 (static batch 2): next 100 baseline entries (sorted
 // "Final response to client" through "Please paste CLIProxyAPI
 // auth JSON") promoted likewise; 191 -> 91.
-export const RESIDUAL_STATIC_BASELINE_MAX = 91;
+// Round 50: final 91 baseline entries (sorted "Please paste at
+// least one proxy line." through the xAI Grok Bedrock note)
+// promoted likewise; 91 -> 0.
+export const RESIDUAL_STATIC_BASELINE_MAX = 0;
 export const RESIDUAL_IMPERATIVE_BASELINE_MAX = 0;
+/**
+ * Round-50 position ceiling: the introduction count of eligible
+ * return/variable/assignment/arrow literals missing from core
+ * (see the audit note in the header). Same shrink-only rule.
+ * Console literals are dev-only and have no ceiling/baseline.
+ */
+export const RESIDUAL_POSITION_BASELINE_MAX = 39;
 
 /**
  * Exact composed patterns that are not untranslated copy: their
@@ -331,6 +386,91 @@ export function isProsePattern(pattern) {
   if (!/\s/.test(pattern)) return false;
   const words = pattern.replaceAll("{…}", " ").match(/[A-Za-z]{2,}/g) ?? [];
   return words.length >= 2;
+}
+
+/**
+ * Round-50 position tier: name parts that prove a variable /
+ * assignment target holds copy (errorMessage, modalTitle,
+ * sortLabel, streamErr, …). Tokenised on camelCase/snake_case
+ * boundaries so outputExt does not match "text". placeholder,
+ * status, name and body are deliberately absent: variables so
+ * named hold format examples, enum tokens, entity names and
+ * request payloads at least as often as copy (their prose
+ * values still pin via the prose rule).
+ */
+const COPY_TARGET_PARTS = new Set([
+  "label", "title", "message", "text", "hint", "caption",
+  "heading", "subheading", "subtitle", "description", "tooltip",
+  "error", "warning", "notice", "helper", "headline", "desc",
+  "msg", "err",
+]);
+export function isCopyNamedTarget(name) {
+  if (!name) return false;
+  const parts = name
+    .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
+    .replace(/([A-Z]+)([A-Z][a-z])/g, "$1_$2")
+    .split(/[^A-Za-z]+/)
+    .filter(Boolean)
+    .map((part) => part.toLowerCase());
+  // cssText / styleText / classLabel hold styling, not copy.
+  if (parts.some((part) => ["css", "class", "style"].includes(part)))
+    return false;
+  return parts.some((part) => COPY_TARGET_PARTS.has(part));
+}
+
+/** CSS declaration block ("position:absolute;width:1px;…"). */
+function isCssDeclarations(text) {
+  return /^(?:[a-z-]+:[^;]+;)+[a-z-]*:?[^;]*$/.test(text);
+}
+
+const SHELL_COMMAND =
+  /^(cargo|npm|pnpm|npx|yarn|bun|deno|node|pip|pip3|brew|apt|apt-get|curl|wget|git|docker|kubectl|go|python3?|openproxy|sudo|systemctl)\s+(install|add|run|exec|settings|update|build|start|dev|test|clone|pull|push|get|apply|check)\b/;
+
+/** Utility-class list ("relative flex items-center gap-3 …"). */
+function isClassList(text) {
+  const tokens = text.split(/\s+/);
+  if (tokens.length < 3) return false;
+  if (!tokens.every((tok) => /^[a-z][a-z0-9]*(?:[-/:][a-z0-9[\].%]+)*$/.test(tok)))
+    return false;
+  const utility = tokens.filter((tok) => /[-/:]/.test(tok) || /\d/.test(tok));
+  return utility.length / tokens.length >= 0.4;
+}
+
+/**
+ * Round-50 position eligibility for a static/branch literal:
+ * prose in any return/variable/assignment/arrow position, or a
+ * copy-named target with a literal that is not enum-shaped.
+ * Markup/JSON/config snippets, shell commands, class lists,
+ * hyphenated tokens and lowercase single tokens never pin.
+ */
+export function isPositionCopyCandidate(text, targetName = null) {
+  if (!isStaticCopyCandidate(text)) return false;
+  if (text.includes("\n") || text.includes("=")) return false;
+  if (/^[<[{]/.test(text)) return false; // markup / JSON / code snippet
+  if (/^[a-z][a-z0-9]*(?:-[a-z0-9]+)+$/.test(text)) return false;
+  if (SHELL_COMMAND.test(text)) return false;
+  if (isClassList(text) || isCssDeclarations(text)) return false;
+  if (isProsePattern(text)) return true;
+  if (!isCopyNamedTarget(targetName)) return false;
+  // Copy-named but enum/icon/command shaped ("hermes" under
+  // runHint, "failed" under message): lowercase single tokens
+  // stay unscanned; capitalised labels ("Save") pin.
+  if (!/\s/.test(text) && /^[a-z]/.test(text)) return false;
+  return true;
+}
+
+/**
+ * Round-50 position eligibility for a template/concat pattern
+ * ({…} placeholders): prose pattern, or copy-named target
+ * (the parser already required a copy-candidate static part).
+ */
+export function isPositionPatternCandidate(pattern, targetName = null) {
+  if (isNonCopyPattern(pattern)) return false;
+  if (pattern.includes("\n") || /^[<[{]/.test(pattern)) return false;
+  if (SHELL_COMMAND.test(pattern)) return false;
+  if (isClassList(pattern.replaceAll("{…}", "x"))) return false;
+  if (isCssDeclarations(pattern)) return false;
+  return isProsePattern(pattern) || isCopyNamedTarget(targetName);
 }
 
 /** Copy-position eligibility for a composed pattern + its static parts. */
@@ -1095,9 +1235,10 @@ function sliceEnd(tokens, start, delimiters) {
 /**
  * Scan one TS/TSX source string. Returns
  * { branch: [{text,line}], template: [...], concat: [...],
- *   static: [...], imperative: [...] }
- * eligible literals in copy positions (see header). Exported
- * for tests.
+ *   static: [...], imperative: [...], position: [...],
+ *   consoleDev: [...] }
+ * eligible literals in copy positions (see header; consoleDev
+ * is the dev-only inventory, never gated). Exported for tests.
  */
 export function scanResidualSource(src) {
   const { tokens, regions } = lexSource(src);
@@ -1151,6 +1292,56 @@ export function scanResidualSource(src) {
     }
     records.push(...kept);
   };
+  // Parse a slice as a round-50 position (return / variable /
+  // assignment / concise arrow): static/branch leaves pin under
+  // isPositionCopyCandidate; template/concat patterns pin under
+  // isPositionPatternCandidate only when allowPatterns (the
+  // assignment/arrow positions no earlier tier scans), or when
+  // copyNamedPatternOnly and the pattern is below the prose
+  // rule the round-47 return/variable tiers already pin (so a
+  // prose pattern is never double-pinned). Array elements
+  // (noUpgrade) stay with the static tier / unscanned.
+  const parsePositionSlice = (start, end, {
+    targetName = null, allowPatterns = false, copyNamedPatternOnly = false,
+  } = {}) => {
+    if (start >= end) return;
+    const mark = records.length;
+    parseExpression(tokens, start, end,
+      { noBranch: false, proseOnly: false, collectStatic: true }, records);
+    const kept = [];
+    for (const r of records.splice(mark)) {
+      if (r.noUpgrade) continue;
+      if (r.form === "static" || r.form === "branch") {
+        if (isPositionCopyCandidate(r.text, targetName))
+          kept.push({ ...r, form: "position" });
+      } else if (allowPatterns
+          && isPositionPatternCandidate(r.text, targetName)) {
+        kept.push({ ...r, form: "position" });
+      } else if (copyNamedPatternOnly && !isProsePattern(r.text)
+          && isPositionPatternCandidate(r.text, targetName)) {
+        kept.push({ ...r, form: "position" });
+      }
+    }
+    records.push(...kept);
+  };
+  // Parse one console.* argument slice into the dev-only
+  // inventory: every leaf form that looks like copy, never
+  // gated (see header). Eligibility is plain isCopyCandidate —
+  // log lines are prose, but they are not UI copy.
+  const parseConsoleSlice = (start, end) => {
+    if (start >= end) return;
+    const mark = records.length;
+    parseExpression(tokens, start, end,
+      { noBranch: false, proseOnly: false, collectStatic: true }, records);
+    const kept = [];
+    for (const r of records.splice(mark)) {
+      if (r.noUpgrade) continue;
+      if ((r.form === "static" || r.form === "branch")
+          && !isCopyCandidate(r.text)) continue;
+      kept.push({ ...r, form: "consoleDev" });
+    }
+    records.push(...kept);
+  };
 
   // JSX regions: children (template/concat only — branch strings
   // are the round-45 tier) and copy attributes (branch only for
@@ -1192,6 +1383,30 @@ export function scanResidualSource(src) {
   const isPunct = (k, v) => tokens[k]?.type === "punct" && tokens[k].value === v;
   const isIdent = (k, v) => tokens[k]?.type === "ident" && (v === undefined || tokens[k].value === v);
 
+  // Round 50: console.* call spans. Position anchors inside a
+  // console argument are dev-only (the string's only position
+  // is the log call); earlier tiers' anchors are unaffected.
+  const CONSOLE_METHODS = new Set([
+    "log", "info", "warn", "error", "debug", "trace",
+    "dir", "table", "group", "groupCollapsed", "assert",
+  ]);
+  const isConsoleCall = (k) =>
+    isIdent(k, "console")
+    && (isPunct(k + 1, ".") || isPunct(k + 1, "?."))
+    && isIdent(k + 2) && CONSOLE_METHODS.has(tokens[k + 2].value)
+    && isPunct(k + 3, "(")
+    && (!isPunct(k - 1, ".") && !isPunct(k - 1, "?.")
+      || isIdent(k - 2, "window") || isIdent(k - 2, "globalThis")
+      || isIdent(k - 2, "self"));
+  const consoleFlags = new Array(tokens.length).fill(false);
+  for (let k = 0; k < tokens.length; k++) {
+    if (!isConsoleCall(k)) continue;
+    const end = sliceEnd(tokens, k + 4, new Set());
+    for (let m = k + 1; m < end; m++) consoleFlags[m] = true;
+  }
+  const inConsole = (k) => Boolean(consoleFlags[k]);
+  const POSITION_ASSIGN_OPS = new Set(["=", "+=", "||=", "??=", "&&="]);
+
   for (let k = 0; k < tokens.length; k++) {
     const t = tokens[k];
 
@@ -1205,7 +1420,46 @@ export function scanResidualSource(src) {
       parseStaticSlice(k + 2, sliceEnd(tokens, k + 2, new Set([",", ";"])));
       continue;
     }
+    // Element-access assignment: obj["label"] = "Save" (round 50).
+    if (t.type === "string" && isPunct(k - 1, "[") && isPunct(k + 1, "]")
+        && tokens[k + 2]?.type === "punct"
+        && POSITION_ASSIGN_OPS.has(tokens[k + 2].value)
+        && !inConsole(k)) {
+      parsePositionSlice(k + 3, sliceEnd(tokens, k + 3, new Set([",", ";"])),
+        { targetName: t.value, allowPatterns: true });
+      continue;
+    }
+    // Concise arrow body is a return position (round 50):
+    // () => "View pricing", () => cond ? "Save changes" : "…".
+    // Block bodies are covered by their return statements.
+    if (isPunct(k, "=>") && !isPunct(k + 1, "{") && !inConsole(k)) {
+      parsePositionSlice(k + 1, sliceEnd(tokens, k + 1, new Set([",", ";"])),
+        { allowPatterns: true });
+      continue;
+    }
+    // Computed assignment target: arr[0] = "Prose copy here".
+    if (isPunct(k, "]") && tokens[k + 1]?.type === "punct"
+        && POSITION_ASSIGN_OPS.has(tokens[k + 1].value)
+        && !inConsole(k)) {
+      parsePositionSlice(k + 2, sliceEnd(tokens, k + 2, new Set([",", ";"])),
+        { allowPatterns: true });
+      continue;
+    }
     if (t.type !== "ident") continue;
+
+    // console.* (round 50): dev-only inventory, never gated.
+    // Each argument is parsed separately (a comma expression
+    // would otherwise keep only the last argument's leaves).
+    if (isConsoleCall(k)) {
+      let argStart = k + 4;
+      for (;;) {
+        const argEnd = sliceEnd(tokens, argStart, new Set([","]));
+        parseConsoleSlice(argStart, argEnd);
+        if (!isPunct(argEnd, ",")) break;
+        argStart = argEnd + 1;
+      }
+      continue;
+    }
 
     // Copy-bearing object prop: { label: cond ? "Save" : "Cancel" }
     // Static leaves pin in the static tier, except label:/title:
@@ -1309,10 +1563,30 @@ export function scanResidualSource(src) {
       }
     }
 
-    // Return statement: prose template/concat only.
+    // Generic assignment (round 50): label = "Save",
+    // state.errorMessage = cond ? "…" : "…", msg += "…",
+    // label ||= "Default label". Also covers parameter /
+    // destructuring defaults, class fields and enum members,
+    // which share the ident = expr shape. DOM text-sink and
+    // document.title assignments continued above (imperative
+    // tier); type aliases / import-equals are not assignments.
+    if (tokens[k + 1]?.type === "punct"
+        && POSITION_ASSIGN_OPS.has(tokens[k + 1].value)
+        && !isIdent(k - 1, "type") && !isIdent(k - 1, "import")
+        && !KEYWORDS_BEFORE_EXPR.has(t.value)
+        && !["const", "let", "var", "function", "class"].includes(t.value)
+        && !inConsole(k)) {
+      parsePositionSlice(k + 2, sliceEnd(tokens, k + 2, new Set([",", ";"])),
+        { targetName: t.value, allowPatterns: true });
+      continue;
+    }
+
+    // Return statement: prose template/concat (round 47) plus
+    // prose static/branch leaves (round 50 position tier).
     if (t.value === "return" && !isPunct(k - 1, ".")) {
-      parseSlice(k + 1, sliceEnd(tokens, k + 1, new Set([";"])),
-        { noBranch: true, proseOnly: true });
+      const end = sliceEnd(tokens, k + 1, new Set([";"]));
+      parseSlice(k + 1, end, { noBranch: true, proseOnly: true });
+      if (!inConsole(k)) parsePositionSlice(k + 1, end);
       continue;
     }
 
@@ -1342,6 +1616,16 @@ export function scanResidualSource(src) {
       if (eq !== -1) {
         parseSlice(eq + 1, sliceEnd(tokens, eq + 1, new Set([",", ";"])),
           { noBranch: true, proseOnly: true });
+        // Round 50: scalar variable static/branch leaves (prose
+        // or copy-named), plus copy-named template/concat below
+        // the prose rule. Later declarators and destructuring
+        // defaults reach the position tier via the assignment
+        // anchor above.
+        if (!inConsole(k)) {
+          parsePositionSlice(eq + 1,
+            sliceEnd(tokens, eq + 1, new Set([",", ";"])),
+            { targetName: tokens[k + 1].value, copyNamedPatternOnly: true });
+        }
         // Copy-named array variable (round 48): prose string
         // elements pin in the static tier.
         if (COPY_ARRAY_VAR.test(tokens[k + 1].value)) {
@@ -1353,7 +1637,14 @@ export function scanResidualSource(src) {
     }
   }
 
-  const out = { branch: [], template: [], concat: [], static: [], imperative: [] };
+  const out = {
+    branch: [], template: [], concat: [], static: [], imperative: [],
+    position: [], consoleDev: [],
+  };
+  // Position/console anchors overlap by design (a declarator is
+  // also an assignment shape; chained assignments share a leaf),
+  // so those two lists dedupe by text+line.
+  const seenPosition = new Set();
   for (const record of records) {
     if (record.form === "static") {
       if (!record.keepStatic) continue;
@@ -1362,7 +1653,13 @@ export function scanResidualSource(src) {
     }
     if (record.form === "imperative" && record.staticOrigin
         && !isStaticCopyCandidate(record.text)) continue;
-    out[record.form].push({ text: record.text, line: lineAt(record.pos) });
+    const entry = { text: record.text, line: lineAt(record.pos) };
+    if (record.form === "position" || record.form === "consoleDev") {
+      const key = `${record.form}\0${entry.line}\0${entry.text}`;
+      if (seenPosition.has(key)) continue;
+      seenPosition.add(key);
+    }
+    out[record.form].push(entry);
   }
   return out;
 }
@@ -1392,6 +1689,13 @@ export function residualStaticLiterals(srcDir) {
 }
 export function residualImperativeLiterals(srcDir) {
   return tierLiterals(srcDir, "imperative");
+}
+export function residualPositionLiterals(srcDir) {
+  return tierLiterals(srcDir, "position");
+}
+/** Dev-only console.* inventory (round 50): counted, never gated. */
+export function consoleDevLiterals(srcDir = path.join(WEB_ROOT, "src")) {
+  return tierLiterals(srcDir, "consoleDev");
 }
 
 function makeCheck(form, baselineFile, baselineMax, kind) {
@@ -1440,6 +1744,11 @@ export const checkResidualImperative = makeCheck(
   "imperative", "i18n-residual-imperative-baseline.json",
   RESIDUAL_IMPERATIVE_BASELINE_MAX, "residual imperative string",
 );
+/** Return/variable/assignment/arrow residual guard (round 50). */
+export const checkResidualPosition = makeCheck(
+  "position", "i18n-residual-position-baseline.json",
+  RESIDUAL_POSITION_BASELINE_MAX, "residual position string",
+);
 
 function main() {
   const prune = process.argv.includes("--prune-baseline");
@@ -1479,6 +1788,13 @@ function main() {
       newMissingPrefix: "residual imperative string ",
       ...checkResidualImperative(),
     },
+    {
+      label: "residual-position",
+      noun: "eligible residual position string literals",
+      baselineFile: "i18n-residual-position-baseline.json",
+      newMissingPrefix: "residual position string ",
+      ...checkResidualPosition(),
+    },
   ];
   for (const { label, noun, stats } of tiers) {
     console.log(
@@ -1486,6 +1802,11 @@ function main() {
         `${stats.missing} missing (baseline ${stats.baseline}/${stats.baselineMax})`,
     );
   }
+  console.log(
+    `residual-console: ${consoleDevLiterals().size} eligible dev-only ` +
+      "console string literals/patterns, excluded from i18n baselines " +
+      "(not user-visible; see header)",
+  );
   const errors = tiers.flatMap((tier) => tier.errors);
   if (prune) {
     const newMissing = tiers.flatMap((tier) =>
@@ -1513,7 +1834,7 @@ function main() {
     for (const e of errors) console.error(`  - ${e}`);
     process.exit(1);
   }
-  console.log("\ncheck-i18n-residual OK: no new hardcoded branch/template/concat/static/imperative copy; baseline ratchets unchanged.");
+  console.log("\ncheck-i18n-residual OK: no new hardcoded branch/template/concat/static/imperative/position copy; baseline ratchets unchanged.");
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
