@@ -362,7 +362,14 @@ export default function TranslatorPageClient() {
                           if (step.id === 1) detectMeta(v || "");
                         }}
                         theme="vs-dark"
-                        options={EDITOR_OPTIONS}
+                        options={{
+                          ...EDITOR_OPTIONS,
+                          // Labels Monaco's focusable textarea (and
+                          // the skip-past link MonacoEditor renders)
+                          // per step; without it every step editor
+                          // announces Monaco's generic default.
+                          ariaLabel: `${step.label} editor`,
+                        }}
                       />
                     </Suspense>
                   </div>

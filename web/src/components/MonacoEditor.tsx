@@ -92,6 +92,7 @@ import "monaco-editor/editor/contrib/structuralDiff/common/structuralDiff.contri
 import "monaco-editor/editor/contrib/suggest/browser/suggestController.js";
 import "monaco-editor/editor/common/standaloneStrings.js";
 import "../../node_modules/monaco-editor/esm/vs/base/browser/ui/codicons/codicon/codicon-modifiers.css";
+import { useId } from "react";
 import Editor, { loader, type EditorProps } from "@monaco-editor/react";
 import EditorWorker from "monaco-editor/editor/editor.worker?worker";
 import JsonWorker from "monaco-editor/language/json/json.worker?worker";
@@ -122,10 +123,38 @@ loader.config({ monaco: monaco as typeof import("monaco-editor") });
 // caller. It is applied after the caller's wrapperProps so a caller
 // cannot accidentally drop the skip.
 export default function MonacoEditor(props: EditorProps) {
+  // Keyboard/screen-reader bypass (aria residual): once focus enters
+  // Monaco, Tab is captured for indentation (leaving needs the
+  // undiscoverable Ctrl+M tab-focus toggle), so tabbing through a
+  // page with an editor is a trap on the way to the controls after
+  // it. Mirror the DashboardLayout skip-link pattern: a visually
+  // hidden link before the editor, revealed on focus, jumping to a
+  // tabIndex={-1} target right after it; the next Tab then lands on
+  // whatever follows the editor. No left/top offsets: with no
+  // positioned ancestor guaranteed, the link's static position
+  // overlays the editor's top-left corner instead of some distant
+  // ancestor's. The link names the editor from the caller's
+  // options.ariaLabel (which labels Monaco's focusable textarea) so
+  // several editors on one page stay distinguishable in a links
+  // list. Both nodes sit outside the data-i18n-skip wrapper, so the
+  // skip text remains translatable by the runtime i18n pass.
+  // useId() contains ":", valid in an id but awkward in a fragment
+  // href, so strip it.
+  const afterId = `monaco-after-${useId().replace(/:/g, "")}`;
+  const label = props.options?.ariaLabel;
   return (
-    <Editor
-      {...props}
-      wrapperProps={{ ...props.wrapperProps, "data-i18n-skip": "true" }}
-    />
+    <>
+      <a
+        href={`#${afterId}`}
+        className="sr-only focus:not-sr-only focus:absolute focus:z-[90] focus:rounded-lg focus:bg-surface focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-ink focus:shadow-lg"
+      >
+        {label ? `Skip past ${label}` : "Skip past editor"}
+      </a>
+      <Editor
+        {...props}
+        wrapperProps={{ ...props.wrapperProps, "data-i18n-skip": "true" }}
+      />
+      <span id={afterId} tabIndex={-1} className="sr-only outline-none" />
+    </>
   );
 }
