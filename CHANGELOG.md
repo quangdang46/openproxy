@@ -99,13 +99,13 @@ work on `main` toward that first Rust release line.
   web 0 advisories across 659 package versions, SBOM
   unchanged at 999 components. See
   `docs/dependency-audit.md`.
-- Dashboard accessibility/i18n (rounds 23–42): AA contrast sweep
+- Dashboard accessibility/i18n (rounds 23–43): AA contrast sweep
   (all hues >=4.5:1 worst-case light/dark) and i18n complete:
-  all 34 locale files carry the full 1,543-key union
-  (1,543/1,543, core floor pinned at 1,543 round 42;
+  all 34 locale files carry the full 1,648-key union
+  (1,648/1,648, core floor pinned at 1,648 round 43;
   720 round 33, 800 round 34, 880 round 35, 960 round 36,
   1,040 round 37, 1,120 round 38, 1,200 round 39,
-  1,317 round 40, 1,543 round 42). Round 40 also fixed
+  1,317 round 40, 1,543 round 42, 1,648 round 43). Round 40 also fixed
   the pricing count-wait flake at the root: the i18n
   runtime reverted React's in-place text-node updates to
   stale placeholders; it now adopts app-updated nodes
@@ -114,11 +114,18 @@ work on `main` toward that first Rust release line.
   never `value`) with the same adoption semantics
   (+8 tests); round 42 promoted all 226 static attribute
   strings to core keys (175 translated x34 locales, 51
-  example/technical identical by design; 105 object-prop
-  strings remain the next tier) and wrapped the Monaco
-  editor in `data-i18n-skip` (+5 tests).
+  example/technical identical by design) and wrapped the
+  Monaco editor in `data-i18n-skip` (+5 tests); round 43
+  promoted the 105 object-prop strings the same way
+  (86 translated, 19 unit/proper/technical identical by
+  design; `check:i18n` now scans `label:`/`title:`
+  object-prop literals too) and gave Monaco a
+  skip-past-editor link plus per-step editor aria labels
+  in the translator.
 - Dead code removed across rounds (superseded web components,
-  unused exports, `web/open-sse` JS copies, dead Node updater).
+  unused exports, `web/open-sse` JS copies, dead Node updater;
+  round 43 final sweep removed dead anchors and stale seam
+  comments, leaving TODO/FIXME/UNKNOWN markers at 0).
 
 ### Fixed
 
@@ -179,14 +186,13 @@ work on `main` toward that first Rust release line.
 
 ### Verification (unreleased, local; CI/CD ignored per owner)
 
-- Latest recorded verify (round 42, 2026-12-14):
+- Latest recorded verify (round 43, 2026-12-14):
   workspace tests 2072 passed / 0 failed / 8 ignored
-  (unchanged rounds 38–42), web tests 93/93 (80 round 40,
-  +8 i18n attribute tests round 41, +5 Monaco
-  `data-i18n-skip` tests round 42), Astro build 249 pages,
+  (unchanged rounds 38–43), web tests 99/99 (93 round 42,
+  80 round 40), Astro build 249 pages,
   E2E 184 checks (183/183 skip-build), live-mock E2E
   21/21 direct + 21/21 relay, perf-guard 8/8, i18n
-  1,543/1,543 in all 34 locale files, install harness
+  1,648/1,648 in all 34 locale files, install harness
   452/452, CSP soak sweep 249/249 pages (round-38 sweep;
   round 39 removed the callback latent), release binary
   38,529,792 B (36.75 MiB, round-41 audio-future boxing;

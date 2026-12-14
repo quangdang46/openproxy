@@ -150,11 +150,16 @@ strings residual); `install.sh` staged-temp cleanup
 traps + stage-before-rename, harness 452/452; Monaco
 editor `data-i18n-skip` wrapper, +5 web tests;
 oauth/models/embeddings boxing measured and reverted).
-Latest recorded verify (round 42, 2026-12-14): workspace
+Round 43 landed after that (105 object-prop i18n strings
+promoted, core 1,543 -> 1,648 in all 34 locales with an
+object-prop guard scan; Monaco skip-past-editor aria link
++ per-step translator editor labels; final sweep of dead
+anchors + stale seam comments, TODO/FIXME/UNKNOWN 0).
+Latest recorded verify (round 43, 2026-12-14): workspace
 tests 2072 passed / 0 failed / 8 ignored, web tests
-93/93, Astro build 249 pages, E2E 184 checks (183/183
+99/99, Astro build 249 pages, E2E 184 checks (183/183
 skip-build), live-mock E2E 21/21 direct + 21/21 relay,
-perf-guard 8/8, i18n 1,543/1,543 all locales, install
+perf-guard 8/8, i18n 1,648/1,648 all locales, install
 harness 452/452, structural counts 238 routes / 358
 method handlers, catalog 171/173, dispatch 129/129,
 20 server-crate 501 sites, 13 skills, 14 crates.
