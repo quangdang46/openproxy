@@ -124,14 +124,14 @@ const WEB_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."
  * entries are promoted to core and pruned; never raise it to make
  * new hardcoded text pass — translate the string instead.
  */
-export const JSX_TEXT_BASELINE_MAX = 240;
+export const JSX_TEXT_BASELINE_MAX = 150;
 
 /**
  * Ratchet ceiling for the ternary/logical baseline: the round-45
  * count of eligible JSX expression-children string literals
  * missing from core. Same shrink-only rule as above.
  */
-export const JSX_TERNARY_BASELINE_MAX = 95;
+export const JSX_TERNARY_BASELINE_MAX = 94;
 
 /** Exact unit / format / protocol / brand tokens that are not copy. */
 export const NON_COPY_TOKENS = new Set([
