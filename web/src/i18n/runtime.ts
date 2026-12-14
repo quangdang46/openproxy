@@ -1,6 +1,7 @@
 "use client";
 
 import { DEFAULT_LOCALE, LOCALE_COOKIE, normalizeLocale } from "./config";
+import { nextTrackedText } from "./trackedText";
 
 let translationMap: Record<string, string> = {};
 let currentLocale = DEFAULT_LOCALE;
@@ -82,18 +83,25 @@ function processTextNode(node: Text): void {
   
   if (skipTags.includes(tagName)) return;
   
-  // Store original text if not already stored
-  if (!(node as any)._originalText) {
-    (node as any)._originalText = node.nodeValue;
-  }
-  
-  // Use original text for translation
-  const original = (node as any)._originalText;
-  const translated = translate(original);
-  
+  const trackedNode = node as Text & {
+    _originalText?: string;
+    _appliedText?: string;
+  };
+  const tracked =
+    trackedNode._originalText === undefined ||
+    trackedNode._appliedText === undefined
+      ? undefined
+      : {
+          originalText: trackedNode._originalText,
+          appliedText: trackedNode._appliedText,
+        };
+  const next = nextTrackedText(tracked, node.nodeValue, translate);
+  trackedNode._originalText = next.originalText;
+  trackedNode._appliedText = next.appliedText;
+
   // Only update if different to avoid unnecessary DOM mutations
-  if (translated !== node.nodeValue) {
-    node.nodeValue = translated;
+  if (next.value !== node.nodeValue) {
+    node.nodeValue = next.value;
   }
 }
 

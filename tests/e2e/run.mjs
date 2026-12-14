@@ -2586,8 +2586,21 @@ async function deepPageChecks(browser, ctx) {
     const modelCount = providers.reduce((n, p) => n + Object.keys(before[p]).length, 0);
     let savedRate = false, checkErr = null, detail = "";
     try {
+      // Register for the page's own GET before navigating, like the
+      // modal stage below: the count wait alone cannot distinguish
+      // a hung/failed page fetch from a render that never reflects
+      // it (round-39 flake: fetch 200 + overview summing to the
+      // count, stat cards frozen at the loading placeholder by an
+      // i18n re-processing pass reverting React's in-place text
+      // update — fixed in web/src/i18n/runtime.ts).
+      const pageGet = page.waitForResponse((r) =>
+        r.request().method() === "GET" &&
+        new URL(r.url()).pathname === "/api/pricing", { timeout: 30000 });
+      pageGet.catch(() => {});
       await gotoDeep("/dashboard/settings/pricing");
       await waitBody("Pricing Settings", 30000);
+      const pageGetRes = await pageGet;
+      assert(pageGetRes.ok(), `page GET /api/pricing status ${pageGetRes.status()}`);
       // Case-insensitive: innerText casing of the uppercase-styled
       // stat labels depends on CSS text-transform application timing.
       await waitBodyRe(new RegExp(`total models ${modelCount}\\b`, "i"), 30000);
