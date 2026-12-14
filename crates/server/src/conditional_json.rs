@@ -23,7 +23,12 @@
 //!   handler still builds the body per request (auth and freshness
 //!   are unchanged); the middleware only adds validators /
 //!   compression to the finished bytes, and a matching
-//!   `If-None-Match` turns the transfer into a bodyless 304.
+//!   `If-None-Match` turns the transfer into a bodyless 304. The
+//!   gzip variant is memoized in a bounded content-addressed cache
+//!   (`GzipCache`, keyed by body length + full SHA-256), so a
+//!   dashboard polling an unchanged body re-hashes (cheap, and the
+//!   source of the ETag) but does not re-compress. Identity and
+//!   304 responses never touch the cache.
 //!
 //! Safety rules:
 //! - The middleware layer sits *inside* the dashboard guard, so
@@ -43,14 +48,26 @@
 //!   auth/oauth, DB backup export, SSE streams, and GETs that
 //!   fetch upstream (`suggested-models`, per-provider models,
 //!   quota/usage-by-connection, TTS voices, kilo free-models).
+//! - The gzip cache is consulted only after the guard and handler
+//!   have produced this request's body, and only by that body's
+//!   hash — never by path, query, or credential. A hit therefore
+//!   reuses the compressed form of byte-identical content the
+//!   caller was already authorized to receive in full; changed
+//!   content hashes to a different key and misses, so there is no
+//!   stale-entry invalidation to get wrong and no way for a hit
+//!   to answer (or 304) ahead of authentication. Only gzip bytes
+//!   are retained, bounded by `GZIP_CACHE_MAX_ENTRIES` /
+//!   `GZIP_CACHE_MAX_BYTES` with LRU eviction, and only for the
+//!   allowlisted credential-stripped paths above.
 //! - Responses that already carry `ETag`, `Content-Encoding`,
 //!   `Cache-Control`, `Set-Cookie`, or `Content-Disposition`, are
 //!   not 200 `application/json`, have unknown/oversized length
 //!   (streaming), or answer a `Range` request pass through
 //!   byte-identical.
 
+use std::collections::HashMap;
 use std::io::Write as _;
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use axum::extract::Request;
 use axum::http::{header, HeaderMap, HeaderValue, Method, StatusCode};
@@ -68,6 +85,18 @@ pub(crate) const GZIP_MIN_BYTES: usize = 1024;
 /// larger body (pathological connection/usage table) is served
 /// identity exactly as before.
 const MAX_CONDITIONAL_BYTES: u64 = 16 * 1024 * 1024;
+
+/// Bounds for the dynamic-body gzip cache. A dashboard polls on
+/// the order of a dozen allowlisted endpoints (some in a few
+/// query variants) whose gzip forms are typically 0.5–35 KiB, so
+/// 32 entries / 8 MiB retained covers the working set with wide
+/// margin while capping the memory a pathological usage/log
+/// table can pin. A single gzip form over
+/// `GZIP_CACHE_MAX_ENTRY_BYTES` is served but not retained, so
+/// one huge body cannot evict the whole working set.
+const GZIP_CACHE_MAX_ENTRIES: usize = 32;
+const GZIP_CACHE_MAX_BYTES: usize = 8 * 1024 * 1024;
+const GZIP_CACHE_MAX_ENTRY_BYTES: usize = 4 * 1024 * 1024;
 
 /// Auth/negotiation variance for dashboard (`/api/*`) bodies: the
 /// session cookie, bearer/API-key headers, and the CLI token the
@@ -120,6 +149,134 @@ fn is_conditional_path(path: &str) -> bool {
     CONDITIONAL_PATHS.contains(&path)
 }
 
+/// Content address of one dynamic body: identity length plus the
+/// full SHA-256 (the ETag exposes only its first 16 bytes; the
+/// cache key keeps all 32 so a hit is byte-identical content,
+/// not merely a shared tag prefix).
+type GzipCacheKey = (usize, [u8; 32]);
+
+struct GzipCacheEntry {
+    gzip: Arc<[u8]>,
+    /// Monotonic use counter for LRU eviction.
+    last_used: u64,
+}
+
+/// Bounded LRU memo of gzip variants for dynamic bodies, keyed
+/// by content hash. Bounds are fields (not just the constants)
+/// so tests can exercise eviction with a tiny cache. Eviction is
+/// a linear scan for the oldest entry — at most
+/// `GZIP_CACHE_MAX_ENTRIES` entries, so no linked-list LRU is
+/// warranted.
+struct GzipCache {
+    entries: HashMap<GzipCacheKey, GzipCacheEntry>,
+    /// Sum of retained gzip lengths; kept in sync on
+    /// insert/replace/evict.
+    total_bytes: usize,
+    tick: u64,
+    max_entries: usize,
+    max_bytes: usize,
+    max_entry_bytes: usize,
+}
+
+impl GzipCache {
+    fn new(max_entries: usize, max_bytes: usize, max_entry_bytes: usize) -> Self {
+        Self {
+            entries: HashMap::new(),
+            total_bytes: 0,
+            tick: 0,
+            max_entries,
+            max_bytes,
+            max_entry_bytes,
+        }
+    }
+
+    fn get(&mut self, key: &GzipCacheKey) -> Option<Arc<[u8]>> {
+        let entry = self.entries.get_mut(key)?;
+        self.tick += 1;
+        entry.last_used = self.tick;
+        Some(Arc::clone(&entry.gzip))
+    }
+
+    /// Retain `gzip` under `key`, evicting least-recently-used
+    /// entries until both bounds hold. Oversized single entries
+    /// (and a zero entry bound) are simply not retained; the
+    /// caller still serves the bytes it computed.
+    fn insert(&mut self, key: GzipCacheKey, gzip: Arc<[u8]>) {
+        if self.max_entries == 0 || gzip.len() > self.max_entry_bytes || gzip.len() > self.max_bytes
+        {
+            return;
+        }
+        self.tick += 1;
+        let last_used = self.tick;
+        if let Some(old) = self.entries.insert(key, GzipCacheEntry { gzip, last_used }) {
+            self.total_bytes -= old.gzip.len();
+        }
+        self.total_bytes += self.entries[&key].gzip.len();
+        while self.entries.len() > self.max_entries || self.total_bytes > self.max_bytes {
+            // The just-inserted entry is most-recently-used, so
+            // it is never the victim while any other entry (or a
+            // satisfiable bound) remains.
+            let Some(victim) = self
+                .entries
+                .iter()
+                .min_by_key(|(_, entry)| entry.last_used)
+                .map(|(key, _)| *key)
+            else {
+                break;
+            };
+            if let Some(evicted) = self.entries.remove(&victim) {
+                self.total_bytes -= evicted.gzip.len();
+            }
+        }
+    }
+}
+
+/// Process-wide cache for middleware (dynamic) bodies. Static
+/// bodies keep their own per-body `OnceLock` and never enter
+/// this cache, so they cannot evict the dynamic working set.
+fn dynamic_gzip_cache() -> &'static Mutex<GzipCache> {
+    static CACHE: OnceLock<Mutex<GzipCache>> = OnceLock::new();
+    CACHE.get_or_init(|| {
+        Mutex::new(GzipCache::new(
+            GZIP_CACHE_MAX_ENTRIES,
+            GZIP_CACHE_MAX_BYTES,
+            GZIP_CACHE_MAX_ENTRY_BYTES,
+        ))
+    })
+}
+
+/// Cache lookup around a compression closure. The lock is held
+/// only for the map operations, never during compression, so a
+/// slow encode cannot stall hits for other bodies; two
+/// concurrent misses on the same body may both compress, and the
+/// second insert replaces the first with equivalent bytes (same
+/// input, same encoder settings). A poisoned lock is recovered
+/// rather than failing the request: the cache is a pure memo,
+/// so its contents are always safe to keep using.
+fn cached_gzip_with(
+    cache: &Mutex<GzipCache>,
+    key: GzipCacheKey,
+    compute: impl FnOnce() -> Arc<[u8]>,
+) -> Arc<[u8]> {
+    if let Some(hit) = cache.lock().unwrap_or_else(|e| e.into_inner()).get(&key) {
+        return hit;
+    }
+    let gzip = compute();
+    cache
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .insert(key, Arc::clone(&gzip));
+    gzip
+}
+
+fn gzip_encode(identity: &[u8]) -> Arc<[u8]> {
+    let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+    // Writing to a Vec cannot fail; there is no fallback
+    // representation to serve under a gzip label.
+    encoder.write_all(identity).expect("gzip encode into Vec");
+    Arc::from(encoder.finish().expect("gzip finish into Vec"))
+}
+
 /// One serialized JSON body plus its validators/variants.
 ///
 /// ETags are strong and per-variant: `"<len>-<sha256[..16] hex>"`
@@ -133,10 +290,17 @@ fn is_conditional_path(path: &str) -> bool {
 /// that switches encodings re-fetches once.
 pub(crate) struct ConditionalJsonBody {
     identity: Arc<[u8]>,
-    /// Computed on first gzip-accepting request, then shared. For
-    /// a cached static body that is once per process; for a
-    /// per-request middleware body it is that request only.
+    /// Computed on first gzip-accepting request, then shared.
+    /// Used by static/cached bodies (once per process); dynamic
+    /// middleware bodies use `dynamic_gzip_cache` instead,
+    /// since the body object itself is per-request.
     gzip: OnceLock<Arc<[u8]>>,
+    /// Full body digest: source of the ETag and, for dynamic
+    /// bodies, the gzip-cache key.
+    digest: [u8; 32],
+    /// Memoize the gzip variant in the shared bounded cache
+    /// (dynamic middleware bodies only).
+    shared_gzip_cache: bool,
     /// Quoted identity ETag; the gzip tag inserts `-gzip`.
     etag: String,
     vary: &'static str,
@@ -147,7 +311,20 @@ pub(crate) struct ConditionalJsonBody {
 
 impl ConditionalJsonBody {
     pub(crate) fn from_vec(body: Vec<u8>, vary: &'static str) -> Self {
-        let digest = sha2::Sha256::digest(&body);
+        Self::new(body, vary, false)
+    }
+
+    /// A per-request dynamic body (middleware path): its gzip
+    /// variant is memoized by content hash in the shared bounded
+    /// cache, so repeat polls of an unchanged body skip
+    /// compression. The ETag is derived from the same digest, so
+    /// validator and cached variant can never disagree.
+    pub(crate) fn from_dynamic_vec(body: Vec<u8>, vary: &'static str) -> Self {
+        Self::new(body, vary, true)
+    }
+
+    fn new(body: Vec<u8>, vary: &'static str, shared_gzip_cache: bool) -> Self {
+        let digest: [u8; 32] = sha2::Sha256::digest(&body).into();
         let mut etag = format!("\"{}-", body.len());
         for byte in &digest[..16] {
             etag.push_str(&format!("{byte:02x}"));
@@ -156,6 +333,8 @@ impl ConditionalJsonBody {
         Self {
             identity: Arc::from(body),
             gzip: OnceLock::new(),
+            digest,
+            shared_gzip_cache,
             etag,
             vary,
             expose_validators: false,
@@ -181,16 +360,18 @@ impl ConditionalJsonBody {
     }
 
     pub(crate) fn gzip_bytes(&self) -> Arc<[u8]> {
-        Arc::clone(self.gzip.get_or_init(|| {
-            let mut encoder =
-                flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
-            // Writing to a Vec cannot fail; there is no fallback
-            // representation to serve under a gzip label.
-            encoder
-                .write_all(&self.identity)
-                .expect("gzip encode into Vec");
-            Arc::from(encoder.finish().expect("gzip finish into Vec"))
-        }))
+        if self.shared_gzip_cache {
+            // Keyed by this request's already-authorized body
+            // content (see module docs): a hit is the compressed
+            // form of byte-identical bytes, a changed body is a
+            // different key and recomputes.
+            return cached_gzip_with(
+                dynamic_gzip_cache(),
+                (self.identity.len(), self.digest),
+                || gzip_encode(&self.identity),
+            );
+        }
+        Arc::clone(self.gzip.get_or_init(|| gzip_encode(&self.identity)))
     }
 
     /// Build the response for one request: 304 when
@@ -363,7 +544,7 @@ pub(crate) async fn conditional_json_middleware(req: Request, next: Next) -> Res
         );
         return resp;
     };
-    let conditional = ConditionalJsonBody::from_vec(bytes.to_vec(), VARY_DASHBOARD);
+    let conditional = ConditionalJsonBody::from_dynamic_vec(bytes.to_vec(), VARY_DASHBOARD);
     let mut out = conditional.respond(&request_headers);
     // Preserve handler headers (CORS etc.) that the conditional
     // response does not own; content-length is dropped so hyper
@@ -685,6 +866,235 @@ mod tests {
         assert_eq!(body_bytes(resp).await, b"{\"combos\":[]}");
     }
 
+    #[test]
+    fn gzip_cache_hit_skips_recompute_and_bounds_evict_lru() {
+        use std::cell::Cell;
+
+        let key = |n: u8| (100usize, [n; 32]);
+        let computes = Cell::new(0usize);
+        let compute = |byte: u8, len: usize| {
+            computes.set(computes.get() + 1);
+            Arc::<[u8]>::from(vec![byte; len])
+        };
+
+        // Hit: same content key returns the retained Arc without
+        // recomputing; a different key computes afresh.
+        let cache = Mutex::new(GzipCache::new(2, 1024, 1024));
+        let first = cached_gzip_with(&cache, key(1), || compute(1, 10));
+        let again = cached_gzip_with(&cache, key(1), || compute(9, 10));
+        assert!(Arc::ptr_eq(&first, &again), "hit reuses retained bytes");
+        assert_eq!(computes.get(), 1, "hit does not recompute");
+        let _ = cached_gzip_with(&cache, key(2), || compute(2, 10));
+        assert_eq!(computes.get(), 2, "new content key misses");
+
+        // Entry bound + LRU: touching key 1 makes key 2 the
+        // victim when key 3 arrives.
+        let _ = cached_gzip_with(&cache, key(1), || compute(9, 10));
+        let _ = cached_gzip_with(&cache, key(3), || compute(3, 10));
+        {
+            let cache = cache.lock().unwrap();
+            assert_eq!(cache.entries.len(), 2, "entry bound holds");
+            assert!(cache.entries.contains_key(&key(1)), "recently used kept");
+            assert!(!cache.entries.contains_key(&key(2)), "LRU evicted");
+            assert!(cache.entries.contains_key(&key(3)), "new entry kept");
+            assert_eq!(cache.total_bytes, 20);
+        }
+
+        // Byte bound: two 6-byte entries cannot both fit in 10.
+        let cache = Mutex::new(GzipCache::new(10, 10, 10));
+        let _ = cached_gzip_with(&cache, key(1), || compute(1, 6));
+        let _ = cached_gzip_with(&cache, key(2), || compute(2, 6));
+        {
+            let cache = cache.lock().unwrap();
+            assert!(cache.total_bytes <= 10, "byte bound holds");
+            assert!(
+                !cache.entries.contains_key(&key(1)),
+                "LRU evicted for bytes"
+            );
+            assert!(cache.entries.contains_key(&key(2)));
+        }
+        // Replacing a key (concurrent-miss race) re-accounts its
+        // size instead of double-counting.
+        let _ = cached_gzip_with(&cache, key(3), || compute(3, 4));
+        cache
+            .lock()
+            .unwrap()
+            .insert(key(2), Arc::<[u8]>::from(vec![2u8; 2]));
+        {
+            let cache = cache.lock().unwrap();
+            assert_eq!(cache.total_bytes, 6, "replace adjusts total");
+            assert_eq!(cache.entries.len(), 2);
+        }
+
+        // Oversized single entry: served, never retained, so the
+        // next poll recomputes rather than pinning it.
+        let cache = Mutex::new(GzipCache::new(10, 100, 4));
+        let before = computes.get();
+        let served = cached_gzip_with(&cache, key(7), || compute(7, 5));
+        assert_eq!(served.len(), 5, "oversized still served");
+        let _ = cached_gzip_with(&cache, key(7), || compute(7, 5));
+        assert_eq!(computes.get(), before + 2, "oversized not retained");
+        assert!(cache.lock().unwrap().entries.is_empty());
+    }
+
+    #[test]
+    fn dynamic_gzip_cache_is_keyed_by_content() {
+        // Unique marker so no other test's body shares this key.
+        let mut body = b"{\"marker\":\"round35-gzip-cache\",\"items\":[".to_vec();
+        for i in 0..200 {
+            body.extend_from_slice(format!("{{\"id\":\"item-{i}\"}},").as_bytes());
+        }
+        body.extend_from_slice(b"]}");
+
+        let a = ConditionalJsonBody::from_dynamic_vec(body.clone(), VARY_DASHBOARD);
+        let b = ConditionalJsonBody::from_dynamic_vec(body.clone(), VARY_DASHBOARD);
+        assert_eq!(a.etag_for(true), b.etag_for(true), "same body, same ETag");
+        let gz_a = a.gzip_bytes();
+        assert!(
+            Arc::ptr_eq(&gz_a, &b.gzip_bytes()),
+            "same body reuses cached gzip"
+        );
+        assert_eq!(gunzip(&gz_a), body);
+
+        // Invalidation by content: a changed body is a different
+        // key/ETag and compresses to its own bytes, without
+        // clobbering the previous body's entry.
+        let mut changed = body.clone();
+        changed[40] = b'X';
+        let c = ConditionalJsonBody::from_dynamic_vec(changed.clone(), VARY_DASHBOARD);
+        assert_ne!(c.etag_for(true), a.etag_for(true), "changed body, new ETag");
+        let gz_c = c.gzip_bytes();
+        assert!(!Arc::ptr_eq(&gz_a, &gz_c));
+        assert_eq!(gunzip(&gz_c), changed, "changed body serves its own bytes");
+        let a_again = ConditionalJsonBody::from_dynamic_vec(body, VARY_DASHBOARD);
+        assert!(
+            Arc::ptr_eq(&gz_a, &a_again.gzip_bytes()),
+            "prior entry survives a different body"
+        );
+    }
+
+    /// Middleware level: an unchanged dynamic body revalidates /
+    /// re-serves from the cache, a changed body invalidates by
+    /// content (old tag gets a full 200), and a non-allowlisted
+    /// credential path never enters the cache.
+    #[tokio::test]
+    async fn middleware_cache_content_change_and_credential_path_excluded() {
+        let current = Arc::new(Mutex::new(large_json()));
+        let mut keys_body = b"{\"keys\":[{\"key\":\"round35-not-cached-".to_vec();
+        keys_body.extend_from_slice(&vec![b'k'; 4096]);
+        keys_body.extend_from_slice(b"\"}]}");
+        let app = Router::new()
+            .route(
+                "/api/providers",
+                get({
+                    let current = Arc::clone(&current);
+                    move || {
+                        let body = current.lock().unwrap().clone();
+                        async move {
+                            let mut resp = Response::new(axum::body::Body::from(body));
+                            resp.headers_mut().insert(
+                                header::CONTENT_TYPE,
+                                HeaderValue::from_static("application/json"),
+                            );
+                            resp
+                        }
+                    }
+                }),
+            )
+            .route(
+                "/api/keys",
+                get({
+                    let keys_body = keys_body.clone();
+                    move || {
+                        let keys_body = keys_body.clone();
+                        async move {
+                            let mut resp = Response::new(axum::body::Body::from(keys_body));
+                            resp.headers_mut().insert(
+                                header::CONTENT_TYPE,
+                                HeaderValue::from_static("application/json"),
+                            );
+                            resp
+                        }
+                    }
+                }),
+            )
+            .layer(axum::middleware::from_fn(conditional_json_middleware));
+        let get_req = |uri: &str, pairs: &[(&str, &str)]| {
+            let mut builder = axum::http::Request::builder().method("GET").uri(uri);
+            for (name, value) in pairs {
+                builder = builder.header(*name, *value);
+            }
+            builder.body(axum::body::Body::empty()).unwrap()
+        };
+
+        let resp = app
+            .clone()
+            .oneshot(get_req("/api/providers", &[("accept-encoding", "gzip")]))
+            .await
+            .unwrap();
+        let gzip_etag = resp
+            .headers()
+            .get(header::ETAG)
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .to_string();
+        let gz = body_bytes(resp).await;
+
+        // Repeat poll: identical validator and bytes.
+        let resp = app
+            .clone()
+            .oneshot(get_req("/api/providers", &[("accept-encoding", "gzip")]))
+            .await
+            .unwrap();
+        assert_eq!(
+            resp.headers().get(header::ETAG).unwrap(),
+            gzip_etag.as_str()
+        );
+        assert_eq!(body_bytes(resp).await, gz, "repeat poll identical gzip");
+
+        // Body changes: the old tag no longer revalidates, and
+        // the 200 carries the new body's bytes under a new tag.
+        let mut changed = large_json();
+        changed.extend_from_slice(b" ");
+        *current.lock().unwrap() = changed.clone();
+        let resp = app
+            .clone()
+            .oneshot(get_req(
+                "/api/providers",
+                &[("accept-encoding", "gzip"), ("if-none-match", &gzip_etag)],
+            ))
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::OK, "stale tag after change");
+        assert_ne!(
+            resp.headers().get(header::ETAG).unwrap(),
+            gzip_etag.as_str(),
+            "new ETag after change"
+        );
+        assert_eq!(gunzip(&body_bytes(resp).await), changed);
+
+        // Credential path: untouched, and its body hash never
+        // enters the shared cache.
+        let resp = app
+            .clone()
+            .oneshot(get_req("/api/keys", &[("accept-encoding", "gzip")]))
+            .await
+            .unwrap();
+        assert!(resp.headers().get(header::ETAG).is_none());
+        assert!(resp.headers().get(header::CONTENT_ENCODING).is_none());
+        assert_eq!(body_bytes(resp).await, keys_body);
+        let probe = ConditionalJsonBody::from_vec(keys_body.clone(), VARY_DASHBOARD);
+        assert!(
+            !dynamic_gzip_cache()
+                .lock()
+                .unwrap()
+                .entries
+                .contains_key(&(keys_body.len(), probe.digest)),
+            "credential-path body not retained in gzip cache"
+        );
+    }
+
     /// Full-router integration: the real large endpoints gain
     /// ETag/gzip/304, and an unauthenticated revalidation is a
     /// guard 401 — never a 304 (middleware inside the guard).
@@ -818,7 +1228,10 @@ mod tests {
         );
 
         // Auth first: default requireLogin, no cookie, wildcard
-        // revalidation must be the guard's 401, not a 304.
+        // revalidation must be the guard's 401, not a 304 — even
+        // though the open requests above have primed the shared
+        // gzip cache with these bodies' hashes. The cache is only
+        // consulted on a body the guard already let through.
         let locked_store =
             Arc::new(openproxy_db::sqlite_store::SqliteStore::open_in_memory().unwrap());
         let locked = crate::build_router_with_state(None, Some(locked_store));
@@ -833,6 +1246,21 @@ mod tests {
                 resp.status(),
                 StatusCode::UNAUTHORIZED,
                 "{uri} unauthenticated revalidation is 401, not 304"
+            );
+            // Same for the gzip variant a cache hit would serve.
+            let resp = get(
+                locked.clone(),
+                uri,
+                vec![
+                    ("accept-encoding".into(), "gzip".into()),
+                    ("if-none-match".into(), "*".into()),
+                ],
+            )
+            .await;
+            assert_eq!(
+                resp.status(),
+                StatusCode::UNAUTHORIZED,
+                "{uri} unauthenticated gzip revalidation is 401, not 304"
             );
         }
     }
