@@ -39,6 +39,9 @@ futures-util = "0.3"
 bytes = "1"
 rusqlite = { version = "0.41", features = ["bundled"] }
 sha2 = "0.10"
+# /v1/models gzip variant (src/v1_models_cache.rs). Already in the
+# workspace tree via openproxy-providers, so no new transitive deps.
+flate2 = "1"
 base64 = "0.22"
 md-5 = "0.10"
 rsa = { version = "0.10", default-features = false, features = ["std", "encoding", "getrandom", "pkcs1v15"] }

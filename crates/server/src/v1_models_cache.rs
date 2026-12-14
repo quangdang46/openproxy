@@ -41,11 +41,26 @@
 //!   record fresh on every request; API keys and settings are
 //!   nevertheless part of the key (conservative: a key-access or
 //!   settings change also forces a rebuild).
+//!
+//! The serialized body (~513 KiB) is also served with a strong
+//! `ETag` and a precompressed gzip variant (see [`ModelsBody`]):
+//! polling clients revalidate with `If-None-Match` and get a
+//! bodyless 304, and gzip-accepting clients get the compressed
+//! bytes computed once per cache entry instead of per request.
+//! Clients that send neither header get the exact identity bytes
+//! as before. The restricted (per-key filtered) and
+//! network-bypass paths build their body per request but run it
+//! through the same [`ModelsBody::respond`], so they get the same
+//! conditional/compression semantics with a content-derived ETag.
 
 use std::collections::HashSet;
+use std::io::Write as _;
 use std::sync::{Arc, Mutex, OnceLock};
 
+use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
+use axum::response::Response;
 use serde_json::{json, Value};
+use sha2::Digest as _;
 
 use crate::AppState;
 
@@ -282,17 +297,19 @@ pub(crate) async fn build_v1_llm_models_cached(
 /// same exact key as the list. Re-serializing the ~1031-entry /
 /// ~512 KiB tree on every poll cost as much as the rest of the
 /// cached request combined; the bytes are a pure function of the
-/// list, so they share its invalidation exactly. `None` when the
-/// build would consult the network (caller falls back to the
-/// list path). Per-key restricted filtering must NOT use this —
-/// it serves the full list.
-type CachedBody = Option<(Vec<u8>, Arc<[u8]>)>;
+/// list, so they share its invalidation exactly. The cached
+/// [`ModelsBody`] also carries the ETag and (lazily, once) the
+/// gzip variant, so conditional/compressed polls never re-hash or
+/// re-compress. `None` when the build would consult the network
+/// (caller falls back to the list path). Per-key restricted
+/// filtering must NOT use this — it serves the full list.
+type CachedBody = Option<(Vec<u8>, Arc<ModelsBody>)>;
 static BODY_CACHE: Mutex<CachedBody> = Mutex::new(None);
 
 pub(crate) async fn v1_models_body_cached(
     state: &AppState,
     skip_dynamic_fetch: bool,
-) -> Option<Arc<[u8]>> {
+) -> Option<Arc<ModelsBody>> {
     let snapshot = ModelsSnapshot::read(&state.store);
     if !snapshot.cacheable(skip_dynamic_fetch) {
         return None;
@@ -316,11 +333,195 @@ pub(crate) async fn v1_models_body_cached(
     let mut body = b"{\"object\":\"list\",\"data\":".to_vec();
     body.extend_from_slice(&serde_json::to_vec(&*list.0).unwrap_or_else(|_| b"[]".to_vec()));
     body.push(b'}');
-    let body: Arc<[u8]> = Arc::from(body);
+    let body = Arc::new(ModelsBody::from_vec(body));
     if let Ok(mut guard) = BODY_CACHE.lock() {
         *guard = Some((key, Arc::clone(&body)));
     }
     Some(body)
+}
+
+/// Below this size gzip framing/CPU costs more than it saves
+/// (restricted per-key bodies can be tiny); identity is served
+/// even to gzip-accepting clients. The unrestricted catalog body
+/// is ~513 KiB, far above the threshold.
+const GZIP_MIN_BYTES: usize = 1024;
+
+/// Request headers the `/v1/models` representation depends on,
+/// besides the URL: content negotiation, the API-key headers the
+/// per-key filter reads (`models_routes::restricted_key_allow`),
+/// and the internal dynamic-fetch skip flag. Sent as `Vary` on
+/// 200 and 304 alike so shared/private caches key variants
+/// correctly. (A query-string key varies the URL itself.)
+const VARY: &str =
+    "Accept-Encoding, Authorization, X-Api-Key, X-Goog-Api-Key, X-9r-Internal-Models-Fetch";
+
+/// One serialized `/v1/models` body plus its validators/variants.
+///
+/// ETags are strong and per-variant: `"<len>-<sha256[..16] hex>"`
+/// for identity and the same with a `-gzip` suffix for the gzip
+/// representation, since their bytes differ. The tag is a pure
+/// function of the body bytes, so it is stable across cache
+/// evictions/restarts for the same catalog and changes exactly
+/// when the body does — no separate invalidation to keep in sync.
+/// `If-None-Match` is evaluated against the variant that would be
+/// selected for this request's `Accept-Encoding` (RFC 9110
+/// §13.1.2), so a client that switches encodings re-fetches once.
+pub(crate) struct ModelsBody {
+    identity: Arc<[u8]>,
+    /// Computed on first gzip-accepting request, then shared.
+    /// For the cached unrestricted body that is once per catalog
+    /// change; for per-request bodies it is that request only.
+    gzip: OnceLock<Arc<[u8]>>,
+    /// Quoted identity ETag; the gzip tag inserts `-gzip`.
+    etag: String,
+}
+
+impl ModelsBody {
+    pub(crate) fn from_vec(body: Vec<u8>) -> Self {
+        let digest = sha2::Sha256::digest(&body);
+        let mut etag = format!("\"{}-", body.len());
+        for byte in &digest[..16] {
+            etag.push_str(&format!("{byte:02x}"));
+        }
+        etag.push('"');
+        Self {
+            identity: Arc::from(body),
+            gzip: OnceLock::new(),
+            etag,
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn identity(&self) -> &Arc<[u8]> {
+        &self.identity
+    }
+
+    fn etag_for(&self, gzip: bool) -> String {
+        if gzip {
+            format!("{}-gzip\"", &self.etag[..self.etag.len() - 1])
+        } else {
+            self.etag.clone()
+        }
+    }
+
+    fn gzip_bytes(&self) -> Arc<[u8]> {
+        Arc::clone(self.gzip.get_or_init(|| {
+            let mut encoder =
+                flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+            // Writing to a Vec cannot fail; there is no fallback
+            // representation to serve under a gzip label.
+            encoder
+                .write_all(&self.identity)
+                .expect("gzip encode into Vec");
+            Arc::from(encoder.finish().expect("gzip finish into Vec"))
+        }))
+    }
+
+    /// Build the response for one request: 304 when
+    /// `If-None-Match` matches the selected variant, else 200
+    /// with the gzip variant when accepted (and worth it), else
+    /// the exact identity bytes. `Cache-Control: private,
+    /// no-cache` lets clients store the body but forces
+    /// revalidation, which is what makes the ETag useful without
+    /// ever serving a stale catalog; `private` because the
+    /// representation depends on the caller's API key.
+    pub(crate) fn respond(&self, request_headers: &HeaderMap) -> Response {
+        let gzip = self.identity.len() >= GZIP_MIN_BYTES && accepts_gzip(request_headers);
+        let etag = self.etag_for(gzip);
+        let not_modified = if_none_match_matches(request_headers, &etag);
+        let mut resp = if not_modified {
+            let mut resp = Response::new(axum::body::Body::empty());
+            *resp.status_mut() = StatusCode::NOT_MODIFIED;
+            resp
+        } else if gzip {
+            let mut resp = Response::new(axum::body::Body::from(bytes::Bytes::from_owner(
+                self.gzip_bytes(),
+            )));
+            resp.headers_mut()
+                .insert(header::CONTENT_ENCODING, HeaderValue::from_static("gzip"));
+            resp.headers_mut().insert(
+                header::CONTENT_TYPE,
+                HeaderValue::from_static("application/json"),
+            );
+            resp
+        } else {
+            let mut resp = Response::new(axum::body::Body::from(bytes::Bytes::from_owner(
+                Arc::clone(&self.identity),
+            )));
+            resp.headers_mut().insert(
+                header::CONTENT_TYPE,
+                HeaderValue::from_static("application/json"),
+            );
+            resp
+        };
+        let headers = resp.headers_mut();
+        headers.insert(
+            header::ETAG,
+            HeaderValue::from_str(&etag).expect("etag is ASCII"),
+        );
+        headers.insert(header::VARY, HeaderValue::from_static(VARY));
+        headers.insert(
+            header::CACHE_CONTROL,
+            HeaderValue::from_static("private, no-cache"),
+        );
+        // ETag/Content-Encoding are not CORS-safelisted response
+        // headers; expose them so cross-origin pollers can
+        // revalidate too (the route already sends ACAO: *).
+        headers.insert(
+            header::ACCESS_CONTROL_EXPOSE_HEADERS,
+            HeaderValue::from_static("ETag, Content-Encoding"),
+        );
+        resp
+    }
+}
+
+/// Whether `Accept-Encoding` permits gzip: an explicit `gzip`
+/// entry wins (including `gzip;q=0` refusal), else a `*` entry
+/// with q>0 permits it. Absent header = identity only, preserving
+/// the pre-compression bytes for clients that never asked.
+/// Server preference: any q>0 gzip acceptance selects gzip.
+fn accepts_gzip(headers: &HeaderMap) -> bool {
+    let mut wildcard: Option<f32> = None;
+    for value in headers.get_all(header::ACCEPT_ENCODING) {
+        let Ok(value) = value.to_str() else { continue };
+        for entry in value.split(',') {
+            let mut parts = entry.split(';');
+            let token = parts.next().unwrap_or_default().trim();
+            let mut q = 1.0f32;
+            for param in parts {
+                if let Some(v) = param.trim().strip_prefix("q=") {
+                    q = v.trim().parse().unwrap_or(1.0);
+                }
+            }
+            if token.eq_ignore_ascii_case("gzip") {
+                return q > 0.0;
+            }
+            if token == "*" {
+                wildcard = Some(q);
+            }
+        }
+    }
+    wildcard.is_some_and(|q| q > 0.0)
+}
+
+/// Weak comparison per RFC 9110 §13.1.2: `*` matches any current
+/// representation, `W/` prefixes are ignored, and the quoted
+/// opaque tags must be byte-identical.
+fn if_none_match_matches(headers: &HeaderMap, etag: &str) -> bool {
+    for value in headers.get_all(header::IF_NONE_MATCH) {
+        let Ok(value) = value.to_str() else { continue };
+        for entry in value.split(',') {
+            let entry = entry.trim();
+            if entry == "*" {
+                return true;
+            }
+            let opaque = entry.strip_prefix("W/").unwrap_or(entry);
+            if opaque == etag {
+                return true;
+            }
+        }
+    }
+    false
 }
 
 #[cfg(test)]
@@ -382,7 +583,7 @@ mod tests {
         let mut expected = b"{\"object\":\"list\",\"data\":".to_vec();
         expected.extend_from_slice(&serde_json::to_vec(&*list.0).unwrap());
         expected.push(b'}');
-        assert_eq!(&*body, expected.as_slice());
+        assert_eq!(&**body.identity(), expected.as_slice());
         // A mutation changes the key, hence the body.
         let combo = state
             .store
@@ -398,6 +599,7 @@ mod tests {
         assert!(!Arc::ptr_eq(&body, &after));
         assert!(
             after
+                .identity()
                 .windows(b"cache-body-combo".len())
                 .any(|w| w == b"cache-body-combo"),
             "new combo in body"
@@ -409,6 +611,7 @@ mod tests {
         let after = v1_models_body_cached(&state, false).await.unwrap();
         assert!(
             !after
+                .identity()
                 .windows(b"cache-body-combo".len())
                 .any(|w| w == b"cache-body-combo"),
             "deleted combo out of body"
@@ -793,5 +996,355 @@ mod tests {
         assert!(!snapshot.cacheable(false), "compatible-node fetch bypasses");
         assert!(snapshot.cacheable(true), "skip_dynamic_fetch is cacheable");
         assert_ne!(snapshot.cache_key(false), snapshot.cache_key(true));
+    }
+
+    fn headers(pairs: &[(&str, &str)]) -> HeaderMap {
+        let mut map = HeaderMap::new();
+        for (name, value) in pairs {
+            map.append(
+                axum::http::HeaderName::from_bytes(name.as_bytes()).unwrap(),
+                HeaderValue::from_str(value).unwrap(),
+            );
+        }
+        map
+    }
+
+    async fn body_bytes(resp: Response) -> Vec<u8> {
+        axum::body::to_bytes(resp.into_body(), usize::MAX)
+            .await
+            .unwrap()
+            .to_vec()
+    }
+
+    fn sample_body() -> ModelsBody {
+        // Repetitive JSON well above the gzip threshold, shaped
+        // like the real catalog body.
+        let mut body = b"{\"object\":\"list\",\"data\":[".to_vec();
+        for i in 0..200 {
+            body.extend_from_slice(
+                format!("{{\"id\":\"provider/model-{i}\",\"object\":\"model\"}},").as_bytes(),
+            );
+        }
+        body.extend_from_slice(b"]}");
+        ModelsBody::from_vec(body)
+    }
+
+    #[test]
+    fn etag_stable_for_same_body_and_changes_with_body() {
+        let a = sample_body();
+        let b = sample_body();
+        assert_eq!(a.etag_for(false), b.etag_for(false), "same bytes, same tag");
+        assert!(a.etag_for(false).starts_with('"') && a.etag_for(false).ends_with('"'));
+        assert_ne!(a.etag_for(false), a.etag_for(true), "per-variant tags");
+        assert!(a.etag_for(true).ends_with("-gzip\""));
+        let changed = ModelsBody::from_vec(b"{\"object\":\"list\",\"data\":[]}".to_vec());
+        assert_ne!(a.etag_for(false), changed.etag_for(false));
+    }
+
+    #[test]
+    fn accept_encoding_negotiation() {
+        assert!(!accepts_gzip(&headers(&[])), "absent = identity");
+        assert!(accepts_gzip(&headers(&[("accept-encoding", "gzip")])));
+        assert!(accepts_gzip(&headers(&[(
+            "accept-encoding",
+            "br, gzip;q=0.8, deflate"
+        )])));
+        assert!(accepts_gzip(&headers(&[("accept-encoding", "GZIP")])));
+        assert!(accepts_gzip(&headers(&[("accept-encoding", "*")])));
+        assert!(
+            !accepts_gzip(&headers(&[("accept-encoding", "gzip;q=0, *;q=1")])),
+            "explicit refusal beats wildcard"
+        );
+        assert!(!accepts_gzip(&headers(&[("accept-encoding", "*;q=0")])));
+        assert!(!accepts_gzip(&headers(&[(
+            "accept-encoding",
+            "br, deflate"
+        )])));
+        assert!(
+            accepts_gzip(&headers(&[
+                ("accept-encoding", "br"),
+                ("accept-encoding", "gzip"),
+            ])),
+            "multiple header lines"
+        );
+    }
+
+    #[test]
+    fn if_none_match_weak_comparison() {
+        let etag = "\"123-abcdef\"";
+        assert!(if_none_match_matches(
+            &headers(&[("if-none-match", etag)]),
+            etag
+        ));
+        assert!(if_none_match_matches(
+            &headers(&[("if-none-match", "W/\"123-abcdef\"")]),
+            etag
+        ));
+        assert!(if_none_match_matches(
+            &headers(&[("if-none-match", "\"other\", \"123-abcdef\"")]),
+            etag
+        ));
+        assert!(if_none_match_matches(
+            &headers(&[("if-none-match", "*")]),
+            etag
+        ));
+        assert!(!if_none_match_matches(
+            &headers(&[("if-none-match", "\"123-abcdef-gzip\"")]),
+            etag
+        ));
+        assert!(!if_none_match_matches(&headers(&[]), etag));
+    }
+
+    #[tokio::test]
+    async fn respond_identity_gzip_round_trip_and_304() {
+        let body = sample_body();
+        // No Accept-Encoding: exact identity bytes, no encoding.
+        let resp = body.respond(&headers(&[]));
+        assert_eq!(resp.status(), StatusCode::OK);
+        assert!(resp.headers().get(header::CONTENT_ENCODING).is_none());
+        let etag = resp
+            .headers()
+            .get(header::ETAG)
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .to_string();
+        assert_eq!(etag, body.etag_for(false));
+        let vary = resp
+            .headers()
+            .get(header::VARY)
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .to_string();
+        for field in ["Accept-Encoding", "Authorization", "X-Api-Key"] {
+            assert!(vary.contains(field), "Vary missing {field}: {vary}");
+        }
+        assert_eq!(
+            resp.headers().get(header::CACHE_CONTROL).unwrap(),
+            "private, no-cache"
+        );
+        assert_eq!(body_bytes(resp).await, &**body.identity());
+
+        // Gzip: round-trips to the identical JSON bytes.
+        let resp = body.respond(&headers(&[("accept-encoding", "gzip")]));
+        assert_eq!(resp.status(), StatusCode::OK);
+        assert_eq!(
+            resp.headers().get(header::CONTENT_ENCODING).unwrap(),
+            "gzip"
+        );
+        assert_eq!(
+            resp.headers().get(header::ETAG).unwrap().to_str().unwrap(),
+            body.etag_for(true)
+        );
+        assert_eq!(resp.headers().get(header::VARY).unwrap(), vary.as_str());
+        let gz = body_bytes(resp).await;
+        assert!(gz.len() < body.identity().len(), "compressed smaller");
+        let mut decoded = Vec::new();
+        std::io::Read::read_to_end(
+            &mut flate2::read::GzDecoder::new(gz.as_slice()),
+            &mut decoded,
+        )
+        .unwrap();
+        assert_eq!(decoded, &**body.identity(), "gzip round-trip identical");
+
+        // Conditional: matching tag (either variant, with its
+        // encoding selected) is a bodyless 304 carrying the
+        // validators; a stale tag is a full 200.
+        for (pairs, tag) in [
+            (vec![("if-none-match", etag.as_str())], etag.clone()),
+            (
+                vec![
+                    ("accept-encoding", "gzip"),
+                    ("if-none-match", body.etag_for(true).leak() as &str),
+                ],
+                body.etag_for(true),
+            ),
+        ] {
+            let resp = body.respond(&headers(&pairs));
+            assert_eq!(resp.status(), StatusCode::NOT_MODIFIED);
+            assert_eq!(resp.headers().get(header::ETAG).unwrap(), tag.as_str());
+            assert_eq!(resp.headers().get(header::VARY).unwrap(), vary.as_str());
+            assert!(resp.headers().get(header::CONTENT_ENCODING).is_none());
+            assert!(resp.headers().get(header::CONTENT_TYPE).is_none());
+            assert!(body_bytes(resp).await.is_empty(), "304 has no body");
+        }
+        let resp = body.respond(&headers(&[("if-none-match", "\"stale\"")]));
+        assert_eq!(resp.status(), StatusCode::OK);
+        assert_eq!(body_bytes(resp).await, &**body.identity());
+
+        // Small bodies stay identity even when gzip is accepted.
+        let small = ModelsBody::from_vec(b"{\"object\":\"list\",\"data\":[]}".to_vec());
+        let resp = small.respond(&headers(&[("accept-encoding", "gzip")]));
+        assert!(resp.headers().get(header::CONTENT_ENCODING).is_none());
+        assert_eq!(
+            resp.headers().get(header::ETAG).unwrap().to_str().unwrap(),
+            small.etag_for(false)
+        );
+    }
+
+    #[tokio::test]
+    async fn handler_etag_304_gzip_and_catalog_change() {
+        let (_db, state) = test_state("handler-etag");
+        let get = |state: AppState, pairs: Vec<(String, String)>| async move {
+            let mut map = HeaderMap::new();
+            for (name, value) in pairs {
+                map.append(
+                    axum::http::HeaderName::from_bytes(name.as_bytes()).unwrap(),
+                    HeaderValue::from_str(&value).unwrap(),
+                );
+            }
+            crate::v1_models_get(
+                axum::extract::State(state),
+                map,
+                "/v1/models".parse().unwrap(),
+            )
+            .await
+        };
+
+        let resp = get(state.clone(), vec![]).await;
+        assert_eq!(resp.status(), StatusCode::OK);
+        assert!(resp.headers().get(header::CONTENT_ENCODING).is_none());
+        let etag = resp
+            .headers()
+            .get(header::ETAG)
+            .expect("ETag on /v1/models")
+            .to_str()
+            .unwrap()
+            .to_string();
+        let identity = body_bytes(resp).await;
+        assert!(identity.len() > 100_000, "catalog body: {}", identity.len());
+
+        // Revalidation with the same tag: 304, no body.
+        let resp = get(state.clone(), vec![("if-none-match".into(), etag.clone())]).await;
+        assert_eq!(resp.status(), StatusCode::NOT_MODIFIED);
+        assert!(body_bytes(resp).await.is_empty());
+
+        // Gzip variant decompresses to the identity bytes and
+        // revalidates under its own tag.
+        let resp = get(
+            state.clone(),
+            vec![("accept-encoding".into(), "gzip".into())],
+        )
+        .await;
+        assert_eq!(resp.status(), StatusCode::OK);
+        assert_eq!(
+            resp.headers().get(header::CONTENT_ENCODING).unwrap(),
+            "gzip"
+        );
+        let gzip_etag = resp
+            .headers()
+            .get(header::ETAG)
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .to_string();
+        assert_ne!(gzip_etag, etag);
+        let gz = body_bytes(resp).await;
+        assert!(
+            gz.len() < identity.len() / 2,
+            "gzip {} vs {}",
+            gz.len(),
+            identity.len()
+        );
+        let mut decoded = Vec::new();
+        std::io::Read::read_to_end(
+            &mut flate2::read::GzDecoder::new(gz.as_slice()),
+            &mut decoded,
+        )
+        .unwrap();
+        assert_eq!(decoded, identity);
+        let resp = get(
+            state.clone(),
+            vec![
+                ("accept-encoding".into(), "gzip".into()),
+                ("if-none-match".into(), gzip_etag),
+            ],
+        )
+        .await;
+        assert_eq!(resp.status(), StatusCode::NOT_MODIFIED);
+
+        // A catalog change (new combo) changes the ETag, and the
+        // old tag no longer revalidates.
+        state
+            .store
+            .create_combo(
+                "combo-etag",
+                "etag-test-combo",
+                None,
+                &json!(["openai/gpt-4o"]),
+                "2026-12-14T00:00:00Z",
+            )
+            .unwrap();
+        let resp = get(state.clone(), vec![("if-none-match".into(), etag.clone())]).await;
+        assert_eq!(resp.status(), StatusCode::OK, "stale tag refetches");
+        let new_etag = resp
+            .headers()
+            .get(header::ETAG)
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .to_string();
+        assert_ne!(new_etag, etag, "ETag changes with catalog");
+        let changed = body_bytes(resp).await;
+        assert!(
+            changed
+                .windows(b"etag-test-combo".len())
+                .any(|w| w == b"etag-test-combo"),
+            "new combo in refetched body"
+        );
+    }
+
+    /// Sizes + responder timing for the real catalog body:
+    /// `cargo test --release -p openproxy-server
+    /// bench_v1_models_response -- --ignored --nocapture`.
+    #[tokio::test]
+    #[ignore = "benchmark; run explicitly in release mode"]
+    async fn bench_v1_models_response() {
+        let (_db, state) = test_state("bench-response");
+        let body = v1_models_body_cached(&state, false).await.unwrap();
+        let identity_len = body.identity().len();
+        let gzip_len = body.gzip_bytes().len();
+        eprintln!(
+            "bench: /v1/models identity {identity_len} B, gzip {gzip_len} B ({:.1}% of identity)",
+            gzip_len as f64 * 100.0 / identity_len as f64
+        );
+        let n = 1000;
+        for (label, pairs) in [
+            ("identity 200", vec![]),
+            (
+                "gzip 200 (precompressed)",
+                vec![("accept-encoding", "gzip")],
+            ),
+            (
+                "identity 304",
+                vec![("if-none-match", body.etag_for(false).leak() as &str)],
+            ),
+        ] {
+            let map = headers(&pairs);
+            let t = std::time::Instant::now();
+            let mut total = 0usize;
+            for _ in 0..n {
+                let resp = body.respond(&map);
+                total += resp.status().as_u16() as usize;
+            }
+            eprintln!(
+                "bench: respond {label} {:.1} us/call (n={n}, total={total})",
+                t.elapsed().as_secs_f64() * 1e6 / n as f64
+            );
+        }
+        // One-off costs paid once per catalog change / first
+        // gzip poll, for scale.
+        let t = std::time::Instant::now();
+        let fresh = ModelsBody::from_vec(body.identity().to_vec());
+        eprintln!(
+            "bench: etag hash {:.2} ms, gzip encode {:.2} ms (once per change)",
+            t.elapsed().as_secs_f64() * 1000.0,
+            {
+                let t = std::time::Instant::now();
+                std::hint::black_box(fresh.gzip_bytes());
+                t.elapsed().as_secs_f64() * 1000.0
+            }
+        );
     }
 }

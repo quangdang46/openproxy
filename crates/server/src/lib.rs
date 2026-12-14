@@ -8062,21 +8062,23 @@ async fn v1_models_get(
         &headers,
         key_access::query_key_owned(&uri).as_deref(),
     );
+    // Both paths finish through `ModelsBody::respond`: ETag /
+    // If-None-Match (304) and gzip when accepted, exact identity
+    // bytes otherwise. CORS headers ride on 200 and 304 alike.
+    let finish = |mut resp: Response| {
+        if let Some(map) = v1::cors_headers_chat().as_object() {
+            resp.headers_mut().extend(cors_headers(map));
+        }
+        resp
+    };
     // Unrestricted polls serve the cached serialized body (same
-    // exact-key invalidation as the list cache); restricted keys
-    // and network-dependent builds take the list path below.
+    // exact-key invalidation as the list cache, precompressed
+    // gzip variant included); restricted keys and
+    // network-dependent builds take the list path below.
     if restricted.is_none() {
         if let Some(body) = v1_models_cache::v1_models_body_cached(&state, skip_dynamic_fetch).await
         {
-            let mut resp = Response::new(axum::body::Body::from(bytes::Bytes::from_owner(body)));
-            resp.headers_mut().insert(
-                axum::http::header::CONTENT_TYPE,
-                HeaderValue::from_static("application/json"),
-            );
-            if let Some(map) = v1::cors_headers_chat().as_object() {
-                resp.headers_mut().extend(cors_headers(map));
-            }
-            return resp;
+            return finish(body.respond(&headers));
         }
     }
     let (data, combos, model_aliases, nodes) =
@@ -8098,15 +8100,7 @@ async fn v1_models_get(
     let mut body = b"{\"object\":\"list\",\"data\":".to_vec();
     body.extend_from_slice(&serde_json::to_vec(&*data).unwrap_or_else(|_| b"[]".to_vec()));
     body.push(b'}');
-    let mut resp = Response::new(axum::body::Body::from(body));
-    resp.headers_mut().insert(
-        axum::http::header::CONTENT_TYPE,
-        HeaderValue::from_static("application/json"),
-    );
-    if let Some(map) = v1::cors_headers_chat().as_object() {
-        resp.headers_mut().extend(cors_headers(map));
-    }
-    resp
+    finish(v1_models_cache::ModelsBody::from_vec(body).respond(&headers))
 }
 
 /// POST /v1/embeddings — oracle `handleEmbeddings`

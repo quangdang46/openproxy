@@ -1715,6 +1715,7 @@ dependencies = [
  "axum",
  "base64 0.22.1",
  "bytes",
+ "flate2",
  "futures-util",
  "getrandom 0.4.4",
  "hyper",
