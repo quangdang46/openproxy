@@ -8,8 +8,9 @@
  * Round 27 promoted the 45 highest-frequency extended strings to core
  * (214 -> 259 keys, translated in all 29 core-only locales), round
  * 28 the next 61 (259 -> 320), round 29 the next 80 (320 -> 400),
- * round 30 the next 80 (400 -> 480) and round 31 the next 80
- * (480 -> 560); the floor assertions below pin that
+ * round 30 the next 80 (400 -> 480), round 31 the next 80
+ * (480 -> 560) and round 32 the next 80 (560 -> 640); the floor
+ * assertions below pin that
  * count so a baseline edit cannot reopen it.
  *
  * The planted-deletion tests copy the literal files to a temp dir and
@@ -55,7 +56,7 @@ test("real tree: core complete in every locale, extended ratchet unchanged", () 
   assert.deepEqual(errors, []);
   assert.equal(stats.locales, 35); // incl. en (identity, no file)
   assert.equal(stats.files, 34);
-  assert.ok(stats.coreKeys >= 560, `core keys: ${stats.coreKeys}`);
+  assert.ok(stats.coreKeys >= 640, `core keys: ${stats.coreKeys}`);
   assert.ok(stats.unionKeys > stats.coreKeys);
   for (const [locale, s] of Object.entries<any>(stats.perLocale)) {
     assert.equal(s.coreMissing, 0, `${locale} missing core keys`);
@@ -69,18 +70,18 @@ test("real tree: core complete in every locale, extended ratchet unchanged", () 
     assert.equal(stats.perLocale[locale].missingVsUnion, 0, locale);
     assert.equal(stats.perLocale[locale].keys, stats.unionKeys, locale);
   }
-  // Rounds 27-31: the 29 core-only locales carry the full 560-key core
-  // (214 + 45 + 61 + 80 + 80 + 80 promoted next-tier strings), so each
-  // misses at most the remaining 757 extended keys vs the union.
+  // Rounds 27-32: the 29 core-only locales carry the full 640-key core
+  // (214 + 45 + 61 + 80 + 80 + 80 + 80 promoted next-tier strings), so
+  // each misses at most the remaining 677 extended keys vs the union.
   const extended = new Set(["fa", "km", "th", "pt-BR", "zh-CN"]);
   const coreOnly = Object.entries<any>(stats.perLocale).filter(
     ([locale]) => !extended.has(locale),
   );
   assert.equal(coreOnly.length, 29);
   for (const [locale, s] of coreOnly) {
-    assert.ok(s.keys >= 560, `${locale} keys: ${s.keys}`);
+    assert.ok(s.keys >= 640, `${locale} keys: ${s.keys}`);
     assert.ok(
-      s.missingVsUnion <= 757,
+      s.missingVsUnion <= 677,
       `${locale} missing vs union: ${s.missingVsUnion}`,
     );
   }
@@ -99,9 +100,9 @@ test("planted missing core key fails, naming locale and key", () => {
 });
 
 test("planted missing extended key fails the ratchet", () => {
-  // "API Endpoint" is an extended key carried by th (and fa/km/zh-CN);
+  // "Changelog" is an extended key carried by th (and fa/km/zh-CN);
   // deleting it from th only must trip the extended-tier baseline.
-  withPlantedDeletion("th", "API Endpoint", (literalsDir) => {
+  withPlantedDeletion("th", "Changelog", (literalsDir) => {
     const { errors } = checkI18n({ literalsDir });
     assert.ok(
       errors.some((e: string) => e.includes("th.json") && e.includes("extended")),
