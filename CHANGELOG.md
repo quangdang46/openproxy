@@ -36,8 +36,14 @@ work on `main` toward that first Rust release line.
 - Repo-root `install.sh` for GitHub release artifacts (Linux
   x86_64/aarch64, macOS Apple Silicon; SHA256-verified, no sudo).
   No Windows installer; macOS/Windows binaries are unsigned.
-  Dry-run verified against a fake release; unusable until a real
-  release is published.
+  Dry-run verified against a fake release (RC checklist
+  `docs/releases/rc-checklist.md`, round 41); round 42
+  hardened it with staged-temp cleanup traps
+  (EXIT/INT/TERM/HUP), stage-before-rename with `VERSION`
+  last, and a fake-release harness
+  (`tests/install.test.sh`, 452/452 under dash + bash,
+  incl. simulated disk-full at every phase); unusable
+  until a real release is published.
 - Request observability (round 23): `x-request-id` honored or
   generated and echoed on every response, failures-only
   structured access log (`OPENPROXY_ACCESS_LOG`), and secret
@@ -73,25 +79,44 @@ work on `main` toward that first Rust release line.
   four more clone-heavy futures boxed round 39; cold release
   measurement round 40: 39,428,352 B (37.60 MiB, gzip -9
   16,520,915 B), -306,432 B vs round 38, -6.62% vs the
-  round-30 baseline.
+  round-30 baseline; round 41 boxed the audio speech/
+  transcription attempt futures: 38,529,792 B (36.75 MiB,
+  -898,560 B, -2.28%, reproduced on a second release
+  build). Round 42 measured boxing the oauth/models/
+  embeddings clone candidates and reverted it (every
+  combination grew the binary; baseline reproduced
+  exactly).
 - Dependencies: Rust vulnerabilities 16 -> 0 and web advisories
   154 -> 0 (Astro 7, monaco 0.58, rsa 0.10, x25519-dalek 3);
   chrono removed entirely (internal `core::time_compat`), so
   the dependency audit is 0 vulnerabilities / 0 warnings, with
   yanked crates 0/326 checked (round 31) and a compatible
   refresh applied round 32 (`hyper-util` 0.1.22 held for its
-  HTTP/2-preface behavior change). See
+  HTTP/2-preface behavior change); audit re-run fresh
+  round 41 (advisory DB refreshed to 2026-12-14, 340
+  crates): Rust 0 vulnerabilities / 0 warnings / 0 yanked
+  (326/326 external crates present in the live index),
+  web 0 advisories across 659 package versions, SBOM
+  unchanged at 999 components. See
   `docs/dependency-audit.md`.
-- Dashboard accessibility/i18n (rounds 23–40): AA contrast sweep
+- Dashboard accessibility/i18n (rounds 23–42): AA contrast sweep
   (all hues >=4.5:1 worst-case light/dark) and i18n complete:
-  all 34 locale files carry the full 1,317-key union
-  (1,317/1,317, core floor pinned at 1,317 round 40;
+  all 34 locale files carry the full 1,543-key union
+  (1,543/1,543, core floor pinned at 1,543 round 42;
   720 round 33, 800 round 34, 880 round 35, 960 round 36,
   1,040 round 37, 1,120 round 38, 1,200 round 39,
-  1,317 round 40). Round 40 also fixed the pricing
-  count-wait flake at the root: the i18n runtime reverted
-  React's in-place text-node updates to stale placeholders;
-  it now adopts app-updated nodes (+4 regression tests).
+  1,317 round 40, 1,543 round 42). Round 40 also fixed
+  the pricing count-wait flake at the root: the i18n
+  runtime reverted React's in-place text-node updates to
+  stale placeholders; it now adopts app-updated nodes
+  (+4 regression tests). Round 41 taught the runtime to
+  translate attributes (placeholder/title/aria-label/alt,
+  never `value`) with the same adoption semantics
+  (+8 tests); round 42 promoted all 226 static attribute
+  strings to core keys (175 translated x34 locales, 51
+  example/technical identical by design; 105 object-prop
+  strings remain the next tier) and wrapped the Monaco
+  editor in `data-i18n-skip` (+5 tests).
 - Dead code removed across rounds (superseded web components,
   unused exports, `web/open-sse` JS copies, dead Node updater).
 
@@ -154,17 +179,18 @@ work on `main` toward that first Rust release line.
 
 ### Verification (unreleased, local; CI/CD ignored per owner)
 
-- Latest recorded verify (round 40, 2026-12-14):
-  workspace tests 2072 passed / 0 failed / 8 ignored,
-  web tests 80/80 (76 + 4 i18n text-node regression tests),
-  Astro build 249 pages, E2E 184 checks (183/183 skip-build,
-  first-try clean after the pricing-flake root-cause fix;
-  narrow reproduction 48/48 vs ~8% timeout before),
-  live-mock E2E 21/21 direct + 21/21 relay, perf-guard 8/8,
-  i18n 1,317/1,317 in all 34 locale files, CSP soak sweep
-  249/249 pages (round-38 sweep; round 39 removed the
-  callback latent), release binary 39,428,352 B (37.60 MiB,
-  cold build round 40).
+- Latest recorded verify (round 42, 2026-12-14):
+  workspace tests 2072 passed / 0 failed / 8 ignored
+  (unchanged rounds 38–42), web tests 93/93 (80 round 40,
+  +8 i18n attribute tests round 41, +5 Monaco
+  `data-i18n-skip` tests round 42), Astro build 249 pages,
+  E2E 184 checks (183/183 skip-build), live-mock E2E
+  21/21 direct + 21/21 relay, perf-guard 8/8, i18n
+  1,543/1,543 in all 34 locale files, install harness
+  452/452, CSP soak sweep 249/249 pages (round-38 sweep;
+  round 39 removed the callback latent), release binary
+  38,529,792 B (36.75 MiB, round-41 audio-future boxing;
+  round-42 clone candidates measured and reverted).
 - Live evidence is narrow: one real OpenAI-compatible provider
   passed 21/21 end-to-end checks on 2026-12-13 (owner-supplied
   key, not recorded); other providers/IdPs/MITM/tunnel are

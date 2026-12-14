@@ -92,23 +92,29 @@
     pre-fix installer failed 50 assertions, including that
     leftover).
 
-## Recorded evidence (round 41 coordinator verify)
+## Recorded evidence (round 42 coordinator verify)
 
-Coordinator re-ran the full suite at round 41 (2026-12-14)
-after the changes in this round; re-run all of these at tag
-time and update that table to the tagged commit.
+Coordinator re-ran the full suite at round 42 (2026-12-14;
+round-41 record superseded where counts moved); re-run all
+of these at tag time and update that table to the tagged
+commit.
 
 - [x] fmt + clippy `--workspace --all-targets -D warnings`
       clean; `cargo test --workspace`: 2072 passed /
       0 failed / 8 ignored.
-- [x] Web tests 88/88; i18n complete 1,317/1,317 keys in all
-      34 locale files; Astro build 249 pages.
+- [x] Web tests 93/93 (88/88 round 41); i18n complete
+      1,543/1,543 keys in all 34 locale files (226 static
+      attribute strings promoted round 42; 105 object-prop
+      strings residual); Astro build 249 pages.
+- [x] Install harness `tests/install.test.sh` 452/452
+      under dash + bash (round 42 cleanup traps).
 - [x] E2E Chromium: 183/183 skip-build (184 incl. build
       check); live-mock E2E 21/21 direct + 21/21 relay;
       perf-guard 8/8.
 - [x] Release binary 38,529,792 B (36.75 MiB) after round-41
-      audio-future boxing (−898,560 B vs round 40; not the
-      binary used in the dry-run above).
+      audio-future boxing (−898,560 B vs round 40;
+      reproduced after the round-42 clone-candidate revert;
+      not the binary used in the dry-run above).
 - [x] Provider catalog 171/173 (qwen + topaz allowlisted),
       chat dispatch 129/129, 238 routes; dependency audit
       re-run fresh round 41: Rust 0 vulnerabilities /

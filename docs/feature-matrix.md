@@ -149,7 +149,28 @@ skip-build), live-mock E2E 21/21 direct + 21/21 relay,
 perf-guard 8/8, i18n 1,317/1,317 all locales, structural
 counts 238 routes / 358 method handlers, catalog 171/173,
 dispatch 129/129, 20 server-crate 501 sites, 13 skills,
-14 crates. Round 31 also closed the
+14 crates. Rounds 41–42 landed after that (round 41: audio
+speech/transcription attempt futures boxed, binary
+39,428,352 -> 38,529,792 B (36.75 MiB, -2.28%); i18n
+runtime translates attributes with adoption semantics,
++8 web tests; dependency audit re-run fresh — Rust
+0/0/0 yanked, web 0 advisories; RC checklist +
+fake-release install/upgrade/tamper dry-run. Round 42:
+226 static attribute strings promoted, i18n core
+1,317 -> 1,543 in all 34 locales (105 object-prop
+strings residual); `install.sh` staged-temp cleanup
+traps + stage-before-rename, harness 452/452; Monaco
+editor `data-i18n-skip` wrapper, +5 web tests;
+oauth/models/embeddings boxing measured and reverted).
+Latest recorded verify (round 42, 2026-12-14): workspace
+tests 2072 passed / 0 failed / 8 ignored, web tests
+93/93, Astro build 249 pages, E2E 184 checks (183/183
+skip-build), live-mock E2E 21/21 direct + 21/21 relay,
+perf-guard 8/8, i18n 1,543/1,543 all locales, install
+harness 452/452, structural counts 238 routes / 358
+method handlers, catalog 171/173, dispatch 129/129,
+20 server-crate 501 sites, 13 skills, 14 crates.
+Round 31 also closed the
 yanked-crate check (0 yanked / 326 external crates) and added
 `CONTRIBUTING.md`/`SECURITY.md`. The dated records above
 are history, not current counts.

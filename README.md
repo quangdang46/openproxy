@@ -140,8 +140,10 @@ See [tests/e2e/README.md](tests/e2e/README.md) for both harnesses.
   Windows release binaries will be unsigned. There is no
   Windows installer.
 - Dashboard i18n: all 34 locale files carry the full
-  1,317-key set (round 40); strings outside that set
-  fall back to English (see the draft release notes).
+  1,543-key set (round 42, incl. attribute strings);
+  strings outside that set (105 object-prop strings are
+  the known residual tier) fall back to English (see
+  the draft release notes).
 - Dependency audit residuals are documented in
   [docs/dependency-audit.md](docs/dependency-audit.md).
 
