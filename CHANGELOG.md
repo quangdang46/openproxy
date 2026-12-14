@@ -104,15 +104,16 @@ work on `main` toward that first Rust release line.
   web 0 advisories across 659 package versions, SBOM
   unchanged at 999 components. See
   `docs/dependency-audit.md`.
-- Dashboard accessibility/i18n (rounds 23–48): AA contrast sweep
+- Dashboard accessibility/i18n (rounds 23–50): AA contrast sweep
   (all hues >=4.5:1 worst-case light/dark) and i18n complete
   for the current key set: all 34 locale files carry the full
-  2,444-key union (2,444/2,444, core floor pinned at 2,444
-  round 48; 720 round 33, 800 round 34, 880 round 35,
+  2,839-key union (2,839/2,839, core floor pinned at 2,839
+  round 50; 720 round 33, 800 round 34, 880 round 35,
   960 round 36, 1,040 round 37, 1,120 round 38, 1,200
   round 39, 1,317 round 40, 1,543 round 42, 1,648 round 43,
   1,663 round 44, 1,847 round 45, 2,136 round 46,
-  2,228 round 47, 2,444 round 48).
+  2,228 round 47, 2,444 round 48, 2,748 round 49,
+  2,839 round 50).
   Round 40 also fixed the pricing count-wait flake at
   the root: the i18n runtime reverted React's in-place text-node updates to
   stale placeholders; it now adopts app-updated nodes
@@ -149,7 +150,16 @@ work on `main` toward that first Rust release line.
   empty), restructured 128 of 175 template patterns
   (baseline 47), core 2,228 -> 2,444, and expanded the
   residual scan to static (291 pinned) and imperative
-  (55 pinned) copy positions.
+  (55 pinned) copy positions; round 49 restructured all
+  47 template patterns to full-sentence placeholder keys
+  (`translate()` `{n}` substitution, placeholder-parity
+  guard), promoted/restructured all 55 imperative strings
+  (template/imperative baselines 0), promoted 200 static
+  strings (baseline 291 -> 91), raised core 2,444 -> 2,748
+  (+304 keys x 34 locales); round 50 promoted the final 91
+  static strings (baseline 0, core 2,839) and added a
+  return/var/assignment position tier pinning 39 (console
+  inventoried dev-only, ungated).
 - Dead code removed across rounds (superseded web components,
   unused exports, `web/open-sse` JS copies, dead Node updater;
   round 43 final sweep removed dead anchors and stale seam
@@ -214,18 +224,18 @@ work on `main` toward that first Rust release line.
 
 ### Verification (unreleased, local; CI/CD ignored per owner)
 
-- Latest recorded verify (round 48, 2026-12-14):
-  workspace tests 2072 passed / 0 failed / 8 ignored
-  (unchanged rounds 38–48), web tests 156/156 (151 round 47,
-  137 round 46,
+- Latest recorded verify (round 50, 2026-12-14):
+  workspace tests 2072 passed / 0 failed / 8 ignored,
+  web tests 162/162
+  (157 round 49, 156 round 48, 151 round 47, 137 round 46,
   99 round 43, 93 round 42, 80 round 40), Astro build 249 pages,
   E2E 186 checks (185/185 skip-build; 184 through round 43),
   live-mock E2E 21/21 direct + 21/21 relay, i18n
-  2,444/2,444 in all 34 locale files with JSX-text/ternary/
-  Astro/attribute-branch and branch/concat/Astro-residual
-  baselines 0 and residual baselines 47 template +
-  291 static + 55 imperative,
-  perf-guard 8/8 (round-43 record), install harness
+  2,839/2,839 in all 34 locale files with JSX-text/ternary/
+  Astro/attribute-branch, branch/concat/Astro-residual and
+  template/imperative baselines 0 and residual baseline
+  static 0 and position 39 (round 50; core 2,839),
+  perf-guard 8/8, install harness
   452/452, CSP soak sweep 249/249 pages (round-38 sweep;
   round 39 removed the callback latent), release binary
   38,529,792 B (36.75 MiB, round-41 audio-future boxing;

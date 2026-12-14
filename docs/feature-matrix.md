@@ -194,13 +194,19 @@ core 2,136 -> 2,228); residual scans pin 90 branch +
 Round 48: all branch/concat/Astro-residual promoted
 (baselines 0), template 175 -> 47, core 2,228 -> 2,444,
 residual scan expanded to static (291) + imperative (55).
-Latest recorded verify (round 48, 2026-12-14): workspace
+Round 49: template 47 -> 0 and imperative 55 -> 0
+(full-sentence placeholder keys, placeholder-parity
+guard), static 291 -> 91, core 2,444 -> 2,748.
+Round 50: static 91 -> 0, core 2,839; position tier
+(return/var/assignment) pins 39, console dev-only.
+Latest recorded verify (round 50, 2026-12-14): workspace
 tests 2072 passed / 0 failed / 8 ignored, web tests
-156/156, Astro build 249 pages, E2E 186 checks (185/185
+162/162, Astro build 249 pages, E2E 186 checks (185/185
 skip-build), live-mock E2E 21/21 direct + 21/21 relay,
-i18n 2,444/2,444 all locales, JSX-text/ternary/Astro/
-attribute-branch baselines 0, residual baselines
-template 47 / static 291 / imperative 55, structural
+i18n 2,839/2,839 all locales, JSX-text/ternary/Astro/
+attribute-branch and template/imperative baselines 0,
+residual baseline static 0 / position 39 (round 50),
+structural
 counts 238 routes / 358 method handlers, catalog 171/173,
 dispatch 129/129, 15 server-crate 501 sites, 13 skills,
 14 crates (perf-guard 8/8 and install harness 452/452 are

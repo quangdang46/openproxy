@@ -92,25 +92,27 @@
     pre-fix installer failed 50 assertions, including that
     leftover).
 
-## Recorded evidence (round 47 coordinator verify)
+## Recorded evidence (round 49 record)
 
-Coordinator re-ran the full suite at round 47 (2026-12-14;
-round-46 record superseded where counts moved); re-run all
-of these at tag time and update that table to the tagged
-commit.
+Latest recorded evidence is the round-50 record
+(2026-12-14; earlier records superseded where counts
+moved); re-run all of these at tag time and update that
+table to the tagged commit.
 
 - [x] fmt + clippy `--workspace --all-targets -D warnings`
       clean; `cargo test --workspace`: 2072 passed /
       0 failed / 8 ignored.
-- [x] Web tests 156/156 (151/151 round 47); i18n complete
-      for the current key set, 2,444/2,444 keys in all 34
+- [x] Web tests 162/162 (157/157 round 49, 156/156 round 48, 151/151
+      round 47); i18n complete for the current key set,
+      2,839/2,839 keys in all 34
       locale files (226 static attribute strings round 42;
       105 object-prop round 43; composed Monaco skip-link
       round 44; all 424 JSX-text literals promoted rounds
       45–47, baseline empty; ternary/logical, Astro, and
       attribute-branch baselines empty; branch/concat/
-      Astro-residual baselines empty round 48; residual
-      baselines 47 template + 291 static + 55 imperative);
+      Astro-residual baselines empty round 48; template/
+      imperative baselines empty round 49; residual
+      baseline static 0, position 39, core 2,839 round 50);
       Monaco skip-past-editor aria link + per-step editor
       labels; TODO/FIXME/UNKNOWN markers 0; Astro build
       249 pages.
@@ -118,8 +120,7 @@ commit.
       under dash + bash (round 42 cleanup traps).
 - [x] E2E Chromium: 185/185 skip-build (186 incl. build
       check; 184 through round 43); live-mock E2E 21/21
-      direct + 21/21 relay; perf-guard 8/8 (round-43
-      record).
+      direct + 21/21 relay; perf-guard 8/8 (round-50 record).
 - [x] Release binary 38,529,792 B (36.75 MiB) after round-41
       audio-future boxing (−898,560 B vs round 40;
       reproduced after the round-42 clone-candidate revert;
