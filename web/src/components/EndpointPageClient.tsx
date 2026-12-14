@@ -473,7 +473,7 @@ export default function APIPageClient({ machineId }: APIPageClientProps) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(patch),
       });
-      if (!res.ok) throw new Error(`settings PATCH ${res.status}`);
+      if (!res.ok) throw new Error(`${translate("settings PATCH")} ${res.status}`);
       return true;
     } catch (error) {
       console.log("Error updating setting:", error);
@@ -503,7 +503,7 @@ export default function APIPageClient({ machineId }: APIPageClientProps) {
       const keysRes = await fetch("/api/keys");
       // Check status before .json(): a 401 returns an HTML login page,
       // and keys = [] would render as "No API keys yet".
-      if (!keysRes.ok) throw new Error(`Failed to load API keys (${keysRes.status}).`);
+      if (!keysRes.ok) throw new Error(`${translate("Failed to load API keys")} (${keysRes.status}).`);
       const keysData = await keysRes.json();
       if (keysRes.ok) {
         setKeysLoadError(null);
@@ -1747,7 +1747,7 @@ export default function APIPageClient({ machineId }: APIPageClientProps) {
         message={
           restrictKeyTarget ? (
             <span className="whitespace-pre-line">
-              {`Restrict API key "${restrictKeyTarget.name}"?\n\nIt will only be able to call the combos and models you add. Until you add one, it can call nothing.`}
+              {translate("Restrict API key \"{0}\"?\n\nIt will only be able to call the combos and models you add. Until you add one, it can call nothing.", restrictKeyTarget.name)}
             </span>
           ) : null
         }

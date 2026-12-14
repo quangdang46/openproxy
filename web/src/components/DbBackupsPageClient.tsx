@@ -86,7 +86,7 @@ export default function DbBackupsPageClient() {
     setLoading(true);
     try {
       const res = await fetch("/api/db-backups");
-      if (!res.ok) throw new Error(`Server returned ${res.status}`);
+      if (!res.ok) throw new Error(`${translate("Server returned")} ${res.status}`);
       const json = (await res.json()) as ListResponse;
       setData(json);
     } catch (err) {
@@ -122,7 +122,7 @@ export default function DbBackupsPageClient() {
     setStatus(null);
     try {
       const res = await fetch("/api/db-backups", { method: "PUT" });
-      if (!res.ok) throw new Error(`Server returned ${res.status}`);
+      if (!res.ok) throw new Error(`${translate("Server returned")} ${res.status}`);
       const json = await res.json();
       if (json?.created === false) {
         setStatus({ type: "info", text: json?.message || "Backup skipped." });
@@ -152,7 +152,7 @@ export default function DbBackupsPageClient() {
     setStatus(null);
     try {
       const res = await fetch(`/api/db-backups/${encodeURIComponent(target.id)}`, { method: "DELETE" });
-      if (!res.ok) throw new Error(`Server returned ${res.status}`);
+      if (!res.ok) throw new Error(`${translate("Server returned")} ${res.status}`);
       setStatus({ type: "success", text: "Backup deleted." });
       await fetchList();
     } catch (err) {
@@ -179,7 +179,7 @@ export default function DbBackupsPageClient() {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({}),
       });
-      if (!res.ok) throw new Error(`Server returned ${res.status}`);
+      if (!res.ok) throw new Error(`${translate("Server returned")} ${res.status}`);
       const json = await res.json();
       const r = json?.result;
       setStatus({
@@ -211,7 +211,7 @@ export default function DbBackupsPageClient() {
       });
       if (!res.ok) {
         const text = await res.text();
-        throw new Error(text || `Server returned ${res.status}`);
+        throw new Error(text || `${translate("Server returned")} ${res.status}`);
       }
       const json = await res.json();
       setStatus({
@@ -241,7 +241,7 @@ export default function DbBackupsPageClient() {
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
         throw new Error(
-          (data as { error?: string }).error || `Server returned ${res.status}`,
+          (data as { error?: string }).error || `${translate("Server returned")} ${res.status}`,
         );
       }
       const blob = await res.blob();
@@ -309,7 +309,7 @@ export default function DbBackupsPageClient() {
             return { error: text };
           });
           throw new Error(
-            (data as { error?: string }).error || `Server returned ${res.status}`,
+            (data as { error?: string }).error || `${translate("Server returned")} ${res.status}`,
           );
         }
         const json = await res.json();
@@ -376,7 +376,7 @@ export default function DbBackupsPageClient() {
                 <span className="font-medium text-ink">{backups.length}</span> snapshot
                 {backups.length === 1 ? "" : "s"} · retention: max{" "}
                 <span className="font-medium text-ink">{data.maxFiles}</span> files
-                {data.retentionDays > 0 ? `, ${data.retentionDays} days` : ", no day cutoff"}
+                {data.retentionDays > 0 ? translate(data.retentionDays === 1 ? ", {0} day" : ", {0} days", data.retentionDays) : ", no day cutoff"}
                 {data.autoDisabled ? " · auto-backup DISABLED" : ""}
               </>
             ) : (

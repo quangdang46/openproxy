@@ -5,6 +5,7 @@ import Modal from "./Modal";
 import Button from "./Button";
 import CapacityBadges from "./CapacityBadges";
 import { useModelCaps } from "@/shared/hooks/useModelCaps";
+import { translate } from "@/i18n/runtime";
 import { getModelsByProviderId, useEnsureCatalog } from "@/shared/constants/models";
 import { OAUTH_PROVIDERS, APIKEY_PROVIDERS, FREE_PROVIDERS, FREE_TIER_PROVIDERS, AI_PROVIDERS, isOpenAICompatibleProvider, isAnthropicCompatibleProvider, getProviderAlias } from "@/shared/constants/providers";
 import { getProviderCustomModelRows } from "@/shared/utils/providerCustomModels";
@@ -159,7 +160,7 @@ export default function ModelSelectModal({
   const fetchCombos = async () => {
     try {
       const res = await fetch("/api/combos");
-      if (!res.ok) throw new Error(`Failed to fetch combos: ${res.status}`);
+      if (!res.ok) throw new Error(`${translate("Failed to fetch combos")}: ${res.status}`);
       const data = await res.json();
       setCombos(data.combos || []);
     } catch (error) {
@@ -193,7 +194,7 @@ export default function ModelSelectModal({
   const fetchProviderNodes = async () => {
     try {
       const res = await fetch("/api/provider-nodes");
-      if (!res.ok) throw new Error(`Failed to fetch provider nodes: ${res.status}`);
+      if (!res.ok) throw new Error(`${translate("Failed to fetch provider nodes")}: ${res.status}`);
       const data = await res.json();
       setProviderNodes(data.nodes || []);
     } catch (error) {
@@ -209,7 +210,7 @@ export default function ModelSelectModal({
   const fetchCustomModels = async () => {
     try {
       const res = await fetch("/api/models/custom");
-      if (!res.ok) throw new Error(`Failed to fetch custom models: ${res.status}`);
+      if (!res.ok) throw new Error(`${translate("Failed to fetch custom models")}: ${res.status}`);
       const data = await res.json();
       setCustomModels(data.models || []);
     } catch (error) {
@@ -241,7 +242,7 @@ export default function ModelSelectModal({
   const fetchDisabledMap = async () => {
     try {
       const res = await fetch("/api/models/disabled", { cache: "no-store" });
-      if (!res.ok) throw new Error(`Failed to fetch disabled: ${res.status}`);
+      if (!res.ok) throw new Error(`${translate("Failed to fetch disabled")}: ${res.status}`);
       const data = await res.json();
       if (data.disabled && typeof data.disabled === "object") setDisabledMap(data.disabled);
       else if (Array.isArray(data.ids)) setDisabledMap({});
@@ -772,7 +773,7 @@ export default function ModelSelectModal({
                 else el?.scrollIntoView({ behavior: "smooth", block: "start" });
               }}
               className="shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-medium bg-surface border-border hover:border-primary/50 hover:bg-primary/5 transition-colors"
-              title={`Jump to ${grp.name}`}
+              title={translate("Jump to {0}", grp.name)}
             >
               <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: grp.color }} />
               {grp.alias}

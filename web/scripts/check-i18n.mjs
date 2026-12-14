@@ -301,11 +301,22 @@ const WEB_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."
  * (Rounds 46-47 raised it further to 2228; round 48 raises it to
  * 2341 when the 4 concat-residual sites' fragment/full strings,
  * the 11 Astro-residual literals, and all 90 branch-residual
- * literals were promoted and translated into all 34 locales.)
+ * literals were promoted and translated into all 34 locales, and
+ * its template restructuring took it to 2444. Round 49 raises it
+ * to 2494 when the 55 imperative-residual literals/patterns were
+ * promoted: 27 static literals plus 23 new translate() fragment
+ * keys, translated into all 34 locales, and to 2548 when the
+ * 47 template-residual patterns were restructured into
+ * full-sentence placeholder keys (+54 keys incl. plural/variant
+ * splits and two companion literals), translated into all 34
+ * locales.)
  * Raise it in the same
  * change that promotes more keys; never lower it to make a deletion pass.
  */
-export const CORE_KEY_FLOOR = 2444;
+// Round 49 static batch 1 adds 100 (first 100 static-baseline
+// entries promoted and translated into all 34 locales); static
+// batch 2 adds the next 100 likewise.
+export const CORE_KEY_FLOOR = 2748;
 
 /**
  * Ratchet baseline: extended keys each extended locale is still missing
@@ -608,6 +619,21 @@ export function checkI18n({
     for (const k of coreKeys) {
       if (!(k in obj))
         errors.push(`${loc}.json: missing core key ${JSON.stringify(k)}`);
+    }
+    // Full-sentence placeholder keys (round 49 template
+    // restructure): every locale value must carry the same {n}
+    // placeholders as the English key, or runtime substitution
+    // (translate("Wait {0}s", n)) would silently drop a value.
+    for (const k of coreKeys) {
+      if (!/\{\d+\}/.test(k) || !(k in obj)) continue;
+      const placeholders = (s) =>
+        [...s.matchAll(/\{(\d+)\}/g)].map((m) => m[1]).sort().join(",");
+      if (placeholders(k) !== placeholders(String(obj[k])))
+        errors.push(
+          `${loc}.json: placeholder mismatch for ${JSON.stringify(k)}: ` +
+            `key has {${placeholders(k)}} but value ${JSON.stringify(obj[k])} ` +
+            `has {${placeholders(String(obj[k]))}}`,
+        );
     }
     data.set(loc, obj);
   }

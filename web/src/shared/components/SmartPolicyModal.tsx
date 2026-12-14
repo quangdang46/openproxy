@@ -5,6 +5,7 @@ import Modal from "./Modal";
 import Button from "./Button";
 import Badge from "./Badge";
 import type { ComboStrategyConfig } from "@/types";
+import { translate } from "@/i18n/runtime";
 
 const QUICK_THRESHOLDS = [60, 70, 75, 80, 85, 90];
 
@@ -105,7 +106,7 @@ export default function SmartPolicyModal({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title={`Router Policy — ${comboName || "Combo"}`}
+      title={translate("Router Policy — {0}", comboName || translate("Combo"))}
       size="lg"
     >
       <div className="flex flex-col gap-4">

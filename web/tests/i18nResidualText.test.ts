@@ -93,12 +93,12 @@ test("real tree: no new residual copy, baseline ratchets unchanged", () => {
   // Round-47 audit numbers; missing/baseline may only shrink.
   // Concat: all 4 sites restructured in round 48, ceiling 0.
   assert.equal(RESIDUAL_BRANCH_BASELINE_MAX, 0); // round 48 promoted all 90
-  assert.equal(RESIDUAL_TEMPLATE_BASELINE_MAX, 47); // round 48 restructured 128
+  assert.equal(RESIDUAL_TEMPLATE_BASELINE_MAX, 0); // round 48 restructured 128, round 49 the last 47 as full-sentence placeholder keys
   assert.equal(RESIDUAL_CONCAT_BASELINE_MAX, 0);
   assert.ok(branch.stats.literals >= 111, `branch eligible: ${branch.stats.literals}`); // 114 at round 47; template restructure removed 3
   assert.ok(branch.stats.missing <= 0, `branch missing: ${branch.stats.missing}`);
   assert.equal(branch.stats.baseline, branch.stats.missing);
-  assert.ok(template.stats.missing <= 47, `template missing: ${template.stats.missing}`);
+  assert.equal(template.stats.missing, 0, `template missing: ${template.stats.missing}`);
   assert.equal(template.stats.baseline, template.stats.missing);
   assert.equal(concat.stats.missing, 0, `concat missing: ${concat.stats.missing}`);
   assert.equal(concat.stats.baseline, concat.stats.missing);

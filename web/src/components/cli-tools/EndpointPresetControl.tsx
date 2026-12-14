@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import type { ChangeEvent } from "react";
+import { translate } from "@/i18n/runtime";
 import type { EndpointPreset } from "./cliEndpointPresets";
 import {
   deleteKeyPreset,
@@ -90,7 +91,7 @@ export default function EndpointPresetControl({
     } catch {
       defaultName = selectedPreset?.name || trimmedBaseUrl;
     }
-    const name = window.prompt("Preset name", defaultName);
+    const name = window.prompt(translate("Preset name"), defaultName);
     if (!name?.trim()) return;
 
     writePair(name.trim(), trimmedBaseUrl, trimmedApiKey);

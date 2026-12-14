@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { Button, Modal, Input, ModelSelectModal } from "@/shared/components";
+import { translate } from "@/i18n/runtime";
 
 // Validate combo name: only a-z, A-Z, 0-9, -, _
 const VALID_NAME_REGEX = /^[a-zA-Z0-9_.\-]+$/;
@@ -179,7 +180,7 @@ function ModelItem({
             onMoveDown();
           }
         }}
-        aria-label={`Reorder ${model}. Use arrow keys to move.`}
+        aria-label={translate("Reorder {0}. Use arrow keys to move.", model)}
         className="material-symbols-outlined text-text-muted/70 cursor-grab active:cursor-grabbing text-[14px] shrink-0 hover:text-primary focus:outline-none focus:text-primary"
         title="Drag to reorder"
       >
@@ -205,7 +206,7 @@ function ModelItem({
             disabled ? "text-text-muted line-through" : "text-text-main"
           }`}
           onClick={() => setEditing(true)}
-          title={disabled ? `${model} — disabled, never dispatched` : "Click to edit"}
+          title={disabled ? translate("{0} — disabled, never dispatched", model) : "Click to edit"}
         >
           {model}
         </div>
@@ -215,7 +216,7 @@ function ModelItem({
       {testResult.status === "ok" && (
         <span
           className="inline-flex items-center gap-0.5 rounded bg-emerald-500/10 px-1 py-0.5 text-[10px] font-medium text-emerald-800 dark:text-emerald-400 shrink-0"
-          title={`Last test ok in ${testResult.latencyMs}ms`}
+          title={translate("Last test ok in {0}ms", testResult.latencyMs)}
         >
           <span aria-hidden="true" className="material-symbols-outlined text-[10px]">check_circle</span>
           {testResult.latencyMs}ms
@@ -235,7 +236,7 @@ function ModelItem({
       {!disabled && quarantineSeconds !== undefined && quarantineSeconds > 0 && (
         <span
           className="inline-flex items-center gap-0.5 rounded bg-amber-500/10 px-1 py-0.5 text-[10px] font-medium text-amber-800 dark:text-amber-400 shrink-0"
-          title={`Auto-quarantined after recent failure. Retries unlock in ${quarantineSeconds}s.`}
+          title={translate("Auto-quarantined after recent failure. Retries unlock in {0}s.", quarantineSeconds)}
         >
           <span aria-hidden="true" className="material-symbols-outlined text-[10px]">schedule</span>
           {quarantineSeconds}s
@@ -527,7 +528,7 @@ export function ComboFormModal({ isOpen, combo, onClose, onSave, activeProviders
               />
             )}
             <p className="text-[10px] text-text-muted mt-0.5">
-              {forcePrefix ? `Auto-prefixed with "${forcePrefix}". ` : ""}Only letters, numbers, -, _ and . allowed
+              {forcePrefix ? <>{translate('Auto-prefixed with "{0}".', forcePrefix)}{" "}</> : ""}Only letters, numbers, -, _ and . allowed
             </p>
           </div>
 

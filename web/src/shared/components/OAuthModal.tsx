@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { Modal, Button, Input } from "@/shared/components";
 import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
+import { translate } from "@/i18n/runtime";
 
 /**
  * OAuth Modal Component
@@ -328,7 +329,7 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
       if (!data.authUrl) {
         if (data.flowType === "device_code") {
           throw new Error(
-            `Provider ${provider} uses device-code login but is not wired in the OAuth modal device-code list`
+            `${translate("Provider")} ${provider} ${translate("uses device-code login but is not wired in the OAuth modal device-code list")}`
           );
         }
         throw new Error("No authorization URL returned from OAuth provider");
@@ -570,7 +571,7 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
   const manualPlaceholder = isXaiProvider
     ? "http://127.0.0.1:56121/callback?code=... or copied code"
     : isKimchiProvider
-      ? `${placeholderUrl.replace("code=...", "token=...")} or copied token`
+      ? translate("{0} or copied token", placeholderUrl.replace("code=...", "token=..."))
       : placeholderUrl;
 
   return (

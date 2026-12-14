@@ -7,6 +7,7 @@ import Drawer from "@/shared/components/Drawer";
 import Pagination from "@/shared/components/Pagination";
 import LoadError from "@/shared/components/LoadError";
 import { cn } from "@/shared/utils/cn";
+import { translate } from "@/i18n/runtime";
 import { AI_PROVIDERS, getProviderByAlias } from "@/shared/constants/providers";
 
 interface ProviderNameCache {
@@ -198,7 +199,7 @@ export default function RequestDetailsTab() {
       if (filters.endDate) params.append("endDate", filters.endDate);
 
       const res = await fetch(`/api/usage/request-details?${params}`);
-      if (!res.ok) throw new Error(`request details ${res.status}`);
+      if (!res.ok) throw new Error(`${translate("request details")} ${res.status}`);
       const data = await res.json();
 
       setDetails(data.details || []);

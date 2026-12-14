@@ -540,7 +540,7 @@ export default function ProxyPoolsPageClient() {
           });
         }
       } catch (error) {
-        invalidLines.push(`Line ${index + 1}: ${error.message}`);
+        invalidLines.push(`${translate("Line")} ${index + 1}: ${error.message}`);
       }
     });
 

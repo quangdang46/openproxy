@@ -161,7 +161,7 @@ export default function LoginPageClient() {
       return "Sign in with your OIDC provider to access the dashboard";
     }
     if (authMode === "both" && ssoAvailable) {
-      return `Sign in with password or ${activeSsoType === "saml" ? "SAML SSO" : "OIDC"}`;
+      return translate(activeSsoType === "saml" ? "Sign in with password or SAML SSO" : "Sign in with password or OIDC");
     }
     return "Enter your password to access the dashboard";
   }, [authMode, mustChange, samlAvailable, oidcAvailable, ssoAvailable, activeSsoType]);
@@ -451,7 +451,7 @@ export default function LoginPageClient() {
                     loading={loading}
                     disabled={retryAfter > 0}
                   >
-                    {retryAfter > 0 ? `Wait ${retryAfter}s` : "Sign In"}
+                    {retryAfter > 0 ? translate("Wait {0}s", retryAfter) : "Sign In"}
                   </Button>
 
                   {hasPassword === false && (

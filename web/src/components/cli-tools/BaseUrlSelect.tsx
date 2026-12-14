@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { UPDATER_CONFIG } from "@/shared/constants/config";
+import { translate } from "@/i18n/runtime";
 import type { EndpointPreset } from "./cliEndpointPresets";
 import { deletePreset, readPresets, subscribePresets, upsertPreset } from "./cliEndpointPresets";
 
@@ -131,7 +132,7 @@ export default function BaseUrlSelect({
       if (!trimmed) return;
       let defaultName = trimmed;
       try { defaultName = new URL(trimmed).host; } catch { /* fallback */ }
-      const name = window.prompt("Save endpoint as:", defaultName);
+      const name = window.prompt(translate("Save endpoint as:"), defaultName);
       if (!name?.trim()) return;
       upsertPreset(trimmed, name);
       return;

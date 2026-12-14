@@ -1144,7 +1144,7 @@ export default function ProviderDetailPageClient() {
                 checked={isSelected(conn.id)}
                 onChange={() => toggleSelectConnection(conn.id)}
                 className="h-3.5 w-3.5 rounded border-gray-300 text-primary focus:ring-primary"
-                aria-label={`Select connection ${conn.name || conn.id}`}
+                aria-label={translate("Select connection {0}", conn.name || conn.id)}
               />
             </label>
             <div className="flex-1 min-w-0">
@@ -1423,7 +1423,7 @@ export default function ProviderDetailPageClient() {
                       await handleAddCustomModel(m.id, "llm", providerStorageAlias);
                     }}
                     className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-black/10 dark:border-white/10 text-xs text-text-muted hover:text-primary hover:border-primary/40 hover:bg-primary/5 transition-colors"
-                    title={`${m.name} · ${(m.contextLength / 1000).toFixed(0)}k ctx`}
+                    title={translate("{0} · {1}k ctx", m.name, (m.contextLength / 1000).toFixed(0))}
                   >
                     <span aria-hidden="true" className="material-symbols-outlined text-[13px]">add</span>
                     {m.id.split("/").pop()}

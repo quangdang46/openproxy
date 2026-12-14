@@ -349,7 +349,7 @@ export default function ProviderLimits() {
           return;
         }
 
-        throw new Error(`HTTP ${response.status}: ${errorMsg}`);
+        throw new Error(`${translate("HTTP")} ${response.status}: ${errorMsg}`);
       }
 
       const data = await response.json();
@@ -1338,7 +1338,7 @@ export default function ProviderLimits() {
                       if (isReactive) activeModes.push("On reset");
                       if (isSchedule) {
                         const summary = getScheduleSlotLabels(schedule).join(" / ");
-                        activeModes.push(`Scheduled (${summary || "active"})`);
+                        activeModes.push(`${translate("Scheduled")} (${summary || translate("active")})`);
                       }
                       const tooltipText = activeModes.length > 0
                         ? `${translate("Auto-ping")} ${translate("active")}: ${activeModes.join(" + ")}. ${translate("Click to configure.")}`
@@ -1641,13 +1641,8 @@ export default function ProviderLimits() {
         }}
         title={resetConfirmState?.connection?.provider === "claude" ? "Reset Claude limits?" : "Reset Codex limit?"}
         message={resetConfirmState?.connection?.provider === "claude"
-          ? `Refills your ${formatClaudeResetClears(quotaData[resetConfirmState.connection.id]?.raw?.resetCredits?.clears)} now for ${getConnectionLabel(resetConfirmState.connection) || "this account"} · your weekly reset day stays ${formatCreditDate(quotaData[resetConfirmState.connection.id]?.raw?.resetCredits?.weeklyResetsAt)}. This cannot be undone. Resets left: ${resetConfirmState.resetCreditCount ?? 0}.`
-          : `Use 1 Codex reset credit for ${
-            getConnectionLabel(resetConfirmState?.connection || { id: "", provider: "codex" }) ||
-            "this account"
-          }. This cannot be undone. Remaining credits: ${
-            resetConfirmState?.resetCreditCount ?? 0
-          }.`}
+          ? translate("Refills your {0} now for {1} · your weekly reset day stays {2}. This cannot be undone. Resets left: {3}.", formatClaudeResetClears(quotaData[resetConfirmState.connection.id]?.raw?.resetCredits?.clears), getConnectionLabel(resetConfirmState.connection) || translate("this account"), formatCreditDate(quotaData[resetConfirmState.connection.id]?.raw?.resetCredits?.weeklyResetsAt), resetConfirmState.resetCreditCount ?? 0)
+          : translate("Use 1 Codex reset credit for {0}. This cannot be undone. Remaining credits: {1}.", getConnectionLabel(resetConfirmState?.connection || { id: "", provider: "codex" }) || translate("this account"), resetConfirmState?.resetCreditCount ?? 0)}
         confirmText="Reset limit"
         cancelText="Cancel"
         variant="danger"

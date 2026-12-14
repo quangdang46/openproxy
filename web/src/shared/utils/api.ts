@@ -2,6 +2,8 @@
  * API utility functions for making HTTP requests
  */
 
+import { translate } from "@/i18n/runtime";
+
 const DEFAULT_HEADERS: Record<string, string> = {
   "Content-Type": "application/json",
 };
@@ -86,7 +88,7 @@ async function handleResponse<T>(response: Response): Promise<T> {
 export async function fetchSettingsStrict(): Promise<Record<string, unknown>> {
   const res = await fetch("/api/settings", { cache: "no-store" });
   if (!res.ok) {
-    throw new Error(`Failed to load settings (HTTP ${res.status})`);
+    throw new Error(`${translate("Failed to load settings")} (${translate("HTTP")} ${res.status})`);
   }
   return (await res.json()) as Record<string, unknown>;
 }

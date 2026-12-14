@@ -10,6 +10,7 @@ import AnthropicSpike from "./AnthropicSpike";
 import { ConfirmModal } from "./Modal";
 import { useNotificationStore } from "@/store/notificationStore";
 import { useSettingsStore } from "@/store/settingsStore";
+import { translate } from "@/i18n/runtime";
 import NineRemotePromoModal from "./NineRemotePromoModal";
 
 /**
@@ -134,7 +135,7 @@ export default function Sidebar({ onClose }: SidebarProps) {
     copy(updateGuidance.applyCmd);
     setShowUpdateModal(false);
     notify.success(
-      `Copied "${updateGuidance.applyCmd}" — run it in a terminal, then restart OpenProxy.`,
+      translate('Copied "{0}" — run it in a terminal, then restart OpenProxy.', updateGuidance.applyCmd),
     );
   };
 

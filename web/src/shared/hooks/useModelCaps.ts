@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import type { ModelCaps } from "@/shared/constants/models";
+import { translate } from "@/i18n/runtime";
 
 /**
  * Lightweight client-side capability heuristic for models not present in the
@@ -120,7 +121,7 @@ function loadModelCaps(): Promise<CapsMaps> {
   if (inflight) return inflight;
   inflight = fetch("/api/models", { cache: "no-store" })
     .then((res) => {
-      if (!res.ok) throw new Error(`models ${res.status}`);
+      if (!res.ok) throw new Error(`${translate("models")} ${res.status}`);
       return res.json();
     })
     .then((data) => {

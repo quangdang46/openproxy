@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import Card from "./Card";
 import LoadError from "./LoadError";
+import { translate } from "@/i18n/runtime";
 
 export default function RequestLogger() {
   const [logs, setLogs] = useState<string[]>([]);
@@ -29,7 +30,7 @@ export default function RequestLogger() {
     if (showLoading) setLoading(true);
     try {
       const res = await fetch("/api/usage/request-logs");
-      if (!res.ok) throw new Error(`request logs ${res.status}`);
+      if (!res.ok) throw new Error(`${translate("request logs")} ${res.status}`);
       const data = await res.json();
       setLogs(data);
       setLoadError(null);

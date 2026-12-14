@@ -9,6 +9,8 @@
  * changelog instead of promising a tracked in-app install.
  */
 
+import { translate } from "@/i18n/runtime";
+
 export const UPDATE_CHECK_CMD = "openproxy settings update --check";
 export const UPDATE_APPLY_CMD = "openproxy settings update --apply";
 
@@ -30,8 +32,12 @@ export function buildUpdateGuidance(
   const latest = cleanVersion(latestVersion);
   const current = cleanVersion(currentVersion);
   const headline = latest
-    ? `OpenProxy v${latest} is available${current ? ` (you are on v${current})` : ""}.`
-    : "A new OpenProxy version is available.";
+    ? translate(
+        "OpenProxy v{0} is available{1}.",
+        latest,
+        current ? ` ${translate("(you are on v{0})", current)}` : "",
+      )
+    : translate("A new OpenProxy version is available.");
   return {
     headline,
     body: "This dashboard can't install updates itself. Run the update from a terminal instead, then restart OpenProxy:",

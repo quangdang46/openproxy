@@ -140,7 +140,7 @@ export default function KeyAccessControls({
             )
           }
           activeProviders={activeProviders}
-          title={`Allowed for "${apiKey.name}"`}
+          title={translate('Allowed for "{0}"', apiKey.name)}
           addedModelValues={access.allow}
           closeOnSelect={false}
         />

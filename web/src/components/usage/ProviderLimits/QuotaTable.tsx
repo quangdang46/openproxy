@@ -263,7 +263,7 @@ export default function QuotaTable({
                   onClick={() => onHideQuota(quota)}
                   className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-text-muted transition-colors hover:bg-black/5 hover:text-text-primary dark:hover:bg-white/5"
                   title="Hide this quota row"
-                  aria-label={`Hide quota ${quota.name}`}
+                  aria-label={translate("Hide quota {0}", quota.name)}
                 >
                   <span aria-hidden="true" className="material-symbols-outlined text-[15px]">
                     visibility_off

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Badge, Button } from "@/shared/components";
+import { translate } from "@/i18n/runtime";
 import { getModelsByProviderId, useEnsureCatalog } from "@/shared/constants/models";
 import { isAnthropicCompatibleProvider, isOpenAICompatibleProvider } from "@/shared/constants/providers";
 
@@ -308,7 +309,7 @@ export default function BasicChatPageClient() {
       try {
         const providersRes = await fetch("/api/providers", { cache: "no-store" });
         if (!providersRes.ok) {
-          throw new Error(`Failed to load providers (${providersRes.status}).`);
+          throw new Error(`${translate("Failed to load providers")} (${providersRes.status}).`);
         }
         const providersData = await providersRes.json().catch(() => ({}));
         const connections = Array.isArray(providersData.connections)

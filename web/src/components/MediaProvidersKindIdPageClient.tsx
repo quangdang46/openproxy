@@ -12,6 +12,7 @@ import { EmbeddingExampleCard } from "@/components/media-providers/EmbeddingExam
 import { TtsExampleCard } from "@/components/media-providers/TtsExampleCard";
 import { GenericExampleCard } from "@/components/media-providers/GenericExampleCard";
 import { SttExampleCard } from "@/components/media-providers/SttExampleCard";
+import { translate } from "@/i18n/runtime";
 
 export default function MediaProvidersKindIdPageClient() {
   const [pathParts, setPathParts] = useState<string[]>([]);
@@ -239,7 +240,7 @@ function MediaProviderDetailPage({ kind, id }: { kind: string; id: string }) {
               : (provider as any).searchConfig || { mode: "chat-completions", defaultModel: (provider as any).searchViaChat?.defaultModel, pricingUrl: (provider as any).searchViaChat?.pricingUrl, freeTier: (provider as any).searchViaChat?.freeTier }
           }
           provider={provider as any}
-          title={`${kindConfig.label} Config`}
+          title={translate("{0} Config", translate(kindConfig.label))}
         />
       )}
 

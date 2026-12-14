@@ -341,7 +341,7 @@ export default function TokenSaverPageClient() {
     (extra: string) => {
       setExtrasConfirm({
         title: `${translate("Remove")} [${extra}]`,
-        message: `Remove [${extra}] and its packages?`,
+        message: translate("Remove [{0}] and its packages?", extra),
         confirmText: "Remove",
         variant: "danger",
         onConfirm: () => removeExtraConfirmed(extra),

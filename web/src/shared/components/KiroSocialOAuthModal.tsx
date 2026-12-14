@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { Modal, Button, Input } from "@/shared/components";
 import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
+import { translate } from "@/i18n/runtime";
 
 /**
  * Kiro Social OAuth Modal (Google/GitHub)
@@ -104,7 +105,7 @@ export default function KiroSocialOAuthModal({ isOpen, provider, onSuccess, onCl
   const providerName = provider === "google" ? "Google" : "GitHub";
 
   return (
-    <Modal isOpen={isOpen} title={`Connect Kiro via ${providerName}`} onClose={onClose} size="lg">
+    <Modal isOpen={isOpen} title={translate("Connect Kiro via {0}", providerName)} onClose={onClose} size="lg">
       <div className="flex flex-col gap-4">
         {/* Loading */}
         {step === "loading" && (

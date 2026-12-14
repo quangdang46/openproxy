@@ -299,7 +299,7 @@ export default function ProfilePageClient() {
       ) {
         setPassStatus({
           type: "error",
-          message: `${msg} — if the dashboard password API is unavailable, use \`openproxy auth set-password\`.`,
+          message: translate("{0} — if the dashboard password API is unavailable, use `openproxy auth set-password`.", msg),
         });
       } else {
         setPassStatus({ type: "error", message: msg });
@@ -427,7 +427,7 @@ export default function ProfilePageClient() {
         }));
         setSamlStatus({
           type: "success",
-          message: `IdP metadata imported! (SSO URL: ${ssoUrl ? "found" : "not found"}, EntityID: ${entityID ? "found" : "not found"}, Cert: ${certStr ? "found" : "not found"})`,
+          message: translate("IdP metadata imported! (SSO URL: {0}, EntityID: {1}, Cert: {2})", translate(ssoUrl ? "found" : "not found"), translate(entityID ? "found" : "not found"), translate(certStr ? "found" : "not found")),
         });
       } catch {
         setSamlStatus({
@@ -487,7 +487,7 @@ export default function ProfilePageClient() {
           type: "success",
           message:
             mode === "sso" || mode === "saml" || mode === "both"
-              ? `SAML 2.0 settings saved (auth mode: ${mode}). Sign-in still depends on the server completing SAML assertion validation.`
+              ? translate("SAML 2.0 settings saved (auth mode: {0}). Sign-in still depends on the server completing SAML assertion validation.", mode)
               : "SAML 2.0 settings saved",
         });
       }
@@ -586,7 +586,7 @@ export default function ProfilePageClient() {
           type: "success",
           message:
             authMode === "oidc" || authMode === "both"
-              ? `OIDC settings saved (auth mode: ${authMode}). Sign-in still depends on the server completing ID-token verification.`
+              ? translate("OIDC settings saved (auth mode: {0}). Sign-in still depends on the server completing ID-token verification.", authMode)
               : "OIDC settings saved",
         });
       }
@@ -639,9 +639,9 @@ export default function ProfilePageClient() {
       if (res.ok && data.ok === true) {
         const statusMessage = data.clientSecretTested
           ? data.clientSecretValid === true
-            ? `Connection OK. Discovery loaded from ${data.issuerUrl}. Client secret validated too.`
-            : `Connection OK. Discovery loaded from ${data.issuerUrl}. Client secret was not checked.`
-          : `Connection OK. Discovery loaded from ${data.issuerUrl}.`;
+            ? translate("Connection OK. Discovery loaded from {0}. Client secret validated too.", data.issuerUrl)
+            : translate("Connection OK. Discovery loaded from {0}. Client secret was not checked.", data.issuerUrl)
+          : translate("Connection OK. Discovery loaded from {0}.", data.issuerUrl);
         setOidcTestStatus({ type: "success", message: statusMessage });
       } else {
         setOidcTestStatus({ type: "error", message: data.error ?? "OIDC test failed" });
@@ -706,7 +706,7 @@ export default function ProfilePageClient() {
       if (res.ok && (data as { ok?: boolean }).ok === true) {
         setProxyStatus({
           type: "success",
-          message: `Proxy test OK (${(data as { status?: string }).status ?? "connected"}) in ${(data as { elapsedMs?: number }).elapsedMs ?? "?"}ms`,
+          message: translate("Proxy test OK ({0}) in {1}ms", translate((data as { status?: string }).status ?? "connected"), (data as { elapsedMs?: number }).elapsedMs ?? "?"),
         });
       } else {
         setProxyStatus({
@@ -921,7 +921,7 @@ export default function ProfilePageClient() {
               <div>
                 <p className="font-medium text-sm">Database Location</p>
                 <p className="text-xs sm:text-sm text-muted-soft font-mono break-all">
-                  {dbPath || `${APP_CONFIG.name.toLowerCase()} internal storage`}
+                  {dbPath || translate("{0} internal storage", APP_CONFIG.name.toLowerCase())}
                 </p>
               </div>
             </div>
@@ -1090,7 +1090,7 @@ export default function ProfilePageClient() {
                     },
                     {
                       value: "sso",
-                      title: `${ssoTypeTab === "saml" ? "SAML" : "OIDC"} only`,
+                      title: translate(ssoTypeTab === "saml" ? "SAML only" : "OIDC only"),
                       desc: "Require SSO for dashboard access.",
                     },
                     {
@@ -1484,10 +1484,10 @@ export default function ProfilePageClient() {
 
             <p className="text-xs text-muted-soft italic pt-2 border-t border-hairline-soft">
               {accountRoundRobin
-                ? `Accounts use round-robin with up to ${accountStickyLimit} request${accountStickyLimit === 1 ? "" : "s"} per account.`
+                ? translate(accountStickyLimit === 1 ? "Accounts use round-robin with up to {0} request per account." : "Accounts use round-robin with up to {0} requests per account.", accountStickyLimit)
                 : "Accounts use fill-first (priority order)."}{" "}
               {comboRoundRobin
-                ? `Combos rotate after ${comboStickyLimit} call${comboStickyLimit === 1 ? "" : "s"} per model.`
+                ? translate(comboStickyLimit === 1 ? "Combos rotate after {0} call per model." : "Combos rotate after {0} calls per model.", comboStickyLimit)
                 : "Combos always start with their first model."}
             </p>
           </div>

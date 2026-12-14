@@ -333,7 +333,7 @@ export default function HermesToolCard({
     if (!isKnown) {
       setMessage({
         type: "error",
-        text: `"${endpoint}" is not an openproxy endpoint. Select the local, tunnel, Tailscale or a saved openproxy endpoint before applying to all profiles.`,
+        text: translate('"{0}" is not an openproxy endpoint. Select the local, tunnel, Tailscale or a saved openproxy endpoint before applying to all profiles.', endpoint),
       });
       return;
     }
@@ -516,7 +516,7 @@ export default function HermesToolCard({
                         <button
                           key={p.name}
                           onClick={() => selectProfile(p.name)}
-                          title={p.isDefault ? `Default profile — ${STATUS_LABEL[status]}` : `${p.command} — ${STATUS_LABEL[status]}`}
+                          title={p.isDefault ? translate("Default profile — {0}", translate(STATUS_LABEL[status])) : `${p.command} — ${translate(STATUS_LABEL[status])}`}
                           className={`flex items-center gap-1.5 px-2 py-1 rounded border text-xs transition-colors ${
                             active
                               ? "border-primary bg-primary/10 text-primary cursor-pointer"
@@ -712,7 +712,7 @@ export default function HermesToolCard({
           activeProviders={activeProviders}
           modelAliases={modelAliases}
           kindFilter={modalTarget === "stt" ? "stt" : null}
-          title={modalTarget === "stt" ? "Select STT Model — audio transcription via openproxy" : `Select Model for Hermes Agent${modalTarget !== "default" ? ` — ${HERMES_ROLES.find((r) => r.id === modalTarget)?.label || modalTarget}` : ""}`}
+          title={modalTarget === "stt" ? "Select STT Model — audio transcription via openproxy" : modalTarget !== "default" ? translate("Select Model for Hermes Agent — {0}", translate(HERMES_ROLES.find((r) => r.id === modalTarget)?.label || modalTarget)) : "Select Model for Hermes Agent"}
         />
       )}
 

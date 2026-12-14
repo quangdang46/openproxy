@@ -39,19 +39,38 @@ async function loadTranslations(locale: string): Promise<void> {
   }
 }
 
-// Translate text - exported for use in components
-export function translate(text: string): string {
+// Translate text - exported for use in components.
+// Full-sentence keys may carry positional placeholders ("Wait {0}s",
+// "Manage your {0} providers"): pass the dynamic values as extra
+// arguments and they are substituted into the translated sentence,
+// so each locale controls word order instead of the call site
+// concatenating translated fragments around the values. The locale
+// files must keep the same {n} placeholders as the English key
+// (check-i18n.mjs enforces placeholder parity for core keys); a
+// placeholder with no matching argument is left as-is.
+export function translate(
+  text: string,
+  ...values: Array<string | number>
+): string {
   if (!text || typeof text !== "string") return text;
   const trimmed = text.trim();
   if (!trimmed) return text;
-  if (currentLocale === "en") return text;
-  const translated = translationMap[trimmed];
-  if (!translated) return text;
+  const translated =
+    currentLocale === "en" ? trimmed : translationMap[trimmed];
+  if (!translated && values.length === 0) return text;
+  let result = translated ?? trimmed;
+  if (values.length > 0) {
+    result = result.replace(/\{(\d+)\}/g, (match, index: string) => {
+      const value = values[Number(index)];
+      return value === undefined ? match : String(value);
+    });
+  }
+  if (currentLocale === "en" && values.length === 0) return text;
   // Preserve surrounding whitespace: an inline text node like
   // " Providers " must not lose its spacing when translated.
   const leading = text.slice(0, text.length - text.trimStart().length);
   const trailing = text.slice(text.trimEnd().length);
-  return leading + translated + trailing;
+  return leading + result + trailing;
 }
 
 // Get current locale - exported for use in components

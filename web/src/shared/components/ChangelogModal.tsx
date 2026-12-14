@@ -5,6 +5,7 @@ import { useDialogFocus } from "@/shared/hooks/useDialogFocus";
 import { createPortal } from "react-dom";
 import { marked } from "marked";
 import { GITHUB_CONFIG } from "@/shared/constants/config";
+import { translate } from "@/i18n/runtime";
 
 marked.setOptions({ gfm: true, breaks: true });
 
@@ -26,7 +27,7 @@ export default function ChangelogModal({ isOpen, onClose }: ChangelogModalProps)
     setError("");
     fetch(GITHUB_CONFIG.changelogUrl)
       .then((res) => {
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        if (!res.ok) throw new Error(`${translate("HTTP")} ${res.status}`);
         return res.text();
       })
       .then((md) => setHtml(marked.parse(md) as string))

@@ -105,7 +105,7 @@ export default function ConnectionRow({
     if (!autoPing) return "";
     const activeModes: string[] = [];
     if (autoPing.reactiveOn) activeModes.push("On reset");
-    if (autoPing.scheduleOn) activeModes.push(`Scheduled (${autoPing.scheduleSummary || "active"})`);
+    if (autoPing.scheduleOn) activeModes.push(`${translate("Scheduled")} (${autoPing.scheduleSummary || translate("active")})`);
     if (activeModes.length > 0) {
       return `${translate("Auto-ping")} ${translate("active")}: ${activeModes.join(" + ")}. ${translate("Click to configure.")}`;
     }

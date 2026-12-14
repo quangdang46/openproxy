@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Button, Input, Modal } from "@/shared/components";
+import { translate } from "@/i18n/runtime";
 import { cn } from "@/shared/utils/cn";
 import {
   PING_SCHEDULE_DEFAULTS,
@@ -136,8 +137,9 @@ export default function AutoPingScheduleModal({
     >
       <div className="flex flex-col gap-4">
         <p className="text-sm text-text-muted">
-          Configure automated quota pings
-          {connection?.name ? ` for ${connection.name}` : ""} — pick one mode.
+          {connection?.name
+            ? translate("Configure automated quota pings for {0} — pick one mode.", connection.name)
+            : translate("Configure automated quota pings — pick one mode.")}
         </p>
 
         <div className="grid grid-cols-3 gap-1 rounded-[10px] bg-surface-2 p-1">
@@ -205,7 +207,7 @@ export default function AutoPingScheduleModal({
                 value={form.slotsPerDay}
                 onChange={(e) => update({ slotsPerDay: e.target.value })}
                 error={slotsValid ? "" : `1 – ${slotsMax}`}
-                hint={slotsValid ? `Max ${slotsMax}` : ""}
+                hint={slotsValid ? translate("Max {0}", slotsMax) : ""}
                 inputClassName="ring-1 ring-black/10 dark:ring-white/15"
               />
             </div>

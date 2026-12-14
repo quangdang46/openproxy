@@ -4,6 +4,7 @@ import { useState, lazy, Suspense } from "react";
 import { Card, Button, LoadError } from "@/shared/components";
 import { useNotificationStore } from "@/store/notificationStore";
 import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
+import { translate } from "@/i18n/runtime";
 
 const Editor = lazy(() => import("./MonacoEditor"));
 
@@ -104,7 +105,7 @@ export default function TranslatorPageClient() {
       body: JSON.stringify({ file, content }),
     })
       .then((res) => {
-        if (!res.ok) throw new Error(`translator save ${res.status}`);
+        if (!res.ok) throw new Error(`${translate("translator save")} ${res.status}`);
       })
       .catch(() => notify.error("An error occurred. Please try again."));
   };

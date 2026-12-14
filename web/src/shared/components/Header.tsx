@@ -58,7 +58,7 @@ const getPageInfo = (pathname: string): PageInfo => {
     const kindConfig = MEDIA_PROVIDER_KINDS.find((k) => k.id === kindId);
     return {
       title: kindConfig?.label || kindId,
-      description: `Manage your ${kindConfig?.label || kindId} providers`,
+      description: translate("Manage your {0} providers", translate(kindConfig?.label || kindId)),
       icon: kindConfig?.icon || "perm_media",
       breadcrumbs: [],
     };

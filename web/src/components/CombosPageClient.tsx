@@ -209,8 +209,8 @@ export default function CombosPage() {
         useSettingsStore.getState().fetchSettings(),
       ]);
       // Check status before .json(): a 401 returns an HTML login page.
-      if (!combosRes.ok) throw new Error(`Failed to load combos (${combosRes.status}).`);
-      if (!providersRes.ok) throw new Error(`Failed to load providers (${providersRes.status}).`);
+      if (!combosRes.ok) throw new Error(`${translate("Failed to load combos")} (${combosRes.status}).`);
+      if (!providersRes.ok) throw new Error(`${translate("Failed to load providers")} (${providersRes.status}).`);
       const combosData = await combosRes.json();
       const providersData = await providersRes.json();
       const settingsSafe = settingsData || {};
@@ -363,7 +363,7 @@ export default function CombosPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ comboStrategies: updated }),
       });
-      if (!res.ok) throw new Error(`settings PATCH ${res.status}`);
+      if (!res.ok) throw new Error(`${translate("settings PATCH")} ${res.status}`);
 
       setComboStrategies(updated);
     } catch (error) {
@@ -480,7 +480,7 @@ export default function CombosPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ comboStrategies: updated }),
       });
-      if (!res.ok) throw new Error(`settings PATCH ${res.status}`);
+      if (!res.ok) throw new Error(`${translate("settings PATCH")} ${res.status}`);
       setComboStrategies(updated);
     } catch (error) {
       console.log("Error pruning combo strategies:", error);
@@ -539,7 +539,7 @@ export default function CombosPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ comboStrategies: updated }),
       });
-      if (!res.ok) throw new Error(`settings PATCH ${res.status}`);
+      if (!res.ok) throw new Error(`${translate("settings PATCH")} ${res.status}`);
       setComboStrategies(updated);
       notify.success(
         `${translate("Strategy updated for")} ${selectedCombos.length} ${translate(selectedCombos.length === 1 ? "combo" : "combos")}`,
@@ -985,7 +985,7 @@ function ComboCard({
                   {disabled.length > 0 && (
                     <span
                       className="inline-flex items-center gap-0.5 rounded bg-red-500/10 px-1 py-0.5 text-[10px] font-medium text-red-700 dark:text-red-400"
-                      title={`${disabled.length} model(s) muted by you`}
+                      title={translate("{0} model(s) muted by you", disabled.length)}
                     >
                       <span aria-hidden="true" className="material-symbols-outlined text-[10px]">block</span>
                       {disabled.length}
@@ -994,7 +994,7 @@ function ComboCard({
                   {quarantined.length > 0 && (
                     <span
                       className="inline-flex items-center gap-0.5 rounded bg-amber-500/10 px-1 py-0.5 text-[10px] font-medium text-amber-800 dark:text-amber-400"
-                      title={`${quarantined.length} model(s) cooling down after recent failure`}
+                      title={translate("{0} model(s) cooling down after recent failure", quarantined.length)}
                     >
                       <span aria-hidden="true" className="material-symbols-outlined text-[10px]">schedule</span>
                       {quarantined.length}

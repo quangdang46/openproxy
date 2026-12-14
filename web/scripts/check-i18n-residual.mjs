@@ -168,27 +168,39 @@ const WEB_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."
  * translated into all 34 locales; template lowered 175 -> 47
  * in round 48 when 128 patterns were restructured onto
  * core-key fragments / JSX fragment text nodes, +103 core
- * keys translated into all 34 locales). Lower as entries are
+ * keys translated into all 34 locales, then 47 -> 0 in
+ * round 49 when the remaining long-prose/singleton-label
+ * patterns were restructured into full-sentence placeholder
+ * keys (translate("Wait {0}s", n); runtime substitutes values
+ * into the translated sentence), +54 core keys translated
+ * into all 34 locales). Lower as entries are
  * promoted / restructured and pruned; never raise to make new
  * copy pass.
  */
 export const RESIDUAL_BRANCH_BASELINE_MAX = 0;
-export const RESIDUAL_TEMPLATE_BASELINE_MAX = 47;
+export const RESIDUAL_TEMPLATE_BASELINE_MAX = 0;
 export const RESIDUAL_CONCAT_BASELINE_MAX = 0;
 /**
  * Round-48 static/imperative ceilings: the introduction counts
  * of eligible literals missing from core (static 401 eligible /
- * 110 in core / 291 missing; imperative 67 / 12 / 55 — scanned
- * on the round-48 tree before the concurrent branch/template/
- * concat/astro reductions merged, so the coordinator must
- * re-derive both baselines and ceilings on the merged tree:
- * prune stale entries with --prune-baseline, and if merged
- * restructuring introduced new static/imperative literals, add
- * exactly those to the baseline and set the ceiling to the
- * merged missing count). Same shrink-only rule thereafter.
+ * 110 in core / 291 missing; imperative 67 / 12 / 55). Same
+ * shrink-only rule thereafter. Imperative lowered 55 -> 0 in
+ * round 49 when all 55 were promoted: the 27 static literals
+ * added to core and translated into all 34 locales (the two
+ * window.prompt literals also wrapped in translate(), since
+ * prompt text is not a DOM text node), and the 28 composed
+ * patterns restructured onto translate() fragments (+23 new
+ * fragment keys; the other pattern fragments were already
+ * core or among the 27 statics).
  */
-export const RESIDUAL_STATIC_BASELINE_MAX = 291;
-export const RESIDUAL_IMPERATIVE_BASELINE_MAX = 55;
+// Round 49 (static batch 1): first 100 baseline entries (sorted
+// "$10 free credit…" through "Fast explorer subagent…") promoted
+// to core and translated into all 34 locales; 291 -> 191.
+// Round 49 (static batch 2): next 100 baseline entries (sorted
+// "Final response to client" through "Please paste CLIProxyAPI
+// auth JSON") promoted likewise; 191 -> 91.
+export const RESIDUAL_STATIC_BASELINE_MAX = 91;
+export const RESIDUAL_IMPERATIVE_BASELINE_MAX = 0;
 
 /**
  * Exact composed patterns that are not untranslated copy: their

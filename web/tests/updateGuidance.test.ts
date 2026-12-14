@@ -6,16 +6,35 @@
  *   node --test web/tests/updateGuidance.test.ts
  */
 import { test } from "node:test";
+import { register } from "node:module";
 import assert from "node:assert/strict";
-import {
-  UPDATE_APPLY_CMD,
-  UPDATE_CHECK_CMD,
-  buildUpdateGuidance,
-} from "../src/shared/utils/updateGuidance.ts";
-import {
-  backendErrorMessage,
-  isBackendFailure,
-} from "../src/shared/utils/backendError.ts";
+
+// updateGuidance.ts imports translate() from "@/i18n/runtime"
+// (round-49 full-sentence headline); teach node's resolver the
+// "@/..." alias and extensionless bundler imports so the real
+// module loads under `node --test` (same approach as
+// i18nRuntimeAttributes.test.ts). No DOM/locale here, so
+// translate() is the English identity with {n} substitution.
+const srcDir = new URL("../src/", import.meta.url).href;
+register(
+  "data:text/javascript," +
+    encodeURIComponent(`
+      const srcDir = ${JSON.stringify(srcDir)};
+      export async function resolve(specifier, context, next) {
+        if (specifier.startsWith("@/")) {
+          return next(srcDir + specifier.slice(2) + ".ts", context);
+        }
+        if (specifier.startsWith(".") && !specifier.split("/").pop().includes(".")) {
+          try { return await next(specifier + ".ts", context); } catch {}
+        }
+        return next(specifier, context);
+      }
+    `),
+);
+const { UPDATE_APPLY_CMD, UPDATE_CHECK_CMD, buildUpdateGuidance } =
+  await import("../src/shared/utils/updateGuidance.ts");
+const { backendErrorMessage, isBackendFailure } =
+  await import("../src/shared/utils/backendError.ts");
 
 test("update commands surface the CLI check/apply flow", () => {
   assert.equal(UPDATE_CHECK_CMD, "openproxy settings update --check");

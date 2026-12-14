@@ -9,6 +9,7 @@ import OverviewCards from "@/components/usage/OverviewCards";
 import UsageTable, { fmt, fmtTime } from "@/components/usage/UsageTable";
 import UsageChart from "@/components/usage/UsageChart";
 import ProviderTopology from "@/components/usage/ProviderTopologyWrapper";
+import { translate } from "@/i18n/runtime";
 
 // Recharts is heavy — lazy-load the breakdown charts the same way
 // UsageChart.tsx lazy-loads UsageChartInner.
@@ -298,7 +299,7 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
 
     fetch(`/api/usage/stats?period=${period}`)
       .then((r) => {
-        if (!r.ok) throw new Error(`usage stats ${r.status}`);
+        if (!r.ok) throw new Error(`${translate("usage stats")} ${r.status}`);
         return r.json();
       })
       .then((data) => {

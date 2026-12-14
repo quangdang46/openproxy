@@ -11,6 +11,7 @@ import {
   periodToBackend,
 } from "./usageFormat";
 import LoadError from "@/shared/components/LoadError";
+import { translate } from "@/i18n/runtime";
 
 interface StatsPayload {
   totalRequests?: number;
@@ -441,7 +442,7 @@ export default function UsageAnalyticsGrid({ period = "30d" }: { period?: string
                         {week.map((cell, di) => (
                           <div
                             key={di}
-                            title={`${cell.date}: ${formatTokens(cell.tokens)} tokens`}
+                            title={translate("{0}: {1} tokens", cell.date, formatTokens(cell.tokens))}
                             className="h-3 w-3 rounded-[2px]"
                             style={{
                               backgroundColor: heatColor(cell.tokens, heatmap.max),

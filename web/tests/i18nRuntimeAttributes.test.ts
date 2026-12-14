@@ -101,6 +101,8 @@ const MAPS: Record<string, Record<string, string>> = {
     Generated: "Generado",
     "All Providers": "Todos los proveedores",
     Delete: "Eliminar",
+    "Wait {0}s": "Espera {0}s",
+    "Manage your {0} providers": "Gestiona tus proveedores de {0}",
   },
   fr: {
     Providers: "Fournisseurs",
@@ -218,6 +220,20 @@ test("translate preserves surrounding whitespace", () => {
   // Still Spanish here (init locale).
   assert.equal(runtime.translate(" Providers "), " Proveedores ");
   assert.equal(runtime.translate("Providers"), "Proveedores");
+});
+
+test("translate substitutes {n} placeholders into the full sentence", () => {
+  // Still Spanish here (init locale). Round-49 full-sentence keys:
+  // the locale controls word order around the dynamic values.
+  assert.equal(runtime.translate("Wait {0}s", 5), "Espera 5s");
+  assert.equal(
+    runtime.translate("Manage your {0} providers", "Video"),
+    "Gestiona tus proveedores de Video",
+  );
+  // Missing translation still substitutes into the English key,
+  // and a placeholder without an argument is left as-is.
+  assert.equal(runtime.translate("Jump to {0}", "OpenAI"), "Jump to OpenAI");
+  assert.equal(runtime.translate("Wait {0}s"), "Espera {0}s");
 });
 
 test("observer watches characterData and translatable attributes", () => {

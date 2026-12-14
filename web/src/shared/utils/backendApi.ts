@@ -4,6 +4,8 @@
  * session cookies and the active host/port always match.
  */
 
+import { translate } from "@/i18n/runtime";
+
 function apiBase(): string {
   if (typeof window !== "undefined") {
     // Same-origin relative paths — preserves dashboard session cookie.
@@ -69,7 +71,7 @@ interface MitmConfig {
 export async function getSettings(): Promise<Settings> {
   const response = await apiFetch("/api/settings");
   if (!response.ok) {
-    throw new Error(`Failed to get settings: ${response.statusText}`);
+    throw new Error(`${translate("Failed to get settings")}: ${response.statusText}`);
   }
   return await response.json();
 }
@@ -83,7 +85,7 @@ export async function updateSettings(settings: Partial<Settings>): Promise<Setti
     body: JSON.stringify(settings),
   });
   if (!response.ok) {
-    throw new Error(`Failed to update settings: ${response.statusText}`);
+    throw new Error(`${translate("Failed to update settings")}: ${response.statusText}`);
   }
   return await response.json();
 }
@@ -94,7 +96,7 @@ export async function updateSettings(settings: Partial<Settings>): Promise<Setti
 export async function enableTunnel(): Promise<Record<string, unknown>> {
   const response = await apiFetch("/api/tunnel/enable", { method: "POST" });
   if (!response.ok) {
-    throw new Error(`Failed to enable tunnel: ${response.statusText}`);
+    throw new Error(`${translate("Failed to enable tunnel")}: ${response.statusText}`);
   }
   return await response.json();
 }
@@ -105,7 +107,7 @@ export async function enableTunnel(): Promise<Record<string, unknown>> {
 export async function getTunnelStatus(): Promise<TunnelStatus> {
   const response = await apiFetch("/api/tunnel/status");
   if (!response.ok) {
-    throw new Error(`Failed to get tunnel status: ${response.statusText}`);
+    throw new Error(`${translate("Failed to get tunnel status")}: ${response.statusText}`);
   }
   return await response.json();
 }
@@ -118,7 +120,7 @@ export async function enableTailscale(): Promise<Record<string, unknown>> {
     method: "POST",
   });
   if (!response.ok) {
-    throw new Error(`Failed to enable Tailscale: ${response.statusText}`);
+    throw new Error(`${translate("Failed to enable Tailscale")}: ${response.statusText}`);
   }
   return await response.json();
 }
@@ -130,7 +132,7 @@ export async function getMitmConfig(): Promise<MitmConfig> {
   const response = await apiFetch("/api/mitm-config");
   if (!response.ok) {
     if (response.status === 401) return { enabled: false };
-    throw new Error(`Failed to get MITM config: ${response.statusText}`);
+    throw new Error(`${translate("Failed to get MITM config")}: ${response.statusText}`);
   }
   return await response.json();
 }
@@ -141,7 +143,7 @@ export async function getMitmConfig(): Promise<MitmConfig> {
 export async function startMitm(): Promise<Record<string, unknown>> {
   const response = await apiFetch("/api/mitm/start", { method: "POST" });
   if (!response.ok) {
-    throw new Error(`Failed to start MITM: ${response.statusText}`);
+    throw new Error(`${translate("Failed to start MITM")}: ${response.statusText}`);
   }
   return await response.json();
 }
@@ -153,7 +155,7 @@ export async function startMitm(): Promise<Record<string, unknown>> {
 export async function runQuotaAutoPingTick(): Promise<Record<string, unknown>> {
   const response = await apiFetch("/api/quota/auto-ping/tick", { method: "POST" });
   if (!response.ok) {
-    throw new Error(`Failed to run auto-ping tick: ${response.statusText}`);
+    throw new Error(`${translate("Failed to run auto-ping tick")}: ${response.statusText}`);
   }
   return await response.json();
 }

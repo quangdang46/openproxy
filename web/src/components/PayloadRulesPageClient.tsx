@@ -135,7 +135,7 @@ function PayloadRulesEditor() {
       try {
         const res = await fetch("/api/settings/payload-rules");
         if (!res.ok) {
-          throw new Error(`Server returned ${res.status}`);
+          throw new Error(`${translate("Server returned")} ${res.status}`);
         }
         const data = await res.json();
         if (cancelled) return;
@@ -175,7 +175,7 @@ function PayloadRulesEditor() {
       });
       if (!res.ok) {
         const text = await res.text();
-        throw new Error(text || `Server returned ${res.status}`);
+        throw new Error(text || `${translate("Server returned")} ${res.status}`);
       }
       const data = await res.json();
       const cfg = (data?.config as PayloadRulesConfig | undefined) ?? EMPTY_CONFIG;
@@ -305,7 +305,7 @@ function SystemPromptOverride() {
     (async () => {
       try {
         const res = await fetch("/api/settings/system-prompt");
-        if (!res.ok) throw new Error(`Server returned ${res.status}`);
+        if (!res.ok) throw new Error(`${translate("Server returned")} ${res.status}`);
         const data = await res.json();
         if (cancelled) return;
         setConfig({
@@ -342,7 +342,7 @@ function SystemPromptOverride() {
       });
       if (!res.ok) {
         const text = await res.text();
-        throw new Error(text || `Server returned ${res.status}`);
+        throw new Error(text || `${translate("Server returned")} ${res.status}`);
       }
       const data = await res.json();
       setConfig({

@@ -87,10 +87,10 @@ export default function CatalogSyncCard() {
             <p className="mt-1 text-xs text-text-muted">
               Last synced {fmtWhen(state?.lastSync)}
               {state?.intervalSeconds
-                ? ` · every ${Math.round(state.intervalSeconds / 60)} min`
+                ? <>{" "}{translate("· every {0} min", Math.round(state.intervalSeconds / 60))}</>
                 : ""}
               {state?.catalog?.models != null
-                ? ` · ${state.catalog.models} models from ${state.catalog.providers ?? "?"} providers`
+                ? <>{" "}{translate("· {0} models from {1} providers", state.catalog.models, state.catalog.providers ?? "?")}</>
                 : ""}
             </p>
           )}
