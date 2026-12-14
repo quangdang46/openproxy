@@ -980,3 +980,27 @@ blind. Files changed: this section only.
   YAML): counts and lists above; `git diff` scoped to
   `Cargo.lock`, `Cargo.toml`, and `crates/` is empty — this
   worker changed only this doc.
+
+### Round 32 compatible-update refresh (2026-12-14)
+
+The 23 compatible Rust updates noted above were applied as a
+deliberate refresh (patch/minor only, no majors, no git/patch
+deps), together with compatible web updates in
+`web/package.json`/`web/pnpm-lock.yaml` (e.g. express 5.2.1→5.3.0,
+jose 6.1.3→6.3.1, marked 18.0.1→18.4.1, recharts 3.7.0→3.11.3,
+zustand 5.0.10→5.1.0, better-sqlite3 12.6.2→12.11.1).
+
+One Rust update was **held back**: `hyper-util 0.1.21→0.1.22`
+changes partial-HTTP/2-preface handling so
+`serve::tests::dribbled_http2_preface_is_cut` fails (connection
+now gets a response instead of being silently cut by the
+first-request deadline; verified by stashing the lockfile —
+test passes on the old lock, fails with 0.1.22, passes again
+after `cargo update -p hyper-util --precise 0.1.21`). Revisit
+deliberately if the new preface behavior is wanted.
+
+Verification after refresh: `cargo audit --no-fetch --deny
+yanked` exit 0 (340 crates, 0 vulnerabilities); workspace tests
+2032 passed / 0 failed / 7 ignored (after the hyper-util hold);
+web tests 73/73, build 249 pages; E2E 169/169 skip-build with
+browser (170 with build check); live mock 21/21 direct + relay.
