@@ -1734,6 +1734,43 @@ async function deepPageChecks(browser, ctx) {
       substr, { timeout });
     return (await alertTexts()).find((t) => t.includes(substr)) || "";
   }
+  // Condition polling with a generous bounded timeout: the only
+  // sanctioned way to wait for async UI/API state in these checks.
+  // Fixed sleeps flake under load (round 35: pricing save and
+  // headroom status/toggle transitions outran 400-600ms sleeps and
+  // single-sample assertions). A predicate that throws transiently
+  // (locator mid-re-render, fetch reset) counts as "not yet", not as
+  // a failure; the last error is reported if the deadline passes.
+  // Assertions stay strict: the condition must actually hold.
+  async function waitCond(pred, what, timeout = 30000) {
+    const deadline = Date.now() + timeout;
+    let lastErr = null;
+    for (;;) {
+      try {
+        if (await pred()) return;
+        lastErr = null;
+      } catch (e) { lastErr = e; }
+      if (Date.now() > deadline)
+        throw new Error(`condition never held within ${timeout}ms: ${what}` +
+          (lastErr ? ` (last error: ${String(lastErr.message || lastErr).slice(0, 200)})` : ""));
+      await sleep(200);
+    }
+  }
+  // Negative assertions ("cancel must not DELETE") cannot poll for a
+  // positive event; instead poll that the forbidden state stays
+  // absent for a bounded observation window anchored at the action
+  // that could have triggered it. Fails the moment it appears, so
+  // it is strictly stronger than sleep-then-sample-once.
+  async function assertStays(pred, what, windowMs = 2000) {
+    const deadline = Date.now() + windowMs;
+    for (;;) {
+      assert(await pred(), what);
+      if (Date.now() >= deadline) return;
+      await sleep(100);
+    }
+  }
+  const dialogGone = (what) => waitCond(async () =>
+    await page.locator('[role="dialog"]').count() === 0, what);
   async function gotoDeep(p) {
     await page.goto(BASE + p, { waitUntil: "domcontentloaded", timeout: 30000 });
     await sleep(500); // React hydration of the page island
@@ -2532,23 +2569,42 @@ async function deepPageChecks(browser, ctx) {
     try {
       await gotoDeep("/dashboard/settings/pricing");
       await waitBody("Pricing Settings");
-      await waitBody(`TOTAL MODELS ${modelCount}`, 30000);
-      await waitBody(`PROVIDERS ${providers.length}`, 30000);
-      await page.locator('button:has-text("Edit Pricing")').first().click();
-      const dlg = page.locator('[role="dialog"]').first();
-      await dlg.waitFor({ timeout: 10000 });
-      await page.waitForFunction(() =>
-        document.querySelector('[role="dialog"]')?.innerText.includes("Pricing Configuration"),
-        null, { timeout: 10000 });
+      // Case-insensitive: innerText casing of the uppercase-styled
+      // stat labels depends on CSS text-transform application timing.
+      await waitBodyRe(new RegExp(`total models ${modelCount}\\b`, "i"), 30000);
+      await waitBodyRe(new RegExp(`providers ${providers.length}\\b`, "i"), 30000);
       const firstProvider = providers[0];
       const firstModel = Object.keys(before[firstProvider]).sort()[0];
       const originalInput = before[firstProvider][firstModel].input;
+      await page.locator('button:has-text("Edit Pricing")').first().click();
+      const dlg = page.locator('[role="dialog"]').first();
+      await dlg.waitFor({ timeout: 30000 });
+      await page.waitForFunction(() =>
+        document.querySelector('[role="dialog"]')?.innerText.includes("Pricing Configuration"),
+        null, { timeout: 30000 });
+      // The modal header renders immediately but its inputs only
+      // appear once its own GET /api/pricing lands (and show default
+      // rates if that fetch fails). Wait until the first rate input
+      // actually shows the API value before editing, so a slow fetch
+      // cannot overwrite the edit or mask a broken modal load.
       const input = dlg.locator('input[type="number"]').first();
+      await waitCond(async () => await input.count() > 0 &&
+        Number(await input.inputValue()) === Number(originalInput || 0),
+        `pricing modal first input shows API rate ${originalInput} ` +
+        `for ${firstProvider}/${firstModel}`);
       await input.fill("9.99");
+      await waitCond(async () => Number(await input.inputValue()) === 9.99,
+        "pricing input holds edited rate 9.99 before save");
       await dlg.locator('button:has-text("Save Changes")').first().click();
-      await sleep(600);
-      eq(await page.locator('[role="dialog"]').count(), 0, "pricing dialog after save");
-      const after = (await req("GET", "/api/pricing")).json;
+      // Save is a PATCH round-trip; the dialog closes only on success.
+      // Poll for closure and for the saved rate to be readable back
+      // instead of sleeping a fixed 600ms and sampling once.
+      await dialogGone("pricing dialog closes after save");
+      let after = null;
+      await waitCond(async () => {
+        after = (await req("GET", "/api/pricing")).json;
+        return after?.[firstProvider]?.[firstModel]?.input === 9.99;
+      }, `saved input rate 9.99 readable for ${firstProvider}/${firstModel}`);
       eq(after[firstProvider][firstModel].input, 9.99,
         `saved input rate for ${firstProvider}/${firstModel} (was ${originalInput})`);
       return `${modelCount} models/${providers.length} providers; ${firstProvider}/${firstModel} input ${originalInput} -> 9.99 saved`;
@@ -2935,14 +2991,8 @@ async function deepPageChecks(browser, ctx) {
     status, contentType: "application/json", body: JSON.stringify(body),
   });
   const dialogText = async () => norm(await page.locator('[role="dialog"]').first().innerText());
-  async function waitCond(pred, what, timeout = 12000) {
-    const deadline = Date.now() + timeout;
-    for (;;) {
-      if (await pred()) return;
-      if (Date.now() > deadline) throw new Error(`condition never held: ${what}`);
-      await sleep(250);
-    }
-  }
+  // waitCond/assertStays/dialogGone are defined with the other
+  // deep-page helpers above.
 
   await dCheck("mitm UI: real stopped state, warning, tool cards, expand shows hosts + gated mappings", async () => {
     const status = (await req("GET", "/api/cli-tools/antigravity-mitm")).json;
@@ -3541,7 +3591,16 @@ async function deepPageChecks(browser, ctx) {
     assert(text.includes("Compress prompts via /v1/compress"),
       "headroom description missing");
     const sw = headroomSwitch();
-    await sw.waitFor({ timeout: 10000 });
+    await sw.waitFor({ timeout: 30000 });
+    // Toggle state derives from two separate fetches (settings for
+    // enabled, status for running); the label wait above does not
+    // prove both landed, so poll until the switch settles to the
+    // API-derived state, then assert it exactly.
+    await waitCond(async () =>
+      await sw.isDisabled() === !status.running &&
+      await sw.getAttribute("aria-checked") ===
+        String(!!settings.headroomEnabled && !!status.running),
+      "headroom toggle settles to enabled && running from API state");
     eq(await sw.isDisabled(), !status.running,
       "headroom toggle gated on proxy running");
     eq(await sw.getAttribute("aria-checked"),
@@ -3549,12 +3608,23 @@ async function deepPageChecks(browser, ctx) {
       "headroom toggle checked = enabled && running");
     await page.locator(`button:text-is("${status.running ? "Manage" : "Setup"}")`)
       .first().click();
-    await waitBody("Proxy URL");
+    await waitBody("Proxy URL", 30000);
+    // Modal contents seed from the same async settings/status state;
+    // poll until label, hint, and URL input all reflect the API
+    // values instead of sampling the dialog once on open.
+    const urlInput = page.locator('[role="dialog"] input[placeholder="http://localhost:8787"]').first();
+    await waitCond(async () => {
+      const t = await dialogText();
+      return t.includes(expectedLabel) &&
+        t.includes("Use a local proxy for Start/Stop") &&
+        await urlInput.count() > 0 &&
+        await urlInput.inputValue() ===
+          (settings.headroomUrl || "http://localhost:8787");
+    }, "setup modal label/hint/URL settle to API state");
     const dlg = await dialogText();
     assert(dlg.includes(expectedLabel), `setup modal status label: ${dlg.slice(0, 200)}`);
     assert(dlg.includes("Use a local proxy for Start/Stop"),
       "proxy URL hint missing");
-    const urlInput = page.locator('[role="dialog"] input[placeholder="http://localhost:8787"]').first();
     eq(await urlInput.inputValue(), settings.headroomUrl || "http://localhost:8787",
       "proxy URL seeds from settings");
     if (!status.installed && status.localUrl !== false && status.python)
@@ -3563,7 +3633,7 @@ async function deepPageChecks(browser, ctx) {
     if (status.canStart)
       assert(dlg.includes("Start Headroom"), "start affordance missing when canStart");
     await page.locator('[role="dialog"] button:text-is("Done")').first().click();
-    await sleep(400);
+    await dialogGone("setup modal closes via Done");
     eq(await page.locator('[role="dialog"]').count(), 0, "setup modal closes via Done");
     return `label=${expectedLabel} installed=${status.installed} running=${status.running} canStart=${status.canStart}`;
   });
@@ -3606,12 +3676,18 @@ async function deepPageChecks(browser, ctx) {
       await waitBody("Compress context", 20000);
       await waitBody("Stopped", 30000);
       // Extras row renders from the extras endpoint (both not installed).
+      // The row shell appears from the status fetch before the extras
+      // fetch lands, so poll for version/tags rather than sampling.
       await waitBody("Compression extras", 30000);
-      let text = await bodyText();
+      await waitCond(async () => {
+        const t = await bodyText();
+        return t.includes("v0.9.0") && t.includes("[code]") && t.includes("[ml]");
+      }, "extras row shows version/[code]/[ml] from extras endpoint");
+      const text = await bodyText();
       assert(text.includes("v0.9.0") && text.includes("[code]") && text.includes("[ml]"),
         "extras row missing version/[code]/[ml]");
       await page.locator('button:text-is("Setup")').first().click();
-      await waitBody("Start Headroom");
+      await waitBody("Start Headroom", 30000);
       // Proxy URL edit persists on blur (mocked settings PATCH).
       const urlInput = page.locator('[role="dialog"] input[placeholder="http://localhost:8787"]').first();
       await urlInput.fill("http://localhost:9999");
@@ -3621,16 +3697,32 @@ async function deepPageChecks(browser, ctx) {
         "headroomUrl PATCH on blur");
       await urlInput.fill("http://localhost:8787");
       await page.locator('[role="dialog"] button:has-text("Start Headroom")').first().click();
-      await waitBody("Open Headroom Dashboard", 15000);
+      // The blur PATCH for the restored URL must land before later
+      // PATCH assertions read settingsPatches; wait for it explicitly
+      // instead of assuming it beat the start round-trip.
+      await waitCond(async () =>
+        settingsPatches.some((p) => p.headroomUrl === "http://localhost:8787"),
+        "restored headroomUrl PATCH on blur");
+      await waitBody("Open Headroom Dashboard", 30000);
       eq(startPosts, 1, "one headroom start POST");
       const dashLink = page.locator('a[href="/api/headroom/proxy/dashboard"]').first();
+      const dashFrame = page.locator('iframe[title="Headroom Dashboard"]').first();
+      await waitCond(async () => await dashLink.count() > 0 &&
+        await dashFrame.count() > 0 &&
+        await dashFrame.getAttribute("src") === "/api/headroom/proxy/dashboard",
+        "proxied dashboard link + iframe render while running");
       assert(await dashLink.count() > 0, "proxied dashboard link missing while running");
-      eq(await page.locator('iframe[title="Headroom Dashboard"]').first()
-        .getAttribute("src"), "/api/headroom/proxy/dashboard", "dashboard iframe src");
+      eq(await dashFrame.getAttribute("src"), "/api/headroom/proxy/dashboard",
+        "dashboard iframe src");
       await page.locator('[role="dialog"] button:text-is("Done")').first().click();
-      await sleep(400);
-      await waitBody("Manage");
+      // "Manage" is already in the page behind the modal, so it cannot
+      // prove the modal closed; poll for dialog removal, then for the
+      // toggle to unlock, instead of sleeping 400ms and sampling.
+      await dialogGone("headroom modal closes via Done after start");
+      await waitBody("Manage", 30000);
       const sw = headroomSwitch();
+      await waitCond(async () => await sw.isEnabled(),
+        "toggle unlocks while proxy runs");
       assert(await sw.isEnabled(), "toggle unlocks while proxy runs");
       const before = await sw.getAttribute("aria-checked");
       await sw.click();
@@ -3642,12 +3734,16 @@ async function deepPageChecks(browser, ctx) {
         (await sw.getAttribute("aria-checked")) === String(before !== "true"),
         "switch flips after enable");
       await page.locator('button:text-is("Manage")').first().click();
-      await waitBody("Stop Headroom");
+      await waitBody("Stop Headroom", 30000);
       await page.locator('[role="dialog"] button:has-text("Stop Headroom")').first().click();
-      await waitBody("Start Headroom", 15000);
+      await waitBody("Start Headroom", 30000);
       eq(stopPosts, 1, "one headroom stop POST");
       await page.locator('[role="dialog"] button:text-is("Done")').first().click();
-      await sleep(400);
+      await dialogGone("headroom modal closes via Done after stop");
+      // Re-gating follows the post-stop status refresh; poll for the
+      // eventual disabled state instead of sampling after 400ms.
+      await waitCond(async () => await headroomSwitch().isDisabled(),
+        "toggle re-gates after stop");
       assert(await headroomSwitch().isDisabled(), "toggle re-gates after stop");
       return "start/stop POSTs, dashboard proxy link+iframe, URL + enable settings PATCHes";
     } finally {
@@ -3694,30 +3790,46 @@ async function deepPageChecks(browser, ctx) {
     });
     try {
       await gotoDeep("/dashboard/token-saver");
-      await waitBody("Compression extras", 20000);
+      await waitBody("Compression extras", 30000);
       // Installed [code] extra: small switch + Uninstall; [ml] pending checkbox.
+      // The extras row shell renders from status before the extras
+      // fetch marks [code] installed, so the switch can lag the row.
       const codeSwitch = page.locator(
         "xpath=//span[normalize-space()='[code]']/ancestor::div[1]//button[@role='switch']").first();
-      await codeSwitch.waitFor({ timeout: 10000 });
+      await codeSwitch.waitFor({ timeout: 30000 });
       const before = await codeSwitch.getAttribute("aria-checked");
       await codeSwitch.click();
       await waitCond(async () => restartPosts > 0, "extra toggle restarts running proxy");
+      await waitCond(async () =>
+        settingsPatches.some((p) => p.headroomCodeAware === (before !== "true")),
+        "codeAware PATCH lands");
       assert(settingsPatches.some((p) => p.headroomCodeAware === (before !== "true")),
         `codeAware PATCH: ${JSON.stringify(settingsPatches)}`);
-      // Uninstall asks first; cancel sends no DELETE.
+      // Uninstall asks first; cancel sends no DELETE. Negative
+      // assertion: wait for the confirm to actually close, then poll
+      // a bounded window that no DELETE arrives (stronger than the
+      // old sleep-400ms-and-sample, which a slow erroneous DELETE
+      // could outrun).
       await page.locator('button[title="Uninstall [code]"]').first().click();
-      await waitBody("Remove [code]");
+      await waitBody("Remove [code]", 30000);
       await page.locator('[role="dialog"] button:text-is("Cancel")').first().click();
-      await sleep(400);
+      await dialogGone("uninstall confirm closes on cancel");
+      await assertStays(async () => extrasDeletes === 0,
+        "uninstall cancel must not DELETE");
       eq(extrasDeletes, 0, "uninstall cancel must not DELETE");
       // Selecting [ml] reveals install; the ~1GB confirm cancels cleanly.
       const mlLabel = page.locator('label:has-text("[ml]")').first();
       await mlLabel.locator('input[type="checkbox"]').check();
       await page.locator('button:has-text("Install [proxy,ml]")').first().click();
-      await waitBody("downloads ~1 GB");
+      await waitBody("downloads ~1 GB", 30000);
       await page.locator('[role="dialog"] button:text-is("Cancel")').first().click();
-      await sleep(400);
+      await dialogGone("ml install confirm closes on cancel");
+      await assertStays(async () => extrasPosts === 0,
+        "ml install cancel must not POST");
       eq(extrasPosts, 0, "ml install cancel must not POST");
+      // Re-assert the earlier negative after the whole ml flow has
+      // given any stray DELETE ample time to land.
+      eq(extrasDeletes, 0, "uninstall cancel must not DELETE (rechecked)");
       return "code extra toggle PATCH + restart POST; uninstall/ml-install confirms cancel without calls";
     } finally {
       for (const p of ["**/api/headroom/status", "**/api/headroom/extras**",
@@ -3747,22 +3859,34 @@ async function deepPageChecks(browser, ctx) {
       await waitBody("Compress context", 20000);
       await waitBody("External", 30000);
       await page.locator('button:text-is("Setup")').first().click();
-      await waitBody("Start Headroom separately at the configured URL, then recheck.");
+      await waitBody("Start Headroom separately at the configured URL, then recheck.", 30000);
+      // Only sample the absent Start button once the dialog has fully
+      // rendered its external-URL branch (separately-text + Proxy URL),
+      // so a not-yet-rendered dialog cannot false-pass the count.
+      await waitCond(async () => {
+        const t = await dialogText();
+        return t.includes("Proxy URL") &&
+          t.includes("Start Headroom separately at the configured URL, then recheck.");
+      }, "external-URL setup dialog fully rendered");
       eq(await page.locator('[role="dialog"] button:has-text("Start Headroom")').count(), 0,
         "no local start for external URL");
       const hitsBefore = statusHits;
       await page.locator('[role="dialog"] button:text-is("Recheck")').first().click();
       await waitCond(async () => statusHits > hitsBefore, "Recheck refetches status");
       await page.locator('[role="dialog"] button:text-is("Done")').first().click();
-      await sleep(400);
+      await dialogGone("external setup modal closes via Done");
       // Local + canStart, but the start call fails: error stays in modal.
       Object.assign(state, { installed: true, localUrl: true, canStart: true,
         version: "0.9.0", url: "http://localhost:8787" });
       await gotoDeep("/dashboard/token-saver");
-      await waitBody("Stopped", 20000);
+      await waitBody("Stopped", 30000);
       await page.locator('button:text-is("Setup")').first().click();
       await page.locator('[role="dialog"] button:has-text("Start Headroom")').first().click();
-      await waitAlert("e2e headroom start exploded", 15000);
+      await waitAlert("e2e headroom start exploded", 30000);
+      // The alert can render while the button still reads "Starting…";
+      // poll for the eventual retry affordance instead of sampling.
+      await waitCond(async () => (await dialogText()).includes("Start Headroom"),
+        "start stays available after failure");
       assert((await dialogText()).includes("Start Headroom"),
         "start stays available after failure");
       return "external state has no local start; Recheck refetches; start 500 alerts in modal";
