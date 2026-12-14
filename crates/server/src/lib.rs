@@ -759,10 +759,31 @@ fn safe_settings(full: &Value) -> Value {
     Value::Object(obj)
 }
 
+/// `safe_settings` plus the concrete on-disk location the profile
+/// page displays. Without these fields the UI fell back to a
+/// hardcoded `~/.openproxy/openproxy.sqlite`, which is wrong for
+/// any `--data-dir` deployment (and names a file that never
+/// exists; the real DB is `openproxy.db`).
+fn safe_settings_with_paths(state: &AppState, full: &Value) -> Value {
+    let mut value = safe_settings(full);
+    if let Some(obj) = value.as_object_mut() {
+        let data_dir = state.data_dir_or_default();
+        obj.insert(
+            "dataDir".into(),
+            Value::String(data_dir.display().to_string()),
+        );
+        obj.insert(
+            "databasePath".into(),
+            Value::String(data_dir.join("openproxy.db").display().to_string()),
+        );
+    }
+    value
+}
+
 async fn settings_get(axum::extract::State(state): axum::extract::State<AppState>) -> Response {
     match state.store.get_settings() {
         Ok(full) => {
-            let mut resp = Json(safe_settings(&full)).into_response();
+            let mut resp = Json(safe_settings_with_paths(&state, &full)).into_response();
             resp.headers_mut().extend(settings_headers());
             resp
         }
@@ -863,6 +884,10 @@ async fn settings_patch(
         obj.remove("tokenEpoch");
     }
     obj.remove("mitmSudoEncrypted");
+    // Server-derived display fields (see safe_settings_with_paths);
+    // never persist a client-supplied copy.
+    obj.remove("databasePath");
+    obj.remove("dataDir");
     if obj
         .get("oidcClientSecret")
         .is_some_and(|v| v.is_null() || v.as_str() == Some(""))
@@ -871,7 +896,7 @@ async fn settings_patch(
     }
     match state.store.update_settings(&body) {
         Ok(full) => {
-            let mut resp = Json(safe_settings(&full)).into_response();
+            let mut resp = Json(safe_settings_with_paths(&state, &full)).into_response();
             resp.headers_mut().extend(settings_headers());
             resp
         }

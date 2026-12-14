@@ -2015,6 +2015,59 @@ impl SqliteStore {
     fn compat_usage_details(conn: &rusqlite::Connection) -> Result<Vec<(String, Value)>, String> {
         // First: rows persisted by Rust server in kv scope usageDetails.
         let mut out = Self::kv_scope_conn(conn, "usageDetails")?;
+        // Rust-recorded rows are mirrored into usageHistory (see
+        // record_usage_detail_conn), so merging both sources verbatim
+        // double-counts every request in stats/details. A history row
+        // is a mirror when its meta carries a kv row's id (new writes)
+        // or, for rows mirrored before meta carried the id, when its
+        // full fingerprint (millisecond timestamp + provider/model/
+        // connection/endpoint/tokens/cost/status) matches a kv row.
+        // Fingerprints are consumed as a multiset so N identical kv
+        // rows suppress exactly N mirrors, never a genuine extra row.
+        #[allow(clippy::too_many_arguments)]
+        fn fingerprint(
+            timestamp: &str,
+            provider: &str,
+            model: &str,
+            connection_id: &str,
+            endpoint: &str,
+            prompt_tokens: f64,
+            completion_tokens: f64,
+            cost: f64,
+            status: &str,
+        ) -> String {
+            format!(
+                "{timestamp}\u{1f}{provider}\u{1f}{model}\u{1f}{connection_id}\u{1f}{endpoint}\u{1f}{prompt_tokens}\u{1f}{completion_tokens}\u{1f}{cost}\u{1f}{status}"
+            )
+        }
+        let mut kv_ids: std::collections::HashSet<String> = std::collections::HashSet::new();
+        let mut kv_fingerprints: std::collections::HashMap<String, usize> =
+            std::collections::HashMap::new();
+        for (key, v) in &out {
+            kv_ids.insert(key.clone());
+            if let Some(id) = v.get("id").and_then(Value::as_str) {
+                kv_ids.insert(id.to_string());
+            }
+            let s = |k: &str| v.get(k).and_then(Value::as_str).unwrap_or("");
+            let n = |k: &str| v.get(k).and_then(Value::as_f64).unwrap_or(0.0);
+            let status = {
+                let st = s("status");
+                if st.is_empty() { "ok" } else { st }
+            };
+            *kv_fingerprints
+                .entry(fingerprint(
+                    s("timestamp"),
+                    s("provider"),
+                    s("model"),
+                    s("connectionId"),
+                    s("endpoint"),
+                    n("promptTokens"),
+                    n("completionTokens"),
+                    n("cost"),
+                    status,
+                ))
+                .or_default() += 1;
+        }
         // Then: legacy JS usageHistory table rows (best-effort).
         let has_table: bool = conn
             .query_row(
@@ -2027,7 +2080,7 @@ impl SqliteStore {
             return Ok(out);
         }
         let mut stmt = conn
-            .prepare("SELECT id, timestamp, provider, model, connectionId, endpoint, promptTokens, completionTokens, cost, status, tokens FROM usageHistory ORDER BY id DESC")
+            .prepare("SELECT id, timestamp, provider, model, connectionId, endpoint, promptTokens, completionTokens, cost, status, tokens, meta FROM usageHistory ORDER BY id DESC")
             .map_err(|e| e.to_string())?;
         let rows = stmt
             .query_map([], |r| {
@@ -2044,6 +2097,7 @@ impl SqliteStore {
                     .get::<_, Option<String>>(9)?
                     .unwrap_or_else(|| "ok".to_string());
                 let tokens_text: String = r.get::<_, Option<String>>(10)?.unwrap_or_default();
+                let meta_text: String = r.get::<_, Option<String>>(11)?.unwrap_or_default();
                 Ok((
                     id,
                     timestamp,
@@ -2056,6 +2110,7 @@ impl SqliteStore {
                     cost,
                     status,
                     tokens_text,
+                    meta_text,
                 ))
             })
             .map_err(|e| e.to_string())?;
@@ -2072,7 +2127,35 @@ impl SqliteStore {
                 cost,
                 status,
                 tokens_text,
+                meta_text,
             ) = row.map_err(|e| e.to_string())?;
+            // Skip Rust mirrors of kv rows (see above); legacy rows
+            // with no kv counterpart are kept.
+            let meta_id = serde_json::from_str::<Value>(&meta_text)
+                .ok()
+                .and_then(|m| m.get("id").and_then(Value::as_str).map(str::to_string));
+            if let Some(meta_id) = &meta_id
+                && kv_ids.contains(meta_id)
+            {
+                continue;
+            }
+            let fp = fingerprint(
+                &timestamp,
+                &provider,
+                &model,
+                &connection_id,
+                &endpoint,
+                prompt_tokens,
+                completion_tokens,
+                cost,
+                &status,
+            );
+            if let Some(count) = kv_fingerprints.get_mut(&fp)
+                && *count > 0
+            {
+                *count -= 1;
+                continue;
+            }
             let mut detail = serde_json::Map::new();
             if !timestamp.is_empty() {
                 detail.insert("timestamp".into(), Value::String(timestamp));
@@ -2256,7 +2339,13 @@ impl SqliteStore {
                 n("cost"),
                 { let st=s("status"); if st.is_empty() {"ok".to_string()} else {st} },
                 serde_json::to_string(&tokens).unwrap_or_else(|_| "{}".to_string()),
-                "{}"
+                // Carry the detail id so compat reads can tell this
+                // mirror apart from a legacy row (see
+                // compat_usage_details); "{}" when the detail has none.
+                match detail.get("id").and_then(Value::as_str) {
+                    Some(id) if !id.is_empty() => json!({ "id": id }).to_string(),
+                    _ => "{}".to_string(),
+                }
             ],
         ).map_err(|e| e.to_string())?;
         Ok(())
@@ -3289,8 +3378,9 @@ mod tests {
             assert_eq!(pending.result(), Some(Ok(())));
         }
         assert_eq!(store.get_total_requests_lifetime().unwrap(), 601);
-        // kv rows + merged usageHistory rows.
-        assert_eq!(store.kv_get_all("usageDetails").unwrap().len(), 1202);
+        // kv rows only: the usageHistory mirrors of the same rows
+        // must not double-count on read.
+        assert_eq!(store.kv_get_all("usageDetails").unwrap().len(), 601);
     }
 
     #[test]
@@ -3474,6 +3564,40 @@ mod providers_models_tests {
     }
 
     #[test]
+    fn kv_get_all_usage_details_dedupes_rust_mirrors_keeps_legacy() {
+        let store = SqliteStore::open_in_memory().expect("store");
+        // Two Rust-recorded rows (kv + usageHistory mirror each) and
+        // one pre-existing legacy history row with no kv counterpart.
+        for (key, ts) in [
+            ("r1", "2026-12-11T00:00:00.000Z"),
+            ("r2", "2026-12-11T00:00:01.000Z"),
+        ] {
+            store
+                .record_usage_detail(
+                    key,
+                    &json!({"id": key, "timestamp": ts, "provider": "openai",
+                        "model": "gpt-5", "connectionId": "conn1",
+                        "endpoint": "/v1/chat/completions", "status": "ok",
+                        "promptTokens": 10, "completionTokens": 5, "cost": 0.01}),
+                )
+                .expect("record");
+        }
+        {
+            let conn = store.lock().expect("lock");
+            conn.execute(
+                "INSERT INTO usageHistory(timestamp,provider,model,connectionId,apiKey,endpoint,promptTokens,completionTokens,cost,status,tokens,meta) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)",
+                rusqlite::params![
+                    "2026-12-10T00:00:00.000Z","openai","gpt-5","conn1","k","/v1/chat/completions",7i64,2i64,0.01f64,"ok",
+                    "{}",
+                    "{}"
+                ],
+            ).expect("legacy insert");
+        }
+        let rows = store.kv_get_all("usageDetails").expect("rows");
+        assert_eq!(rows.len(), 3, "mirrors must not double-count: {rows:?}");
+    }
+
+    #[test]
     fn kv_get_all_request_details_reads_legacy_table() {
         let store = SqliteStore::open_in_memory().expect("store");
         {
@@ -3623,7 +3747,12 @@ mod providers_models_tests {
 
         // History insert, request-detail insert, kv delete, and
         // snapshot replace each invalidate.
-        store.insert_usage_history_compat(&detail).expect("hist2");
+        // Distinct row: re-inserting `detail` itself would now be
+        // deduped as a mirror of the kv row (same id/fingerprint).
+        let mut hist2 = detail.clone();
+        hist2["id"] = json!("hist2");
+        hist2["timestamp"] = json!("2026-12-11T10:00:01.000Z");
+        store.insert_usage_history_compat(&hist2).expect("hist2");
         assert_eq!(
             store.kv_get_all("usageDetails").expect("rows4").len(),
             after_update.len() + 1

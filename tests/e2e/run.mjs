@@ -2031,6 +2031,10 @@ async function deepPageChecks(browser, ctx) {
   await dCheck("media UI: image example prompt/format states, no-connection error, mock generation renders", async () => {
     await gotoDeep("/dashboard/media-providers/image");
     await waitBody("Text to Image");
+    // Header renders before the provider list; wait for cards.
+    await page.waitForFunction(() =>
+      document.querySelectorAll('a[href^="/dashboard/media-providers/image/"]').length >= 5,
+      null, { timeout: 15000 }).catch(() => {});
     const cards = await page.locator('a[href^="/dashboard/media-providers/image/"]').count();
     assert(cards >= 5, `image provider cards: ${cards}`);
     await page.locator('a[href="/dashboard/media-providers/image/openai"]').first().click();
@@ -2332,6 +2336,590 @@ async function deepPageChecks(browser, ctx) {
     await sleep(500);
     eq(await page.locator('[role="dialog"]').count(), 0, "dialog count after Cancel");
     return "search filters to Claude Code, empty state honest, detail Add Connection opens OAuth modal";
+  });
+
+  // ---- settings (profile + pricing) ----
+  // Profile switches have no accessible name (the label is a sibling
+  // <p>), so they are addressed by DOM order — require-login,
+  // account round-robin, combo round-robin, outbound proxy,
+  // observability — and each toggle is verified against /api/settings
+  // rather than trusting the order blindly.
+  const profileSwitch = (i) => page.locator('[role="switch"]').nth(i);
+  async function waitSettings(pred, what, timeout = 10000) {
+    const deadline = Date.now() + timeout;
+    for (;;) {
+      const r = await req("GET", "/api/settings");
+      if (r.json && pred(r.json)) return r.json;
+      if (Date.now() > deadline)
+        throw new Error(`settings never satisfied ${what}: ${JSON.stringify(r.json).slice(0, 300)}`);
+      await sleep(250);
+    }
+  }
+  async function gotoProfile() {
+    await gotoDeep("/dashboard/profile");
+    await waitBody("Require login", 15000);
+    await page.waitForFunction(() =>
+      document.querySelectorAll('[role="switch"]').length >= 5, null, { timeout: 15000 });
+  }
+
+  await dCheck("settings UI: theme toggle persists + database location is the real data dir", async () => {
+    await gotoProfile();
+    const settings = (await req("GET", "/api/settings")).json;
+    eq(settings.databasePath, `${ctx.dataDir}/openproxy.db`, "settings.databasePath");
+    await waitBody(`${ctx.dataDir}/openproxy.db`);
+    await page.locator('button:has-text("Dark")').first().click();
+    await page.waitForFunction(() => document.documentElement.classList.contains("dark"),
+      null, { timeout: 5000 });
+    await gotoProfile(); // full reload: theme must survive
+    assert(await page.evaluate(() => document.documentElement.classList.contains("dark")),
+      "dark theme did not persist across reload");
+    await page.locator('button:has-text("Light")').first().click();
+    await page.waitForFunction(() => !document.documentElement.classList.contains("dark"),
+      null, { timeout: 5000 });
+    return `dark persisted across reload, back to light; DB path ${settings.databasePath}`;
+  });
+
+  await dCheck("settings UI: routing toggles + sticky limits save to API and restore", async () => {
+    const before = (await req("GET", "/api/settings")).json;
+    try {
+      await gotoProfile();
+      // Combo round-robin on -> sticky input appears; set 5, blur saves.
+      eq(await profileSwitch(2).getAttribute("aria-checked"),
+        String(before.comboStrategy === "round-robin"), "combo switch initial");
+      if (before.comboStrategy !== "round-robin") await profileSwitch(2).click();
+      await waitSettings((s) => s.comboStrategy === "round-robin", "comboStrategy round-robin");
+      await waitBody("Combo Sticky Limit");
+      const comboSticky = page.locator('input[type="number"]').last();
+      await comboSticky.fill("5");
+      await comboSticky.blur();
+      await waitSettings((s) => s.comboStickyRoundRobinLimit === 5, "comboStickyRoundRobinLimit=5");
+      // Account round-robin on + sticky 4.
+      if (before.fallbackStrategy !== "round-robin") await profileSwitch(1).click();
+      await waitSettings((s) => s.fallbackStrategy === "round-robin", "fallbackStrategy round-robin");
+      await waitBody("Account Sticky Limit");
+      const accountSticky = page.locator('input[type="number"]').first();
+      await accountSticky.fill("4");
+      await accountSticky.blur();
+      await waitSettings((s) => s.stickyRoundRobinLimit === 4, "stickyRoundRobinLimit=4");
+      const text = await bodyText();
+      assert(text.includes("Accounts use round-robin"), "routing summary should describe round-robin");
+      return "combo RR + sticky 5, account RR + sticky 4 persisted via UI";
+    } finally {
+      await req("PATCH", "/api/settings", { body: {
+        comboStrategy: before.comboStrategy || "fallback",
+        fallbackStrategy: before.fallbackStrategy || "fill-first",
+        comboStickyRoundRobinLimit: before.comboStickyRoundRobinLimit ?? 1,
+        stickyRoundRobinLimit: before.stickyRoundRobinLimit ?? 3,
+      } }).catch(() => {});
+    }
+  });
+
+  await dCheck("settings UI: observability toggle persists across reload and restores", async () => {
+    const before = (await req("GET", "/api/settings")).json;
+    const target = before.observabilityEnabled !== true;
+    try {
+      await gotoProfile();
+      eq(await profileSwitch(4).getAttribute("aria-checked"),
+        String(before.observabilityEnabled === true), "observability switch initial");
+      await profileSwitch(4).click();
+      await waitSettings((s) => s.observabilityEnabled === target, `observabilityEnabled=${target}`);
+      await gotoProfile();
+      eq(await profileSwitch(4).getAttribute("aria-checked"), String(target),
+        "observability switch after reload");
+      return `observability ${before.observabilityEnabled === true} -> ${target}, persisted across reload`;
+    } finally {
+      await req("PATCH", "/api/settings",
+        { body: { observabilityEnabled: before.observabilityEnabled === true } }).catch(() => {});
+    }
+  });
+
+  await dCheck("settings UI: password form rejects mismatch and wrong current password", async () => {
+    await gotoProfile();
+    const current = page.locator('input[placeholder="Enter current password"]');
+    const hasCurrent = await current.count() > 0;
+    if (hasCurrent) await current.first().fill(ctx.password || "123456");
+    await page.locator('input[placeholder="Enter new password"], input[placeholder="Choose a password"]')
+      .first().fill("e2e-settings-pass-1");
+    await page.locator('input[placeholder="Confirm password"]').first().fill("e2e-settings-pass-2");
+    await page.locator('button[type="submit"]:has-text("Password")').first().click();
+    await waitBody("Passwords do not match");
+    if (hasCurrent) {
+      await current.first().fill("wrong-current-e2e");
+      await page.locator('input[placeholder="Confirm password"]').first().fill("e2e-settings-pass-1");
+      await page.locator('button[type="submit"]:has-text("Password")').first().click();
+      await waitBodyRe(/invalid|incorrect|wrong/i);
+    }
+    // Password unchanged: API login with the harness password still works
+    // (raw fetch so the cookie jar is untouched).
+    const login = await fetch(`${BASE}/api/auth/login`, {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ password: ctx.password || "123456" }),
+    });
+    eq(login.status, 200, "login with original password after rejected changes");
+    return "mismatch + wrong-current rejected inline; original password still valid";
+  });
+
+  await dCheck("settings UI: outbound proxy enable, save, failing test, disable restores", async () => {
+    const before = (await req("GET", "/api/settings")).json;
+    try {
+      await gotoProfile();
+      if (before.outboundProxyEnabled !== true) await profileSwitch(3).click();
+      await waitSettings((s) => s.outboundProxyEnabled === true, "outboundProxyEnabled");
+      await waitBody("Proxy URL");
+      await page.locator('input[placeholder="http://127.0.0.1:7897"]').first()
+        .fill("http://127.0.0.1:9");
+      await page.locator('input[placeholder="localhost,127.0.0.1"]').first()
+        .fill("localhost,127.0.0.1");
+      await page.locator('button:text-is("Apply")').first().click();
+      await waitSettings((s) => s.outboundProxyUrl === "http://127.0.0.1:9"
+        && String(s.outboundNoProxy || "").includes("127.0.0.1"), "proxy url/noProxy saved");
+      await waitBody("Proxy settings applied");
+      await page.locator('button:has-text("Test proxy URL")').first().click();
+      // Nothing listens on 127.0.0.1:9: the test must fail honestly.
+      await waitBodyRe(/proxy test failed|connection|refused|timed out|error/i, 20000);
+      const text = await bodyText();
+      assert(!text.includes("Proxy test OK"), "dead proxy must not report OK");
+      return "proxy enabled + saved via UI; test against dead proxy fails honestly";
+    } finally {
+      await req("PATCH", "/api/settings", { body: {
+        outboundProxyEnabled: before.outboundProxyEnabled === true,
+        outboundProxyUrl: before.outboundProxyUrl || "",
+        outboundNoProxy: before.outboundNoProxy || "",
+      } }).catch(() => {});
+    }
+  });
+
+  await dCheck("settings UI: shutdown dialog cancels; DB export needs password then downloads", async () => {
+    await gotoProfile();
+    await page.locator('button:has-text("Shutdown")').first().click();
+    const dlg = page.locator('[role="dialog"]').first();
+    await dlg.waitFor({ timeout: 10000 });
+    assert(norm(await dlg.innerText()).includes("Are you sure you want to stop the proxy server?"),
+      "shutdown confirm message missing");
+    await dlg.locator('button:has-text("Cancel")').first().click();
+    await sleep(400);
+    eq(await page.locator('[role="dialog"]').count(), 0, "dialog count after shutdown cancel");
+    // Export: password re-auth modal (requireLogin + hasPassword).
+    await page.locator('button:has-text("Download Backup")').first().click();
+    const auth = page.locator('[role="dialog"]').first();
+    await auth.waitFor({ timeout: 10000 });
+    assert(norm(await auth.innerText()).includes("Confirm Password"), "export password modal missing");
+    await auth.locator('input[type="password"]').first().fill("wrong-export-e2e");
+    await auth.locator('button:has-text("Confirm")').first().click();
+    await waitBodyRe(/invalid|incorrect|failed|unauthorized/i, 15000);
+    // Correct password downloads a JSON backup.
+    await page.locator('button:has-text("Download Backup")').first().click();
+    const auth2 = page.locator('[role="dialog"]').first();
+    await auth2.waitFor({ timeout: 10000 });
+    await auth2.locator('input[type="password"]').first().fill(ctx.password || "123456");
+    const downloadPromise = page.waitForEvent("download", { timeout: 15000 });
+    await auth2.locator('button:has-text("Confirm")').first().click();
+    const download = await downloadPromise;
+    assert(/^openproxy-backup-.*\.json$/.test(download.suggestedFilename()),
+      `backup filename: ${download.suggestedFilename()}`);
+    await waitBody("Database backup downloaded");
+    return `shutdown cancelled; wrong export password rejected; backup ${download.suggestedFilename()} downloaded`;
+  });
+
+  await dCheck("settings UI: pricing counts match API, edit rate saves and restores", async () => {
+    const before = (await req("GET", "/api/pricing")).json;
+    const providers = Object.keys(before).sort();
+    const modelCount = providers.reduce((n, p) => n + Object.keys(before[p]).length, 0);
+    try {
+      await gotoDeep("/dashboard/settings/pricing");
+      await waitBody("Pricing Settings");
+      await waitBody(`TOTAL MODELS ${modelCount}`);
+      await waitBody(`PROVIDERS ${providers.length}`);
+      await page.locator('button:has-text("Edit Pricing")').first().click();
+      const dlg = page.locator('[role="dialog"]').first();
+      await dlg.waitFor({ timeout: 10000 });
+      await page.waitForFunction(() =>
+        document.querySelector('[role="dialog"]')?.innerText.includes("Pricing Configuration"),
+        null, { timeout: 10000 });
+      const firstProvider = providers[0];
+      const firstModel = Object.keys(before[firstProvider]).sort()[0];
+      const originalInput = before[firstProvider][firstModel].input;
+      const input = dlg.locator('input[type="number"]').first();
+      await input.fill("9.99");
+      await dlg.locator('button:has-text("Save Changes")').first().click();
+      await sleep(600);
+      eq(await page.locator('[role="dialog"]').count(), 0, "pricing dialog after save");
+      const after = (await req("GET", "/api/pricing")).json;
+      eq(after[firstProvider][firstModel].input, 9.99,
+        `saved input rate for ${firstProvider}/${firstModel} (was ${originalInput})`);
+      return `${modelCount} models/${providers.length} providers; ${firstProvider}/${firstModel} input ${originalInput} -> 9.99 saved`;
+    } finally {
+      await req("PATCH", "/api/pricing", { body: before }).catch(() => {});
+    }
+  });
+
+  await dCheck("settings UI: settings load failure shows error + retry recovers", async () => {
+    await page.route("**/api/settings", (route) => {
+      if (route.request().method() === "GET") return route.abort();
+      return route.continue();
+    });
+    try {
+      await gotoDeep("/dashboard/profile");
+      await waitBodyRe(/error occurred|failed to load/i, 15000);
+      const retry = page.locator('button:has-text("Retry")').first();
+      assert(await retry.count() > 0, "retry button missing on settings load error");
+      await page.unroute("**/api/settings");
+      await retry.click();
+      await waitBody("Require login", 15000);
+      return "aborted settings fetch -> error state; Retry after unroute recovers";
+    } finally {
+      await page.unroute("**/api/settings").catch(() => {});
+    }
+  });
+
+  // ---- usage ----
+  await dCheck("usage UI: overview totals match API stats, recent requests show mock model", async () => {
+    const stats = (await req("GET", "/api/usage/stats?period=today")).json;
+    assert(stats.totalRequests > 0, "seeded usage missing (harness chats should record)");
+    await gotoDeep("/dashboard/usage");
+    await waitBody(`TOTAL REQUESTS ${stats.totalRequests}`, 20000);
+    await waitBody(`TOTAL INPUT TOKENS ${stats.totalPromptTokens}`);
+    await waitBody(`OUTPUT TOKENS ${stats.totalCompletionTokens}`);
+    const text = await bodyText();
+    assert(text.includes("RECENT REQUESTS") && text.includes("mock-model"),
+      "recent requests should list the mock model");
+    assert(text.includes("Usage by Model"), "usage-by-model table missing");
+    return `today: ${stats.totalRequests} requests, ${stats.totalPromptTokens} in / ${stats.totalCompletionTokens} out tokens match API`;
+  });
+
+  await dCheck("usage UI: period switch refetches stats; table view + costs/tokens toggle", async () => {
+    await gotoDeep("/dashboard/usage");
+    await waitBody("TOTAL REQUESTS", 20000);
+    const statsReq = page.waitForResponse(
+      (r) => r.url().includes("/api/usage/stats?period=7d") && r.status() === 200,
+      { timeout: 15000 });
+    const period7d = page.locator('button:text-is("7D")').first();
+    await period7d.click();
+    await statsReq;
+    eq(await period7d.getAttribute("aria-pressed"), "true", "7D period aria-pressed");
+    const view = page.locator('select[aria-label="Table view"]').first();
+    await view.selectOption("account");
+    await waitBodyRe(/ACCOUNT/);
+    await view.selectOption("apiKey");
+    await waitBody("API KEY NAME");
+    await view.selectOption("endpoint");
+    await waitBodyRe(/ENDPOINT/);
+    await view.selectOption("model");
+    await waitBody("INPUT COST");
+    // Costs/Tokens toggle is the last Tokens button (chart toggles first).
+    const tokensButtons = page.locator('button:text-is("Tokens")');
+    await tokensButtons.nth((await tokensButtons.count()) - 1).click();
+    await waitBody("INPUT TOKENS");
+    await page.locator('button:text-is("Costs")').first().click();
+    await waitBody("INPUT COST");
+    return "period 7d refetched + pressed; account/apiKey/endpoint/model views; costs<->tokens headers";
+  });
+
+  await dCheck("usage UI: details tab filters, empty state, clear, drawer shows real tokens", async () => {
+    await gotoDeep("/dashboard/usage");
+    await waitBody("TOTAL REQUESTS", 20000);
+    await page.locator('button:text-is("Details")').first().click();
+    await page.waitForURL(/tab=details/, { timeout: 10000 });
+    await waitBody("Clear Filters", 15000);
+    await page.waitForFunction(() =>
+      document.querySelectorAll('button').length &&
+      [...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "Detail"),
+      null, { timeout: 15000 });
+    let text = await bodyText();
+    assert(text.includes("mock-model"), "details rows should include mock-model");
+    assert(/Showing 1 to \d+ of \d+ results/.test(text), `pagination summary: ${text.slice(-200)}`);
+    // Provider filter: pick the seeded mock node option.
+    const providerSel = page.locator("#provider-filter");
+    const options = await providerSel.locator("option").evaluateAll(
+      (os) => os.map((o) => ({ value: o.value, label: o.textContent.trim() })));
+    const mockOption = options.find((o) => o.value === ctx.nodeId)
+      || options.find((o) => o.value && o.label !== "All Providers");
+    assert(mockOption, `provider filter options: ${JSON.stringify(options)}`);
+    await providerSel.selectOption(mockOption.value);
+    await sleep(800);
+    text = await bodyText();
+    assert(text.includes("mock-model"), "mock rows should survive provider filter");
+    // Future start date -> honest empty state, then Clear restores.
+    await page.locator("#start-date-filter").fill("2999-01-01T00:00");
+    await waitBody("No request details found", 15000);
+    await page.locator('button:has-text("Clear Filters")').first().click();
+    await page.waitForFunction(() =>
+      [...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "Detail"),
+      null, { timeout: 15000 });
+    eq(await providerSel.inputValue(), "", "provider filter after clear");
+    // Drawer: token counts match the API row (not the old 0/0), and
+    // at least one seeded row carries the mock 5-in/3-out usage.
+    const apiDetails = (await req("GET", "/api/usage/request-details?page=1&pageSize=50")).json;
+    const rows = apiDetails.details || [];
+    assert(rows.some((d) => d.tokens?.prompt_tokens === 5 && d.tokens?.completion_tokens === 3),
+      `no 5/3 mock row in request-details: ${JSON.stringify(rows.slice(0, 3)).slice(0, 300)}`);
+    const ids = rows.map((d) => d.id).filter(Boolean);
+    eq(new Set(ids).size, ids.length, "request-details ids must be unique (no mirror duplicates)");
+    await page.locator('button:text-is("Detail")').first().click();
+    await waitBody("Request Details", 10000);
+    text = await bodyText();
+    const first = rows[0];
+    assert(text.includes(`Input Tokens: ${first.tokens.prompt_tokens}`)
+      && text.includes(`Output Tokens: ${first.tokens.completion_tokens}`),
+      `drawer tokens should match API first row ${JSON.stringify(first.tokens)}: ${text.slice(text.indexOf("Request Details"), text.indexOf("Request Details") + 400)}`);
+    await page.keyboard.press("Escape");
+    await sleep(500);
+    // Page size select.
+    await page.locator('select[aria-label="Items per page"]').first().selectOption("10");
+    await sleep(800);
+    text = await bodyText();
+    assert(/Showing 1 to \d+ of \d+ results/.test(text), "pagination after page-size change");
+    return `provider filter (${mockOption.label}), future-date empty state, clear, drawer tokens match API, ids unique, page size 10`;
+  });
+
+  await dCheck("usage UI: logs deep-link tab, auto-refresh toggle, invalid tab falls back", async () => {
+    await gotoDeep("/dashboard/usage?tab=logs");
+    await waitBody("Request Logs", 15000);
+    await waitBody("Auto Refresh (3s)");
+    const text = await waitBodyRe(/mock-model|No logs recorded yet\./, 20000);
+    await page.locator('label:has-text("Auto Refresh")').first().click();
+    await sleep(400);
+    await page.locator('label:has-text("Auto Refresh")').first().click();
+    await gotoDeep("/dashboard/usage?tab=bogus-e2e");
+    await waitBody("TOTAL REQUESTS", 20000);
+    return "logs tab renders, auto-refresh toggles, ?tab=bogus falls back to overview";
+  });
+
+  await dCheck("usage UI: stats failure shows error state, retry recovers", async () => {
+    await page.route("**/api/usage/stats**", (route) => route.abort());
+    try {
+      await gotoDeep("/dashboard/usage");
+      await waitBody("Failed to load usage statistics.", 20000);
+      await page.unroute("**/api/usage/stats**");
+      await page.locator('button:has-text("Retry")').first().click();
+      await waitBody("TOTAL REQUESTS", 20000);
+      const text = await bodyText();
+      assert(!/TOTAL REQUESTS 0( |$)/.test(text) || text.includes("mock-model"),
+        "usage should recover with seeded data after retry");
+      return "aborted stats -> error + Retry; retry recovers seeded totals";
+    } finally {
+      await page.unroute("**/api/usage/stats**").catch(() => {});
+    }
+  });
+
+  // ---- quota ----
+  await dCheck("quota UI: only ineligible seeded connections -> No Providers Connected", async () => {
+    await gotoDeep("/dashboard/quota");
+    await waitBody("No Providers Connected", 20000);
+    const text = await bodyText();
+    assert(text.includes("Connect to providers with OAuth to track your API quota"),
+      "quota empty-state copy missing");
+    assert(!text.includes("Showing 0-0 of 0"), "empty state must not show broken pagination");
+    return "custom-node connections are not quota-eligible; honest empty state";
+  });
+
+  await dCheck("quota UI: eligible cards, quota values, provider filter syncs URL", async () => {
+    // No seeded OAuth connection can reach a real quota API, so the
+    // eligible-connections + quota responses are browser-route mocks
+    // (same pattern as the media Example cards); filtering, URL sync
+    // and rendering under test are the real page code.
+    const conns = [
+      { id: "quota-claude-e2e", provider: "claude", name: "Claude E2E", email: "claude@e2e.local", authType: "oauth", isActive: true },
+      { id: "quota-codex-e2e", provider: "codex", name: "Codex E2E", email: "codex@e2e.local", authType: "oauth", isActive: true },
+      { id: "quota-glm-e2e", provider: "glm", name: "GLM E2E", authType: "apikey", isActive: false },
+    ];
+    const quotaById = {
+      "quota-claude-e2e": { plan: "max", quotas: { session: { used: 25, total: 100, resetAt: null } } },
+      "quota-codex-e2e": { plan: "plus", quotas: { weekly: { used: 80, total: 100, resetAt: null } } },
+      "quota-glm-e2e": { quotas: { monthly: { used: 10, total: 50, resetAt: null } } },
+    };
+    let quotaHits = 0;
+    const putPayloads = [];
+    await page.route("**/api/providers**", async (route) => {
+      const u = new URL(route.request().url());
+      if (route.request().method() === "PUT" && u.pathname.startsWith("/api/providers/")) {
+        putPayloads.push(JSON.parse(route.request().postData() || "{}"));
+        return route.fulfill({ status: 200, contentType: "application/json",
+          body: JSON.stringify({ connection: conns[0] }) });
+      }
+      if (u.searchParams.has("page") || u.pathname.endsWith("/client")) {
+        const provider = u.searchParams.get("provider");
+        const status = u.searchParams.get("accountStatus") || "all";
+        let list = conns.filter((c) => !provider || c.provider === provider);
+        if (status === "active") list = list.filter((c) => c.isActive !== false);
+        if (status === "inactive") list = list.filter((c) => c.isActive === false);
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({
+          connections: list,
+          providerOptions: ["claude", "codex", "glm"],
+          pagination: { page: 1, pageSize: 20, total: list.length, totalPages: 1 },
+          totals: { eligibleConnections: conns.length, providerFilteredConnections: list.length },
+        }) });
+      }
+      return route.continue();
+    });
+    await page.route("**/api/usage/quota-*-e2e**", async (route) => {
+      quotaHits++;
+      const id = new URL(route.request().url()).pathname.split("/").pop();
+      return route.fulfill({ status: 200, contentType: "application/json",
+        body: JSON.stringify(quotaById[id] || { quotas: {} }) });
+    });
+    try {
+      await gotoDeep("/dashboard/quota");
+      await waitBody("Provider Limits", 20000);
+      await waitBody("Claude E2E");
+      await waitBody("25 / 100");
+      let text = await bodyText();
+      assert(text.includes("Codex E2E") && text.includes("80 / 100"), "codex card/quota missing");
+      assert(text.includes("75%"), "claude remaining 75% missing");
+      assert(text.includes("Showing 1-3 of 3") || text.includes("of 3"),
+        `pagination summary: ${text.slice(-300)}`);
+      // Provider filter menu -> codex only + URL sync.
+      await page.locator('button[title="Filter quota providers"]').first().click();
+      await sleep(400);
+      await page.locator('button:has-text("codex")').last().click();
+      await waitBody("Codex E2E");
+      await sleep(600);
+      text = await bodyText();
+      assert(!text.includes("Claude E2E"), "claude card should be filtered out");
+      assert(page.url().includes("provider=codex"), `URL should sync provider: ${page.url()}`);
+      // Back to all, then account-status filter to turned-off (glm).
+      await page.locator('button[title="Filter quota providers"]').first().click();
+      await sleep(400);
+      await page.locator('button:has-text("All providers")').first().click();
+      await waitBody("Claude E2E");
+      await page.locator('select[aria-label="Filter accounts by status"]').first()
+        .selectOption("inactive");
+      await waitBody("GLM E2E");
+      await sleep(600);
+      text = await bodyText();
+      assert(!text.includes("Claude E2E"), "active cards should be filtered out by inactive");
+      await page.locator('select[aria-label="Filter accounts by status"]').first()
+        .selectOption("all");
+      await waitBody("Claude E2E");
+      // Auto-refresh toggle persists in localStorage.
+      const autoBtn = page.locator('button[title="Disable auto-refresh"], button[title="Enable auto-refresh"]').first();
+      const wasOn = (await autoBtn.getAttribute("title")) === "Disable auto-refresh";
+      await autoBtn.click();
+      await sleep(400);
+      eq(await page.evaluate(() => localStorage.getItem("quotaAutoRefresh")),
+        String(!wasOn), "quotaAutoRefresh localStorage");
+      await page.locator('button[title="Disable auto-refresh"], button[title="Enable auto-refresh"]').first().click();
+      // Refresh all refetches quota.
+      const hitsBefore = quotaHits;
+      await page.locator('button[title="Refresh all"]').first().click();
+      for (let i = 0; i < 40 && quotaHits <= hitsBefore; i++) await sleep(250);
+      assert(quotaHits > hitsBefore, "Refresh all did not refetch quota");
+      // Connection toggle sends the flipped isActive via PUT.
+      await page.locator('[role="switch"]').first().click();
+      for (let i = 0; i < 40 && putPayloads.length === 0; i++) await sleep(250);
+      assert(putPayloads.length > 0, "connection toggle did not PUT");
+      assert("isActive" in putPayloads[0], `PUT payload: ${JSON.stringify(putPayloads[0])}`);
+      // Delete dialog cancels without deleting.
+      await page.locator('button[aria-label="Delete connection"]').first().click();
+      const dlg = page.locator('[role="dialog"]').first();
+      await dlg.waitFor({ timeout: 10000 });
+      assert(norm(await dlg.innerText()).includes("Delete connection"), "delete dialog missing");
+      await dlg.locator('button:has-text("Cancel")').first().click();
+      await sleep(400);
+      eq(await page.locator('[role="dialog"]').count(), 0, "dialog after delete cancel");
+      await waitBody("Claude E2E");
+      return "3 eligible cards w/ quota, provider+status filters, URL sync, auto-refresh persist, refresh refetch, toggle PUT, delete cancel";
+    } finally {
+      await page.unroute("**/api/providers**").catch(() => {});
+      await page.unroute("**/api/usage/quota-*-e2e**").catch(() => {});
+      await page.evaluate(() => localStorage.removeItem("quotaAutoRefresh")).catch(() => {});
+    }
+  });
+
+  // ---- cli-tools ----
+  await dCheck("cli-tools UI: index cards with status labels, MITM section, card navigates", async () => {
+    await gotoDeep("/dashboard/cli-tools");
+    await waitBody("Configure local coding tools", 20000);
+    const cards = page.locator('a[href^="/dashboard/cli-tools/"]');
+    const count = await cards.count();
+    assert(count >= 20, `cli tool cards: ${count}`);
+    const text = await bodyText();
+    for (const name of ["Claude Code", "OpenAI Codex", "Pi (pi-coding-agent)", "MITM Tools"])
+      assert(text.includes(name), `cli-tools index missing ${name}`);
+    const labels = await cards.evaluateAll((as) => as.map((a) => a.textContent.replace(/\s+/g, " ").trim()));
+    const valid = ["Connected", "Not configured", "Not installed", "Unknown"];
+    assert(labels.every((l) => valid.some((v) => l.includes(v))),
+      `status labels: ${labels.slice(0, 5).join(" | ")}`);
+    await page.locator('a[href="/dashboard/cli-tools/claude"]').first().click();
+    await page.waitForURL(/\/dashboard\/cli-tools\/claude/, { timeout: 15000 });
+    await waitBody("Anthropic Claude Code CLI", 15000);
+    return `${count} tool cards, all with a known status label; Claude card navigates to detail`;
+  });
+
+  await dCheck("cli-tools UI: claude manual config shows base URL + settings file, install guide", async () => {
+    await gotoDeep("/dashboard/cli-tools/claude");
+    await page.locator('button:has-text("Manual Config")').first().waitFor({ timeout: 20000 });
+    await page.locator('button:has-text("Manual Config")').first().click();
+    const dlg = page.locator('[role="dialog"]').first();
+    await dlg.waitFor({ timeout: 10000 });
+    const dlgText = norm(await dlg.innerText());
+    assert(dlgText.includes("Manual Configuration"), `manual config title: ${dlgText.slice(0, 160)}`);
+    assert(dlgText.includes("~/.claude/settings.json"), "claude settings filename missing");
+    assert(dlgText.includes(`${BASE}/v1`), `manual config base URL should be ${BASE}/v1: ${dlgText.slice(0, 300)}`);
+    assert(dlgText.includes("ANTHROPIC_BASE_URL"), "ANTHROPIC_BASE_URL missing from manual config");
+    await page.keyboard.press("Escape");
+    await sleep(400);
+    eq(await page.locator('[role="dialog"]').count(), 0, "manual config dialog after Escape");
+    const install = page.locator('button:has-text("How to Install")').first();
+    if (await install.count() > 0) {
+      // The update banner can overlay this card and Playwright
+      // actionability checks time out under load; dispatch the
+      // click directly (the toggle handler is what is under test).
+      await page.evaluate(() => {
+        const b = [...document.querySelectorAll("button")]
+          .find((x) => x.textContent.includes("How to Install"));
+        if (!b) throw new Error("How to Install button not found");
+        b.click();
+      });
+      await waitBody("npm install -g @anthropic-ai/claude-code");
+      await page.evaluate(() => {
+        const b = [...document.querySelectorAll("button")]
+          .find((x) => x.textContent.replace(/\s+/g, " ").trim().endsWith("Hide"));
+        if (!b) throw new Error("Hide install-guide button not found");
+        b.click();
+      });
+      await sleep(400);
+      assert(!(await bodyText()).includes("npm install -g @anthropic-ai/claude-code"),
+        "install guide should hide again");
+      return "manual config (settings.json + ANTHROPIC_BASE_URL) + install guide toggle";
+    }
+    return "manual config (settings.json + ANTHROPIC_BASE_URL); CLI installed, no install guide";
+  });
+
+  await dCheck("cli-tools UI: pi generic detail manual config, back link, unknown tool fallback", async () => {
+    await gotoDeep("/dashboard/cli-tools/pi");
+    await page.locator('button:has-text("Manual Config")').first().waitFor({ timeout: 20000 });
+    await page.locator('button:has-text("Manual Config")').first().click();
+    const dlg = page.locator('[role="dialog"]').first();
+    await dlg.waitFor({ timeout: 10000 });
+    const dlgText = norm(await dlg.innerText());
+    assert(dlgText.includes("Configuration") && dlgText.includes("~/.pi/agent/models.json"),
+      `pi manual config: ${dlgText.slice(0, 160)}`);
+    assert(dlgText.includes(BASE) || dlgText.includes("/v1"),
+      `pi manual config should reference the local endpoint: ${dlgText.slice(0, 300)}`);
+    await page.keyboard.press("Escape");
+    await sleep(400);
+    await page.locator('a[href="/dashboard/cli-tools"]:has-text("Back to CLI Tools")').first().click();
+    await page.waitForURL(/\/dashboard\/cli-tools\/?$/, { timeout: 15000 });
+    await waitBody("Configure local coding tools", 15000);
+    await gotoDeep("/dashboard/cli-tools/nope-e2e-tool");
+    await sleep(800);
+    const text = await bodyText();
+    assert(text.includes("Tool not found") || text.includes("Continue to /dashboard"),
+      `unknown tool should not crash: ${text.slice(0, 200)}`);
+    return "pi manual config references local endpoint; back link works; unknown tool falls back honestly";
+  });
+
+  await dCheck("cli-tools UI: roo default-card guide substitutes endpoint, no raw placeholders", async () => {
+    await gotoDeep("/dashboard/cli-tools/roo");
+    await waitBody("Roo", 20000);
+    await sleep(1000);
+    const text = await bodyText();
+    assert(text.includes(BASE) || text.includes("/v1"),
+      `roo guide should substitute the local base URL: ${text.slice(-500)}`);
+    assert(!text.includes("{{baseUrl}}") && !text.includes("{{apiKey}}"),
+      "guide placeholders must be substituted, not shown raw");
+    return "roo guide shows substituted local endpoint, no raw {{placeholders}}";
   });
 
   await context.close();

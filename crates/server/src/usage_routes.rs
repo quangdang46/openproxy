@@ -843,6 +843,22 @@ fn redact_detail(detail: &Value) -> Value {
             out.insert(key.to_string(), json!({"redacted": true}));
         }
     }
+    // The dashboard details table/drawer reads `tokens.prompt_tokens`
+    // etc. (oracle detail shape); Rust-recorded rows carry flat
+    // promptTokens/completionTokens/cachedTokens instead, so the UI
+    // showed 0/0 for every request. Synthesize the nested shape
+    // when absent, keeping the flat fields for other consumers.
+    if !out.contains_key("tokens") {
+        let n = |k: &str| out.get(k).and_then(Value::as_f64).unwrap_or(0.0);
+        out.insert(
+            "tokens".to_string(),
+            json!({
+                "prompt_tokens": n("promptTokens"),
+                "completion_tokens": n("completionTokens"),
+                "cached_tokens": n("cachedTokens"),
+            }),
+        );
+    }
     Value::Object(out)
 }
 
@@ -914,14 +930,22 @@ fn build_request_details(rows: &[(String, Value)], q: &RequestDetailsQuery) -> V
     let page = parse_js_int(q.page.as_ref(), 1);
     let page_size = parse_js_int(q.page_size.as_ref(), 20);
 
-    // Rows come from kv_get_all("usageDetails"); values are detail objects.
+    // Rows come from kv_get_all("usageDetails") plus the legacy
+    // requestDetails table; a Rust-recorded request exists in both
+    // (kv row + mirror with the same id), so dedupe by id keeping
+    // the first (kv) copy — otherwise every request lists twice.
     // Sort by timestamp desc (oracle ORDER BY timestamp DESC).
     // Borrowed filter/sort; only the returned page is cloned (by
     // `redact_detail`). Previously every row was deep-cloned first.
+    let mut seen_ids: std::collections::HashSet<&str> = std::collections::HashSet::new();
     let mut details: Vec<&Value> = rows
         .iter()
         .map(|(_, v)| v)
         .filter(|d| detail_matches(d, q))
+        .filter(|d| match d.get("id").and_then(Value::as_str) {
+            Some(id) if !id.is_empty() => seen_ids.insert(id),
+            _ => true,
+        })
         .collect();
     details.sort_by(|a, b| {
         let ta = a.get("timestamp").and_then(Value::as_str).unwrap_or("");
@@ -7771,9 +7795,13 @@ mod tests {
         };
         let body = build_request_details(&rows, &q);
         let details = body["details"].as_array().expect("details");
-        assert!(!details.is_empty());
+        // One recorded request = one row, even though it exists as
+        // both a kv row and a requestDetails mirror.
+        assert_eq!(details.len(), 1, "details: {details:?}");
         assert_eq!(details[0]["provider"], "openai");
         assert_eq!(details[0]["request"]["redacted"], true);
+        // Flat token fields surface in the nested shape the UI reads.
+        assert_eq!(details[0]["tokens"]["prompt_tokens"], json!(0.0));
     }
 
     #[test]

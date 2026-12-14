@@ -150,6 +150,48 @@ Example cards not applying the first catalog model, and
 `POST /api/oauth/{unknown}/poll` returning 500 — all fixed in
 round 31 and now regular enforced checks.
 
+## Deep page journeys (round 32)
+
+The same `deepPageChecks` context continues into settings, usage,
+quota and cli-tools (151 → 170 checks with `--skip-build`; +1 cargo
+build check otherwise). Settings: theme persistence + real database
+path, routing toggles/sticky limits and observability saved through
+the UI and verified via `/api/settings` (then restored), password
+mismatch/wrong-current rejection, outbound-proxy enable/save/dead-
+proxy test failure, shutdown-dialog cancel, DB-export password
+re-auth (wrong rejected, correct downloads the backup), pricing
+counts + rate edit save/restore, and a settings-load error state
+with Retry recovery (browser-route abort). Usage: overview totals
+matched against `/api/usage/stats`, period switch refetch, table
+views + costs/tokens toggle, details-tab provider/date filters with
+empty state + clear + drawer token counts + page size, logs
+deep-link tab + invalid-tab fallback, and a stats-failure error
+state with Retry recovery. Quota: the real seeded state (only
+ineligible custom-node connections) renders the honest
+No-Providers-Connected empty state; eligible cards are then driven
+with browser-route mocks of the connections/quota responses (no
+seeded OAuth connection can reach a real quota API) covering quota
+values, provider/status filters, `?provider=` URL sync, auto-refresh
+persistence, refresh refetch, connection-toggle PUT and
+delete-dialog cancel. CLI tools: index cards/status labels/MITM
+section + card navigation, Claude manual-config contents + install
+guide, Pi generic manual config + back link + unknown-tool
+fallback, and the Cursor default-card guide with substituted
+endpoint (no raw placeholders). Apply flows are deliberately not
+driven: they write real config files under the host's home directory.
+
+Four product bugs this coverage found were fixed in round 32 and
+are regular enforced checks: usage rows double-counted in stats
+(kv row + `usageHistory` mirror merged on read) and triple-listed
+in request details (plus the requestDetails mirror), the details
+table/drawer showing 0/0 tokens (flat `promptTokens` vs the nested
+`tokens.prompt_tokens` shape the UI reads), the quota page fetching
+`/api/providers?page=…` and receiving the unfiltered full list with
+no pagination ("Showing 0-0 of 0" over ineligible cards), and the
+profile Database Location showing a hardcoded
+`~/.openproxy/openproxy.sqlite` instead of the real
+`<data-dir>/openproxy.db`.
+
 ## Live provider E2E (`live.mjs`, opt-in, real key)
 
 `live.mjs` is the counterpart to `run.mjs` for a **real**

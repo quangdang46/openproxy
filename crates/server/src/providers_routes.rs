@@ -117,7 +117,23 @@ fn normalize_provider_id(provider: &Value) -> String {
     }
 }
 
-pub async fn providers_get(State(state): State<AppState>) -> Response {
+pub async fn providers_get(
+    State(state): State<AppState>,
+    Query(q): Query<ClientQuery>,
+) -> Response {
+    // The quota page fetches `/api/providers?page&pageSize&
+    // accountStatus&sort` expecting the usage-eligible, paginated
+    // client shape (providerOptions/pagination/totals). Without
+    // this delegation it received every connection unfiltered and
+    // no pagination, rendering ineligible cards with "Showing
+    // 0-0 of 0". Bare `/api/providers` keeps the full-list shape.
+    if q.page.is_some()
+        || q.page_size.is_some()
+        || q.account_status.is_some()
+        || q.provider.is_some()
+    {
+        return providers_client_get(State(state), Query(q)).await;
+    }
     let connections = match state.store.get_provider_connections(None, None) {
         Ok(c) => c,
         Err(_) => {
