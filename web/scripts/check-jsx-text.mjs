@@ -53,13 +53,50 @@
  *     underscore, !search-syntax), pure shell commands, and the
  *     exact unit/format/brand tokens in NON_COPY_TOKENS below.
  *
- * Not scanned (add those strings to core by hand, as with dynamic
- * translate()/attribute values in check-i18n.mjs): expression
- * children ({"..."}, ternary/logical string branches, template
- * literals), strings in .ts files beyond the label:/title: tier,
- * and .astro template text. The round-44 audit counted ~125 unique
- * missing ternary-branch strings (mostly icon ligatures) and a few
- * .astro strings (callback/landing/index) as follow-up tiers.
+ * Round 45 adds the expression-children tier the round-44 audit
+ * left as follow-up (~125 unique missing ternary-branch strings,
+ * mostly icon ligatures): string literals in render position
+ * inside a JSX expression container — the leaves of the
+ * container's conditional/logical tree. Precisely, a string (or
+ * no-substitution template) literal is scanned when it is reached
+ * from the container root by recursing only through:
+ *   - conditional branches (cond ? "Save" : "Cancel", nested
+ *     either side; the test position is never scanned, so
+ *     status === "active" ? … does not scan "active");
+ *   - logical branches: the right side of &&, both sides of
+ *     || and ?? (the left side of && is a condition, not copy);
+ *   - parentheses, `as`/`satisfies` and non-null `!` wrappers;
+ *   - or is the container root itself ({"Save"} — same render
+ *     leaf, zero missing at introduction).
+ * The same ancestor exclusions (data-i18n-skip, aria-hidden,
+ * material-symbols icon class), direct-parent skipTags and
+ * isCopyCandidate eligibility apply, so icon ligatures
+ * ({copied ? "check" : "content_copy"} inside a
+ * material-symbols element, snake_case names anywhere) and
+ * non-copy tokens (URLs, paths, brands, units) are excluded by
+ * the same rules as JSX text, not a second list. Eligible
+ * literals missing from core are pinned in the separate
+ * shrink-only web/scripts/i18n-jsx-ternary-baseline.json with
+ * the same ratchet semantics (sorted, stale fails, ceiling
+ * below, --prune-baseline prunes both baselines). Round-45
+ * audit: 188 eligible unique literals, 92 in core, 96 missing
+ * (ternary/logical alone 187/91/96; the one plain {"…"} leaf is
+ * in core), cross-validated against the TypeScript compiler AST
+ * (identical missing set).
+ *
+ * Still not scanned (add those strings to core by hand, as with
+ * dynamic translate()/attribute values in check-i18n.mjs):
+ * ternary/logical strings in attribute values
+ * (title={cond ? "Save" : "Cancel"} — a separate tier; the
+ * round-45 audit counted 94 unique copy-candidate attribute
+ * branch strings missing from core across all attributes, many
+ * of them non-copy role/variant/icon/className tokens),
+ * template literals with substitutions and their ${…} branches,
+ * strings nested in calls/callbacks/arrays/objects inside a
+ * container ({items.map(…)}, {translate(cond ? … : …)} — the
+ * translate() tier covers the latter), concatenation operands
+ * ({cond ? "Prefix " + name : …}), strings in .ts files beyond
+ * the label:/title: tier, and .astro template text.
  *
  * The scanner is a small hand-written JSX lexer (Node built-ins
  * only, like the other guards; no parser dependency). It tracks
@@ -88,6 +125,13 @@ const WEB_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."
  * new hardcoded text pass — translate the string instead.
  */
 export const JSX_TEXT_BASELINE_MAX = 424;
+
+/**
+ * Ratchet ceiling for the ternary/logical baseline: the round-45
+ * count of eligible JSX expression-children string literals
+ * missing from core. Same shrink-only rule as above.
+ */
+export const JSX_TERNARY_BASELINE_MAX = 96;
 
 /** Exact unit / format / protocol / brand tokens that are not copy. */
 export const NON_COPY_TOKENS = new Set([
@@ -176,13 +220,601 @@ const KEYWORDS_BEFORE_EXPR = new Set([
   "instanceof", "new", "yield", "await", "else", "do", "throw",
 ]);
 
+// --- JSX expression-children string leaves (round 45) ---
+//
+// jsxExpressionStringLeaves(raw) parses one JSX expression
+// container's source (the text between { and }) with a small
+// tokenizer + recursive-descent parser over the conditional /
+// logical tree, returning [{ text, offset }] for every string
+// leaf in render position (see the header for the exact scope).
+// Anything that is not a pure leaf in that tree — call arguments,
+// template substitutions, object/array contents, comparisons,
+// concatenation operands, JSX elements (whose own text and
+// expression children the main lexer scans separately) — is
+// skipped as an opaque subexpression. Records are speculative:
+// when a subexpression turns out to be a ternary test, an &&
+// condition, or a non-pure operand, its records roll back.
+
+/** Decode one escape sequence at s[i] === "\\". */
+function readEscape(s, i) {
+  const c = s[i + 1];
+  if (c === undefined) return { text: "\\", length: 1 };
+  const simple = { n: "\n", r: "\r", t: "\t", b: "\b", f: "\f", v: "\v" };
+  if (simple[c] !== undefined) return { text: simple[c], length: 2 };
+  if (c === "\n") return { text: "", length: 2 }; // line continuation
+  if (c === "\r") return { text: "", length: s[i + 2] === "\n" ? 3 : 2 };
+  if (c === "0" && !/[0-9]/.test(s[i + 2] ?? "")) return { text: "\0", length: 2 };
+  if (c === "x" && /^[0-9a-fA-F]{2}$/.test(s.slice(i + 2, i + 4)))
+    return { text: String.fromCharCode(parseInt(s.slice(i + 2, i + 4), 16)), length: 4 };
+  if (c === "u") {
+    if (s[i + 2] === "{") {
+      const close = s.indexOf("}", i + 3);
+      if (close !== -1) {
+        const n = parseInt(s.slice(i + 3, close), 16);
+        if (Number.isFinite(n) && n <= 0x10ffff)
+          return { text: String.fromCodePoint(n), length: close - i + 1 };
+      }
+    } else if (/^[0-9a-fA-F]{4}$/.test(s.slice(i + 2, i + 6))) {
+      return { text: String.fromCharCode(parseInt(s.slice(i + 2, i + 6), 16)), length: 6 };
+    }
+  }
+  return { text: c, length: 2 };
+}
+
+/** End index just past the quoted string starting at s[pos]. */
+function skipQuoted(s, pos) {
+  const quote = s[pos];
+  let i = pos + 1;
+  while (i < s.length && s[i] !== quote) {
+    if (s[i] === "\\") i++;
+    i++;
+  }
+  return Math.min(s.length, i + 1);
+}
+
+/** Decoded value of a quoted string's body (without the quotes). */
+function decodeStringBody(body) {
+  let out = "";
+  for (let i = 0; i < body.length; i++) {
+    if (body[i] === "\\") {
+      const esc = readEscape(body, i);
+      out += esc.text;
+      i += esc.length - 1;
+    } else out += body[i];
+  }
+  return out;
+}
+
+/** End index just past the regex literal starting at s[pos]. */
+function skipRegexLiteral(s, pos) {
+  let i = pos + 1;
+  let inClass = false;
+  while (i < s.length && s[i] !== "\n") {
+    const c = s[i];
+    if (c === "\\") { i += 2; continue; }
+    if (c === "[") inClass = true;
+    else if (c === "]") inClass = false;
+    else if (c === "/" && !inClass) { i++; break; }
+    i++;
+  }
+  while (i < s.length && /[a-z]/i.test(s[i])) i++; // flags
+  return i;
+}
+
+/**
+ * Skip the template literal at s[pos] === "`". Returns its end
+ * index and, when it has no substitutions, its decoded value
+ * (a render leaf like a quoted string); otherwise value is null.
+ */
+function skipTemplateLiteral(s, pos) {
+  let i = pos + 1;
+  let value = "";
+  let hasSubstitution = false;
+  while (i < s.length) {
+    const c = s[i];
+    if (c === "\\") {
+      const esc = readEscape(s, i);
+      value += esc.text;
+      i += esc.length;
+      continue;
+    }
+    if (c === "`") return { end: i + 1, value: hasSubstitution ? null : value };
+    if (c === "$" && s[i + 1] === "{") {
+      hasSubstitution = true;
+      i = skipBalancedBraces(s, i + 1);
+      continue;
+    }
+    value += c === "\r" ? "\n" : c; // template CRLF normalization
+    i += c === "\r" && s[i + 1] === "\n" ? 2 : 1;
+  }
+  return { end: i, value: null };
+}
+
+/**
+ * End index just past the } matching the { at s[pos], skipping
+ * strings, templates, comments, regexes and nested JSX elements
+ * so braces inside them do not unbalance the count.
+ */
+function skipBalancedBraces(s, pos) {
+  let i = pos + 1;
+  let depth = 1;
+  let prevValue = false;
+  while (i < s.length && depth > 0) {
+    const c = s[i];
+    if (/\s/.test(c)) { i++; continue; }
+    if (c === "/" && s[i + 1] === "/") {
+      while (i < s.length && s[i] !== "\n") i++;
+      continue;
+    }
+    if (c === "/" && s[i + 1] === "*") {
+      i += 2;
+      while (i < s.length && !(s[i] === "*" && s[i + 1] === "/")) i++;
+      i = Math.min(s.length, i + 2);
+      continue;
+    }
+    if (c === '"' || c === "'") { i = skipQuoted(s, i); prevValue = true; continue; }
+    if (c === "`") { i = skipTemplateLiteral(s, i).end; prevValue = true; continue; }
+    if (c === "{") { depth++; i++; prevValue = false; continue; }
+    if (c === "}") { depth--; i++; prevValue = true; continue; }
+    if (c === "<" && !prevValue && /[A-Za-z>]/.test(s[i + 1] ?? "")) {
+      const end = skipJsxElement(s, i);
+      if (end > i) { i = end; prevValue = true; continue; }
+    }
+    if (c === "/" && !prevValue && s[i + 1] !== "=") {
+      i = skipRegexLiteral(s, i);
+      prevValue = true;
+      continue;
+    }
+    if (/[A-Za-z_$]/.test(c)) {
+      const start = i;
+      while (i < s.length && /[\w$]/.test(s[i])) i++;
+      prevValue = !KEYWORDS_BEFORE_EXPR.has(s.slice(start, i));
+      continue;
+    }
+    if (/[0-9]/.test(c)) {
+      while (i < s.length && /[\w.]/.test(s[i])) i++;
+      prevValue = true;
+      continue;
+    }
+    if (/[)\]]/.test(c)) { i++; prevValue = true; continue; }
+    i++;
+    prevValue = false;
+  }
+  return i;
+}
+
+/**
+ * End index just past the JSX element at s[pos] === "<", or -1
+ * when what follows is not a valid element (generic, comparison).
+ * The element is opaque here: the main lexer scans its text and
+ * expression children itself, so nothing inside is a leaf of the
+ * outer container.
+ */
+function skipJsxElement(s, pos) {
+  let i = pos + 1;
+  if (s[i] === ">") {
+    i++; // fragment <>
+  } else {
+    const m = /^[A-Za-z][\w$.-]*/.exec(s.slice(i));
+    if (!m) return -1;
+    i += m[0].length;
+    if (!/[\s>/]/.test(s[i] ?? "")) return -1;
+    // Attribute list through > or />.
+    for (;;) {
+      while (i < s.length && /\s/.test(s[i])) i++;
+      if (s[i] === "/" && s[i + 1] === "/") {
+        while (i < s.length && s[i] !== "\n") i++;
+        continue;
+      }
+      if (s[i] === "/" && s[i + 1] === "*") {
+        i += 2;
+        while (i < s.length && !(s[i] === "*" && s[i + 1] === "/")) i++;
+        i = Math.min(s.length, i + 2);
+        continue;
+      }
+      if (s[i] === "/" && s[i + 1] === ">") return i + 2;
+      if (s[i] === ">") { i++; break; }
+      if (i >= s.length || s[i] === "<" || s[i] === ";" || s[i] === ")") return -1;
+      if (s[i] === "{") { i = skipBalancedBraces(s, i); continue; }
+      const name = /^[^\s=/>{/]+/.exec(s.slice(i));
+      if (!name) return -1;
+      i += name[0].length;
+      while (i < s.length && /\s/.test(s[i])) i++;
+      if (s[i] !== "=") continue; // boolean attribute
+      i++;
+      while (i < s.length && /\s/.test(s[i])) i++;
+      if (s[i] === '"' || s[i] === "'") i = skipQuoted(s, i);
+      else if (s[i] === "{") i = skipBalancedBraces(s, i);
+      else return -1;
+    }
+  }
+  // Children through the matching closing tag.
+  while (i < s.length) {
+    if (s[i] === "<" && s[i + 1] === "/") {
+      const close = s.indexOf(">", i);
+      return close === -1 ? -1 : close + 1;
+    }
+    if (s[i] === "{") { i = skipBalancedBraces(s, i); continue; }
+    if (s[i] === "<") {
+      const end = skipJsxElement(s, i);
+      i = end > i ? end : i + 1;
+      continue;
+    }
+    i++;
+  }
+  return -1;
+}
+
+const OPERATORS = [
+  ">>>=", "...", "===", "!==", "**=", "<<=", ">>=", "&&=", "||=", "??=",
+  "=>", "==", "!=", "<=", ">=", "&&", "||", "??", "?.", "++", "--",
+  "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "**", "<<", ">>>", ">>",
+];
+
+/**
+ * Tokenize one expression container's source. Strings and
+ * no-substitution templates carry their decoded value; templates
+ * with substitutions, regexes and JSX elements are opaque
+ * single tokens.
+ */
+function tokenizeExpression(raw) {
+  const tokens = [];
+  const n = raw.length;
+  let i = 0;
+  let prevValue = false;
+  while (i < n) {
+    const c = raw[i];
+    if (/\s/.test(c)) { i++; continue; }
+    if (c === "/" && raw[i + 1] === "/") {
+      while (i < n && raw[i] !== "\n") i++;
+      continue;
+    }
+    if (c === "/" && raw[i + 1] === "*") {
+      i += 2;
+      while (i < n && !(raw[i] === "*" && raw[i + 1] === "/")) i++;
+      i = Math.min(n, i + 2);
+      continue;
+    }
+    if (c === '"' || c === "'") {
+      const end = skipQuoted(raw, i);
+      tokens.push({ type: "string", value: decodeStringBody(raw.slice(i + 1, end - 1)), pos: i });
+      i = end;
+      prevValue = true;
+      continue;
+    }
+    if (c === "`") {
+      const { end, value } = skipTemplateLiteral(raw, i);
+      tokens.push({ type: "template", value, pos: i });
+      i = end;
+      prevValue = true;
+      continue;
+    }
+    if (c === "<" && !prevValue && /[A-Za-z>]/.test(raw[i + 1] ?? "")) {
+      const end = skipJsxElement(raw, i);
+      if (end > i) {
+        tokens.push({ type: "jsx", value: null, pos: i });
+        i = end;
+        prevValue = true;
+        continue;
+      }
+    }
+    if (c === "/" && !prevValue && raw[i + 1] !== "=") {
+      tokens.push({ type: "regex", value: null, pos: i });
+      i = skipRegexLiteral(raw, i);
+      prevValue = true;
+      continue;
+    }
+    if (/[A-Za-z_$]/.test(c)) {
+      const start = i;
+      while (i < n && /[\w$]/.test(raw[i])) i++;
+      const word = raw.slice(start, i);
+      tokens.push({ type: "ident", value: word, pos: start });
+      prevValue = !KEYWORDS_BEFORE_EXPR.has(word) && word !== "function" && word !== "class";
+      continue;
+    }
+    if (/[0-9]/.test(c) || (c === "." && /[0-9]/.test(raw[i + 1] ?? ""))) {
+      const start = i;
+      while (i < n && /[\w.]/.test(raw[i])) i++;
+      tokens.push({ type: "number", value: null, pos: start });
+      prevValue = true;
+      continue;
+    }
+    let op = null;
+    for (const candidate of OPERATORS) {
+      if (!raw.startsWith(candidate, i)) continue;
+      // ?. followed by a digit is ternary ? with a .5 branch.
+      if (candidate === "?." && /[0-9]/.test(raw[i + 2] ?? "")) continue;
+      op = candidate;
+      break;
+    }
+    if (!op) op = c;
+    tokens.push({ type: "punct", value: op, pos: i });
+    i += op.length;
+    prevValue = op === ")" || op === "]" || op === "}" || op === "++" || op === "--";
+  }
+  return tokens;
+}
+
+const BINARY_OPS = new Set([
+  "===", "!==", "==", "!=", "<", ">", "<=", ">=",
+  "+", "-", "*", "/", "%", "**", "&", "|", "^", "<<", ">>", ">>>",
+]);
+const ASSIGNMENT_OPS = new Set([
+  "=", "+=", "-=", "*=", "/=", "%=", "**=", "&=", "|=", "^=",
+  "<<=", ">>=", ">>>=", "&&=", "||=", "??=",
+]);
+
+/**
+ * String leaves in render position in one JSX expression
+ * container's source: [{ text, offset }] with text trimmed (the
+ * runtime lookup form) and empty leaves dropped. Eligibility
+ * (isCopyCandidate) and ancestor exclusions are the caller's
+ * job, shared with the JSX-text tier. Exported for tests.
+ */
+export function jsxExpressionStringLeaves(raw) {
+  const tokens = tokenizeExpression(raw);
+  const records = [];
+  let pos = 0;
+  const peek = () => tokens[pos];
+  const atPunct = (v) => peek()?.type === "punct" && peek().value === v;
+  const atIdent = (v) => peek()?.type === "ident" && peek().value === v;
+
+  function skipBalancedTokens(open, close) {
+    let depth = 0;
+    while (pos < tokens.length) {
+      const t = tokens[pos++];
+      if (t.type === "punct" && t.value === open) depth++;
+      else if (t.type === "punct" && t.value === close && --depth === 0) return;
+    }
+  }
+  function skipBalancedAngles() {
+    let depth = 0;
+    while (pos < tokens.length) {
+      const t = tokens[pos++];
+      if (t.type !== "punct") continue;
+      if (t.value === "<" || t.value === "<<") depth += t.value.length;
+      else if (/^>+$/.test(t.value)) {
+        depth -= t.value.length;
+        if (depth <= 0) return;
+      }
+    }
+  }
+  function skipArrowBody() {
+    if (atPunct("{")) skipBalancedTokens("{", "}");
+    else parseConditional(false);
+  }
+  function skipFunctionLike() {
+    pos++; // function / class
+    while (pos < tokens.length) {
+      if (atPunct("{")) { skipBalancedTokens("{", "}"); return; }
+      if (atPunct("(")) { skipBalancedTokens("(", ")"); continue; }
+      if (atPunct("[") ) { skipBalancedTokens("[", "]"); continue; }
+      const t = peek();
+      if (t.type === "punct" && [",", ")", "]", ":", "?", "&&", "||", "??", ";"].includes(t.value)) return;
+      pos++;
+    }
+  }
+  function skipTypeAtom() {
+    const t = peek();
+    if (!t) return;
+    if (t.type === "ident") {
+      pos++;
+      while (atPunct(".")) {
+        pos++;
+        if (peek()?.type === "ident") pos++;
+      }
+    } else if (t.type === "string" || t.type === "number" || t.type === "template") {
+      pos++;
+    } else if (atPunct("{")) skipBalancedTokens("{", "}");
+    else if (atPunct("(")) skipBalancedTokens("(", ")");
+    else if (atPunct("[")) skipBalancedTokens("[", "]");
+    else if (atPunct("-")) {
+      pos++;
+      if (peek()?.type === "number") pos++;
+    } else return;
+    while (atPunct("[") || atPunct("<")) {
+      if (atPunct("[")) skipBalancedTokens("[", "]");
+      else skipBalancedAngles();
+    }
+  }
+  function skipType() {
+    for (;;) {
+      while (atIdent("keyof") || atIdent("readonly") || atIdent("unique") || atIdent("infer")) pos++;
+      skipTypeAtom();
+      if (atPunct("|") || atPunct("&")) { pos++; continue; }
+      return;
+    }
+  }
+
+  // Continuations after a primary: member/call/index/tagged
+  // template, binary and assignment operators make the primary
+  // non-pure (its records roll back); as/satisfies/non-null
+  // wrappers preserve the rendered value.
+  function parseTail(mark) {
+    for (;;) {
+      if (atPunct(".") || atPunct("?.")) {
+        records.length = mark;
+        pos++;
+        if (peek()?.type === "ident") pos++;
+        continue;
+      }
+      if (atPunct("[") || atPunct("(")) {
+        records.length = mark;
+        if (atPunct("[")) skipBalancedTokens("[", "]");
+        else skipBalancedTokens("(", ")");
+        continue;
+      }
+      if (peek()?.type === "template") {
+        records.length = mark;
+        pos++;
+        continue;
+      }
+      if (atPunct("!")) { pos++; continue; } // non-null assertion
+      if (atPunct("++") || atPunct("--")) {
+        records.length = mark;
+        pos++;
+        continue;
+      }
+      if (atIdent("as") || atIdent("satisfies")) {
+        pos++;
+        skipType();
+        continue;
+      }
+      if (atIdent("instanceof") || atIdent("in")) {
+        records.length = mark;
+        pos++;
+        parseOperand(false);
+        continue;
+      }
+      const t = peek();
+      if (t?.type === "punct" && ASSIGNMENT_OPS.has(t.value)) {
+        records.length = mark;
+        pos++;
+        parseConditional(false); // assignment RHS may be a conditional
+        continue;
+      }
+      if (t?.type === "punct" && BINARY_OPS.has(t.value)) {
+        records.length = mark;
+        pos++;
+        parseOperand(false);
+        continue;
+      }
+      return;
+    }
+  }
+
+  function parsePrimary(render) {
+    const t = peek();
+    if (!t) return;
+    if (t.type === "string" || t.type === "template") {
+      pos++;
+      if (render && t.value !== null) records.push({ text: t.value, offset: t.pos });
+      return;
+    }
+    if (t.type === "number" || t.type === "regex" || t.type === "jsx") {
+      pos++;
+      return;
+    }
+    if (t.type === "ident") {
+      if (t.value === "function" || t.value === "class") { skipFunctionLike(); return; }
+      pos++;
+      if (atPunct("=>")) { pos++; skipArrowBody(); }
+      return;
+    }
+    if (atPunct("(")) {
+      const save = pos;
+      const mark = records.length;
+      pos++;
+      parseConditional(render);
+      if (atPunct(")")) {
+        pos++;
+        if (atPunct("=>")) { // arrow parameters, not a grouping
+          records.length = mark;
+          pos++;
+          skipArrowBody();
+        }
+        return;
+      }
+      // Not a plain grouping (typed/destructured parameters, …):
+      // rescan as an opaque parenthesized span.
+      pos = save;
+      records.length = mark;
+      skipBalancedTokens("(", ")");
+      if (atPunct("=>")) { pos++; skipArrowBody(); }
+      return;
+    }
+    if (atPunct("[")) { skipBalancedTokens("[", "]"); return; }
+    if (atPunct("{")) { skipBalancedTokens("{", "}"); return; }
+    if (atPunct("<")) { // generic arrow / type assertion
+      skipBalancedAngles();
+      parseOperand(render);
+      return;
+    }
+    pos++; // defensive: always make progress
+  }
+
+  function parseOperand(render) {
+    const t = peek();
+    if (!t) return;
+    if (
+      (t.type === "punct" && ["!", "~", "+", "-", "++", "--", "..."].includes(t.value))
+      || (t.type === "ident"
+        && ["typeof", "void", "delete", "await", "yield", "new"].includes(t.value))
+    ) {
+      pos++;
+      parseOperand(false);
+      parseTail(records.length);
+      return;
+    }
+    const mark = records.length;
+    parsePrimary(render);
+    parseTail(mark);
+  }
+
+  function parseAnd(render) {
+    let mark = records.length;
+    parseOperand(render);
+    while (atPunct("&&")) {
+      records.length = mark; // left of && is a condition, not copy
+      pos++;
+      mark = records.length;
+      parseOperand(render);
+    }
+  }
+  function parseOr(render) {
+    parseAnd(render);
+    while (atPunct("||") || atPunct("??")) {
+      pos++;
+      parseAnd(render);
+    }
+  }
+  function parseConditional(render) {
+    const mark = records.length;
+    parseOr(render);
+    if (atPunct("?")) {
+      records.length = mark; // the test position is not copy
+      pos++;
+      parseConditional(render);
+      if (atPunct(":")) pos++;
+      parseConditional(render);
+      return;
+    }
+    if (atPunct(",")) { // comma expression renders its last operand
+      records.length = mark;
+      pos++;
+      parseConditional(render);
+    }
+  }
+
+  parseConditional(true);
+  return records
+    .map(({ text, offset }) => ({ text: text.trim(), offset }))
+    .filter(({ text }) => text);
+}
+
 /**
  * Scan one TSX/JSX source string. Returns [{ text, line }] for every
  * eligible JSX text literal (normalized, copy candidates only,
  * exclusions applied). Exported for tests.
  */
 export function scanJsxTextSource(src) {
+  return scanJsxSource(src).text;
+}
+
+/**
+ * Scan one TSX/JSX source string. Returns [{ text, line }] for every
+ * eligible JSX expression-children string literal in render
+ * position (ternary/logical branches and plain {"…"} leaves;
+ * trimmed, copy candidates only, same exclusions as JSX text).
+ * Exported for tests.
+ */
+export function scanJsxTernarySource(src) {
+  return scanJsxSource(src).ternary;
+}
+
+function scanJsxSource(src) {
   const found = [];
+  const foundTernary = [];
   const n = src.length;
   let i = 0;
   // Element contexts for inherited exclusions (data-i18n-skip,
@@ -210,6 +842,21 @@ export function scanJsxTextSource(src) {
     if (parent?.excluded) return;
     if (parent && SKIP_TAGS.has(parent.tag)) return;
     found.push({ text, line: lineAt(start) });
+  }
+
+  // Expression container in children position: scan its
+  // render-position string leaves under the same exclusions and
+  // eligibility as raw JSX text. Nested containers (inside JSX
+  // elements in branches, map callbacks, …) are reached by the
+  // main lexer recursion and recorded from their own scanChildren.
+  function recordTernary(raw, start) {
+    const parent = elements[elements.length - 1];
+    if (parent?.excluded) return;
+    if (parent && SKIP_TAGS.has(parent.tag)) return;
+    for (const { text, offset } of jsxExpressionStringLeaves(raw)) {
+      if (!isCopyCandidate(text)) continue;
+      foundTernary.push({ text, line: lineAt(start + offset) });
+    }
   }
 
   // --- low-level skippers (assume src[i] is the opener) ---
@@ -458,9 +1105,12 @@ export function scanJsxTextSource(src) {
         return;
       }
       if (src[i] === "{") {
+        const exprStart = i + 1;
         i++;
         scanCode(true);
+        const rawExpr = src.slice(exprStart, i);
         if (src[i] === "}") i++;
+        recordTernary(rawExpr, exprStart);
         continue;
       }
       if (src[i] === "<") {
@@ -477,36 +1127,42 @@ export function scanJsxTextSource(src) {
   }
 
   scanCode(false);
-  return found;
+  return { text: found, ternary: foundTernary };
 }
 
 /**
- * Eligible JSX text literals under srcDir:
+ * Eligible literals of one tier under srcDir:
  * Map literal -> first "relative/path.tsx:line".
  */
-export function jsxTextLiterals(srcDir) {
+function tierLiterals(srcDir, scanSource) {
   const found = new Map();
   for (const file of walkSrc(srcDir).sort()) {
     const src = readFileSync(file, "utf8");
-    for (const { text, line } of scanJsxTextSource(src)) {
+    for (const { text, line } of scanSource(src)) {
       if (!found.has(text)) found.set(text, `${path.relative(srcDir, file)}:${line}`);
     }
   }
   return found;
 }
 
+export function jsxTextLiterals(srcDir) {
+  return tierLiterals(srcDir, scanJsxTextSource);
+}
+
+export function jsxTernaryLiterals(srcDir) {
+  return tierLiterals(srcDir, scanJsxTernarySource);
+}
+
 /**
- * Run the guard. Paths default to the real tree; tests override
- * srcDir / baselinePath to prove planted strings fail.
- * Returns { errors, stats, missing, stale } where missing is a Map
- * of literal -> first location for literals not in core, and stale
+ * Shared shrink-only baseline ratchet for both tiers. Returns
+ * { errors, stats, missing, stale } where missing is a Map of
+ * literal -> first location for literals not in core, and stale
  * is the sorted list of baseline entries no longer missing.
  */
-export function checkJsxText({
-  srcDir = path.join(WEB_ROOT, "src"),
-  coreKeysPath = path.join(WEB_ROOT, "scripts", "i18n-core-keys.json"),
-  baselinePath = path.join(WEB_ROOT, "scripts", "i18n-jsx-text-baseline.json"),
-} = {}) {
+function checkBaselineTier({
+  literals, coreKeysPath, baselinePath, baselineFile, baselineMax,
+  kind, baselineKind, translateHint,
+}) {
   const errors = [];
   const coreKeys = JSON.parse(readFileSync(coreKeysPath, "utf8"));
   const coreSet = new Set(coreKeys);
@@ -515,26 +1171,25 @@ export function checkJsxText({
   try {
     baseline = JSON.parse(readFileSync(baselinePath, "utf8"));
   } catch (e) {
-    errors.push(`i18n-jsx-text-baseline.json: ${e.message}`);
+    errors.push(`${baselineFile}: ${e.message}`);
   }
   if (!Array.isArray(baseline) || baseline.some((k) => typeof k !== "string" || !k || k !== k.trim())) {
-    errors.push("i18n-jsx-text-baseline.json: must be an array of non-empty trimmed strings");
+    errors.push(`${baselineFile}: must be an array of non-empty trimmed strings`);
     baseline = [];
   }
   if (new Set(baseline).size !== baseline.length)
-    errors.push("i18n-jsx-text-baseline.json: duplicate baseline entries");
+    errors.push(`${baselineFile}: duplicate baseline entries`);
   const sorted = [...baseline].sort();
   if (baseline.some((k, idx) => k !== sorted[idx]))
-    errors.push("i18n-jsx-text-baseline.json: entries must be sorted (reviewable diffs, shrink-only)");
-  if (baseline.length > JSX_TEXT_BASELINE_MAX)
+    errors.push(`${baselineFile}: entries must be sorted (reviewable diffs, shrink-only)`);
+  if (baseline.length > baselineMax)
     errors.push(
-      `i18n-jsx-text-baseline.json: ${baseline.length} entries exceeds the ratchet ceiling ` +
-        `${JSX_TEXT_BASELINE_MAX} — the baseline only shrinks; translate new JSX text ` +
+      `${baselineFile}: ${baseline.length} entries exceeds the ratchet ceiling ` +
+        `${baselineMax} — the baseline only shrinks; ${translateHint} ` +
         `(add it to i18n-core-keys.json and every locale) instead of baselining it`,
     );
   const baselineSet = new Set(baseline);
 
-  const literals = jsxTextLiterals(srcDir);
   const missing = new Map();
   for (const [literal, where] of literals) {
     if (!coreSet.has(literal)) missing.set(literal, where);
@@ -543,16 +1198,16 @@ export function checkJsxText({
   for (const [literal, where] of [...missing.entries()].sort(([a], [b]) => a.localeCompare(b))) {
     if (!baselineSet.has(literal))
       errors.push(
-        `JSX text ${JSON.stringify(literal)} (${where}) is not a core key — add it to ` +
+        `${kind} ${JSON.stringify(literal)} (${where}) is not a core key — add it to ` +
           `i18n-core-keys.json and translate it in every locale (do not add it to the ` +
-          `JSX-text baseline; the baseline only shrinks)`,
+          `${baselineKind} baseline; the baseline only shrinks)`,
       );
   }
   const stale = baseline.filter((literal) => !missing.has(literal)).sort();
   for (const literal of stale) {
     errors.push(
-      `i18n-jsx-text-baseline.json: stale entry ${JSON.stringify(literal)} is no longer a ` +
-        `missing JSX text literal (promoted to core, reworded, or removed) — delete it ` +
+      `${baselineFile}: stale entry ${JSON.stringify(literal)} is no longer a ` +
+        `missing ${kind} literal (promoted to core, reworded, or removed) — delete it ` +
         `from the baseline in the same change (or run --prune-baseline)`,
     );
   }
@@ -566,31 +1221,97 @@ export function checkJsxText({
       inCore: literals.size - missing.size,
       missing: missing.size,
       baseline: baseline.length,
-      baselineMax: JSX_TEXT_BASELINE_MAX,
+      baselineMax,
     },
   };
 }
 
+/**
+ * Run the JSX-text guard. Paths default to the real tree; tests
+ * override srcDir / baselinePath to prove planted strings fail.
+ */
+export function checkJsxText({
+  srcDir = path.join(WEB_ROOT, "src"),
+  coreKeysPath = path.join(WEB_ROOT, "scripts", "i18n-core-keys.json"),
+  baselinePath = path.join(WEB_ROOT, "scripts", "i18n-jsx-text-baseline.json"),
+} = {}) {
+  return checkBaselineTier({
+    literals: jsxTextLiterals(srcDir),
+    coreKeysPath,
+    baselinePath,
+    baselineFile: "i18n-jsx-text-baseline.json",
+    baselineMax: JSX_TEXT_BASELINE_MAX,
+    kind: "JSX text",
+    baselineKind: "JSX-text",
+    translateHint: "translate new JSX text",
+  });
+}
+
+/**
+ * Run the JSX ternary/logical string guard (round 45). Same
+ * options and return shape as checkJsxText.
+ */
+export function checkJsxTernary({
+  srcDir = path.join(WEB_ROOT, "src"),
+  coreKeysPath = path.join(WEB_ROOT, "scripts", "i18n-core-keys.json"),
+  baselinePath = path.join(WEB_ROOT, "scripts", "i18n-jsx-ternary-baseline.json"),
+} = {}) {
+  return checkBaselineTier({
+    literals: jsxTernaryLiterals(srcDir),
+    coreKeysPath,
+    baselinePath,
+    baselineFile: "i18n-jsx-ternary-baseline.json",
+    baselineMax: JSX_TERNARY_BASELINE_MAX,
+    kind: "JSX ternary/logical string",
+    baselineKind: "JSX-ternary",
+    translateHint: "translate new JSX expression copy",
+  });
+}
+
 function main() {
   const prune = process.argv.includes("--prune-baseline");
-  const { errors, missing, stale, stats } = checkJsxText();
-  console.log(
-    `jsx-text: ${stats.literals} eligible JSX text literals, ${stats.inCore} in core, ` +
-      `${stats.missing} missing (baseline ${stats.baseline}/${stats.baselineMax})`,
-  );
+  const tiers = [
+    {
+      label: "jsx-text",
+      noun: "eligible JSX text literals",
+      baselineFile: "i18n-jsx-text-baseline.json",
+      newMissingPrefix: "JSX text ",
+      ...checkJsxText(),
+    },
+    {
+      label: "jsx-ternary",
+      noun: "eligible JSX ternary/logical string literals",
+      baselineFile: "i18n-jsx-ternary-baseline.json",
+      newMissingPrefix: "JSX ternary/logical string ",
+      ...checkJsxTernary(),
+    },
+  ];
+  for (const { label, noun, stats } of tiers) {
+    console.log(
+      `${label}: ${stats.literals} ${noun}, ${stats.inCore} in core, ` +
+        `${stats.missing} missing (baseline ${stats.baseline}/${stats.baselineMax})`,
+    );
+  }
+  const errors = tiers.flatMap((tier) => tier.errors);
   if (prune) {
-    const newMissing = errors.filter((e) => e.startsWith("JSX text "));
+    const newMissing = tiers.flatMap((tier) =>
+      tier.errors.filter((e) => e.startsWith(tier.newMissingPrefix)));
     if (newMissing.length) {
       console.error(`\ncheck-jsx-text --prune-baseline refused: ${newMissing.length} new missing literal(s) must be translated first:`);
       for (const e of newMissing) console.error(`  - ${e}`);
       process.exit(1);
     }
-    const baselinePath = path.join(WEB_ROOT, "scripts", "i18n-jsx-text-baseline.json");
-    const kept = JSON.parse(readFileSync(baselinePath, "utf8"))
-      .filter((literal) => missing.has(literal))
-      .sort();
-    writeFileSync(baselinePath, `${JSON.stringify(kept, null, 1)}\n`);
-    console.log(`pruned ${stale.length} stale baseline entr${stale.length === 1 ? "y" : "ies"}; baseline now ${kept.length}.`);
+    for (const tier of tiers) {
+      const baselinePath = path.join(WEB_ROOT, "scripts", tier.baselineFile);
+      const kept = JSON.parse(readFileSync(baselinePath, "utf8"))
+        .filter((literal) => tier.missing.has(literal))
+        .sort();
+      writeFileSync(baselinePath, `${JSON.stringify(kept, null, 1)}\n`);
+      console.log(
+        `${tier.label}: pruned ${tier.stale.length} stale baseline ` +
+          `entr${tier.stale.length === 1 ? "y" : "ies"}; baseline now ${kept.length}.`,
+      );
+    }
     return;
   }
   if (errors.length) {
@@ -598,7 +1319,7 @@ function main() {
     for (const e of errors) console.error(`  - ${e}`);
     process.exit(1);
   }
-  console.log("\ncheck-jsx-text OK: no new hardcoded JSX text; baseline ratchet unchanged.");
+  console.log("\ncheck-jsx-text OK: no new hardcoded JSX text or ternary/logical strings; baseline ratchets unchanged.");
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

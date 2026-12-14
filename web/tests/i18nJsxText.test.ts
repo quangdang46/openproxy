@@ -11,6 +11,18 @@
  * (see web/scripts/check-jsx-text.mjs header for the design and the
  * exclusion rules).
  *
+ * Round 45 adds the expression-children tier: string leaves in
+ * render position inside a JSX expression container (ternary and
+ * logical branches, nested, plus plain {"…"} leaves) under the
+ * same exclusions/eligibility, pinned in the separate shrink-only
+ * web/scripts/i18n-jsx-ternary-baseline.json. Round-45 audit: 188
+ * eligible unique literals, 92 in core, 96 missing (ternary/
+ * logical alone 187/91/96), cross-validated against the
+ * TypeScript compiler AST with an identical eligible set. See
+ * the check-jsx-text.mjs header for the exact scope and the
+ * residuals (attribute branches, template substitutions,
+ * call/callback/array nesting).
+ *
  * The planted tests build tiny temp src trees (plus temp baselines)
  * and prove the guard fails on a new hardcoded string and on a
  * stale baseline entry, without touching the real tree. The
@@ -28,12 +40,20 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 // @ts-expect-error plain .mjs guard script, no type declarations
-import { checkJsxText, scanJsxTextSource, JSX_TEXT_BASELINE_MAX } from "../scripts/check-jsx-text.mjs";
+import {
+  checkJsxText,
+  checkJsxTernary,
+  scanJsxTextSource,
+  scanJsxTernarySource,
+  JSX_TEXT_BASELINE_MAX,
+  JSX_TERNARY_BASELINE_MAX,
+} from "../scripts/check-jsx-text.mjs";
 
 function withTempTree(
   files: Record<string, string>,
   baseline: string[],
-  fn: (opts: { srcDir: string; baselinePath: string }) => void,
+  fn: (opts: { srcDir: string; baselinePath: string; ternaryBaselinePath: string }) => void,
+  ternaryBaseline: string[] = [],
 ) {
   const dir = mkdtempSync(path.join(tmpdir(), "openproxy-jsx-text-"));
   try {
@@ -42,7 +62,9 @@ function withTempTree(
     }
     const baselinePath = path.join(dir, "baseline.json");
     writeFileSync(baselinePath, JSON.stringify(baseline));
-    fn({ srcDir: dir, baselinePath });
+    const ternaryBaselinePath = path.join(dir, "ternary-baseline.json");
+    writeFileSync(ternaryBaselinePath, JSON.stringify(ternaryBaseline));
+    fn({ srcDir: dir, baselinePath, ternaryBaselinePath });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -202,5 +224,203 @@ test("scanner: comments between attributes and generic types", () => {
   assert.deepEqual(
     scanJsxTextSource(src).map((r: { text: string }) => r.text),
     ["Drawer heading copy"],
+  );
+});
+
+test("real tree: no new hardcoded ternary/logical strings, ratchet unchanged", () => {
+  const { errors, stats } = checkJsxTernary();
+  assert.deepEqual(errors, []);
+  // Round-45 audit numbers, same shrink-only reading as the text tier.
+  assert.equal(JSX_TERNARY_BASELINE_MAX, 96);
+  assert.ok(stats.literals >= 188, `eligible literals: ${stats.literals}`);
+  assert.ok(stats.inCore >= 92, `in core: ${stats.inCore}`);
+  assert.ok(stats.missing <= 96, `missing: ${stats.missing}`);
+  assert.equal(stats.baseline, stats.missing);
+  assert.ok(stats.baseline <= JSX_TERNARY_BASELINE_MAX);
+});
+
+test("planted new ternary branch string fails, naming string and location", () => {
+  withTempTree(
+    {
+      "Planted.tsx":
+        "export const P = ({ saving }: { saving: boolean }) => (\n" +
+        '  <button>{saving ? "Brand new ternary copy" : "Cancel"}</button>\n' +
+        ");\n",
+    },
+    [],
+    (opts) => {
+      const { errors } = checkJsxTernary({ srcDir: opts.srcDir, baselinePath: opts.ternaryBaselinePath });
+      assert.ok(
+        errors.some(
+          (e: string) =>
+            e.includes('"Brand new ternary copy"') && e.includes("Planted.tsx:2"),
+        ),
+        `expected a planted ternary error, got: ${errors.join("; ")}`,
+      );
+      // "Cancel" is a core key and must not error.
+      assert.ok(!errors.some((e: string) => e.includes('"Cancel"')));
+    },
+  );
+});
+
+test("planted logical and nested branch strings fail too", () => {
+  withTempTree(
+    {
+      "Planted.tsx": `
+        export const P = ({ label, ready, mode }: any) => (
+          <div>
+            <span>{label || "Brand new fallback copy"}</span>
+            <span>{ready && "Brand new logical copy"}</span>
+            <span>{mode === "a" ? "First new branch" : mode === "b" ? "Second new branch" : "Cancel"}</span>
+            <span>{label ?? "Brand new nullish copy"}</span>
+          </div>
+        );
+      `,
+    },
+    [],
+    (opts) => {
+      const { errors } = checkJsxTernary({ srcDir: opts.srcDir, baselinePath: opts.ternaryBaselinePath });
+      for (const planted of [
+        "Brand new fallback copy",
+        "Brand new logical copy",
+        "First new branch",
+        "Second new branch",
+        "Brand new nullish copy",
+      ]) {
+        assert.ok(
+          errors.some((e: string) => e.includes(JSON.stringify(planted))),
+          `expected a planted error for ${planted}, got: ${errors.join("; ")}`,
+        );
+      }
+    },
+  );
+});
+
+test("stale ternary baseline entry fails until pruned (ratchet only shrinks)", () => {
+  withTempTree(
+    { "Ok.tsx": `export const P = ({ on }: any) => <button>{on ? "Save" : "Cancel"}</button>;\n` },
+    [],
+    (opts) => {
+      const { errors, stale } = checkJsxTernary({
+        srcDir: opts.srcDir,
+        baselinePath: opts.ternaryBaselinePath,
+      });
+      assert.deepEqual(stale, ["Some ternary copy that was promoted or removed"]);
+      assert.ok(
+        errors.some((e: string) => e.includes("stale entry")),
+        `expected a stale-entry error, got: ${errors.join("; ")}`,
+      );
+    },
+    ["Some ternary copy that was promoted or removed"],
+  );
+});
+
+test("baselined pre-existing ternary string passes, unbaselined twin fails", () => {
+  const src = `export const P = ({ on }: any) => <p>{on ? "Legacy ternary copy" : "Cancel"}</p>;\n`;
+  withTempTree(
+    { "Legacy.tsx": src },
+    [],
+    (opts) => {
+      assert.deepEqual(
+        checkJsxTernary({ srcDir: opts.srcDir, baselinePath: opts.ternaryBaselinePath }).errors,
+        [],
+      );
+    },
+    ["Legacy ternary copy"],
+  );
+  withTempTree({ "Legacy.tsx": src }, [], (opts) => {
+    assert.ok(
+      checkJsxTernary({ srcDir: opts.srcDir, baselinePath: opts.ternaryBaselinePath }).errors.length > 0,
+    );
+  });
+});
+
+test("ternary scanner exclusions: icon ligatures, skip regions, skipTags, non-copy", () => {
+  const src = `
+    export const P = ({ copied, dark, on }: any) => (
+      <div>
+        <span aria-hidden="true" className="material-symbols-outlined">{copied ? "check" : "content_copy"}</span>
+        <span className="material-symbols-outlined">{dark ? "light_mode" : "dark_mode"}</span>
+        <div data-i18n-skip="true"><p>{on ? "Editor chrome ternary" : "Still English"}</p></div>
+        <div aria-hidden="true"><p>{on ? "Decorative ternary" : "Duplicate label"}</p></div>
+        <code>{on ? "defaultRaw" : "model-id"}</code>
+        <span>{on ? "expand_more" : "check_circle"}</span>
+        <span>{on ? "https://example.com/docs" : "console.example.com"}</span>
+        <span>{on ? "ms" : "OpenAI"}</span>
+        <span>{on ? "" : "—"}</span>
+      </div>
+    );
+  `;
+  assert.deepEqual(scanJsxTernarySource(src), []);
+});
+
+test("ternary scanner: ligature words outside an icon element are copy", () => {
+  // Exclusion is by ancestor/eligibility, not a wordlist: the same
+  // single-word strings rendered as visible text are scanned.
+  const src = `export const P = ({ on }: any) => <span>{on ? "check" : "close"}</span>;\n`;
+  assert.deepEqual(
+    scanJsxTernarySource(src).map((r: { text: string }) => r.text),
+    ["check", "close"],
+  );
+});
+
+test("ternary scanner scope: test position, attributes, calls, templates, concat", () => {
+  const src = `
+    export const P = ({ status, name, items }: any) => (
+      <div title={status ? "Attribute branch copy" : "Other attribute copy"}>
+        <span>{status === "active" ? "Active now" : "Inactive now"}</span>
+        <span>{translate(status ? "Call argument copy" : "Other call copy")}</span>
+        <span>{\`Hello \${status ? "Template branch copy" : "Other template copy"}\`}</span>
+        <span>{status ? "Prefix " + name : "Plain branch copy"}</span>
+        <span>{(status ? "Compared copy" : "Other compared copy") === "Compared copy" ? "Yes branch" : "No branch"}</span>
+        <span>{"Condition copy" && name}</span>
+        <span>{items.map((item: any) => <b key={item.id}>{item.ok ? "Mapped branch copy" : "Mapped other copy"}</b>)}</span>
+      </div>
+    );
+  `;
+  assert.deepEqual(
+    scanJsxTernarySource(src).map((r: { text: string }) => r.text),
+    [
+      "Active now",
+      "Inactive now",
+      "Plain branch copy",
+      "Yes branch",
+      "No branch",
+      // The map callback's JSX element has its own expression
+      // children, scanned from their own container.
+      "Mapped branch copy",
+      "Mapped other copy",
+    ],
+  );
+});
+
+test("ternary scanner: plain leaves, wrappers, escapes, trimming", () => {
+  const src = `
+    export const P = ({ on, label }: any) => (
+      <div>
+        <span>{"Plain container copy"}</span>
+        <span>{on ? ("Parenthesized copy") : "Wrapped copy" as const}</span>
+        <span>{label || "  Padded fallback copy  "}</span>
+        <span>{on ? 'It\\'s escaped copy' : \`Template leaf copy\`}</span>
+        <span>{on ? <b>Nested element text</b> : "Sibling branch copy"}</span>
+      </div>
+    );
+  `;
+  assert.deepEqual(
+    scanJsxTernarySource(src).map((r: { text: string }) => r.text),
+    [
+      "Plain container copy",
+      "Parenthesized copy",
+      "Wrapped copy",
+      "Padded fallback copy",
+      "It's escaped copy",
+      "Template leaf copy",
+      "Sibling branch copy",
+    ],
+  );
+  // Nested element text stays with the JSX-text tier, not this one.
+  assert.deepEqual(
+    scanJsxTextSource(src).map((r: { text: string }) => r.text),
+    ["Nested element text"],
   );
 });
