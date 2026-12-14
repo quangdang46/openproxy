@@ -8590,7 +8590,24 @@ fn pcm_to_wav(pcm: &[u8]) -> Vec<u8> {
     out
 }
 
-async fn v1_audio_speech_attempt(
+/// Boxed non-inlined boundary (round 41 binary trim, same
+/// pattern as `v1_chat_attempt`): as a plain `async fn` awaited
+/// through the generic `run_v1_rotation` closure, LLVM cloned
+/// its `poll` state machine into 2 codegen units (118,303 B
+/// total in the release rlib at 08b023a, the largest remaining
+/// duplicate). The wrapper leaves one copy reached through the
+/// vtable; behavior is unchanged apart from one allocation per
+/// speech attempt, on a path that already does upstream HTTP.
+#[inline(never)]
+fn v1_audio_speech_attempt<'a>(
+    state: &'a AppState,
+    target: ResolvedChatTarget,
+    body: Value,
+) -> std::pin::Pin<Box<dyn std::future::Future<Output = ChatAttempt> + Send + 'a>> {
+    Box::pin(v1_audio_speech_attempt_inner(state, target, body))
+}
+
+async fn v1_audio_speech_attempt_inner(
     state: &AppState,
     mut target: ResolvedChatTarget,
     body: Value,
@@ -9251,7 +9268,29 @@ fn build_multipart(
     (format!("multipart/form-data; boundary={boundary}"), body)
 }
 
-async fn v1_audio_transcriptions_attempt(
+/// Boxed non-inlined boundary (round 41 binary trim, same
+/// pattern as `v1_audio_speech_attempt`): as a plain `async fn`
+/// awaited through the generic `run_v1_rotation` closure, LLVM
+/// cloned its `poll` state machine into 3 codegen units
+/// (91,932 B total in the release rlib at 08b023a). Behavior is
+/// unchanged apart from one allocation per transcription
+/// attempt, on a path that already uploads audio upstream.
+#[inline(never)]
+fn v1_audio_transcriptions_attempt<'a>(
+    state: &'a AppState,
+    target: ResolvedChatTarget,
+    multipart_body: &'a [u8],
+    content_type: &'a str,
+) -> std::pin::Pin<Box<dyn std::future::Future<Output = ChatAttempt> + Send + 'a>> {
+    Box::pin(v1_audio_transcriptions_attempt_inner(
+        state,
+        target,
+        multipart_body,
+        content_type,
+    ))
+}
+
+async fn v1_audio_transcriptions_attempt_inner(
     state: &AppState,
     mut target: ResolvedChatTarget,
     multipart_body: &[u8],
