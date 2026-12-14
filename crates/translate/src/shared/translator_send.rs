@@ -205,8 +205,13 @@ pub async fn post_with_executor(
         .and_then(Value::as_str)
         .unwrap_or_default();
     let req_body = request.get("body").cloned().unwrap_or(Value::Null);
+    // Provider may be a provider-node prefix (step-1 meta); resolve
+    // prefix -> node id like the chat path for the connection
+    // lookup (keyed on node id) and the executor.
+    let resolved_provider =
+        openproxy_core::models_util::resolve_provider_node_prefix(store, provider);
     let connections = store
-        .get_provider_connections(Some(provider), None)
+        .get_provider_connections(Some(&resolved_provider), None)
         .map_err(|e| e.to_string())?;
     let Some(connection) = first_active_connection(&connections) else {
         return Ok(
@@ -216,11 +221,12 @@ pub async fn post_with_executor(
     let mut credentials = project_credentials(&connection);
     let stream = req_body.get("stream") != Some(&Value::Bool(false));
 
-    let mut response = executor.execute(provider, model, &req_body, stream, &credentials)?;
+    let mut response =
+        executor.execute(&resolved_provider, model, &req_body, stream, &credentials)?;
 
     // Auto-refresh token on 401/403 and retry (same as chatCore.js).
     if response.status == 401 || response.status == 403 {
-        let new_credentials = executor.refresh_credentials(provider, &credentials)?;
+        let new_credentials = executor.refresh_credentials(&resolved_provider, &credentials)?;
         let has_token = truthy(new_credentials.get("accessToken").unwrap_or(&Value::Null))
             || truthy(new_credentials.get("copilotToken").unwrap_or(&Value::Null));
         if has_token {
@@ -239,7 +245,8 @@ pub async fn post_with_executor(
                     .update_provider_connection(id, &update)
                     .map_err(|e| e.to_string())?;
             }
-            response = executor.execute(provider, model, &req_body, stream, &credentials)?;
+            response =
+                executor.execute(&resolved_provider, model, &req_body, stream, &credentials)?;
         }
     }
 

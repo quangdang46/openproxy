@@ -2068,25 +2068,6 @@ enum V1TargetKind {
     Images,
 }
 
-/// Oracle `RESERVED_PROVIDER_PREFIXES` (model.js:11-16): registry
-/// ids + aliases + local xmtp/xiaomi-tokenplan overrides. A node
-/// prefix in this set never shadows the built-in provider.
-fn is_reserved_provider_prefix(prefix: &str) -> bool {
-    if matches!(prefix, "xmtp" | "xiaomi-tokenplan") {
-        return true;
-    }
-    // Alias map hit (alias -> different provider id) or registry
-    // entry whose id/alias equals the prefix.
-    if let Ok(resolved) = openproxy_core::models_util::resolve_provider_alias(&json!(prefix)) {
-        if resolved.as_str().is_some_and(|r| r != prefix) {
-            return true;
-        }
-    }
-    openproxy_core::constants::get_provider_by_alias_value(json!(prefix))
-        .map(|v| !v.is_null())
-        .unwrap_or(false)
-}
-
 fn resolve_v1_target(
     store: &openproxy_db::sqlite_store::SqliteStore,
     requested: &str,
@@ -3727,23 +3708,10 @@ fn resolve_single_v1_target(
         .unwrap_or_default()
         .trim()
         .to_string();
-    if !provider_alias.is_empty() && !is_reserved_provider_prefix(&provider_alias) {
-        for node_type in [
-            "openai-compatible",
-            "anthropic-compatible",
-            "custom-embedding",
-        ] {
-            if let Ok(nodes) = store.get_provider_nodes(Some(node_type)) {
-                if let Some(node) = nodes.iter().find(|n| {
-                    n.get("prefix").and_then(Value::as_str) == Some(provider_alias.as_str())
-                }) {
-                    if let Some(id) = node.get("id").and_then(Value::as_str) {
-                        provider = id.to_string();
-                    }
-                    break;
-                }
-            }
-        }
+    let resolved_prefix =
+        openproxy_core::models_util::resolve_provider_node_prefix(store, &provider_alias);
+    if resolved_prefix != provider_alias {
+        provider = resolved_prefix;
     }
 
     let is_node = openproxy_core::constants::is_openai_compatible_provider(&provider)

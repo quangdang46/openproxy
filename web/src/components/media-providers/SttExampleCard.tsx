@@ -3,17 +3,20 @@
 import { useState, useEffect } from "react";
 import { Card } from "@/shared/components";
 import { getProviderAlias } from "@/shared/constants/providers";
-import { getModelsByProviderId } from "@/shared/constants/models";
+import { getModelsByProviderId, useEnsureCatalog } from "@/shared/constants/models";
 import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
-import { Row, getModelKind } from "./exampleShared";
+import { Row, getModelKind, useSyncedDefaultModel } from "./exampleShared";
 
 export function SttExampleCard({ providerId }: { providerId: string }) {
   const providerAlias = getProviderAlias(providerId);
+  // Re-render when the async catalog arrives so the default model
+  // below can sync to its first entry.
+  useEnsureCatalog();
   const builtinSttModels = getModelsByProviderId(providerId).filter((m: any) => getModelKind(m) === "stt");
   const [customSttModels, setCustomSttModels] = useState<Array<{ id: string; name?: string }>>([]);
   const sttModels = [...builtinSttModels, ...customSttModels];
 
-  const [selectedModel, setSelectedModel] = useState(builtinSttModels[0]?.id ?? "");
+  const [selectedModel, setSelectedModel] = useSyncedDefaultModel(sttModels);
   const selectedModelObj = sttModels.find((m) => m.id === selectedModel);
   const allowedParams: string[] = Array.isArray((selectedModelObj as any)?.params) ? (selectedModelObj as any).params : [];
 

@@ -1217,9 +1217,14 @@ pub async fn translator_send_post(
         );
     }
 
+    // Step-1 meta provider may be a provider-node prefix (e.g.
+    // `mock` for `mock/mock-model`); connections key on the node
+    // id, so resolve prefix -> node like the chat path does.
+    let resolved_provider =
+        openproxy_core::models_util::resolve_provider_node_prefix(&state.store, provider);
     let connections = match state
         .store
-        .get_provider_connections(Some(provider), Some(true))
+        .get_provider_connections(Some(&resolved_provider), Some(true))
     {
         Ok(v) => v,
         Err(e) => return err(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string()),
@@ -1474,8 +1479,15 @@ pub async fn translator_translate_post(
                 );
             }
             let openai_body = body.get("body").cloned().unwrap_or_else(|| body.clone());
+            // Step-1 meta provider may be a provider-node prefix
+            // (e.g. `mock` for `mock/mock-model`): resolve prefix ->
+            // node id like the chat path, so the target format
+            // (anthropic-compatible -> claude) and the connection
+            // lookup below (keyed on node id) both see the node.
+            let resolved_provider =
+                openproxy_core::models_util::resolve_provider_node_prefix(&state.store, provider);
             let target_format = match openproxy_providers::registry_utils::get_target_format(
-                &json!(provider),
+                &json!(resolved_provider),
                 &json!({}),
             ) {
                 Ok(v) => v,
@@ -1584,7 +1596,7 @@ pub async fn translator_translate_post(
                     // translator/send above.
                     let has_active = state
                         .store
-                        .get_provider_connections(Some(provider), Some(true))
+                        .get_provider_connections(Some(&resolved_provider), Some(true))
                         .map(|connections| {
                             connections
                                 .iter()
@@ -1990,5 +2002,74 @@ mod tests {
         let v5: Value = serde_json::from_slice(&bytes5).unwrap();
         assert_eq!(v5["success"], json!(true));
         assert_eq!(v5["result"]["provider"], json!("openai"));
+    }
+
+    #[tokio::test]
+    async fn translator_prefix_model_resolves_node_for_step3_and_send() {
+        use axum::body::to_bytes;
+
+        let store =
+            std::sync::Arc::new(openproxy_db::sqlite_store::SqliteStore::open_in_memory().unwrap());
+        let state = AppState {
+            store,
+            data_dir: None,
+        };
+        // OpenAI-compatible node with prefix `mock`; the connection
+        // keys on the node id, while step-1 meta reports provider
+        // `mock` for model `mock/mock-model` (chat via the prefix
+        // already worked; translator step 3/send must too).
+        state
+            .store
+            .create_provider_node(&json!({
+                "id": "openai-compatible-mocknode",
+                "type": "openai-compatible",
+                "name": "Mock",
+                "prefix": "mock",
+                "apiType": "chat",
+                "baseUrl": "http://127.0.0.1:9/v1",
+            }))
+            .unwrap();
+        state
+            .store
+            .create_provider_connection(&json!({
+                "provider": "openai-compatible-mocknode",
+                "apiKey": "mock-key",
+                "isActive": true,
+                "providerSpecificData": {"baseUrl": "http://127.0.0.1:9/v1"},
+            }))
+            .unwrap();
+
+        let resp = translator_translate_post(
+            State(state.clone()),
+            Json(json!({"step": 3, "body": {"provider": "mock", "model": "mock-model", "messages": [{"role": "user", "content": "hi"}], "stream": false}})),
+        )
+        .await;
+        let status = resp.status();
+        let bytes = to_bytes(resp.into_body(), usize::MAX).await.unwrap();
+        let v: Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(status, StatusCode::OK, "step3 prefix: {v}");
+        assert_eq!(v["success"], json!(true), "step3 prefix: {v}");
+        assert!(
+            v["result"]["url"]
+                .as_str()
+                .is_some_and(|u| u.contains("/v1/chat/completions")),
+            "step3 prefix url: {v}"
+        );
+
+        // Send with the prefix provider must get past the connection
+        // check (it then fails to reach the dead upstream, which is
+        // a different error than "No active connection").
+        let resp_send = translator_send_post(
+            State(state),
+            Json(json!({"provider": "mock", "model": "mock-model", "body": {"messages": [{"role": "user", "content": "hi"}], "stream": false}})),
+        )
+        .await;
+        let bytes_send = to_bytes(resp_send.into_body(), usize::MAX).await.unwrap();
+        let v_send: Value = serde_json::from_slice(&bytes_send)
+            .unwrap_or_else(|_| json!({"raw": String::from_utf8_lossy(&bytes_send).into_owned()}));
+        assert!(
+            !v_send.to_string().contains("No active connection"),
+            "send prefix: {v_send}"
+        );
     }
 }

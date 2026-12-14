@@ -91,8 +91,8 @@ mod models_util {
     // Typed unit tests for the `open-sse/services/model.js` sync exports.
 
     use openproxy_core::models_util::{
-        infer_provider_from_model_name, parse_model, resolve_model_alias_from_map,
-        resolve_provider_alias,
+        infer_provider_from_model_name, is_reserved_provider_prefix, parse_model,
+        resolve_model_alias_from_map, resolve_provider_alias, resolve_provider_node_prefix,
     };
     use serde_json::json;
 
@@ -108,6 +108,43 @@ mod models_util {
         );
         assert_eq!(resolve_provider_alias(&json!(42)).unwrap(), json!(42));
         assert_eq!(resolve_provider_alias(&json!(null)).unwrap(), json!(null));
+    }
+
+    #[test]
+    fn resolve_provider_node_prefix_resolves_node_and_respects_reserved() {
+        let store = openproxy_db::sqlite_store::SqliteStore::open_in_memory().unwrap();
+        store
+            .create_provider_node(&json!({
+                "id": "openai-compatible-mocknode",
+                "type": "openai-compatible",
+                "name": "Mock",
+                "prefix": "mock",
+                "apiType": "chat",
+                "baseUrl": "http://127.0.0.1:9/v1",
+            }))
+            .unwrap();
+        // A node whose prefix collides with a built-in provider id
+        // must never shadow it.
+        store
+            .create_provider_node(&json!({
+                "id": "openai-compatible-shadow",
+                "type": "openai-compatible",
+                "name": "Shadow",
+                "prefix": "openai",
+                "apiType": "chat",
+                "baseUrl": "http://127.0.0.1:9/v1",
+            }))
+            .unwrap();
+        assert_eq!(
+            resolve_provider_node_prefix(&store, "mock"),
+            "openai-compatible-mocknode"
+        );
+        assert_eq!(resolve_provider_node_prefix(&store, "openai"), "openai");
+        assert!(is_reserved_provider_prefix("openai"));
+        assert!(!is_reserved_provider_prefix("mock"));
+        // Unknown / empty prefixes pass through unchanged.
+        assert_eq!(resolve_provider_node_prefix(&store, "nope"), "nope");
+        assert_eq!(resolve_provider_node_prefix(&store, ""), "");
     }
 
     #[test]

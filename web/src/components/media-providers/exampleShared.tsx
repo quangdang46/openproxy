@@ -1,6 +1,35 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useRef, useState } from "react";
+import { defaultModelSelection } from "./exampleModel";
+
+/**
+ * Selected-model state for Example cards that defaults to the
+ * first catalog model once the async catalog arrives (see
+ * exampleModel.ts). The returned setter marks the selection as
+ * user-chosen, so a later catalog/custom-model load never
+ * overwrites an explicit pick or a manually typed model.
+ */
+export function useSyncedDefaultModel(
+  models: Array<{ id: string }>,
+): [string, (model: string) => void] {
+  const [selectedModel, setSelectedModelState] = useState(models[0]?.id ?? "");
+  const userTouched = useRef(false);
+  const firstModelId = models[0]?.id ?? "";
+  useEffect(() => {
+    const next = defaultModelSelection(
+      selectedModel,
+      firstModelId ? [{ id: firstModelId }] : [],
+      userTouched.current,
+    );
+    if (next) setSelectedModelState(next);
+  }, [firstModelId, selectedModel]);
+  const setSelectedModel = (model: string) => {
+    userTouched.current = true;
+    setSelectedModelState(model);
+  };
+  return [selectedModel, setSelectedModel];
+}
 
 export function getModelKind(m: any): string {
   if (m.kinds && Array.isArray(m.kinds)) {

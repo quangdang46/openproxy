@@ -4484,7 +4484,11 @@ pub async fn provider_poll(
         return bad_request("Missing device code");
     }
     let Some((canonical, flow)) = provider_flow(&provider) else {
-        return server_error(format!("Unknown provider: {provider}"));
+        // Unknown provider is a client validation error (400), not a
+        // 500: same class as the xai manual-code validation fixed in
+        // round 14. (The oracle's getProvider throw -> 500 is not
+        // preserved here.)
+        return bad_request(format!("Unknown provider: {provider}"));
     };
     if flow != Flow::DeviceCode {
         // Oracle pollForToken throws -> 500.
@@ -5496,7 +5500,8 @@ mod tests {
             body_json(provider_device_code(AxPath("nope".into()), query(&[])).await).await;
         assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
         assert_eq!(body["error"], "Unknown provider: nope");
-        // poll: missing device code 400; non-device provider 500;
+        // poll: missing device code 400; unknown provider 400;
+        // non-device provider 500;
         // PKCE device provider without verifier/session 400.
         let (status, body) = body_json(
             provider_poll(
@@ -5523,6 +5528,18 @@ mod tests {
             body["error"],
             "Provider claude does not support device code flow"
         );
+        // poll: unknown provider is a 400 validation error, not 500.
+        let (status, body) = body_json(
+            provider_poll(
+                State(state.clone()),
+                AxPath("nope".into()),
+                axum::body::Bytes::from(json!({"deviceCode":"d"}).to_string()),
+            )
+            .await,
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(body["error"], "Unknown provider: nope");
         let (status, body) = body_json(
             provider_poll(
                 State(state),

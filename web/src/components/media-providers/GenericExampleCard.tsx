@@ -3,9 +3,9 @@
 import { useState, useEffect } from "react";
 import { Card } from "@/shared/components";
 import { AI_PROVIDERS, MEDIA_PROVIDER_KINDS, getProviderAlias, resolveProviderId } from "@/shared/constants/providers";
-import { getModelsByProviderId } from "@/shared/constants/models";
+import { getModelsByProviderId, useEnsureCatalog } from "@/shared/constants/models";
 import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
-import { Row, KIND_EXAMPLE_CONFIG, getModelKind } from "./exampleShared";
+import { Row, KIND_EXAMPLE_CONFIG, getModelKind, useSyncedDefaultModel } from "./exampleShared";
 
 const CLOUDFLARE_TEST_IMAGE_URL = "https://pub-1fb693cb11cc46b2b2f656f51e015a2c.r2.dev/dog.png";
 const CLOUDFLARE_TEST_MASK_URL = "https://pub-1fb693cb11cc46b2b2f656f51e015a2c.r2.dev/dog-mask.png";
@@ -46,11 +46,14 @@ export function GenericExampleCard({ providerId, kind }: { providerId: string; k
       : field
   ));
 
+  // Re-render when the async catalog arrives so the default model
+  // below can sync to its first entry.
+  useEnsureCatalog();
   const kindModels = getModelsByProviderId(providerId).filter((m: any) => getModelKind(m) === kind);
   const KIND_NEEDS_MODEL = new Set(["image", "video", "music", "imageToText"]);
   const needsModel = KIND_NEEDS_MODEL.has(kind);
   const allowManualModel = needsModel && kindModels.length === 0;
-  const [selectedModel, setSelectedModel] = useState(kindModels[0]?.id ?? "");
+  const [selectedModel, setSelectedModel] = useSyncedDefaultModel(kindModels);
   const selectedModelObj = kindModels.find((m: any) => m.id === selectedModel);
   const supportsEdit = !!(selectedModelObj as any)?.capabilities?.includes("edit");
   const supportsMask = !!(selectedModelObj as any)?.capabilities?.includes("mask");

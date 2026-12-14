@@ -411,3 +411,55 @@ fn infer_provider(m: &str) -> &'static str {
     }
     "openai"
 }
+
+/// Oracle `RESERVED_PROVIDER_PREFIXES` (model.js:11-16): registry
+/// ids + aliases + local xmtp/xiaomi-tokenplan overrides. A node
+/// prefix in this set never shadows the built-in provider.
+pub fn is_reserved_provider_prefix(prefix: &str) -> bool {
+    if matches!(prefix, "xmtp" | "xiaomi-tokenplan") {
+        return true;
+    }
+    // Alias map hit (alias -> different provider id) or registry
+    // entry whose id/alias equals the prefix.
+    if let Ok(resolved) = resolve_provider_alias(&json!(prefix))
+        && resolved.as_str().is_some_and(|r| r != prefix)
+    {
+        return true;
+    }
+    crate::constants::get_provider_by_alias_value(json!(prefix))
+        .map(|v| !v.is_null())
+        .unwrap_or(false)
+}
+
+/// Provider-node prefix resolution (oracle sse/services/model.js
+/// getModelInfo:42-58): the UI emits `{nodePrefix}/{modelId}`;
+/// resolve a non-reserved prefix to its node id so connection
+/// lookups (which key on the node id) find the node's connection.
+/// Returns the input unchanged when it is empty, reserved, or no
+/// node carries that prefix. Shared by the chat target resolver
+/// and the translator step-3/send paths so they cannot diverge.
+pub fn resolve_provider_node_prefix(
+    store: &openproxy_db::sqlite_store::SqliteStore,
+    prefix: &str,
+) -> String {
+    if prefix.is_empty() || is_reserved_provider_prefix(prefix) {
+        return prefix.to_string();
+    }
+    for node_type in [
+        "openai-compatible",
+        "anthropic-compatible",
+        "custom-embedding",
+    ] {
+        if let Ok(nodes) = store.get_provider_nodes(Some(node_type))
+            && let Some(node) = nodes
+                .iter()
+                .find(|n| n.get("prefix").and_then(Value::as_str) == Some(prefix))
+        {
+            if let Some(id) = node.get("id").and_then(Value::as_str) {
+                return id.to_string();
+            }
+            break;
+        }
+    }
+    prefix.to_string()
+}

@@ -3,9 +3,9 @@
 import { useState, useEffect } from "react";
 import { Card } from "@/shared/components";
 import { getProviderAlias, isCustomEmbeddingProvider } from "@/shared/constants/providers";
-import { getModelsByProviderId } from "@/shared/constants/models";
+import { getModelsByProviderId, useEnsureCatalog } from "@/shared/constants/models";
 import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
-import { Row, getModelKind } from "./exampleShared";
+import { Row, getModelKind, useSyncedDefaultModel } from "./exampleShared";
 
 const DEFAULT_RESPONSE_EXAMPLE = `{
   "object": "list",
@@ -21,9 +21,12 @@ const DEFAULT_RESPONSE_EXAMPLE = `{
 export function EmbeddingExampleCard({ providerId, customAlias }: { providerId: string; customAlias?: string }) {
   const isCustom = isCustomEmbeddingProvider(providerId);
   const providerAlias = isCustom ? (customAlias || providerId) : getProviderAlias(providerId);
+  // Re-render when the async catalog arrives so the default model
+  // below can sync to its first entry.
+  useEnsureCatalog();
   const embeddingModels = isCustom ? [] : getModelsByProviderId(providerId).filter((m: any) => getModelKind(m) === "embedding");
 
-  const [selectedModel, setSelectedModel] = useState(embeddingModels[0]?.id ?? "");
+  const [selectedModel, setSelectedModel] = useSyncedDefaultModel(embeddingModels);
   const [input, setInput] = useState("The quick brown fox jumps over the lazy dog");
   const [dimensions, setDimensions] = useState("");
   const [apiKey, setApiKey] = useState("");

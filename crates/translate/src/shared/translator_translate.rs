@@ -267,8 +267,15 @@ pub async fn post_with(
             let provider = body.get("provider").and_then(Value::as_str).unwrap_or("");
             let model = body.get("model").and_then(Value::as_str).unwrap_or("");
             let openai_body = unwrap_body(&body);
+            // Step-1 meta provider may be a provider-node prefix
+            // (e.g. `mock` for `mock/mock-model`): resolve prefix ->
+            // node id like the chat path, so the target format and
+            // the connection lookup below (keyed on node id) both
+            // see the node.
+            let resolved_provider =
+                openproxy_core::models_util::resolve_provider_node_prefix(store, provider);
             let target_format = match openproxy_providers::registry_utils::get_target_format(
-                &json!(provider),
+                &json!(resolved_provider),
                 &json!({}),
             ) {
                 Ok(v) => v,
@@ -348,7 +355,7 @@ pub async fn post_with(
                 Err(e) => return Ok(translate_error(&e)),
             };
             let connections = store
-                .get_provider_connections(Some(provider), None)
+                .get_provider_connections(Some(&resolved_provider), None)
                 .map_err(|e| e.to_string())?;
             let Some(connection) = first_active_connection(&connections) else {
                 return Ok(translate_error(&format!(
@@ -362,7 +369,8 @@ pub async fn post_with(
                         .to_string(),
                 );
             };
-            let built = builder.build_request(provider, model, &result, stream, &credentials)?;
+            let built =
+                builder.build_request(&resolved_provider, model, &result, stream, &credentials)?;
             // Oracle step 3 result is exactly {url,headers,body}
             // (translate/route.js case 3); a builder failure above
             // propagates as Err, mirroring the oracle route catch
