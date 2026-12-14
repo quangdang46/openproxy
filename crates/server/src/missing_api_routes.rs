@@ -1139,7 +1139,10 @@ where
 {
     use futures_util::StreamExt;
     use tokio::io::AsyncWriteExt;
-    let mut builder = reqwest::Client::builder().timeout(std::time::Duration::from_secs(600));
+    // Streamed forwarder: same socket tuning as the shared chat
+    // client (explicit NODELAY + 60 s TCP keepalive under the
+    // 600 s stream budget; see `crate::upstream_client_builder`).
+    let mut builder = crate::upstream_client_builder(600);
     if let Some(host) = &resolve_host {
         let host_clone = host.clone();
         let ip = tokio::task::spawn_blocking(move || {

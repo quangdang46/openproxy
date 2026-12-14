@@ -3903,7 +3903,11 @@ pub(crate) type CallbackHandler = Arc<
 /// `crate::serve`), stops on the first terminal callback or when
 /// `lifetime` expires, and aborts any still in-flight connections
 /// on exit (previously they queued unaccepted in the backlog and
-/// were dropped with the listener).
+/// were dropped with the listener). Accepted sockets get
+/// `TCP_NODELAY`, same policy as the main/MITM listeners (see
+/// `crate::serve`): callback replies are small writes, and a
+/// head-then-body reply would otherwise hold the body for the
+/// browser's delayed ACK (~40 ms on Linux).
 pub(crate) async fn run_callback_listener(
     listener: tokio::net::TcpListener,
     limits: crate::serve::ServeConfig,
@@ -3937,6 +3941,9 @@ pub(crate) async fn run_callback_listener(
                 }
             },
         };
+        // Disable Nagle (see fn docs); non-fatal on failure, as in
+        // `crate::serve`.
+        let _ = socket.set_nodelay(true);
         let permit = match &semaphore {
             Some(sem) => match sem.clone().try_acquire_owned() {
                 Ok(permit) => Some(permit),
@@ -4161,8 +4168,11 @@ async fn write_http_response(
         head.push_str(&format!("Location: {}\r\n", sanitize_header_value(loc)));
     }
     head.push_str("\r\n");
+    // One write for head+body: two small writes would let Nagle
+    // hold the body for the peer's delayed ACK if `TCP_NODELAY`
+    // (set at accept in `run_callback_listener`) ever failed.
+    head.push_str(body);
     let _ = socket.write_all(head.as_bytes()).await;
-    let _ = socket.write_all(body.as_bytes()).await;
     let _ = socket.flush().await;
 }
 
@@ -5018,5 +5028,40 @@ mod tests {
             .await
             .expect("listener did not stop after terminal callback")
             .unwrap();
+    }
+
+    /// Regression (round 34 NODELAY audit): the shared callback
+    /// accept loop was the one production listener still leaving
+    /// Nagle on — main (`crate::serve`) and MITM
+    /// (`missing_api_routes::spawn_mitm_proxy`) already disable
+    /// it. The handler observes the accepted socket directly, so
+    /// this is deterministic (no timing assertion).
+    #[tokio::test]
+    async fn callback_listener_accepts_with_nodelay() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let seen = Arc::new(std::sync::Mutex::new(None::<bool>));
+        let seen_in_handler = seen.clone();
+        let handler: CallbackHandler = Arc::new(move |socket| {
+            let seen = seen_in_handler.clone();
+            Box::pin(async move {
+                *seen.lock().unwrap() = socket.nodelay().ok();
+                true // terminal: stop the listener
+            })
+        });
+        let task = tokio::spawn(run_callback_listener(
+            listener,
+            crate::serve::ServeConfig::default(),
+            std::time::Duration::from_secs(30),
+            handler,
+        ));
+        let _client = tokio::net::TcpStream::connect(("127.0.0.1", port))
+            .await
+            .unwrap();
+        tokio::time::timeout(std::time::Duration::from_secs(5), task)
+            .await
+            .expect("listener did not stop after terminal callback")
+            .unwrap();
+        assert_eq!(*seen.lock().unwrap(), Some(true));
     }
 }

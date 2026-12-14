@@ -49,6 +49,36 @@
 //!   servers disable Nagle by default; a latency-sensitive SSE
 //!   gateway must too.
 //!
+//! Round 34 audit of every other socket in the workspace (no
+//! `docs/` perf note exists, so the evidence lives here):
+//! - Listeners: MITM (`missing_api_routes::spawn_mitm_proxy`)
+//!   and the shared OAuth callback accept loop
+//!   (`oauth_extra_routes::run_callback_listener`, covering the
+//!   IDE and loopback-proxy listeners) set `TCP_NODELAY` at
+//!   accept, same as this loop. Those are all the production
+//!   `TcpListener` accept sites; the rest are test fixtures.
+//! - Outbound HTTP: reqwest 0.12 and wreq 0.16 both default
+//!   `tcp_nodelay` to `true` (verified in their sources), so the
+//!   scattered one-shot builders inherit it. The hot streaming
+//!   clients set it explicitly anyway and add a 60 s TCP
+//!   keepalive — see `crate::upstream_client_builder`.
+//! - Hand-rolled clients: the interactive ones already disable
+//!   Nagle (CDP websockets in `providers::cdp_page` /
+//!   `auth::browser_capture`, Cursor h2 in
+//!   `providers::cursor_agent`). The remaining raw sockets
+//!   (CLI API client, pxpipe health probe, CDP HTTP discovery,
+//!   port/connect probes) write exactly one request and read
+//!   the reply; Nagle never holds a first write with nothing
+//!   unacked, so they are deliberately left alone.
+//! - Keepalive inbound: hyper HTTP/1 keep-alive stays on, idle
+//!   connections are cut by the 30 s header-read budget above,
+//!   and `SO_KEEPALIVE` is deliberately not set on accepted
+//!   sockets (tokio exposes no setter; `socket2` is not a direct
+//!   dependency). An idle socket lives at most 30 s here, and a
+//!   streaming one surfaces a dead peer on its next token/ping
+//!   write, so kernel probes would add a dependency for no
+//!   observable gain.
+//!
 //! Honest limits: a slow request *body*
 //! after complete headers is deliberately not timed out here —
 //! legitimate 128 MiB long-context uploads can be slow, and the
