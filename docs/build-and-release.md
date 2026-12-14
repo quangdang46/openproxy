@@ -336,6 +336,48 @@ process start to `GET /api/health` 200 was ~78 ms on the
 first (DB-init) trial and 13.4–14.0 ms warm; VmRSS
 16,924–17,560 kB 0.5 s after health.
 
+Measured round 38 (2026-12-14): the stripped binary had
+grown to 42,836,864 B at `bdc4a71` (+834,688 B vs the
+round-36 fresh build of 42,002,176 B recorded in
+`docs/releases/v0.3.0.md`). Attribution (`size -A` +
+`nm -S` on `libopenproxy_server.rlib`): the round-37 CSP
+inline-script scanner is not the bloat — `csp_inline_script_hashes`
+is 5,304 B and its helpers (`find_end_tag`,
+`is_hashable_script_type`, `contains_case_insensitive`,
+`normalize_newlines`, `csp_phase2_report_only_policy`)
+total ~3.3 KB, one copy each; the headroom isolation code
+is likewise ~21 KB. The growth is codegen-unit cloning of
+large `async fn` poll state machines in the server crate
+(794 duplicated symbol names, ~3.97 MB of excess over one
+copy in the rlib), the same mechanism as the round-29
+`precise_chat_attempt` dedup: adding code reshuffles CGU
+partitioning/inlining and clone counts move by far more
+than the added code. Trim applied (round 38, behavior
+identical, one allocation per call): boxed
+`#[inline(never)]` wrappers returning
+`Pin<Box<dyn Future + Send>>` for the four most-cloned
+attempt-path futures in `crates/server/src/lib.rs` —
+`v1_images_attempt` (5 copies, 299,691 B),
+`refresh_v1_target_connection` (7 copies, 286,431 B),
+`v1_chat_attempt` (7 copies, 263,613 B), and
+`prepare_target_credentials` (7 copies, 98,272 B); each
+`*_inner` poll now exists exactly once in the rlib, whose
+text symbols fell 14,254,841 → 11,517,559 B. Resulting
+release binary (`cargo build --release --locked
+-p openproxy-server -j2`, scratch target dir, sibling
+round-38 CSP edits also in tree): 39,734,784 B
+(−3,102,080 B, −7.2% vs `bdc4a71`; −2,267,392 B vs
+round 36), gzip -9 17,892,956 → 16,715,609 B (−6.6%).
+Section movement matches the mechanism: `.text`
+31,964,913 → 29,226,033 B, `.gcc_except_table`
+−224,656 B, `.eh_frame` −61,344 B, `.rodata` −45,056 B.
+Remaining known clone excess (not trimmed this round,
+same pattern available): `models_extra_routes::model_test_post`
+(4 copies, 280,740 B), `precise_dispatch::precise_media_generate`
+(5 copies, 278,062 B), and provider futures cloned into
+the server crate (e.g. `chatgpt_image_one`, 5 copies,
+255,436 B).
+
 Evaluated and **not** applied:
 
 - `lto = "thin"` — measured round 30 (table above) and

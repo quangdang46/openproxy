@@ -4230,7 +4230,26 @@ fn parse_sse_chunks(text: &str) -> Vec<Value> {
     out
 }
 
-async fn refresh_v1_target_connection(
+/// Boxed behind a single non-inlined boundary (round 38 binary
+/// trim, same pattern as `precise_dispatch::precise_chat_attempt`):
+/// as a plain `async fn` awaited from handlers in several
+/// codegen units, LLVM cloned its ~47 KB `poll` state machine
+/// 7 times in the release binary (`nm -S` on
+/// `libopenproxy_server.rlib`: 286,431 B total). The wrapper
+/// leaves one copy reached through the vtable; callers hold
+/// only the box. Behavior is unchanged (same future, driven
+/// and dropped by the caller) at the cost of one heap
+/// allocation per call, on a path that already does upstream
+/// HTTP / DB work.
+#[inline(never)]
+fn refresh_v1_target_connection<'a>(
+    state: &'a AppState,
+    target: &'a mut ResolvedChatTarget,
+) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<bool, String>> + Send + 'a>> {
+    Box::pin(refresh_v1_target_connection_inner(state, target))
+}
+
+async fn refresh_v1_target_connection_inner(
     state: &AppState,
     target: &mut ResolvedChatTarget,
 ) -> Result<bool, String> {
@@ -5254,7 +5273,20 @@ enum TranslatedKind {
 /// `refreshCopilotToken`) and Vertex service-account / ADC token
 /// minting (executors/vertex.js `execute`). Failures are precise
 /// local errors, never a silent unauthenticated send.
-async fn prepare_target_credentials(
+/// Boxed non-inlined boundary (round 38 binary trim): the plain
+/// `async fn` poll was cloned into 7 codegen units
+/// (98,272 B total in the release rlib). See
+/// `refresh_v1_target_connection` for the pattern; behavior is
+/// unchanged apart from one allocation per call.
+#[inline(never)]
+fn prepare_target_credentials<'a>(
+    state: &'a AppState,
+    target: &'a mut ResolvedChatTarget,
+) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), String>> + Send + 'a>> {
+    Box::pin(prepare_target_credentials_inner(state, target))
+}
+
+async fn prepare_target_credentials_inner(
     state: &AppState,
     target: &mut ResolvedChatTarget,
 ) -> Result<(), String> {
@@ -5456,7 +5488,22 @@ async fn refresh_google_adc_token(adc: &Value, token_url: Option<&str>) -> Resul
 /// `/v1/chat/completions` (and everything routed through it:
 /// messages, api/chat, dashboard chat, translator send) and by the
 /// chat-translation leg of `/v1/responses`.
-async fn v1_chat_attempt(
+/// Boxed non-inlined boundary (round 38 binary trim): the plain
+/// `async fn` poll was cloned into 7 codegen units
+/// (263,613 B total in the release rlib). See
+/// `refresh_v1_target_connection` for the pattern; behavior is
+/// unchanged apart from one allocation per chat attempt.
+#[inline(never)]
+fn v1_chat_attempt<'a>(
+    state: &'a AppState,
+    target: ResolvedChatTarget,
+    body: Value,
+    is_stream: bool,
+) -> std::pin::Pin<Box<dyn std::future::Future<Output = ChatAttempt> + Send + 'a>> {
+    Box::pin(v1_chat_attempt_inner(state, target, body, is_stream))
+}
+
+async fn v1_chat_attempt_inner(
     state: &AppState,
     target: ResolvedChatTarget,
     body: Value,
@@ -9522,7 +9569,21 @@ fn image_data_response(items: Vec<Value>) -> Value {
     })
 }
 
-async fn v1_images_attempt(
+/// Boxed non-inlined boundary (round 38 binary trim): the plain
+/// `async fn` poll was cloned into 5 codegen units
+/// (299,691 B total in the release rlib). See
+/// `refresh_v1_target_connection` for the pattern; behavior is
+/// unchanged apart from one allocation per image attempt.
+#[inline(never)]
+fn v1_images_attempt<'a>(
+    state: &'a AppState,
+    target: ResolvedChatTarget,
+    body: Value,
+) -> std::pin::Pin<Box<dyn std::future::Future<Output = ChatAttempt> + Send + 'a>> {
+    Box::pin(v1_images_attempt_inner(state, target, body))
+}
+
+async fn v1_images_attempt_inner(
     state: &AppState,
     mut target: ResolvedChatTarget,
     body: Value,
