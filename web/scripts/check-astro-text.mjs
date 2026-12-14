@@ -209,11 +209,13 @@ export const ASTRO_TEXT_BASELINE_MAX = 0;
 /**
  * Ratchet ceiling for the round-47 residual baseline: 11 at
  * introduction (9 callback.astro script strings, Layout.astro's
- * meta description and default title; see header). Lower it in
- * the same change that promotes or removes a baselined string;
- * never raise it to make new hardcoded copy pass.
+ * meta description and default title; see header), lowered to 0
+ * in round 48 when all 11 were promoted to core and translated
+ * into every locale ('Full URL:' first restructured into its
+ * own element so the runtime can exact-match it). Never raise
+ * it to make new hardcoded copy pass — translate instead.
  */
-export const ASTRO_RESIDUAL_BASELINE_MAX = 11;
+export const ASTRO_RESIDUAL_BASELINE_MAX = 0;
 
 /** Direct-parent tags the runtime never translates (runtime.ts). */
 const SKIP_TAGS = new Set([

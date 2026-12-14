@@ -104,13 +104,15 @@ test("real tree: no new hardcoded Astro template text, baseline ratchet unchange
   assert.equal(stats.baseline, stats.missing);
   assert.ok(stats.baseline <= ASTRO_TEXT_BASELINE_MAX);
   // Round-47 residual audit: 12 eligible script/meta/frontmatter
-  // literals, 1 already core ('Copied!'), 11 baselined missing.
-  // The exact ceiling assertion pins the ratchet so a baseline
-  // edit cannot silently reopen it; literals/inCore may grow as
-  // copy is promoted, missing/baseline may only shrink together.
-  assert.equal(ASTRO_RESIDUAL_BASELINE_MAX, 11);
+  // literals, 1 already core ('Copied!'), 11 baselined missing;
+  // round 48 promoted all 11 to core, so the ceiling is 0. The
+  // exact ceiling assertion pins the ratchet so a baseline edit
+  // cannot silently reopen it; literals/inCore may grow as copy
+  // is promoted, missing/baseline may only shrink together.
+  assert.equal(ASTRO_RESIDUAL_BASELINE_MAX, 0);
   assert.ok(stats.residualLiterals >= 12, `residual literals: ${stats.residualLiterals}`);
-  assert.ok(stats.residualInCore >= 1, `residual in core: ${stats.residualInCore}`);
+  assert.ok(stats.residualInCore >= 12, `residual in core: ${stats.residualInCore}`);
+  assert.equal(stats.residualMissing, 0);
   assert.equal(stats.residualBaseline, stats.residualMissing);
   assert.ok(stats.residualBaseline <= ASTRO_RESIDUAL_BASELINE_MAX);
 });

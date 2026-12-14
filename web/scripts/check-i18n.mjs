@@ -298,10 +298,14 @@ const WEB_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."
  * Compression/ProviderLimits/MediaProvidersKindId/CompressionStats/
  * UsageAnalyticsGrid/Cowork/Hermes/AutoPingSchedule/SmartPolicy/
  * CacheStats/Endpoint were promoted and translated into all 34 locales.
+ * (Rounds 46-47 raised it further to 2228; round 48 raises it to
+ * 2341 when the 4 concat-residual sites' fragment/full strings,
+ * the 11 Astro-residual literals, and all 90 branch-residual
+ * literals were promoted and translated into all 34 locales.)
  * Raise it in the same
  * change that promotes more keys; never lower it to make a deletion pass.
  */
-export const CORE_KEY_FLOOR = 2228;
+export const CORE_KEY_FLOOR = 2444;
 
 /**
  * Ratchet baseline: extended keys each extended locale is still missing

@@ -57,15 +57,62 @@
  * assignment/shell fragment (see isProsePattern). Branch strings
  * in return/variable positions are NOT scanned: the audit found
  * them dominated by enum/status tokens (cond ? "configured" :
- * "other"), so that remains a documented residual, as do static
- * strings in the expanded copy positions (description: "…",
- * notify.error("…"), setError("…") — only their branch/
- * template/concat forms are guarded here; static label:/title:
- * and tracked attributes were already guarded), string arrays,
- * assignments, .push() copy, throw/Error messages, console.*,
- * className templates, and .astro frontmatter (the Layout
- * default title is the known instance; .astro template text and
- * attribute branches are check-astro-text.mjs's tiers).
+ * "other"), so that remains a documented residual.
+ *
+ * Round 48 expands the scanned positions with two more tiers,
+ * each with its own shrink-only baseline and ceiling, without
+ * changing the branch/template/concat tiers' scope or counts:
+ *
+ *   static     plain static string leaves in the expanded copy
+ *              positions above (description: "…", message={"…"},
+ *              notify.error("…"), setError("…") — round 47
+ *              guarded only their branch/template/concat forms),
+ *              plus the positions that form exposes: static
+ *              attribute values (hint="…", message="…", which
+ *              the lexer previously treated as opaque),
+ *              copy-bearing names outside the round-47 sets
+ *              (desc:, ariaLabel=, and *Label/*Placeholder/
+ *              *Hint/*Caption/*Heading/*Subtitle/*Description/
+ *              *Message/*Tooltip/*Title props and attributes,
+ *              incl. quoted object keys — "label": "…" escapes
+ *              the round-43 regex tier), plain string elements
+ *              of array literals in those positions
+ *              (description: ["…", "…"]), and prose string
+ *              elements of copy-array props / copy-named array
+ *              variables (notes: ["…"], const BULLETS = ["…"];
+ *              prose rule, so enum arrays like options:
+ *              ["web", "news"] stay unscanned). Static label:/
+ *              title: object props, static tracked attributes
+ *              and translate("…") stay owned by check-i18n.mjs
+ *              (no double-pin); placeholder-only literals
+ *              ("{{model}}") are substitution slots, not copy.
+ *              Branch/template/concat forms under the new
+ *              names, inside arrays, or under quoted keys are
+ *              NOT scanned (only the static form is pinned
+ *              here) — a documented residual, so the round-47
+ *              form tiers keep their exact counts.
+ *   imperative string leaves of every form (static, branch,
+ *              template/concat patterns) in imperative copy
+ *              positions no tier scanned: throw new Error(…)
+ *              (and TypeError/RangeError/…; the message surfaces
+ *              through catch handlers into notify/setError UI),
+ *              throw "…", .push(…) first arguments
+ *              (activeModes.push("On reset"); router.push paths
+ *              are excluded by eligibility), DOM text-sink
+ *              assignments (.textContent/.innerText/.innerHTML
+ *              = and +=, document.title =, insertAdjacentHTML's
+ *              HTML argument — static HTML is split into its
+ *              text fragments — and setAttribute values for the
+ *              runtime-tracked attributes), and the prompt /
+ *              window.alert / window.confirm / window.prompt
+ *              sinks (bare alert/confirm were already round-47
+ *              sinks; prompt and the window.* forms were not).
+ *
+ * Still documented residuals: branch strings in return/variable
+ * positions (above), console.* (not user-visible), generic
+ * assignments and copy-named scalar variables, className
+ * templates, and .astro frontmatter beyond check-astro-text.
+ * mjs's tiers.
  *
  * Eligibility is isCopyCandidate from check-jsx-text.mjs (URLs,
  * hostnames, paths, versions, identifier-shaped tokens, shell
@@ -81,7 +128,11 @@
  * Round-47 audit: branch 114 eligible unique literals, 24 in
  * core, 90 missing; template 175 eligible patterns, all missing
  * (patterns are never core keys); concat 4 eligible patterns,
- * all missing. The scanner is a small hand-written JSX-aware
+ * all missing. Round-48 audit (pre-merge tree, see the ceiling
+ * comment): static 401 eligible, 110 in core, 291 missing;
+ * imperative 67 eligible, 12 in core, 55 missing; branch/
+ * template/concat sets unchanged by the round-48 expansion on
+ * the same tree. The scanner is a small hand-written JSX-aware
  * lexer + anchor extraction + expression parser (Node built-ins
  * only, like the other guards; no parser dependency). Its
  * inventory was cross-checked against the TypeScript compiler
@@ -101,6 +152,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   checkBaselineTier,
+  decodeEntities,
   isCopyCandidate,
   TRANSLATABLE_ATTRIBUTES,
 } from "./check-jsx-text.mjs";
@@ -109,12 +161,34 @@ const WEB_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."
 
 /**
  * Ratchet ceilings: the round-47 counts of eligible literals
- * missing from core per form. Lower as entries are promoted /
- * restructured and pruned; never raise to make new copy pass.
+ * missing from core per form (concat lowered 4 -> 0 in round 48
+ * when all 4 sites were restructured onto core-key fragments /
+ * a single static literal; branch lowered 90 -> 0 in round 48
+ * when all 90 branch literals were promoted to core and
+ * translated into all 34 locales; template lowered 175 -> 47
+ * in round 48 when 128 patterns were restructured onto
+ * core-key fragments / JSX fragment text nodes, +103 core
+ * keys translated into all 34 locales). Lower as entries are
+ * promoted / restructured and pruned; never raise to make new
+ * copy pass.
  */
-export const RESIDUAL_BRANCH_BASELINE_MAX = 90;
-export const RESIDUAL_TEMPLATE_BASELINE_MAX = 175;
-export const RESIDUAL_CONCAT_BASELINE_MAX = 4;
+export const RESIDUAL_BRANCH_BASELINE_MAX = 0;
+export const RESIDUAL_TEMPLATE_BASELINE_MAX = 47;
+export const RESIDUAL_CONCAT_BASELINE_MAX = 0;
+/**
+ * Round-48 static/imperative ceilings: the introduction counts
+ * of eligible literals missing from core (static 401 eligible /
+ * 110 in core / 291 missing; imperative 67 / 12 / 55 — scanned
+ * on the round-48 tree before the concurrent branch/template/
+ * concat/astro reductions merged, so the coordinator must
+ * re-derive both baselines and ceilings on the merged tree:
+ * prune stale entries with --prune-baseline, and if merged
+ * restructuring introduced new static/imperative literals, add
+ * exactly those to the baseline and set the ceiling to the
+ * merged missing count). Same shrink-only rule thereafter.
+ */
+export const RESIDUAL_STATIC_BASELINE_MAX = 291;
+export const RESIDUAL_IMPERATIVE_BASELINE_MAX = 55;
 
 /**
  * Exact composed patterns that are not untranslated copy: their
@@ -146,6 +220,58 @@ export const COPY_ATTRIBUTES = new Set([
 const SINK_IDENTS = new Set(["translate", "alert", "confirm"]);
 const SINK_SETTER = /^set(?:[A-Z]\w*)?(?:Error|Message|Warning)$/;
 const NOTIFY_METHODS = new Set(["success", "error", "info", "warning"]);
+
+/**
+ * Round-48 static tier name sets: the round-47 copy names plus
+ * desc / ariaLabel and copy-suffixed names (inputLabel,
+ * errorMessage, pageTitle, authHint, …). Exact label/title are
+ * excluded by the caller where check-i18n.mjs already owns them.
+ */
+const COPY_NAME_SUFFIX =
+  /^[A-Za-z_$][\w$]*(?:Label|Placeholder|Hint|Caption|Heading|Subtitle|Description|Message|Tooltip|Title)$/;
+export function isStaticCopyProp(name) {
+  return COPY_OBJECT_PROPS.has(name) || name === "desc" || COPY_NAME_SUFFIX.test(name);
+}
+export function isStaticCopyAttribute(name) {
+  return COPY_ATTRIBUTES.has(name) || name === "desc" || name === "ariaLabel"
+    || COPY_NAME_SUFFIX.test(name);
+}
+
+/**
+ * Object props / component props whose array elements render as
+ * copy lines (prose rule applies; enum arrays stay unscanned).
+ */
+export const COPY_ARRAY_PROPS = new Set([
+  "notes", "bullets", "hints", "warnings", "steps", "guideSteps",
+  "features", "benefits", "highlights", "descriptions", "messages",
+]);
+
+/** Copy-named array variables (const BULLETS = […], const hints = […]). */
+const COPY_ARRAY_VAR =
+  /(?:^|_)(?:LABELS?|TITLES?|HEADINGS?|MESSAGES?|HINTS?|DESCRIPTIONS?|CAPTIONS?|STEPS?|BULLETS?|NOTES?|WARNINGS?|FEATURES?|BENEFITS?|HIGHLIGHTS?)(?:_|$)|(?:Label|Title|Heading|Message|Hint|Description|Caption|Step|Bullet|Note|Warning|Feature|Benefit|Highlight)s?$/;
+
+/** Static-tier eligibility: copy candidate, not a {{slot}} alone. */
+export function isStaticCopyCandidate(text) {
+  if (/^\{\{[^{}]*\}\}$/.test(text) || /^\{[^{}]*\}$/.test(text)) return false;
+  // Utility-class lists in copy-named props (text:
+  // "text-green-800 dark:text-green-400") are styling, not copy.
+  const tokens = text.split(/\s+/);
+  const classShaped = (tok) =>
+    /^[a-z][a-z0-9]*(?:[-/:][a-z0-9[\].%]+)+$/.test(tok);
+  if (tokens.every(classShaped)
+      && (tokens.length > 1 || /[0-9:/]/.test(tokens[0]))) return false;
+  return isCopyCandidate(text);
+}
+
+const ERROR_CONSTRUCTORS = new Set([
+  "Error", "TypeError", "RangeError", "SyntaxError",
+  "ReferenceError", "EvalError", "URIError", "AggregateError",
+]);
+const DOM_TEXT_SINKS = new Set(["textContent", "innerText", "innerHTML"]);
+/** setAttribute names whose value renders as copy (astro parity). */
+const SET_ATTRIBUTE_COPY = new Set([
+  ...TRANSLATABLE_ATTRIBUTES, "aria-valuetext", "aria-roledescription",
+]);
 
 /** Direct-parent tags the runtime never translates (runtime.ts). */
 const SKIP_TAGS = new Set([
@@ -476,6 +602,14 @@ function lexSource(src) {
             while (i < n && src[i] !== q) i++;
             value = src.slice(start, i);
             if (i < n) i++;
+            // Round 48: static attribute values are copy
+            // positions for the static tier (hint="…").
+            if (sink === tokens) {
+              regions.push({
+                kind: "attr-static", name, value, pos: start,
+                element, ancestorSkip,
+              });
+            }
           } else if (src[i] === "{") {
             const exprStart = i + 1;
             sink.push({ type: "punct", value: "{", pos: i });
@@ -637,7 +771,14 @@ function parseExpression(tokens, start, end, opts, records) {
     if (branched && !opts.noBranch && isCopyCandidate(trimmed)) {
       records.push({ form: "branch", text: trimmed, pos: tokenPos });
     } else if (!branched) {
-      records.push({ form: "static", text: trimmed, pos: tokenPos });
+      // Static records are speculative (a following || / ?? / as
+      // upgrades them to branch); keepStatic marks slices the
+      // round-48 static tier owns, proseStatic its prose rule.
+      records.push({
+        form: "static", text: trimmed, pos: tokenPos,
+        keepStatic: Boolean(opts.collectStatic),
+        proseStatic: Boolean(opts.proseStatic),
+      });
     }
   }
   function recordPattern(form, pattern, parts, tokenPos) {
@@ -704,7 +845,29 @@ function parseExpression(tokens, start, end, opts, records) {
       if (atPunct("=>")) { pos++; skipArrowBody(); }
       return { kind: "opaque" };
     }
-    if (atPunct("[")) { skipBalanced("[", "]"); return { kind: "opaque" }; }
+    if (atPunct("[")) {
+      // Round 48: plain string elements of an array literal in a
+      // static-tier position are static copy (description:
+      // ["…"]). Branch/template/concat elements stay unscanned
+      // (filtered out below), and elements never upgrade to
+      // branch via a following || — the array renders as-is.
+      if (opts.collectStatic && !branched) {
+        pos++; // [
+        while (pos < end && !atPunct("]")) {
+          if (atPunct(",")) { pos++; continue; }
+          const mark = records.length;
+          parseConditional(false, false);
+          const kept = records.splice(mark)
+            .filter((r) => r.form === "static")
+            .map((r) => ({ ...r, noUpgrade: true }));
+          records.push(...kept);
+        }
+        if (atPunct("]")) pos++;
+      } else {
+        skipBalanced("[", "]");
+      }
+      return { kind: "opaque" };
+    }
     if (atPunct("{")) { skipBalanced("{", "}"); return { kind: "opaque" }; }
     if (atPunct("<")) {
       skipBalancedAngles();
@@ -797,7 +960,7 @@ function parseExpression(tokens, start, end, opts, records) {
 
   function upgradeStatic(mark) {
     for (let k = records.length - 1; k >= mark; k--) {
-      if (records[k].form !== "static") continue;
+      if (records[k].form !== "static" || records[k].noUpgrade) continue;
       if (!opts.noBranch && isCopyCandidate(records[k].text)) {
         records[k] = { ...records[k], form: "branch" };
       } else {
@@ -877,18 +1040,20 @@ function parseExpression(tokens, start, end, opts, records) {
       parseAnd(true);
     }
   }
-  function parseConditional(branched) {
+  // allowComma=false inside array elements, where a top-level
+  // comma separates elements instead of forming a comma expr.
+  function parseConditional(branched, allowComma = true) {
     const mark = records.length;
     parseOr(branched);
     if (atPunct("?")) {
       records.length = mark; // test position is not copy
       pos++;
-      parseConditional(true);
+      parseConditional(true, allowComma);
       if (atPunct(":")) pos++;
-      parseConditional(true);
+      parseConditional(true, allowComma);
       return;
     }
-    if (atPunct(",")) { // comma expression renders its last operand
+    if (allowComma && atPunct(",")) { // comma expr renders its last operand
       records.length = mark;
       pos++;
       parseConditional(branched);
@@ -917,7 +1082,8 @@ function sliceEnd(tokens, start, delimiters) {
 
 /**
  * Scan one TS/TSX source string. Returns
- * { branch: [{text,line}], template: [...], concat: [...] }
+ * { branch: [{text,line}], template: [...], concat: [...],
+ *   static: [...], imperative: [...] }
  * eligible literals in copy positions (see header). Exported
  * for tests.
  */
@@ -940,21 +1106,74 @@ export function scanResidualSource(src) {
   const parseSlice = (start, end, opts) => {
     if (start < end) parseExpression(tokens, start, end, opts, records);
   };
+  // Parse a slice keeping only static-form records (round-48
+  // positions where branch/template/concat stay unscanned, so
+  // the round-47 form tiers keep their exact counts).
+  const parseStaticSlice = (start, end, opts = {}) => {
+    if (start >= end) return;
+    const mark = records.length;
+    parseExpression(tokens, start, end,
+      { noBranch: false, proseOnly: false, collectStatic: true, ...opts },
+      records);
+    const kept = records.splice(mark).filter((r) => r.form === "static");
+    records.push(...kept);
+  };
+  // Parse a slice as an imperative position: every leaf form
+  // (static/branch/template/concat) pins in the imperative tier.
+  // With html, static leaves split into text fragments first.
+  const parseImperativeSlice = (start, end, { html = false } = {}) => {
+    if (start >= end) return;
+    const mark = records.length;
+    parseExpression(tokens, start, end,
+      { noBranch: false, proseOnly: false, collectStatic: true }, records);
+    const kept = [];
+    for (const r of records.splice(mark)) {
+      if (r.form === "static" && html && r.text.includes("<")) {
+        for (const fragment of r.text.split(/<[^>]*>/)) {
+          const text = decodeEntities(fragment).trim();
+          if (text) kept.push({ ...r, form: "imperative", text, staticOrigin: true });
+        }
+      } else {
+        kept.push({ ...r, form: "imperative", staticOrigin: r.form === "static" });
+      }
+    }
+    records.push(...kept);
+  };
 
   // JSX regions: children (template/concat only — branch strings
   // are the round-45 tier) and copy attributes (branch only for
-  // non-tracked names — tracked branches are the round-46 tier).
+  // non-tracked names — tracked branches are the round-46 tier;
+  // static leaves of non-tracked names are the round-48 static
+  // tier, tracked statics stay with check-i18n.mjs).
   for (const region of regions) {
     if (region.kind === "jsx-child") {
       if (region.element.excluded) continue;
       if (SKIP_TAGS.has(region.element.tag)) continue;
       parseSlice(region.start, region.end, { noBranch: true, proseOnly: false });
+    } else if (region.kind === "attr-static") {
+      if (region.ancestorSkip || region.element.i18nSkip) continue;
+      if (!isStaticCopyAttribute(region.name)) continue;
+      if (TRANSLATABLE_ATTRIBUTES.has(region.name)) continue;
+      const text = decodeEntities(region.value).trim();
+      if (text) {
+        records.push({
+          form: "static", text, pos: region.pos,
+          keepStatic: true, proseStatic: false,
+        });
+      }
     } else if (COPY_ATTRIBUTES.has(region.name)) {
       if (region.ancestorSkip || region.element.i18nSkip) continue;
       parseSlice(region.start, region.end, {
         noBranch: TRANSLATABLE_ATTRIBUTES.has(region.name),
         proseOnly: false,
+        collectStatic: !TRANSLATABLE_ATTRIBUTES.has(region.name),
       });
+    } else if (COPY_ARRAY_PROPS.has(region.name)) {
+      if (region.ancestorSkip || region.element.i18nSkip) continue;
+      parseStaticSlice(region.start, region.end, { proseStatic: true });
+    } else if (isStaticCopyAttribute(region.name)) {
+      if (region.ancestorSkip || region.element.i18nSkip) continue;
+      parseStaticSlice(region.start, region.end);
     }
   }
 
@@ -963,29 +1182,119 @@ export function scanResidualSource(src) {
 
   for (let k = 0; k < tokens.length; k++) {
     const t = tokens[k];
+
+    // Quoted copy object key: { "label": "Save" } escapes the
+    // round-43 regex tier; static form only (round 48). The
+    // {/ , predecessor keeps ternary branches ("desc" : "asc")
+    // from looking like keys.
+    if (t.type === "string" && isStaticCopyProp(t.value)
+        && isPunct(k + 1, ":")
+        && (isPunct(k - 1, "{") || isPunct(k - 1, ","))) {
+      parseStaticSlice(k + 2, sliceEnd(tokens, k + 2, new Set([",", ";"])));
+      continue;
+    }
     if (t.type !== "ident") continue;
 
     // Copy-bearing object prop: { label: cond ? "Save" : "Cancel" }
+    // Static leaves pin in the static tier, except label:/title:
+    // statics, which check-i18n.mjs already requires in core.
     if (COPY_OBJECT_PROPS.has(t.value) && isPunct(k + 1, ":")
         && !isPunct(k - 1, ".") && !isPunct(k - 1, "?.") && !isPunct(k - 1, "?")) {
       parseSlice(k + 2, sliceEnd(tokens, k + 2, new Set([",", ";"])),
-        { noBranch: false, proseOnly: false });
+        {
+          noBranch: false, proseOnly: false,
+          collectStatic: t.value !== "label" && t.value !== "title",
+        });
+      continue;
+    }
+    // Extended copy prop (desc:, inputLabel:, …) and copy-array
+    // prop (notes: […], prose rule): static form only (round 48).
+    if (isPunct(k + 1, ":")
+        && !isPunct(k - 1, ".") && !isPunct(k - 1, "?.") && !isPunct(k - 1, "?")
+        && (isStaticCopyProp(t.value) || COPY_ARRAY_PROPS.has(t.value))) {
+      parseStaticSlice(k + 2, sliceEnd(tokens, k + 2, new Set([",", ";"])),
+        { proseStatic: COPY_ARRAY_PROPS.has(t.value) && !isStaticCopyProp(t.value) });
       continue;
     }
 
     // UI-sink call: notify.error(…), setError(…), alert(…), …
+    // Static leaves pin in the static tier, except translate(…),
+    // whose statics check-i18n.mjs already requires in core.
     if (t.value === "notify" && isPunct(k + 1, ".")
         && isIdent(k + 2) && NOTIFY_METHODS.has(tokens[k + 2].value)
         && isPunct(k + 3, "(")) {
       parseSlice(k + 4, sliceEnd(tokens, k + 4, new Set([","])),
-        { noBranch: false, proseOnly: false });
+        { noBranch: false, proseOnly: false, collectStatic: true });
       continue;
     }
     if ((SINK_IDENTS.has(t.value) || SINK_SETTER.test(t.value))
         && isPunct(k + 1, "(") && !isPunct(k - 1, ".")) {
       parseSlice(k + 2, sliceEnd(tokens, k + 2, new Set([","])),
-        { noBranch: false, proseOnly: false });
+        {
+          noBranch: false, proseOnly: false,
+          collectStatic: t.value !== "translate",
+        });
       continue;
+    }
+
+    // Imperative sinks (round 48): prompt(…), window.alert /
+    // confirm / prompt (bare alert/confirm are round-47 sinks).
+    if (t.value === "prompt" && isPunct(k + 1, "(") && !isPunct(k - 1, ".")) {
+      parseImperativeSlice(k + 2, sliceEnd(tokens, k + 2, new Set([","])));
+      continue;
+    }
+    if (t.value === "window" && isPunct(k + 1, ".")
+        && isIdent(k + 2)
+        && ["alert", "confirm", "prompt"].includes(tokens[k + 2].value)
+        && isPunct(k + 3, "(")) {
+      parseImperativeSlice(k + 4, sliceEnd(tokens, k + 4, new Set([","])));
+      continue;
+    }
+
+    // throw new Error(…) / throw "…" (round 48 imperative tier).
+    if (t.value === "throw" && !isPunct(k - 1, ".")) {
+      if (isIdent(k + 1, "new") && isIdent(k + 2)
+          && ERROR_CONSTRUCTORS.has(tokens[k + 2].value)
+          && isPunct(k + 3, "(")) {
+        parseImperativeSlice(k + 4, sliceEnd(tokens, k + 4, new Set([","])));
+      } else {
+        parseImperativeSlice(k + 1, sliceEnd(tokens, k + 1, new Set([";"])));
+      }
+      continue;
+    }
+
+    // Member imperative positions (round 48): .push(…),
+    // .textContent/.innerText/.innerHTML = …, document.title = …,
+    // insertAdjacentHTML(pos, …), setAttribute("aria-label", …).
+    if (isPunct(k - 1, ".") || isPunct(k - 1, "?.")) {
+      if (t.value === "push" && isPunct(k + 1, "(")) {
+        parseImperativeSlice(k + 2, sliceEnd(tokens, k + 2, new Set([","])));
+        continue;
+      }
+      if (DOM_TEXT_SINKS.has(t.value)
+          && (isPunct(k + 1, "=") || isPunct(k + 1, "+="))) {
+        parseImperativeSlice(k + 2, sliceEnd(tokens, k + 2, new Set([";", ","])),
+          { html: t.value === "innerHTML" });
+        continue;
+      }
+      if (t.value === "title" && isIdent(k - 2, "document")
+          && (isPunct(k + 1, "=") || isPunct(k + 1, "+="))) {
+        parseImperativeSlice(k + 2, sliceEnd(tokens, k + 2, new Set([";", ","])));
+        continue;
+      }
+      if (t.value === "insertAdjacentHTML" && isPunct(k + 1, "(")) {
+        const arg2 = sliceEnd(tokens, k + 2, new Set([","])) + 1;
+        parseImperativeSlice(arg2, sliceEnd(tokens, arg2, new Set([","])),
+          { html: true });
+        continue;
+      }
+      if (t.value === "setAttribute" && isPunct(k + 1, "(")
+          && tokens[k + 2]?.type === "string"
+          && SET_ATTRIBUTE_COPY.has(tokens[k + 2].value)
+          && isPunct(k + 3, ",")) {
+        parseImperativeSlice(k + 4, sliceEnd(tokens, k + 4, new Set([","])));
+        continue;
+      }
     }
 
     // Return statement: prose template/concat only.
@@ -1021,13 +1330,26 @@ export function scanResidualSource(src) {
       if (eq !== -1) {
         parseSlice(eq + 1, sliceEnd(tokens, eq + 1, new Set([",", ";"])),
           { noBranch: true, proseOnly: true });
+        // Copy-named array variable (round 48): prose string
+        // elements pin in the static tier.
+        if (COPY_ARRAY_VAR.test(tokens[k + 1].value)) {
+          parseStaticSlice(eq + 1,
+            sliceEnd(tokens, eq + 1, new Set([",", ";"])),
+            { proseStatic: true });
+        }
       }
     }
   }
 
-  const out = { branch: [], template: [], concat: [] };
+  const out = { branch: [], template: [], concat: [], static: [], imperative: [] };
   for (const record of records) {
-    if (record.form === "static") continue;
+    if (record.form === "static") {
+      if (!record.keepStatic) continue;
+      if (!isStaticCopyCandidate(record.text)) continue;
+      if (record.proseStatic && !isProsePattern(record.text)) continue;
+    }
+    if (record.form === "imperative" && record.staticOrigin
+        && !isStaticCopyCandidate(record.text)) continue;
     out[record.form].push({ text: record.text, line: lineAt(record.pos) });
   }
   return out;
@@ -1052,6 +1374,12 @@ export function residualTemplateLiterals(srcDir) {
 }
 export function residualConcatLiterals(srcDir) {
   return tierLiterals(srcDir, "concat");
+}
+export function residualStaticLiterals(srcDir) {
+  return tierLiterals(srcDir, "static");
+}
+export function residualImperativeLiterals(srcDir) {
+  return tierLiterals(srcDir, "imperative");
 }
 
 function makeCheck(form, baselineFile, baselineMax, kind) {
@@ -1090,6 +1418,16 @@ export const checkResidualConcat = makeCheck(
   "concat", "i18n-residual-concat-baseline.json",
   RESIDUAL_CONCAT_BASELINE_MAX, "residual concatenation string",
 );
+/** Static expanded-position residual guard (round 48). See header. */
+export const checkResidualStatic = makeCheck(
+  "static", "i18n-residual-static-baseline.json",
+  RESIDUAL_STATIC_BASELINE_MAX, "residual static string",
+);
+/** Imperative-position residual guard (round 48). See header. */
+export const checkResidualImperative = makeCheck(
+  "imperative", "i18n-residual-imperative-baseline.json",
+  RESIDUAL_IMPERATIVE_BASELINE_MAX, "residual imperative string",
+);
 
 function main() {
   const prune = process.argv.includes("--prune-baseline");
@@ -1114,6 +1452,20 @@ function main() {
       baselineFile: "i18n-residual-concat-baseline.json",
       newMissingPrefix: "residual concatenation string ",
       ...checkResidualConcat(),
+    },
+    {
+      label: "residual-static",
+      noun: "eligible residual static string literals",
+      baselineFile: "i18n-residual-static-baseline.json",
+      newMissingPrefix: "residual static string ",
+      ...checkResidualStatic(),
+    },
+    {
+      label: "residual-imperative",
+      noun: "eligible residual imperative string literals",
+      baselineFile: "i18n-residual-imperative-baseline.json",
+      newMissingPrefix: "residual imperative string ",
+      ...checkResidualImperative(),
     },
   ];
   for (const { label, noun, stats } of tiers) {
@@ -1149,7 +1501,7 @@ function main() {
     for (const e of errors) console.error(`  - ${e}`);
     process.exit(1);
   }
-  console.log("\ncheck-i18n-residual OK: no new hardcoded branch/template/concat copy; baseline ratchets unchanged.");
+  console.log("\ncheck-i18n-residual OK: no new hardcoded branch/template/concat/static/imperative copy; baseline ratchets unchanged.");
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
