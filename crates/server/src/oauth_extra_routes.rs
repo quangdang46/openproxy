@@ -4160,10 +4160,24 @@ async fn write_http_response(
         _ => "Error",
     };
     let mut head = format!(
-        "HTTP/1.1 {status} {reason}\r\nContent-Type: {}\r\nContent-Length: {}\r\nConnection: close\r\n",
+        "HTTP/1.1 {status} {reason}\r\nContent-Type: {}\r\nContent-Length: {}\r\n",
         sanitize_header_value(content_type),
         body.len()
     );
+    // This raw listener bypasses security_headers_middleware;
+    // HTML result pages get the same CSP report-only policies
+    // (round 38). Text/plain and redirects stay header-free.
+    if content_type
+        .trim_start()
+        .to_ascii_lowercase()
+        .starts_with("text/html")
+    {
+        head.push_str(&crate::observability::csp_report_only_header_lines(
+            body,
+            status == 200,
+        ));
+    }
+    head.push_str("Connection: close\r\n");
     if let Some(loc) = location {
         head.push_str(&format!("Location: {}\r\n", sanitize_header_value(loc)));
     }

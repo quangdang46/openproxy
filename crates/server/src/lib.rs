@@ -12309,6 +12309,16 @@ pub fn build_router_with_state_and_dir(
         .route("/api/{*path}", axum::routing::any(api_not_found))
         .with_state(state.clone());
 
+    // CSP phase-2 dist-wide inline-script hash union (round 38):
+    // computed once here from the dist being served, so soft
+    // navigation clones are covered by every page's policy.
+    let csp_dist_hashes = std::sync::Arc::new(
+        web_dist
+            .as_deref()
+            .filter(|dir| dir.exists())
+            .map(crate::observability::csp_dist_inline_script_hashes)
+            .unwrap_or_default(),
+    );
     let merged = match web_dist {
         Some(dir) if dir.exists() => {
             // API routes win: merged routes take precedence over the
@@ -12364,7 +12374,8 @@ pub fn build_router_with_state_and_dir(
         // report-only on HTML)
         // + CORS allow-headers widening wrap everything,
         // including guard rejections and static assets.
-        .layer(axum::middleware::from_fn(
+        .layer(axum::middleware::from_fn_with_state(
+            csp_dist_hashes,
             crate::observability::security_headers_middleware,
         ))
 }

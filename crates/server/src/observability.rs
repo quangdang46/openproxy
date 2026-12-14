@@ -35,9 +35,11 @@
 //!   response head — for streamed chat/SSE bodies the stream
 //!   continues after this middleware returns.
 
+use std::sync::Arc;
+
 use axum::{
     body::Body,
-    extract::Request,
+    extract::{Request, State},
     http::{HeaderValue, StatusCode},
     middleware::Next,
     response::Response,
@@ -443,6 +445,108 @@ pub fn csp_inline_script_hashes(html: &[u8]) -> Option<Vec<String>> {
     Some(hashes.into_iter().collect())
 }
 
+/// Union of inline-script hashes across every HTML page in the
+/// built web dist (round 38 CSP soak sweep).
+///
+/// Why the union, not just the served page's own hashes: Astro's
+/// ClientRouter soft navigation swaps the document body without a
+/// reload, and clones + executes inline scripts from the
+/// destination page that the initial document has not run yet
+/// (dedup is by script text). Those clones execute under the
+/// *initial* document's policy, so a per-page hash list reports
+/// on real navigations — the sweep found `index.html` (3 inline
+/// scripts) -> `/dashboard` (a fourth, the island loader) would
+/// report under phase 2, and enforcement would block hydration.
+/// The document policy therefore has to cover every inline script
+/// any soft-navigable page may clone: the dist-wide union (5
+/// hashes across 249 pages in the audited build). This does not
+/// widen trust beyond first-party shipped code — every hash pins
+/// an exact script body already served from this dist.
+///
+/// Computed once at router build from the dist actually being
+/// served (no build-time constant to go stale). Bounded like the
+/// per-page pass: at most 1024 HTML files, each within
+/// [`CSP_PHASE2_MAX_HTML_BYTES`], at most
+/// [`CSP_PHASE2_MAX_DISTINCT_HASHES`] distinct hashes. Any miss —
+/// unreadable dir/file, a page the scanner abstains on, over a
+/// cap — returns an empty vec and phase 2 falls back to the
+/// served page's own hashes (report-only: a missing union hash
+/// is a console report, never a breakage). A dist rebuilt while
+/// the server runs is picked up on restart; per-page hashes are
+/// always computed from the served bytes regardless.
+pub fn csp_dist_inline_script_hashes(dir: &std::path::Path) -> Vec<String> {
+    const MAX_DIST_HTML_FILES: usize = 1024;
+    let mut hashes = std::collections::BTreeSet::new();
+    let mut files = 0usize;
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(current) = stack.pop() {
+        let Ok(entries) = std::fs::read_dir(&current) else {
+            return Vec::new();
+        };
+        for entry in entries {
+            let Ok(entry) = entry else {
+                return Vec::new();
+            };
+            let path = entry.path();
+            let Ok(file_type) = entry.file_type() else {
+                return Vec::new();
+            };
+            if file_type.is_dir() {
+                stack.push(path);
+                continue;
+            }
+            if !file_type.is_file()
+                || !path
+                    .extension()
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("html"))
+            {
+                continue;
+            }
+            files += 1;
+            if files > MAX_DIST_HTML_FILES {
+                return Vec::new();
+            }
+            let Ok(bytes) = std::fs::read(&path) else {
+                return Vec::new();
+            };
+            if bytes.len() as u64 > CSP_PHASE2_MAX_HTML_BYTES {
+                return Vec::new();
+            }
+            let Some(page_hashes) = csp_inline_script_hashes(&bytes) else {
+                return Vec::new();
+            };
+            hashes.extend(page_hashes);
+            if hashes.len() > CSP_PHASE2_MAX_DISTINCT_HASHES {
+                return Vec::new();
+            }
+        }
+    }
+    hashes.into_iter().collect()
+}
+
+/// CSP report-only header lines (CRLF-terminated) for the raw
+/// OAuth callback listeners, which write HTTP by hand and so
+/// bypass [`security_headers_middleware`] (round 38 sweep: the
+/// IDE/Zed result pages were the only HTML we serve with no
+/// policy at all, contradicting docs/csp-rollout.md). Phase 1
+/// always; phase 2 (hashes of the body's inline scripts) only
+/// when `phase2` is set — callers pass `status == 200` to mirror
+/// the middleware's eligibility. Report-only, so this cannot
+/// change callback behavior; the countdown script is hashed from
+/// the exact body served.
+pub fn csp_report_only_header_lines(body: &str, phase2: bool) -> String {
+    let mut lines = format!("Content-Security-Policy-Report-Only: {CSP_REPORT_ONLY_POLICY}\r\n");
+    if phase2 {
+        if let Some(hashes) = csp_inline_script_hashes(body.as_bytes()) {
+            lines.push_str(&format!(
+                "Content-Security-Policy-Report-Only: {}\r\n",
+                csp_phase2_report_only_policy(&hashes)
+            ));
+        }
+    }
+    lines
+}
+
 /// Whether a `<script type>` value denotes content `script-src`
 /// governs: absent/empty (classic script), `module`,
 /// `importmap`, `speculationrules`, or a JavaScript MIME type
@@ -622,7 +726,16 @@ fn normalize_newlines(content: &[u8]) -> Vec<u8> {
     out
 }
 
-pub async fn security_headers_middleware(req: Request<Body>, next: Next) -> Response {
+/// `dist_script_hashes` is the dist-wide inline-script hash union
+/// ([`csp_dist_inline_script_hashes`], computed once at router
+/// build; empty when no dist is served). Phase 2 unions it with
+/// the served page's own hashes so ClientRouter soft navigation
+/// does not report on cloned inline scripts (see that function).
+pub async fn security_headers_middleware(
+    State(dist_script_hashes): State<Arc<Vec<String>>>,
+    req: Request<Body>,
+    next: Next,
+) -> Response {
     let is_options = req.method() == axum::http::Method::OPTIONS;
     let is_get = req.method() == axum::http::Method::GET;
     let mut resp = next.run(req).await;
@@ -665,8 +778,22 @@ pub async fn security_headers_middleware(req: Request<Body>, next: Next) -> Resp
         let (parts, body) = resp.into_parts();
         match axum::body::to_bytes(body, CSP_PHASE2_MAX_HTML_BYTES as usize).await {
             Ok(bytes) => {
-                phase2_policy =
-                    csp_inline_script_hashes(&bytes).map(|h| csp_phase2_report_only_policy(&h));
+                phase2_policy = csp_inline_script_hashes(&bytes).map(|page_hashes| {
+                    // Union with the dist-wide set (soft-navigation
+                    // clones run under this document's policy);
+                    // both sides are capped, and the union stays
+                    // within the distinct-hash cap or the dist set
+                    // is dropped rather than bloating the header.
+                    let mut union: std::collections::BTreeSet<String> =
+                        page_hashes.iter().cloned().collect();
+                    union.extend(dist_script_hashes.iter().cloned());
+                    let hashes: Vec<String> = if union.len() <= CSP_PHASE2_MAX_DISTINCT_HASHES {
+                        union.into_iter().collect()
+                    } else {
+                        page_hashes
+                    };
+                    csp_phase2_report_only_policy(&hashes)
+                });
                 // Byte-identical body: content-length and any
                 // validators the handler set stay correct.
                 resp = Response::from_parts(parts, Body::from(bytes));
@@ -955,7 +1082,10 @@ mod tests {
                 }),
             )
             .route("/api", get(|| async { axum::Json(serde_json::json!({})) }))
-            .layer(axum::middleware::from_fn(security_headers_middleware));
+            .layer(axum::middleware::from_fn_with_state(
+                Arc::new(Vec::new()),
+                security_headers_middleware,
+            ));
         let get_headers = |uri: &'static str| {
             let app = app.clone();
             async move {
@@ -1198,7 +1328,10 @@ mod tests {
                     )
                 }),
             )
-            .layer(axum::middleware::from_fn(security_headers_middleware));
+            .layer(axum::middleware::from_fn_with_state(
+                Arc::new(Vec::new()),
+                security_headers_middleware,
+            ));
         let call = |uri: &'static str, method: &'static str| {
             let app = app.clone();
             async move {

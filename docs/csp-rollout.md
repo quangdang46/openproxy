@@ -1,7 +1,7 @@
 # CSP report-only rollout
 
 Date: 2026-12-14 (round 36; phase-2 hash preparation added
-round 37, same date). Scope: the
+round 37, full-dist soak sweep round 38, same date). Scope: the
 `Content-Security-Policy-Report-Only` headers emitted by
 `security_headers_middleware` (`crates/server/src/observability.rs`,
 policy constant `CSP_REPORT_ONLY_POLICY` plus the phase-2
@@ -109,6 +109,116 @@ order of likelihood:
    fetch). That is the point of the soak: it fails loudly in
    the console instead of silently widening the policy.
 
+## Soak sweep (round 38): all 249 pages, violation inventory
+
+`scripts/csp-soak-sweep.mjs` is the repeatable substitute for a
+report collector: against a running server it crawls every
+built page in `web/dist`, reads the report-only headers actually
+served, and statically evaluates what a browser would report
+under both policies — inline scripts/handlers/`javascript:`
+URLs, subresource loads per directive, referenced-asset and CSS
+`url(...)` checks, and a JS-bundle scan for runtime loads
+(`eval`/`Function`, absolute fetch/EventSource/WebSocket/Worker/
+dynamic-import targets). It exits non-zero on any violation, so
+it can gate a release or a web change:
+
+```sh
+CSP_SWEEP_PASSWORD=<local instance password> \
+  node scripts/csp-soak-sweep.mjs --base http://127.0.0.1:4623
+```
+
+Round-38 run (fresh local instance, authenticated): **249/249
+pages served 200, each with exactly the two report-only headers
+and no enforcing header; 995 inline scripts (5 distinct
+hashes), 250 inline styles, 0 inline handlers, 0
+`javascript:` URLs, no external subresource loads** (the one
+`https:` reference in markup is a GitHub anchor on
+`landing.html` — navigation, not CSP-governed), all referenced
+assets and CSS references same-origin/`data:`, no `eval`, no
+absolute-URL fetch/EventSource/WebSocket/Worker/import in the
+98 JS bundles (EventSource targets are the two same-origin SSE
+paths; Monaco workers are same-origin `/_astro/*.worker-*.js`).
+
+Findings, classified:
+
+1. **Fixed — phase-2 hashes were per-page, but soft navigation
+   clones across pages.** Astro's ClientRouter swaps documents
+   without reload and clones + executes inline scripts from the
+   destination page that the initial document has not run yet
+   (dedup by script text), under the *initial* document's
+   policy. `index.html` carries 3 of the 5 dist inline scripts;
+   its `/dashboard` link soft-navigates to a page whose island
+   loader is the fourth — that clone would report under phase 2
+   and, once enforced, would be blocked (hydration break). The
+   sweep counted 250 such cross-page gaps (every page missing
+   at least the `callback.html`-only script). Fix:
+   `csp_dist_inline_script_hashes` computes the dist-wide union
+   once at router build and phase 2 unions it with the served
+   page's own hashes, so every page's policy covers every
+   clonable script. This pins exact first-party script bodies
+   already shipped in the dist; it does not widen trust. A dist
+   rebuilt under a running server is picked up on restart
+   (per-page hashes always come from the served bytes). The
+   sweep's `phase2-cross-page` check guards the invariant.
+2. **Fixed — raw OAuth callback listeners served HTML with no
+   policy.** The IDE (Trae/Windsurf, `oauth_routes.rs`) and
+   proxy (Zed/Codex, `oauth_extra_routes.rs`) callback
+   listeners write HTTP by hand, bypassing
+   `security_headers_middleware`; their result pages (inline
+   countdown script + style attributes) were the only HTML we
+   serve unstamped. They now emit the same two report-only
+   policies via `csp_report_only_header_lines` (phase 2 only on
+   200, mirroring middleware eligibility). The MITM proxy
+   passthrough is not stamped: it forwards upstream responses
+   with their own headers, and its synthetic errors are JSON.
+3. **Latent, dispositioned — ClientRouter `data:` module
+   trick.** After a soft navigation whose destination has an
+   unseen inline *module* script, the router inserts
+   `<script type="module" src="data:application/javascript,">`
+   to flush module execution. `script-src` allows `data:` in
+   neither phase, so that insertion would report (both
+   policies) and enforcement would block the flush. The only
+   page with an inline module script is `callback.html`, which
+   nothing soft-navigates to (OAuth popup, full load, no
+   inbound links), so it cannot fire today. Do **not** fix by
+   adding `data:` to `script-src` (that would allow any
+   injected `data:` script — a real weakening). If callback
+   ever becomes soft-navigable, drop the ClientRouter from
+   that page (Layout opt-out) instead. The sweep reports this
+   as a note naming the pages with inline module scripts.
+4. **Latent, dispositioned — dead `Function("return this")`
+   fallbacks** (2 in the recharts vendor bundle: global-this
+   polyfill and Decimal.js). Both are short-circuited where
+   `globalThis`/`self` exist, i.e. every supported browser, so
+   nothing evaluates and nothing reports. `'unsafe-eval'` stays
+   out; the sweep notes these and fails on any other
+   `Function(...)`/`eval(`.
+5. **Latent, dispositioned — Monaco jsDelivr default string**
+   in the Monaco bundle (`@monaco-editor/react` loader default).
+   `MonacoEditor.tsx` calls `loader.config({ monaco })` with
+   the bundled instance, so the CDN path never loads. If that
+   config regresses, the load reports under `script-src
+   'self'` — exactly the soak working as intended.
+6. **Allowed by design, verified in bundles:** the changelog
+   fetch and skills raw URLs are on `raw.githubusercontent.com`
+   (the one `connect-src` exception; skills URLs are
+   display/copy only, changelog is fetched); the Cloudflare-AI
+   media-test sample images on `*.r2.dev` render via `img-src
+   https:` and are sent to the provider as URL parameters, not
+   fetched by the browser; the Tailscale popup `document.write`
+   carries only an inline style attribute (`style-src
+   'unsafe-inline'`).
+7. **Still unmeasured locally:** headroom dashboard HTML (needs
+   headroom running; confinement landed round 37, its external
+   loads remain the expected report source), browser-extension
+   injection, changelog-markdown embeds, provider media over
+   plain `http://` — items 1–4 under "Expected violations"
+   above. No browser was driven for this sweep; it is a static
+   evaluation of served headers + markup + bundles, so
+   runtime-only loads behind user interaction (media tests,
+   Monaco mount, changelog modal) are covered by the bundle
+   scan and source audit, not by execution.
+
 ## Collecting reports (no endpoint)
 
 - **Manual sweep:** open DevTools console, filter on
@@ -131,12 +241,16 @@ order of likelihood:
 `Content-Security-Policy-Report-Only` header to eligible HTML:
 `csp_phase2_report_only_policy` (`crates/server/src/observability.rs`)
 replaces `script-src 'self' 'unsafe-inline'` with
-`script-src 'self'` plus one `'sha256-<base64>'` source per
-inline script found in the served body by
-`csp_inline_script_hashes`. Every other directive is
+`script-src 'self'` plus `'sha256-<base64>'` sources for the
+inline scripts found in the served body by
+`csp_inline_script_hashes`, unioned (round 38) with the
+dist-wide set from `csp_dist_inline_script_hashes` so
+ClientRouter soft-navigation clones are covered — see the
+soak sweep section. Every other directive is
 byte-identical to phase 1, including
 `style-src 'unsafe-inline'`. Example (dashboard `index.html`
-in the current build):
+in the current build, pre-union; it now also carries the
+island-loader and callback hashes):
 
 ```text
 default-src 'self';
@@ -203,9 +317,10 @@ manual sweep is the exit criterion for dropping
 ## Rollout path to enforcing
 
 1. **Soak (this round):** report-only as above. Exit criteria:
-   a manual sweep (or E2E console capture) over the pages above
-   shows no first-party violations; headroom behavior is known
-   and dispositioned.
+   `scripts/csp-soak-sweep.mjs` clean over all built pages
+   (round 38: yes, after the union + raw-listener fixes) plus a
+   manual/E2E console pass over the interactive surfaces;
+   headroom behavior is known and dispositioned.
 2. **Enforce as-is:** rename the emitted header to
    `Content-Security-Policy` in `security_headers_middleware`
    (one-line change; keep the constant name/policy). This buys
@@ -228,8 +343,11 @@ manual sweep is the exit criterion for dropping
    script must run pre-paint to avoid FOUC, so this needs
    care). Serve-time hashing needs no web-build coupling and
    hashes exactly the bytes served. Flip when the phase-2
-   header is quiet over the manual sweep (and decide whether
-   phase 1 is enforced first or both flip together).
+   header is quiet over the sweep (round 38: quiet statically;
+   the ClientRouter `data:`-module insertion remains a
+   report-only-only path that must be dispositioned first if
+   `callback.html` ever becomes soft-navigable) and decide
+   whether phase 1 is enforced first or both flip together.
    `style-src 'unsafe-inline'` is harder (React style props,
    Monaco) and lower value; `style-src-attr`/`style-src-elem`
    splitting can be evaluated then.
@@ -244,7 +362,10 @@ absent on API/guard/`/v1`, policy admits the audited loads),
 alongside phase 1 with the hash of the actual inline script,
 absent on API/guard, no enforcing header, body byte-identical,
 plus a `web/dist` inventory check that runs when a build
-exists), and unit tests in `crates/server/src/observability.rs`
+exists), `crates/server/tests/round38_csp_sweep.rs` (dist-wide
+hash union on every page, union abstention, raw-callback
+header lines), the sweep guard `scripts/csp-soak-sweep.mjs`,
+and unit tests in `crates/server/src/observability.rs`
 (directive shape, no wildcards/`unsafe-eval`/report endpoint,
 upstream policy preserved, known SHA-256 hash vectors,
 script classification/abstention, phase-2 eligibility).

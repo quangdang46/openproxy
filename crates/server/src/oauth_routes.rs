@@ -630,8 +630,11 @@ async fn handle_ide_callback(
             403 => "Forbidden",
             _ => "Not Found",
         };
+        // This raw listener bypasses security_headers_middleware;
+        // stamp the same CSP report-only policies (round 38).
+        let csp = crate::observability::csp_report_only_header_lines(body, status == 200);
         let resp = format!(
-            "HTTP/1.1 {status} {reason}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            "HTTP/1.1 {status} {reason}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\n{csp}Connection: close\r\n\r\n{body}",
             body.len()
         );
         let _ = socket.write_all(resp.as_bytes()).await;
