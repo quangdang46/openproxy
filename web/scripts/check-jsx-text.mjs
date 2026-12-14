@@ -124,14 +124,14 @@ const WEB_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."
  * entries are promoted to core and pruned; never raise it to make
  * new hardcoded text pass — translate the string instead.
  */
-export const JSX_TEXT_BASELINE_MAX = 93;
+export const JSX_TEXT_BASELINE_MAX = 92;
 
 /**
  * Ratchet ceiling for the ternary/logical baseline: the round-45
  * count of eligible JSX expression-children string literals
  * missing from core. Same shrink-only rule as above.
  */
-export const JSX_TERNARY_BASELINE_MAX = 93;
+export const JSX_TERNARY_BASELINE_MAX = 0;
 
 /** Exact unit / format / protocol / brand tokens that are not copy. */
 export const NON_COPY_TOKENS = new Set([
@@ -1234,13 +1234,17 @@ export function checkJsxText({
   srcDir = path.join(WEB_ROOT, "src"),
   coreKeysPath = path.join(WEB_ROOT, "scripts", "i18n-core-keys.json"),
   baselinePath = path.join(WEB_ROOT, "scripts", "i18n-jsx-text-baseline.json"),
+  // Test-only override so planted-baseline tests keep exercising the
+  // stale/baselined paths once a real ceiling reaches 0 (round 46
+  // ternary tier); production callers use the ratchet ceiling.
+  baselineMax = JSX_TEXT_BASELINE_MAX,
 } = {}) {
   return checkBaselineTier({
     literals: jsxTextLiterals(srcDir),
     coreKeysPath,
     baselinePath,
     baselineFile: "i18n-jsx-text-baseline.json",
-    baselineMax: JSX_TEXT_BASELINE_MAX,
+    baselineMax,
     kind: "JSX text",
     baselineKind: "JSX-text",
     translateHint: "translate new JSX text",
@@ -1255,13 +1259,14 @@ export function checkJsxTernary({
   srcDir = path.join(WEB_ROOT, "src"),
   coreKeysPath = path.join(WEB_ROOT, "scripts", "i18n-core-keys.json"),
   baselinePath = path.join(WEB_ROOT, "scripts", "i18n-jsx-ternary-baseline.json"),
+  baselineMax = JSX_TERNARY_BASELINE_MAX,
 } = {}) {
   return checkBaselineTier({
     literals: jsxTernaryLiterals(srcDir),
     coreKeysPath,
     baselinePath,
     baselineFile: "i18n-jsx-ternary-baseline.json",
-    baselineMax: JSX_TERNARY_BASELINE_MAX,
+    baselineMax,
     kind: "JSX ternary/logical string",
     baselineKind: "JSX-ternary",
     translateHint: "translate new JSX expression copy",

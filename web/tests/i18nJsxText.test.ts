@@ -77,7 +77,7 @@ test("real tree: no new hardcoded JSX text, baseline ratchet unchanged", () => {
   // promoted to core, missing/baseline may only shrink. The exact
   // ceiling assertion pins the ratchet so a baseline edit cannot
   // silently reopen it.
-  assert.equal(JSX_TEXT_BASELINE_MAX, 93); // round 46 batches
+  assert.equal(JSX_TEXT_BASELINE_MAX, 92); // round 46 batches
   assert.ok(stats.literals >= 1113, `eligible literals: ${stats.literals}`);
   assert.ok(stats.inCore >= 689, `in core: ${stats.inCore}`);
   assert.ok(stats.missing <= 150, `missing: ${stats.missing}`);
@@ -231,7 +231,7 @@ test("real tree: no new hardcoded ternary/logical strings, ratchet unchanged", (
   const { errors, stats } = checkJsxTernary();
   assert.deepEqual(errors, []);
   // Round-45 audit numbers, same shrink-only reading as the text tier.
-  assert.equal(JSX_TERNARY_BASELINE_MAX, 93); // round 46
+  assert.equal(JSX_TERNARY_BASELINE_MAX, 0); // round 46 promoted all 95
   assert.ok(stats.literals >= 188, `eligible literals: ${stats.literals}`);
   assert.ok(stats.inCore >= 92, `in core: ${stats.inCore}`);
   assert.ok(stats.missing <= 94, `missing: ${stats.missing}`);
@@ -304,6 +304,7 @@ test("stale ternary baseline entry fails until pruned (ratchet only shrinks)", (
       const { errors, stale } = checkJsxTernary({
         srcDir: opts.srcDir,
         baselinePath: opts.ternaryBaselinePath,
+        baselineMax: 1,
       });
       assert.deepEqual(stale, ["Some ternary copy that was promoted or removed"]);
       assert.ok(
@@ -322,7 +323,7 @@ test("baselined pre-existing ternary string passes, unbaselined twin fails", () 
     [],
     (opts) => {
       assert.deepEqual(
-        checkJsxTernary({ srcDir: opts.srcDir, baselinePath: opts.ternaryBaselinePath }).errors,
+        checkJsxTernary({ srcDir: opts.srcDir, baselinePath: opts.ternaryBaselinePath, baselineMax: 1 }).errors,
         [],
       );
     },
