@@ -12360,7 +12360,8 @@ pub fn build_router_with_state_and_dir(
         .layer(axum::middleware::from_fn(
             crate::observability::request_id_middleware,
         ))
-        // Security headers (nosniff / referrer / frame-on-HTML)
+        // Security headers (nosniff / referrer / frame + CSP
+        // report-only on HTML)
         // + CORS allow-headers widening wrap everything,
         // including guard rejections and static assets.
         .layer(axum::middleware::from_fn(

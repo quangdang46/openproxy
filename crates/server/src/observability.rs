@@ -178,6 +178,13 @@ pub async fn request_id_middleware(mut req: Request<Body>, next: Next) -> Respon
 ///   allows the dashboard's own same-origin iframe. JSON/SSE
 ///   framing is meaningless and stays header-free, matching the
 ///   oracle's API surface.
+/// - `Content-Security-Policy-Report-Only` on `text/html` only
+///   ([`CSP_REPORT_ONLY_POLICY`], round 36): report-only never
+///   blocks, so it cannot break the dashboard; violations show
+///   in the browser console. API/SSE/media responses get no CSP
+///   (a policy on JSON governs nothing and would only bloat
+///   every `/v1` response). See `docs/csp-rollout.md` for the
+///   audit behind each directive and the path to enforcing.
 /// - CORS: an `Access-Control-Allow-Headers: *` preflight answer
 ///   is widened to `*, Authorization`. The Fetch spec's wildcard
 ///   never covers `Authorization`, so the oracle's bare `*`
@@ -190,9 +197,66 @@ pub async fn request_id_middleware(mut req: Request<Body>, next: Next) -> Respon
 ///
 /// Deliberately absent: HSTS (this listener is plain HTTP;
 /// tunnels/reverse proxies terminate TLS and own that header),
-/// CSP (the Astro shell ships inline scripts; a policy needs
-/// its own audit), COOP/CORP (OAuth popups rely on
+/// an *enforcing* CSP (report-only first — see
+/// [`CSP_REPORT_ONLY_POLICY`]), COOP/CORP (OAuth popups rely on
 /// `window.opener`, cross-origin API embedding is a feature).
+/// Report-only CSP for HTML responses (round 36). Designed to
+/// fit the shipped Astro/React dashboard as audited in
+/// `docs/csp-rollout.md`, so the soak should report ~nothing on
+/// first-party pages and any report is a real finding:
+///
+/// - `script-src`/`style-src` keep `'unsafe-inline'`: every
+///   Astro page ships inline bootstrap/theme scripts and an
+///   inline `<style>` (5 distinct scripts / 2 distinct styles
+///   across the build), React style props and Monaco inject
+///   inline styles at runtime, and the server-rendered OAuth /
+///   mimo result pages carry inline script+style. Dropping
+///   `'unsafe-inline'` needs build-time hashes or nonces —
+///   phase 2 in the rollout doc. No `'unsafe-eval'`: nothing
+///   in `web/src` uses `eval`/`new Function`.
+/// - Everything else is `'self'`: scripts/styles/fonts/icons/
+///   provider logos are self-hosted (Monaco is bundled, not
+///   CDN), fetch + SSE (`/api/usage/stream`,
+///   `/api/translator/console-logs/stream`) are same-origin,
+///   and the headroom iframe loads the same-origin
+///   `/api/headroom/proxy/dashboard` proxy path.
+/// - `connect-src` additionally allows
+///   `https://raw.githubusercontent.com`: the changelog modal
+///   fetches `CHANGELOG.md` from there directly in the browser
+///   (`GITHUB_CONFIG.changelogUrl` in
+///   `web/src/shared/constants/config.ts`).
+/// - `img-src`/`media-src` allow `data:`/`blob:` (media-test
+///   results render `b64_json` data URLs and `createObjectURL`
+///   blobs; bundled CSS inlines small `data:` images) and
+///   `https:` (provider-returned image/video result URLs are
+///   rendered directly).
+/// - `worker-src 'self' blob:`: Monaco's editor/json workers
+///   are same-origin `/_astro/*.worker-*.js` chunks; `blob:`
+///   covers worker wrappers that construct from a blob URL.
+/// - `object-src 'none'`, `base-uri 'self'`,
+///   `form-action 'self'`, `frame-ancestors 'self'` (mirrors
+///   `X-Frame-Options: SAMEORIGIN` for CSP-aware browsers).
+/// - No `report-uri`/`report-to`: there is no existing report
+///   endpoint, and inventing an unauthenticated POST route
+///   would expand the guard's public allow-list for telemetry
+///   the browser console already surfaces during the soak.
+///   The rollout doc describes collecting reports if/when a
+///   collector is justified. No `upgrade-insecure-requests`:
+///   this listener is plain HTTP on localhost/LAN by design.
+pub const CSP_REPORT_ONLY_POLICY: &str = "default-src 'self'; \
+    script-src 'self' 'unsafe-inline'; \
+    style-src 'self' 'unsafe-inline'; \
+    img-src 'self' data: blob: https:; \
+    font-src 'self' data:; \
+    connect-src 'self' https://raw.githubusercontent.com; \
+    worker-src 'self' blob:; \
+    media-src 'self' data: blob: https:; \
+    frame-src 'self'; \
+    frame-ancestors 'self'; \
+    object-src 'none'; \
+    base-uri 'self'; \
+    form-action 'self'";
+
 pub async fn security_headers_middleware(req: Request<Body>, next: Next) -> Response {
     let is_options = req.method() == axum::http::Method::OPTIONS;
     let mut resp = next.run(req).await;
@@ -215,6 +279,12 @@ pub async fn security_headers_middleware(req: Request<Body>, next: Next) -> Resp
         headers
             .entry(axum::http::header::X_FRAME_OPTIONS)
             .or_insert(HeaderValue::from_static("SAMEORIGIN"));
+        // Report-only: never blocks, so no dashboard behavior
+        // can regress. `or_insert` keeps an upstream policy
+        // (e.g. headroom's own) authoritative when present.
+        headers
+            .entry(axum::http::header::CONTENT_SECURITY_POLICY_REPORT_ONLY)
+            .or_insert(HeaderValue::from_static(CSP_REPORT_ONLY_POLICY));
     }
     if is_options
         && headers
@@ -371,6 +441,128 @@ mod tests {
         assert_eq!(status, StatusCode::UNAUTHORIZED);
         assert_eq!(echoed, "guard-req-1");
         assert!(body.contains("Unauthorized"), "{body}");
+    }
+
+    #[test]
+    fn csp_report_only_policy_shape() {
+        // Parse into directive -> sources and pin the shape the
+        // rollout doc promises: tight everywhere except the
+        // documented inline/https allowances, and nothing that
+        // would make a future enforcing flip silently unsafe
+        // (wildcards, unsafe-eval, a report endpoint we do not
+        // operate).
+        let directives: std::collections::HashMap<&str, Vec<&str>> = CSP_REPORT_ONLY_POLICY
+            .split(';')
+            .map(str::trim)
+            .filter(|d| !d.is_empty())
+            .map(|d| {
+                let mut parts = d.split_whitespace();
+                (parts.next().unwrap(), parts.collect())
+            })
+            .collect();
+        assert_eq!(directives["default-src"], ["'self'"]);
+        assert_eq!(directives["script-src"], ["'self'", "'unsafe-inline'"]);
+        assert_eq!(directives["style-src"], ["'self'", "'unsafe-inline'"]);
+        assert_eq!(
+            directives["connect-src"],
+            ["'self'", "https://raw.githubusercontent.com"]
+        );
+        assert_eq!(directives["worker-src"], ["'self'", "blob:"]);
+        assert_eq!(directives["frame-src"], ["'self'"]);
+        assert_eq!(directives["frame-ancestors"], ["'self'"]);
+        assert_eq!(directives["object-src"], ["'none'"]);
+        assert_eq!(directives["base-uri"], ["'self'"]);
+        assert_eq!(directives["form-action"], ["'self'"]);
+        for (name, sources) in &directives {
+            for source in sources {
+                assert_ne!(*source, "*", "{name} must not wildcard");
+                assert_ne!(*source, "'unsafe-eval'", "{name}");
+                assert!(
+                    !source.starts_with("http://"),
+                    "{name} allows cleartext {source}"
+                );
+            }
+        }
+        // No report endpoint exists; do not advertise one.
+        assert!(!directives.contains_key("report-uri"));
+        assert!(!directives.contains_key("report-to"));
+        // Header-safe: a valid static header value, one line.
+        assert!(HeaderValue::from_static(CSP_REPORT_ONLY_POLICY)
+            .to_str()
+            .is_ok());
+    }
+
+    #[tokio::test]
+    async fn csp_report_only_on_html_only_and_upstream_wins() {
+        let app = Router::new()
+            .route(
+                "/page",
+                get(|| async {
+                    (
+                        [(axum::http::header::CONTENT_TYPE, "text/html; charset=utf-8")],
+                        "<html></html>",
+                    )
+                }),
+            )
+            .route(
+                "/upstream-page",
+                get(|| async {
+                    (
+                        [
+                            (axum::http::header::CONTENT_TYPE, "text/html"),
+                            (
+                                axum::http::header::CONTENT_SECURITY_POLICY_REPORT_ONLY,
+                                "default-src 'none'",
+                            ),
+                        ],
+                        "<html></html>",
+                    )
+                }),
+            )
+            .route("/api", get(|| async { axum::Json(serde_json::json!({})) }))
+            .layer(axum::middleware::from_fn(security_headers_middleware));
+        let get_headers = |uri: &'static str| {
+            let app = app.clone();
+            async move {
+                app.oneshot(
+                    axum::http::Request::builder()
+                        .uri(uri)
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap()
+                .headers()
+                .clone()
+            }
+        };
+        let headers = get_headers("/page").await;
+        assert_eq!(
+            headers
+                .get(axum::http::header::CONTENT_SECURITY_POLICY_REPORT_ONLY)
+                .and_then(|v| v.to_str().ok()),
+            Some(CSP_REPORT_ONLY_POLICY)
+        );
+        // Report-only only: no enforcing header is emitted.
+        assert!(headers
+            .get(axum::http::header::CONTENT_SECURITY_POLICY)
+            .is_none());
+        // An upstream/handler policy is never overwritten.
+        let headers = get_headers("/upstream-page").await;
+        assert_eq!(
+            headers
+                .get(axum::http::header::CONTENT_SECURITY_POLICY_REPORT_ONLY)
+                .and_then(|v| v.to_str().ok()),
+            Some("default-src 'none'")
+        );
+        // API JSON carries no CSP of either kind.
+        let headers = get_headers("/api").await;
+        assert!(headers
+            .get(axum::http::header::CONTENT_SECURITY_POLICY_REPORT_ONLY)
+            .is_none());
+        assert!(headers
+            .get(axum::http::header::CONTENT_SECURITY_POLICY)
+            .is_none());
     }
 
     #[tokio::test]

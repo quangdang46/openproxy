@@ -68,6 +68,13 @@ directory. That shapes what counts as a vulnerability here:
   in them belong to their operators, but a way OpenProxy leaks
   credentials *to* them is in scope.
 
+## Content Security Policy
+
+HTML responses carry a `Content-Security-Policy-Report-Only`
+header (never blocking) fitted to the dashboard's audited loads.
+The policy, expected violation sources, and the path to an
+enforcing CSP are documented in `docs/csp-rollout.md`.
+
 ## Disclosure
 
 Please give maintainers a reasonable chance to fix and release
