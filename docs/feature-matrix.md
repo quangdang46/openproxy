@@ -121,6 +121,34 @@ perf-guard 8/8, CSP soak sweep 249/249 pages, i18n core
 remaining in the 29 core-only locales), structural counts
 238 routes / 358 method handlers, catalog 171/173,
 dispatch 129/129, 20 server-crate 501 sites, 13 skills,
+14 crates. Round 39 landed after that (i18n core
+1,120 → 1,200, extended remainder 197 → 117; four more
+clone-heavy futures boxed, binary not re-measured;
+`callback.html` ClientRouter opt-out closing the CSP `data:`
+latent, +3 web guard tests; E2E `waitBodyRe` failure now
+prints the body head after the pricing count-wait flake
+recurred twice at 182/183 before a clean run). Latest
+recorded verify (round 39, 2026-12-14, at `4edcfb8`):
+workspace tests 2072 passed / 0 failed / 8 ignored, web
+tests 76/76, Astro build 249 pages, E2E 184 checks
+(183/183 skip-build), live-mock E2E 21/21 direct + 21/21
+relay, perf-guard 8/8 (pre-round-39 binary), i18n core
+1,200/1,200 in all 34 locale files (117 extended keys
+remaining in the 29 core-only locales), structural counts
+238 routes / 358 method handlers, catalog 171/173,
+dispatch 129/129, 20 server-crate 501 sites, 13 skills,
+14 crates. Round 40 landed after that (i18n complete
+1,317/1,317 in all 34 locale files; pricing count-wait
+flake root-caused to the i18n runtime reverting React
+in-place text updates and fixed, +4 web regression tests;
+cold release binary measured 39,428,352 B). Latest
+recorded verify (round 40, 2026-12-14): workspace tests
+2072 passed / 0 failed / 8 ignored, web tests 80/80,
+Astro build 249 pages, E2E 184 checks (183/183
+skip-build), live-mock E2E 21/21 direct + 21/21 relay,
+perf-guard 8/8, i18n 1,317/1,317 all locales, structural
+counts 238 routes / 358 method handlers, catalog 171/173,
+dispatch 129/129, 20 server-crate 501 sites, 13 skills,
 14 crates. Round 31 also closed the
 yanked-crate check (0 yanked / 326 external crates) and added
 `CONTRIBUTING.md`/`SECURITY.md`. The dated records above

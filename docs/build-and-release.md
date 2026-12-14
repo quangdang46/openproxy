@@ -371,12 +371,23 @@ round 36), gzip -9 17,892,956 → 16,715,609 B (−6.6%).
 Section movement matches the mechanism: `.text`
 31,964,913 → 29,226,033 B, `.gcc_except_table`
 −224,656 B, `.eh_frame` −61,344 B, `.rodata` −45,056 B.
-Remaining known clone excess (not trimmed this round,
-same pattern available): `models_extra_routes::model_test_post`
-(4 copies, 280,740 B), `precise_dispatch::precise_media_generate`
-(5 copies, 278,062 B), and provider futures cloned into
-the server crate (e.g. `chatgpt_image_one`, 5 copies,
-255,436 B).
+The next clone excess named here was trimmed in round 39:
+`models_extra_routes::model_test_post` (4 copies, 280,740 B),
+`precise_dispatch::precise_media_generate` (5 copies,
+278,062 B), `chatgpt_image_one` (5 copies, 255,436 B), and
+`refresh_kiro_oauth_connection` (8 copies, 179,802 B) were
+boxed the same way (direct poll excess targeted: 780,825 B).
+Cold release measurement round 40 (fresh target dir,
+`cargo build --release --locked -p openproxy-server -j2`,
+31m03s with sibling load): **39,428,352 B (37.60 MiB)**,
+gzip -9 16,520,915 B, `.text` 29,068,081 B — −306,432 B
+(−0.77%) vs round 38, −2,797,208 B (−6.62%) vs the
+round-30 baseline; strip verified (extra manual strip
+removes 8 B). Warm startup to `/api/health` ~33.9 ms
+median with the real dist, idle VmRSS ~16.3–17.1 MB.
+Next known clones:
+`uc_web_media`, `v1_audio_transcriptions_attempt`,
+`muse_web_media`, `veo_free_generate`.
 
 Evaluated and **not** applied:
 

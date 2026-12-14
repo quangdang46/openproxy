@@ -1008,6 +1008,12 @@ browser (170 with build check); live mock 21/21 direct + relay.
 Round 33 added no new packages: the `/v1/models` gzip variant
 made `flate2` a direct dependency of the server crate, but it
 was already in the workspace tree via `openproxy-providers`,
-so `Cargo.lock` still resolves 340 packages. No audit re-run
-is recorded for round 33; the round-32 result above is the
-latest.
+so `Cargo.lock` still resolves 340 packages. Rounds 34–39
+added no new packages either (the only lockfile change was
+the same `flate2` direct-dependency edge in round 34;
+`web/pnpm-lock.yaml` untouched since the round-32 refresh),
+and no audit re-run is recorded for rounds 33–39: the
+round-32 refresh + audit above (0 vulnerabilities /
+0 warnings, `hyper-util` 0.1.22 held) is the latest recorded
+audit, not a round-39 re-verification. Re-run
+`cargo audit` / the web advisory check at tag time.

@@ -1,7 +1,8 @@
 # CSP report-only rollout
 
 Date: 2026-12-14 (round 36; phase-2 hash preparation added
-round 37, full-dist soak sweep round 38, same date). Scope: the
+round 37, full-dist soak sweep round 38, callback
+ClientRouter opt-out round 39, same date). Scope: the
 `Content-Security-Policy-Report-Only` headers emitted by
 `security_headers_middleware` (`crates/server/src/observability.rs`,
 policy constant `CSP_REPORT_ONLY_POLICY` plus the phase-2

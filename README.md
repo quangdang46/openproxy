@@ -134,6 +134,14 @@ See [tests/e2e/README.md](tests/e2e/README.md) for both harnesses.
   end-to-end (2026-12-13) plus extensive mock/fixture E2E; other
   providers, real IdPs, MITM cert-trust, and tunnel installs still
   need live credentials/environments to verify.
+- Windows/macOS runtime is not verified locally (Linux is the
+  proven platform; earlier recorded CI for parts of the matrix
+  is stale and CI/CD is currently ignored), and the macOS /
+  Windows release binaries will be unsigned. There is no
+  Windows installer.
+- Dashboard i18n: all 34 locale files carry the full
+  1,317-key set (round 40); strings outside that set
+  fall back to English (see the draft release notes).
 - Dependency audit residuals are documented in
   [docs/dependency-audit.md](docs/dependency-audit.md).
 

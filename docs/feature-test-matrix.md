@@ -109,6 +109,34 @@ perf-guard 8/8, CSP soak sweep 249/249 pages, i18n core
 remaining in the 29 core-only locales), structural counts
 238 routes / 358 method handlers, catalog 171/173,
 dispatch 129/129, 20 server-crate 501 sites, 13 skills,
+14 crates. Round 39 landed after that (i18n core
+1,120 → 1,200, extended remainder 197 → 117; four more
+clone-heavy futures boxed, binary not re-measured;
+`callback.html` ClientRouter opt-out closing the CSP `data:`
+latent, +3 web guard tests; E2E `waitBodyRe` failure now
+prints the body head after the pricing count-wait flake
+recurred twice at 182/183 before a clean run). Latest
+recorded verify (round 39, 2026-12-14, at `4edcfb8`):
+workspace tests 2072 passed / 0 failed / 8 ignored, web
+tests 76/76, Astro build 249 pages, E2E 184 checks
+(183/183 skip-build), live-mock E2E 21/21 direct + 21/21
+relay, perf-guard 8/8 (pre-round-39 binary), i18n core
+1,200/1,200 in all 34 locale files (117 extended keys
+remaining in the 29 core-only locales), structural counts
+238 routes / 358 method handlers, catalog 171/173,
+dispatch 129/129, 20 server-crate 501 sites, 13 skills,
+14 crates. Round 40 landed after that (i18n complete
+1,317/1,317 in all 34 locale files; pricing count-wait
+flake root-caused to the i18n runtime reverting React
+in-place text updates and fixed, +4 web regression tests;
+cold release binary measured 39,428,352 B). Latest
+recorded verify (round 40, 2026-12-14): workspace tests
+2072 passed / 0 failed / 8 ignored, web tests 80/80,
+Astro build 249 pages, E2E 184 checks (183/183
+skip-build), live-mock E2E 21/21 direct + 21/21 relay,
+perf-guard 8/8, i18n 1,317/1,317 all locales, structural
+counts 238 routes / 358 method handlers, catalog 171/173,
+dispatch 129/129, 20 server-crate 501 sites, 13 skills,
 14 crates. Round 31 also closed the
 yanked-crate check (0 yanked / 326 external crates) and added
 `CONTRIBUTING.md`/`SECURITY.md`. Still not tagged (v0.3.0 is an
@@ -122,7 +150,9 @@ otherwise.
 - **Registered routes:** 238 `.route(...)` registrations in
   `crates/server/src/lib.rs` (grep count; re-verified round 22 —
   237 API routes plus the conditional `/` route registered only
-  when no web dist is served, 352 method handlers total;
+  when no web dist is served, 352 method handlers total at
+  that record — 358 since round 35 added 6 CORS `OPTIONS`
+  handlers, per the header above;
   `node scripts/check-docs-routes.mjs`).
 - **Rust unit tests:** 1,862 `#[test]`/`#[tokio::test]` in `crates/**`
   (grep count in the dirty tree; committed baseline was 1,850 —
@@ -135,7 +165,8 @@ otherwise.
   usage routes 27, v1/models 47, misc/mitm/tunnel/pxpipe/proxy-pools/
   mock/mcp 63, combos/db-backups/settings-extra 27, auth routes +
   guard + key-access 30, lib/main/precise-dispatch/providers 22.
-- **Web unit tests:** 40 in `web/tests/*.test.ts` (6 files).
+- **Web unit tests:** 40 in `web/tests/*.test.ts` (6 files;
+  round-14 record — 76/76 at the round-39 verify above).
 - **E2E `run.mjs`:** 72 checks before this round → **111 checks**
   (`--skip-build`; 112 with the cargo build check). Round 14 added
   21 checks (all regular; the xAI check started as known-fail, bug fixed same round) and expanded static web-page
