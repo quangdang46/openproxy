@@ -1,10 +1,10 @@
 /**
  * i18n completeness guard (round 23): every locale file must carry every
  * core key (web/scripts/i18n-core-keys.json), explicit translate("...")
- * literals must be core keys, and the extended-tier locales
+ * literals must be core keys, and the formerly extended-tier locales
  * (fa/km/th/pt-BR/zh-CN) must not silently lose keys (ratchet baseline in
- * web/scripts/check-i18n.mjs). The 29 core-only locales intentionally
- * fall back to English for extended strings — see check-i18n.mjs header.
+ * web/scripts/check-i18n.mjs). Since round 40 core is the full union and
+ * every locale is complete — see check-i18n.mjs header.
  * Round 27 promoted the 45 highest-frequency extended strings to core
  * (214 -> 259 keys, translated in all 29 core-only locales), round
  * 28 the next 61 (259 -> 320), round 29 the next 80 (320 -> 400),
@@ -13,7 +13,8 @@
  * the next 80 (640 -> 720), round 34 the next 80 (720 -> 800),
  * round 35 the next 80 (800 -> 880), round 36 the next 80
  * (880 -> 960), round 37 the next 80 (960 -> 1040), round 38 the
- * next 80 (1040 -> 1120) and round 39 the next 80 (1120 -> 1200);
+ * next 80 (1040 -> 1120), round 39 the next 80 (1120 -> 1200) and
+ * round 40 the final 117 (1200 -> 1317, core = full union);
  * the floor
  * assertions below pin that
  * count so a baseline edit cannot reopen it.
@@ -61,8 +62,8 @@ test("real tree: core complete in every locale, extended ratchet unchanged", () 
   assert.deepEqual(errors, []);
   assert.equal(stats.locales, 35); // incl. en (identity, no file)
   assert.equal(stats.files, 34);
-  assert.ok(stats.coreKeys >= 1200, `core keys: ${stats.coreKeys}`);
-  assert.ok(stats.unionKeys > stats.coreKeys);
+  assert.ok(stats.coreKeys >= 1317, `core keys: ${stats.coreKeys}`);
+  assert.equal(stats.unionKeys, stats.coreKeys); // round 40: core = full union
   for (const [locale, s] of Object.entries<any>(stats.perLocale)) {
     assert.equal(s.coreMissing, 0, `${locale} missing core keys`);
     assert.ok(s.keys >= stats.coreKeys, `${locale} has fewer keys than core`);
@@ -75,19 +76,20 @@ test("real tree: core complete in every locale, extended ratchet unchanged", () 
     assert.equal(stats.perLocale[locale].missingVsUnion, 0, locale);
     assert.equal(stats.perLocale[locale].keys, stats.unionKeys, locale);
   }
-  // Rounds 27-39: the 29 core-only locales carry the full 1200-key core
-  // (214 + 45 + 61 + 80 + 80 + 80 + 80 + 80 + 80 + 80 + 80 + 80 + 80 + 80
-  // promoted next-tier strings), so each misses at most the remaining 117
-  // extended keys vs the union.
+  // Rounds 27-40: the 29 formerly core-only locales now carry the full
+  // 1317-key core (214 + 45 + 61 + 80 + 80 + 80 + 80 + 80 + 80 + 80 + 80
+  // + 80 + 80 + 80 + 117 promoted next-tier strings), so each misses 0
+  // keys vs the union.
   const extended = new Set(["fa", "km", "th", "pt-BR", "zh-CN"]);
   const coreOnly = Object.entries<any>(stats.perLocale).filter(
     ([locale]) => !extended.has(locale),
   );
   assert.equal(coreOnly.length, 29);
   for (const [locale, s] of coreOnly) {
-    assert.ok(s.keys >= 1200, `${locale} keys: ${s.keys}`);
-    assert.ok(
-      s.missingVsUnion <= 117,
+    assert.ok(s.keys >= 1317, `${locale} keys: ${s.keys}`);
+    assert.equal(
+      s.missingVsUnion,
+      0,
       `${locale} missing vs union: ${s.missingVsUnion}`,
     );
   }
@@ -106,8 +108,9 @@ test("planted missing core key fails, naming locale and key", () => {
 });
 
 test("planted missing extended key fails the ratchet", () => {
-  // "Headroom" is an extended key carried by th (and fa/km/zh-CN);
-  // deleting it from th only must trip the extended-tier baseline.
+  // "Headroom" is a core key (promoted in round 40) carried by th;
+  // deleting it from th only must trip the extended-tier baseline
+  // (and the core-completeness check).
   withPlantedDeletion("th", "Headroom", (literalsDir) => {
     const { errors } = checkI18n({ literalsDir });
     assert.ok(

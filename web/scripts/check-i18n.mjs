@@ -9,8 +9,9 @@
  * literal (`translationMap[trimmed] || text`), so gaps degrade to English
  * rather than blank/crash — but they are still gaps.
  *
- * Two tiers, because coverage is honestly uneven (round 23 audit):
- *   CORE (web/scripts/i18n-core-keys.json, 1200 keys): required in EVERY
+ * Two tiers historically, because coverage was uneven (round 23 audit);
+ * since round 40 the extended tier is empty (see below):
+ *   CORE (web/scripts/i18n-core-keys.json, 1317 keys): required in EVERY
  *     locale file. This is the original 198-key set every locale shipped
  *     with, plus the 16 strings passed to translate() explicitly in
  *     WebLoginButton.tsx (incl. its STAGES labels), which previously existed
@@ -172,14 +173,26 @@
  *     (1120 -> 1200 keys each; union unchanged). No value among the 80
  *     is identical to English; proper names and technical terms
  *     (Cloudflare/Vercel/Deno/Cursor/Kiro/API/JSON/URL) are kept inside
- *     otherwise translated strings.
+ *     otherwise translated strings. Round 40 promoted the final 117
+ *     extended keys the same way, so core is now the full union: they
+ *     were translated into all 29 core-only locales (1200 -> 1317 keys
+ *     each) and every locale carries 1317/1317. The only
+ *     identical-to-English values among the 117 are the 48 proper-name/
+ *     brand/identifier/format strings kept identical in every locale
+ *     (provider/product names, hostnames, URLs, apiKey/name|apiKey/
+ *     openid profile email/sk-.../no_proxy:/TTFT:/API/MCP/OIDC/PATH and
+ *     similar) plus genuine cognates/established loanwords/units
+ *     (Cookie in 19 locales, Windows: in 25, Proxy in 17, Prompt in
+ *     16, s)/s... in 13, Tokens in 9, ms / Total in 7, system in
+ *     da/de/no/pl/sv, AWS IAM Identity Center in da/de/no/sv, Under in
+ *     da/no/sv, In in nl/sv).
  *     CORE_KEY_FLOOR below ratchets the core count so
  *     deleting a core key from the manifest and every file still fails.
  *     Deleting/renaming a core key anywhere fails.
- *   EXTENDED (the remaining 117 keys in the union of all files): only
- *     fa/km/th/zh-CN/pt-BR carry extended translations; the other 29
- *     locales are core-only and those strings fall back to English there.
- *     That large untranslated block is documented, not machine-filled.
+ *   EXTENDED: none remain after round 40 — core is the full union of
+ *     all files and every locale is complete, so nothing falls back to
+ *     English. Historically the extended tier was the keys beyond core
+ *     carried only by fa/km/th/zh-CN/pt-BR.
  *     Round 25 stale sweep: 272 extended keys that appear nowhere in
  *     web/src, crates/, docs/, scripts/, tests/ or .agents/ (verbatim,
  *     whitespace/escape-normalized) and cannot be produced by a JS
@@ -191,7 +204,7 @@
  *     then filled to the full union (missing 0); round 26 filled the
  *     remaining fa/km/th (92 each) and zh-CN (83) gaps, so all 5
  *     extended locales now carry the full union (missing 0).
- *     For the 5 extended locales a ratchet baseline below pins the exact
+ *     For the 5 formerly-extended locales a ratchet baseline below pins the exact
  *     set of extended keys each is still missing (count + hash of the
  *     sorted missing keys): any NEW missing key fails, and filling keys
  *     fails until the baseline is lowered in the same change, so coverage
@@ -233,21 +246,23 @@ const WEB_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."
  * to 259 in round 27, to 320 in round 28, to 400 in round 29, to
  * 480 in round 30, to 560 in round 31, to 640 in round 32, to
  * 720 in round 33, to 800 in round 34, to 880 in round 35, to 960 in
- * round 36, to 1040 in round 37, to 1120 in round 38 and to 1200 in
- * round 39 when the
- * 45 + 61 + 80 + 80 + 80 + 80 + 80 + 80 + 80 + 80 + 80 + 80 + 80 next-tier
- * strings were promoted to core and translated into the 29 core-only
- * locales.
+ * round 36, to 1040 in round 37, to 1120 in round 38, to 1200 in
+ * round 39 and to 1317 in round 40 when the
+ * 45 + 61 + 80 + 80 + 80 + 80 + 80 + 80 + 80 + 80 + 80 + 80 + 80 + 117
+ * next-tier strings were promoted to core and translated into the 29
+ * core-only locales (core is now the full union).
  * Raise it in the same
  * change that promotes more keys; never lower it to make a deletion pass.
  */
-export const CORE_KEY_FLOOR = 1200;
+export const CORE_KEY_FLOOR = 1317;
 
 /**
  * Ratchet baseline: extended keys each extended locale is still missing
  * vs the union of all locale files, as of round 26 (fa/km/th/zh-CN
  * filled to the full union, joining pt-BR from round 25). All 5
- * extended locales miss 0. Lower these (count + hash printed
+ * extended locales miss 0; since round 40 every locale misses 0 (core
+ * is the full union, so the core check pins the other 29). Lower these
+ * (count + hash printed
  * by a failing run) in the same change that fills keys — never raise
  * them to make a regression pass without translating or documenting why.
  */
@@ -533,7 +548,7 @@ function main() {
     for (const e of errors) console.error(`  - ${e}`);
     process.exit(1);
   }
-  console.log("\ncheck-i18n OK: core complete in every locale; extended ratchet unchanged.");
+  console.log("\ncheck-i18n OK: core (= full union) complete in every locale; extended ratchet unchanged.");
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
