@@ -1,11 +1,15 @@
 # CSP report-only rollout
 
-Date: 2026-12-14 (round 36). Scope: the
-`Content-Security-Policy-Report-Only` header emitted by
+Date: 2026-12-14 (round 36; phase-2 hash preparation added
+round 37, same date). Scope: the
+`Content-Security-Policy-Report-Only` headers emitted by
 `security_headers_middleware` (`crates/server/src/observability.rs`,
-policy constant `CSP_REPORT_ONLY_POLICY`), layered outermost over
-the whole router in `build_router_with_state_and_dir`
-(`crates/server/src/lib.rs`).
+policy constant `CSP_REPORT_ONLY_POLICY` plus the phase-2
+hash policy from `csp_phase2_report_only_policy`), layered
+outermost over the whole router in
+`build_router_with_state_and_dir` (`crates/server/src/lib.rs`).
+**Enforcement is OFF for both policies** — no
+`Content-Security-Policy` header is emitted anywhere.
 
 Report-only never blocks a load, so this cannot break the
 dashboard; the browser only logs violations to its console. The
@@ -16,6 +20,14 @@ guard-rejection responses carry no CSP: a policy on JSON governs
 nothing and would bloat every `/v1` response. An upstream
 report-only policy (e.g. headroom's own) is never overwritten
 (`or_insert`, same rule as the other security headers).
+
+Since round 37, eligible HTML additionally carries a **second**
+report-only header: the phase-2 policy, identical to phase 1
+except `script-src` drops `'unsafe-inline'` for `'sha256-…'`
+hashes of the inline scripts in the served body. Browsers
+evaluate every report-only header independently, so the
+stricter policy soaks with zero blocking risk while phase 1
+remains the floor. See "Phase 2 (round 37)" below.
 
 ## Policy
 
@@ -113,6 +125,81 @@ order of likelihood:
   add their own `report-to` collector at the proxy layer
   without code changes here; the policy above is the contract.
 
+## Phase 2 (round 37): inline-script hashes, still report-only
+
+`security_headers_middleware` appends a second
+`Content-Security-Policy-Report-Only` header to eligible HTML:
+`csp_phase2_report_only_policy` (`crates/server/src/observability.rs`)
+replaces `script-src 'self' 'unsafe-inline'` with
+`script-src 'self'` plus one `'sha256-<base64>'` source per
+inline script found in the served body by
+`csp_inline_script_hashes`. Every other directive is
+byte-identical to phase 1, including
+`style-src 'unsafe-inline'`. Example (dashboard `index.html`
+in the current build):
+
+```text
+default-src 'self';
+script-src 'self' 'sha256-1BvDVWLr3QCC20uHhUDi27eDFVJpk1uMQJGIWKUks2I='
+  'sha256-8R2odFDULNca7zFauLJcELa0k6QfOkVnMVjrnwiaZjc='
+  'sha256-xKBggZ2csD5Lp4tQr9izOLUTCZc1Nf4gged/rUHQ2+Y=';
+style-src 'self' 'unsafe-inline'; …
+```
+
+Inventory re-verified round 37 against the shipped build
+(249 HTML pages, max page 11,887 bytes): 995 inline `<script>`
+tags, **5 distinct bodies** (theme bootstrap, two Astro island
+loaders, one larger Astro runtime, one landing-page module),
+249 external same-origin module chunks, no inline event
+handlers, no `javascript:` URLs. The Rust inventory and an
+independent Python scan produce the identical 5 hashes.
+Server-rendered pages are covered by the same serve-time pass:
+the OAuth/IDE countdown scripts (`oauth_routes.rs`,
+`oauth_extra_routes.rs`) and the MiMo takeover script
+(`xiaomi_mimo_routes.rs`, body varies with the auto-close
+branch) are hashed from the bytes actually served, so their
+per-response variation needs no build-time list.
+
+Eligibility and abstention (every miss sends phase 1 only,
+body untouched):
+
+- GET, status 200, `text/html`, identity encoding, exact-size
+  body ≤ 1 MiB (`CSP_PHASE2_MAX_HTML_BYTES`). Streaming or
+  unknown-length bodies are never buffered (same exact-size
+  rule as `conditional_json`); HEAD/206/304 are not the full
+  document. The body is restored byte-identical, so
+  `Content-Length`/validators stay correct.
+- An upstream report-only policy (headroom's own) suppresses
+  both of ours, preserving the round-36 rule. Headroom HTML
+  without its own policy gets hashes of its (rewritten, as
+  served) inline scripts; its external loads still report
+  under both policies, as in the phase-1 soak.
+- The scanner abstains (`None`) rather than guessing on
+  unterminated tags/comments/scripts, script-data
+  double-escape (`<!-- … <script>` inside a script),
+  non-UTF-8/NUL script text, or > 512 inline scripts / > 64
+  distinct hashes. External scripts and data blocks
+  (`application/json`, …) are skipped; `module`, `importmap`,
+  and `speculationrules` are hashed (`script-src` governs
+  them); `<script>` lookalikes in comments, raw-text elements
+  (`<style>`, `<textarea>`, …), and quoted attribute values
+  are ignored. Hash input is the exact script text with
+  CR/CRLF normalized to LF, matching the HTML parser.
+  Entity-encoded attribute values (`type="text&#x2f;javascript"`)
+  are not decoded — such a script would be *reported* by the
+  soak, not silently allowed.
+- Cost: one SHA-256 per inline script (≤ ~5 KiB each in the
+  audited build) per HTML response; no cache.
+
+What phase 2 newly reports (expected soak signal): inline
+event handlers and `javascript:` URLs (none in the audited
+build), runtime-injected inline scripts (e.g. a future
+`dangerouslySetInnerHTML` script tag or a Monaco-injected
+script — none known today), and any inline script the scanner
+abstained on or missed. A quiet phase-2 header over the
+manual sweep is the exit criterion for dropping
+`'unsafe-inline'` when enforcing.
+
 ## Rollout path to enforcing
 
 1. **Soak (this round):** report-only as above. Exit criteria:
@@ -128,18 +215,21 @@ order of likelihood:
    floor, not the goal. Decide the headroom question first
    (its page would then actually be constrained).
 3. **Tighten `script-src` (phase 2):** drop `'unsafe-inline'`.
-   The inline surface is small (5 distinct script bodies in the
-   current build), but the options all couple server and web
-   build: (a) `'sha256-…'` hashes computed at web-build time and
-   injected into the policy — brittle if the server serves a
-   `web/dist` built separately from the binary; (b) per-response
-   nonces, which require rewriting static HTML in the serving
-   path and stamping the nonce into Astro's inline tags;
-   (c) moving the theme/bootstrap scripts to external files in
-   `web/` (theme script must run pre-paint to avoid FOUC, so
-   this needs care). During phase 2, run the stricter policy as
-   a second report-only header alongside the enforcing one —
-   browsers evaluate both — and flip when it is quiet.
+   Preparation landed in round 37 (next section): serve-time
+   `'sha256-…'` hashes in a second report-only header. The
+   alternatives considered were (a) build-time hashes injected
+   into the policy — brittle if the server serves a `web/dist`
+   built separately from the binary, and wrong for the
+   server-rendered OAuth/MiMo pages whose script bodies are
+   interpolated per response; (b) per-response nonces, which
+   require rewriting static HTML in the serving path and
+   stamping the nonce into Astro's inline tags; (c) moving the
+   theme/bootstrap scripts to external files in `web/` (theme
+   script must run pre-paint to avoid FOUC, so this needs
+   care). Serve-time hashing needs no web-build coupling and
+   hashes exactly the bytes served. Flip when the phase-2
+   header is quiet over the manual sweep (and decide whether
+   phase 1 is enforced first or both flip together).
    `style-src 'unsafe-inline'` is harder (React style props,
    Monaco) and lower value; `style-src-attr`/`style-src-elem`
    splitting can be evaluated then.
@@ -149,7 +239,12 @@ order of likelihood:
    collection proves insufficient.
 
 Tests: `crates/server/tests/round36_csp.rs` (header on HTML,
-absent on API/guard/`/v1`, policy admits the audited loads) and
-unit tests in `crates/server/src/observability.rs` (directive
-shape, no wildcards/`unsafe-eval`/report endpoint, upstream
-policy preserved).
+absent on API/guard/`/v1`, policy admits the audited loads),
+`crates/server/tests/round37_csp_hashes.rs` (phase-2 header
+alongside phase 1 with the hash of the actual inline script,
+absent on API/guard, no enforcing header, body byte-identical,
+plus a `web/dist` inventory check that runs when a build
+exists), and unit tests in `crates/server/src/observability.rs`
+(directive shape, no wildcards/`unsafe-eval`/report endpoint,
+upstream policy preserved, known SHA-256 hash vectors,
+script classification/abstention, phase-2 eligibility).
