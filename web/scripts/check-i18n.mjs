@@ -11,7 +11,7 @@
  *
  * Two tiers historically, because coverage was uneven (round 23 audit);
  * since round 40 the extended tier is empty (see below):
- *   CORE (web/scripts/i18n-core-keys.json, 1317 keys): required in EVERY
+ *   CORE (web/scripts/i18n-core-keys.json, 1543 keys): required in EVERY
  *     locale file. This is the original 198-key set every locale shipped
  *     with, plus the 16 strings passed to translate() explicitly in
  *     WebLoginButton.tsx (incl. its STAGES labels), which previously existed
@@ -185,7 +185,20 @@
  *     (Cookie in 19 locales, Windows: in 25, Proxy in 17, Prompt in
  *     16, s)/s... in 13, Tokens in 9, ms / Total in 7, system in
  *     da/de/no/pl/sv, AWS IAM Identity Center in da/de/no/sv, Under in
- *     da/no/sv, In in nl/sv).
+ *     da/no/sv, In in nl/sv). Round 42 promoted the attribute tier:
+ *     round 41 taught the runtime to translate placeholder/title/
+ *     aria-label/aria-description/alt/label attributes, but 226 static
+ *     JSX attribute literals in web/src were still missing from the
+ *     map and fell back to English (189 excluding label=, 37 label-only;
+ *     no 184-item audit list exists in the repo, so the full scanned
+ *     set was promoted). All 226 were added to core and translated
+ *     into all 34 locales (1317 -> 1543 keys each); 51 are
+ *     example/technical strings kept identical everywhere (URLs,
+ *     token/model-ID examples, hostnames, provider/model-id and
+ *     similar), the other 175 are real translations (identical values
+ *     beyond the 51 are cognates/loanwords, e.g. API key in id/tl).
+ *     The attribute scan below now requires every static JSX
+ *     attribute literal to be a core key, like explicit translate().
  *     CORE_KEY_FLOOR below ratchets the core count so
  *     deleting a core key from the manifest and every file still fails.
  *     Deleting/renaming a core key anywhere fails.
@@ -218,8 +231,10 @@
  * normalizeLocale() branches, valid flat string->string JSON, no duplicate
  * raw keys (JSON.parse would silently drop them), no empty values, no
  * keys with leading/trailing whitespace (runtime trims before lookup, so
- * such keys are unreachable), and every explicit translate("...") literal
- * in web/src must be a core key. Dynamic translate(variable) call sites
+ * such keys are unreachable), every explicit translate("...") literal
+ * in web/src must be a core key, and every static JSX attribute literal
+ * (placeholder/title/aria-label/aria-description/alt/label, round 42)
+ * must be a core key. Dynamic translate(variable) call sites
  * cannot be scanned; their strings must be added to core by hand (as the
  * WebLoginButton STAGES labels were).
  *
@@ -247,14 +262,16 @@ const WEB_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."
  * 480 in round 30, to 560 in round 31, to 640 in round 32, to
  * 720 in round 33, to 800 in round 34, to 880 in round 35, to 960 in
  * round 36, to 1040 in round 37, to 1120 in round 38, to 1200 in
- * round 39 and to 1317 in round 40 when the
+ * round 39, to 1317 in round 40 when the
  * 45 + 61 + 80 + 80 + 80 + 80 + 80 + 80 + 80 + 80 + 80 + 80 + 80 + 117
  * next-tier strings were promoted to core and translated into the 29
- * core-only locales (core is now the full union).
+ * core-only locales (core is now the full union), and to 1543 in
+ * round 42 when the 226 static JSX attribute literals were promoted
+ * and translated into all 34 locales.
  * Raise it in the same
  * change that promotes more keys; never lower it to make a deletion pass.
  */
-export const CORE_KEY_FLOOR = 1317;
+export const CORE_KEY_FLOOR = 1543;
 
 /**
  * Ratchet baseline: extended keys each extended locale is still missing
@@ -364,6 +381,47 @@ export function explicitTranslateLiterals(srcDir) {
         continue;
       }
       if (!found.has(literal)) found.set(literal, path.relative(srcDir, file));
+    }
+  }
+  return found;
+}
+
+/**
+ * Static JSX attribute literals (round 42) for the attributes the
+ * runtime translates (web/src/i18n/trackedAttributes.ts):
+ * placeholder/title/aria-label/aria-description/alt/label written as
+ * attr="...", attr='...', attr={"..."}, attr={'...'} or attr={`...`}
+ * (no interpolation). Dynamic values (attr={expr}, template literals
+ * with ${...}) cannot be scanned; their strings must be added to core
+ * by hand. Object props (label: "..." in constants) are not DOM
+ * attributes and are not scanned here.
+ */
+export function attributeLiterals(srcDir) {
+  const found = new Map(); // literal -> first "attr in file"
+  const attrs = ["placeholder", "title", "aria-label", "aria-description", "alt", "label"];
+  for (const file of walkSrc(srcDir)) {
+    const src = readFileSync(file, "utf8");
+    for (const attr of attrs) {
+      const patterns = [
+        new RegExp(`\\b${attr}\\s*=\\s*"([^"]*)"`, "g"),
+        new RegExp(`\\b${attr}\\s*=\\s*'([^']*)'`, "g"),
+        new RegExp(`\\b${attr}\\s*=\\s*\\{\\s*"((?:\\\\.|[^"\\\\])*)"\\s*\\}`, "g"),
+        new RegExp(`\\b${attr}\\s*=\\s*\\{\\s*'((?:\\\\.|[^'\\\\])*)'\\s*\\}`, "g"),
+        new RegExp("\\b" + attr + "\\s*=\\s*\\{\\s*`([^`$]*)`\\s*\\}", "g"),
+      ];
+      for (const re of patterns) {
+        for (const m of src.matchAll(re)) {
+          let literal = m[1];
+          try {
+            literal = JSON.parse(`"${literal.replace(/"/g, '\\"')}"`);
+          } catch {
+            // keep the raw literal
+          }
+          if (!literal.trim()) continue;
+          if (!found.has(literal))
+            found.set(literal, `${attr}= in ${path.relative(srcDir, file)}`);
+        }
+      }
     }
   }
   return found;
@@ -488,6 +546,15 @@ export function checkI18n({
       );
   }
 
+  // Static JSX attribute literals must be core (round 42).
+  const attribute = attributeLiterals(srcDir);
+  for (const [literal, where] of attribute) {
+    if (!coreSet.has(literal.trim()))
+      errors.push(
+        `attribute literal ${JSON.stringify(literal)} (${where}) is not a core key — add it to i18n-core-keys.json and translate it in every locale`,
+      );
+  }
+
   // Extended ratchet.
   const union = new Set();
   for (const obj of data.values()) for (const k of Object.keys(obj)) union.add(k);
@@ -524,6 +591,7 @@ export function checkI18n({
       coreKeys: coreKeys.length,
       unionKeys: union.size,
       explicitLiterals: explicit.size,
+      attributeLiterals: attribute.size,
       perLocale,
     },
   };
@@ -534,7 +602,8 @@ function main() {
   console.log(
     `i18n: ${stats.locales} locales (${stats.defaultLocale} = identity, no file), ` +
       `${stats.files} literal files, ${stats.coreKeys} core keys, ` +
-      `${stats.unionKeys} keys in union, ${stats.explicitLiterals} explicit translate() literals`,
+      `${stats.unionKeys} keys in union, ${stats.explicitLiterals} explicit translate() literals, ` +
+      `${stats.attributeLiterals} static attribute literals`,
   );
   console.log("locale  keys  core-missing  missing-vs-union  identical-to-english");
   for (const [loc, s] of Object.entries(stats.perLocale)) {
