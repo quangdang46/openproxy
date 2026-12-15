@@ -63,6 +63,23 @@ work on `main` toward that first Rust release line.
 
 ### Changed
 
+- Round 52: i18n residual call/word baselines promoted to 0
+  (core 2,878 -> 2,895 keys x 34 locales; every residual tier
+  now 0); upstream HTTP body reads bounded via shared
+  `openproxy_core::upstream_body` caps (32 MiB JSON/text,
+  128 MiB media, 256 MiB downloads; over-cap surfaces as an
+  error through existing error paths, never silent truncation);
+  cursor AgentService pending frame buffer capped at 32 MiB and
+  credential-helper `run_capture` drains both pipes concurrently
+  (no pipe deadlock).
+- Docs guard metric (round 52): the 501 construction-site count
+  in `scripts/check-docs-routes.mjs` now also counts the 4 raw
+  numeric-`501` constructions outside the
+  `StatusCode::NOT_IMPLEMENTED` spelling (cursor MITM
+  `write_simple_response`, precise-media fallback, ChatGPT
+  Turnstile, local-device TTS), so the guarded total is 19
+  textual sites = 15 precise + 4 raw, each pinned separately.
+  Metric/docs only; no behavior or trigger-path change.
 - Performance: `/v1/models` exact-key snapshot cache
   (~350 ms/call -> ~1.7 ms/call), shared pooled upstream client,
   WAL + batched/group-commit usage writes (4 transactions/chat

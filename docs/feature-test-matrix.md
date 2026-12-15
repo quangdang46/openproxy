@@ -199,7 +199,8 @@ attribute-branch and template/imperative baselines 0,
 residual baseline static 0 / position 39 (round 50),
 structural
 counts 238 routes / 358 method handlers, catalog 171/173,
-dispatch 129/129, 15 server-crate 501 sites, 13 skills,
+dispatch 129/129, 19 textual 501 sites (15 precise
+server-crate + 4 raw numeric-501, round-52 metric), 13 skills,
 14 crates (perf-guard 8/8 and install harness 452/452 are
 the round-43/42 records).
 Round 31 also closed the

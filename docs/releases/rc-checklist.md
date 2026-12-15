@@ -129,7 +129,8 @@ WIP: i18n core 2,878/2,878, position/className baselines
       not the binary used in the dry-run above).
 - [x] Provider catalog 171/173 (qwen + topaz allowlisted),
       chat dispatch 129/129, 238 routes / 358 method
-      handlers, 15 server-crate 501 sites; dependency audit
+      handlers, 19 textual 501 sites (15 precise server-crate
+      + 4 raw numeric-501, round-52 metric); dependency audit
       re-run fresh round 41: Rust 0 vulnerabilities /
       0 warnings / 0 yanked (advisory DB refreshed
       2026-12-14), web 0 advisories (live registry bulk

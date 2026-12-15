@@ -22,8 +22,11 @@
  *      settings endpoints).
  *   3. The structural counts the docs cite drift from the tree:
  *      registered routes, provider catalog (transport + service),
- *      chat-dispatch wiring assertion, server 501 construction
- *      sites, skill count, crate count.
+ *      chat-dispatch wiring assertion, 501 construction sites
+ *      (15 precise `StatusCode::NOT_IMPLEMENTED` sites in the
+ *      server crate + 4 raw numeric-`501` construction sites
+ *      elsewhere in `crates/` = 19 textual sites, round 52),
+ *      skill count, crate count.
  *
  * Historical/oracle mentions that are not OpenProxy endpoints are
  * allowlisted below with their reason; everything else must match.
@@ -267,17 +270,59 @@ const skills = readdirSync(path.join(ROOT, ".agents/skills")).length;
 const crates = readdirSync(path.join(ROOT, "crates")).length;
 const dispatchTest = read("crates/server/tests/round6_dispatch.rs");
 const dispatchWired = /assert_eq!\(wired\.len\(\), (\d+)/.exec(dispatchTest)?.[1];
-// Server-crate runtime 501 construction sites: NOT_IMPLEMENTED
-// occurrences that are not test assertions.
-let sites501 = 0;
+// 501 construction sites, two spellings (round 52 expanded the
+// metric; trigger paths unchanged, no behavior change):
+//   precise — `StatusCode::NOT_IMPLEMENTED` occurrences in
+//     crates/server/src/*.rs that are not test assertions (15).
+//   raw — numeric-`501` constructions the precise spelling
+//     misses, anywhere under crates/*/src/**/*.rs (4):
+//       crates/server/src/missing_api_routes.rs
+//         write_simple_response(..., 501, ...) — cursor MITM,
+//         oracle-faithful (oracle cursor handler is a 501).
+//       crates/server/src/precise_dispatch.rs
+//         TransportError::new(501, "...no precise media
+//         transport") — defensive match fallback.
+//       crates/providers/src/precise_web.rs
+//         TransportError::new(501, Turnstile message) —
+//         capability/environment (browser-only VM challenge).
+//       crates/providers/src/precise_media.rs
+//         TransportError::new(501, LOCAL_DEVICE_UNSUPPORTED) —
+//         environment (host has no say/SAPI/espeak).
+// Not counted (not constructions): `error.status == 501` checks,
+// the `501 => "Not Implemented"` reason-phrase table, and the
+// gateway `MitmDecision::CursorNotImplemented` decision enum
+// (it feeds the missing_api_routes raw site above).
+let precise501 = 0;
 for (const e of readdirSync(path.join(ROOT, "crates/server/src"))) {
   if (!e.endsWith(".rs")) continue;
   for (const line of read(`crates/server/src/${e}`).split("\n")) {
     if (line.includes("StatusCode::NOT_IMPLEMENTED") && !line.includes("assert")) {
-      sites501++;
+      precise501++;
     }
   }
 }
+const RAW_501_PATTERNS = [
+  /TransportError::new\(\s*501\b/g,
+  /write_simple_response\([^,]+,\s*501\s*,/g,
+  /StatusCode::from_u16\(\s*501\s*\)/g,
+];
+let raw501 = 0;
+const walkRs = (dir) => {
+  for (const e of readdirSync(path.join(ROOT, dir), { withFileTypes: true })) {
+    const rel = `${dir}/${e.name}`;
+    if (e.isDirectory()) walkRs(rel);
+    else if (e.name.endsWith(".rs")) {
+      const src = read(rel);
+      for (const re of RAW_501_PATTERNS) {
+        raw501 += [...src.matchAll(re)].length;
+      }
+    }
+  }
+};
+for (const crate of readdirSync(path.join(ROOT, "crates"))) {
+  walkRs(`crates/${crate}/src`);
+}
+const sites501 = precise501 + raw501;
 
 const counts = {
   routes: routes.length,
@@ -285,6 +330,8 @@ const counts = {
   methodHandlers: routes.reduce((n, r) => n + r.methods.size, 0),
   catalog: `${transport + service} (${transport} transport + ${service} service)`,
   dispatchWired,
+  precise501,
+  raw501,
   sites501,
   skills,
   crates,
@@ -298,7 +345,9 @@ const expect = [
   ["transport providers", transport, 129, "dispatch 129/129 denominator"],
   ["catalog total", transport + service, 171, "catalog 171/173"],
   ["dispatch wired", Number(dispatchWired), 129, "dispatch 129/129"],
-  ["501 sites", sites501, 15, "docs/releases/v0.3.0.md 501 inventory (20 through round 43; round 44 merged video/web-login helpers and removed a test-only dead site, trigger paths unchanged)"],
+  ["precise 501 sites", precise501, 15, "docs/releases/v0.3.0.md 501 inventory (20 through round 43; round 44 merged video/web-login helpers and removed a test-only dead site, trigger paths unchanged)"],
+  ["raw 501 sites", raw501, 4, "round-52 metric expansion: numeric-501 constructions outside the NOT_IMPLEMENTED spelling (cursor MITM, precise-media fallback, Turnstile, local-device TTS)"],
+  ["501 sites", sites501, 19, "15 precise + 4 raw textual 501 construction sites (round 52)"],
   ["skills", skills, 13, "README 13 agent skills"],
   ["crates", crates, 14, "release notes 14 crates"],
 ];

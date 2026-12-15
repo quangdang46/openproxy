@@ -2,9 +2,9 @@
 
 > Trạng thái: công việc đã **resume ngày 2026-12-15** theo yêu cầu của chủ dự án
 > (làm đến khi xong goals, commit/push thường xuyên, spawn subagent song song).
-> Vòng 51 đã hoàn tất + verify đầy đủ ngày 2026-12-15 (test 2073/0/8,
-> web 178/178, E2E 185/185 skip-build, live mock 21/21 direct+relay,
-> perf-guard 8/8, install 452/452, i18n 2878, residual call 16/word 2).
+> Vòng 51 hoàn tất 2026-12-15; vòng 52 tiếp nối (i18n call/word -> 0,
+> core 2895; cap upstream body reads; cursor pending cap; run_capture
+> drain pipe; metric 501 = 19 textual).
 > Số vòng-50 bên dưới là bản ghi lịch sử.
 
 ## Bối cảnh ngắn
@@ -31,7 +31,12 @@
   handler**, method gap 0; chat dispatch **129/129 provider**; catalog
   **171/173** (qwen, topaz nằm trong allowlist có chủ đích — xem mục gap);
   `not wired` trong product path = 0; TODO/FIXME/UNKNOWN = 0;
-  precise-501 còn **15 site** (oracle-faithful hoặc phụ thuộc môi trường).
+  precise-501 còn **15 site** (oracle-faithful hoặc phụ thuộc môi trường);
+  vòng 52 mở rộng metric thêm **4 site raw-501** (số `501` trần ngoài
+  spelling `StatusCode::NOT_IMPLEMENTED`: cursor MITM oracle-faithful,
+  precise-media fallback defensive, ChatGPT Turnstile
+  capability/môi trường, local-device TTS môi trường) = **19 textual
+  site**, guard pin riêng 15 + 4 trong `scripts/check-docs-routes.mjs`.
 - Verify vòng 50: `cargo test` **2072 passed / 0 failed / 8 ignored**;
   clippy `-D warnings` sạch; web test **162/162**; Astro build **249 trang**;
   E2E **185/185** skip-build (186 gồm build check); live mock **21/21** cả
@@ -40,11 +45,10 @@
 - i18n (vòng 50): core **2839 key × 34 locale**, mọi tier baseline cũ
   (JSX/ternary/Astro/attr-branch/branch/template/concat/imperative/static)
   đều về 0; position tier còn pin **39**.
-- i18n (tree hiện tại, vòng 51, chờ verify đầy đủ): core **2878 key ×
-  34 locale** (mỗi locale 2878/2878, `CORE_KEY_FLOOR` 2878); 39 position
-  string đã promote nên position baseline **0**; tier mới word/call/className
-  pin **2/16/0**; mọi baseline còn lại (JSX-text, ternary, Astro text/residual,
-  attr-branch, branch, concat, template, imperative, static) đều **0**.
+- i18n (tree hiện tại, vòng 52): core **2895 key × 34 locale**
+  (`CORE_KEY_FLOOR` 2895); mọi residual tier (JSX-text, ternary, Astro
+  text/residual, attr-branch, branch, concat, template, imperative, static,
+  position, word, call, className) đều baseline **0**.
 - Bảo mật/dependency: cargo audit **0 vuln / 0 warning / 0 yanked** (kiểm tra
   tươi 2026-12-14), web **0 advisory**; chrono đã gỡ hoàn toàn; SBOM 999
   component (`scripts/generate-sbom.mjs`).
@@ -66,7 +70,8 @@
    Việc tiếp theo gợi ý từ audit vòng 51: promote call 16 + word 2;
    cap upstream body reads (91 site `.bytes()/.text()`); cap cursor pending
    buffer; drain stdout/stderr trong `run_capture` tránh deadlock pipe;
-   cân nhắc mở rộng metric 501 (4 site raw-501 ngoài metric 15 hiện tại).
+   mở rộng metric 501 — **đã làm vòng 52** (15 precise + 4 raw = 19
+   textual, xem mục trạng thái ở trên).
 2. Sau vòng 51, residual i18n còn pin là call **16** + word **2** (vẫn fallback
    tiếng Anh); phần còn được document là chưa quét: lowercase/ALL-CAPS
    single-word return/arrow token, single-word generic call args, prose lồng
@@ -94,7 +99,7 @@
    đang enforcing có thể chặn CDN subresource của dashboard thật — chưa verify
    live).
 7. **Native review / asset thật**: 34 logo initials mark và bản dịch i18n
-   (2878 key) cần người bản xứ duyệt / đầu tư asset thật.
+   (2895 key) cần người bản xứ duyệt / đầu tư asset thật.
 8. **hyper-util 0.1.22**: chấp nhận thay đổi xử lý HTTP/2 preface dở dang, hay
    giữ pin 0.1.21 (test `dribbled_http2_preface_is_cut` fail trên 0.1.22).
 9. **`license = "MIT"`** cho 14 workspace crate (license audit khuyến nghị).
