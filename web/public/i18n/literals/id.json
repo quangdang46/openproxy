@@ -2876,5 +2876,22 @@
  "in {0}": "dalam {0}",
  "just now": "baru saja",
  "not started": "belum dimulai",
- "usable now": "dapat digunakan sekarang"
+ "usable now": "dapat digunakan sekarang",
+ "Click \"Open Funnel Settings\" to enable Funnel...": "Klik \"Buka Pengaturan Funnel\" untuk mengaktifkan Funnel...",
+ "Connecting to Tailscale...": "Menghubungkan ke Tailscale...",
+ "Copy failed": "Gagal menyalin",
+ "Downloading cloudflared... {0}%": "Mengunduh cloudflared... {0}%",
+ "Failed to read file": "Gagal membaca file",
+ "Hello, this is a text to speech test.": "Hello, this is a text to speech test.",
+ "Login required — click \"Open Login Page\" to continue": "Login diperlukan — klik \"Buka Halaman Login\" untuk melanjutkan",
+ "Open Funnel Settings": "Buka Pengaturan Funnel",
+ "Open Login Page": "Buka Halaman Login",
+ "Request failed ({0})": "Permintaan gagal ({0})",
+ "Starting funnel...": "Memulai funnel...",
+ "The quick brown fox jumps over the lazy dog": "The quick brown fox jumps over the lazy dog",
+ "Waiting for Tailscale ready...": "Menunggu Tailscale siap...",
+ "Waiting for tunnel ready...": "Menunggu terowongan siap...",
+ "request failed ({0})": "permintaan gagal ({0})",
+ "Expired": "Kedaluwarsa",
+ "Now": "Sekarang"
 }

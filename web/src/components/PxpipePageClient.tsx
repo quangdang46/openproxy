@@ -3,6 +3,7 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { Card, Button } from "@/shared/components";
 import { backendErrorMessage, isBackendFailure } from "@/shared/utils/backendError";
+import { translate } from "@/i18n/runtime";
 
 // recharts only loads when timeline data exists (see PxpipeChart).
 const PxpipeChart = lazy(() => import("./PxpipeChart"));
@@ -126,7 +127,7 @@ export default function PxpipePageClient() {
       ]
         .filter(([res, body]) => isBackendFailure(res as Response, body))
         .map(([res, body, label]) =>
-          `${label}: ${backendErrorMessage(body, `request failed (${(res as Response).status})`)}`,
+          `${label}: ${backendErrorMessage(body, translate("request failed ({0})", (res as Response).status))}`,
         );
       setError(failures.length ? failures.join(" · ") : null);
     } catch (e) {

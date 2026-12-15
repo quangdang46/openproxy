@@ -2876,5 +2876,22 @@
  "in {0}": "{0} 後",
  "just now": "たった今",
  "not started": "未開始",
- "usable now": "今すぐ使用可能"
+ "usable now": "今すぐ使用可能",
+ "Click \"Open Funnel Settings\" to enable Funnel...": "Funnelを有効にするには「Funnel設定を開く」をクリック...",
+ "Connecting to Tailscale...": "Tailscaleに接続中...",
+ "Copy failed": "コピーに失敗しました",
+ "Downloading cloudflared... {0}%": "cloudflaredをダウンロード中... {0}%",
+ "Failed to read file": "ファイルの読み取りに失敗しました",
+ "Hello, this is a text to speech test.": "Hello, this is a text to speech test.",
+ "Login required — click \"Open Login Page\" to continue": "ログインが必要です — 続行するには「ログインページを開く」をクリック",
+ "Open Funnel Settings": "Funnel設定を開く",
+ "Open Login Page": "ログインページを開く",
+ "Request failed ({0})": "リクエストに失敗しました ({0})",
+ "Starting funnel...": "funnelを開始中...",
+ "The quick brown fox jumps over the lazy dog": "The quick brown fox jumps over the lazy dog",
+ "Waiting for Tailscale ready...": "Tailscaleの準備完了を待機中...",
+ "Waiting for tunnel ready...": "トンネルの準備完了を待機中...",
+ "request failed ({0})": "リクエストに失敗しました ({0})",
+ "Expired": "期限切れ",
+ "Now": "今"
 }

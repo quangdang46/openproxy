@@ -2876,5 +2876,22 @@
  "in {0}": "{0} múlva",
  "just now": "épp most",
  "not started": "nem indult el",
- "usable now": "most használható"
+ "usable now": "most használható",
+ "Click \"Open Funnel Settings\" to enable Funnel...": "Kattintson a „Funnel-beállítások megnyitása” gombra a Funnel engedélyezéséhez...",
+ "Connecting to Tailscale...": "Csatlakozás a Tailscale-hez...",
+ "Copy failed": "A másolás sikertelen",
+ "Downloading cloudflared... {0}%": "cloudflared letöltése... {0}%",
+ "Failed to read file": "Nem sikerült beolvasni a fájlt",
+ "Hello, this is a text to speech test.": "Hello, this is a text to speech test.",
+ "Login required — click \"Open Login Page\" to continue": "Bejelentkezés szükséges — a folytatáshoz kattintson a „Bejelentkezési oldal megnyitása” gombra",
+ "Open Funnel Settings": "Funnel-beállítások megnyitása",
+ "Open Login Page": "Bejelentkezési oldal megnyitása",
+ "Request failed ({0})": "Kérés sikertelen ({0})",
+ "Starting funnel...": "Funnel indítása...",
+ "The quick brown fox jumps over the lazy dog": "The quick brown fox jumps over the lazy dog",
+ "Waiting for Tailscale ready...": "Várakozás a Tailscale készenlétére...",
+ "Waiting for tunnel ready...": "Várakozás az alagút készenlétére...",
+ "request failed ({0})": "kérés sikertelen ({0})",
+ "Expired": "Lejárt",
+ "Now": "Most"
 }

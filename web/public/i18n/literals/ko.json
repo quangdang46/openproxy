@@ -2876,5 +2876,22 @@
  "in {0}": "{0} 후",
  "just now": "방금",
  "not started": "시작되지 않음",
- "usable now": "지금 사용 가능"
+ "usable now": "지금 사용 가능",
+ "Click \"Open Funnel Settings\" to enable Funnel...": "Funnel을 활성화하려면 \"Funnel 설정 열기\"를 클릭하세요...",
+ "Connecting to Tailscale...": "Tailscale에 연결 중...",
+ "Copy failed": "복사 실패",
+ "Downloading cloudflared... {0}%": "cloudflared 다운로드 중... {0}%",
+ "Failed to read file": "파일을 읽지 못했습니다",
+ "Hello, this is a text to speech test.": "Hello, this is a text to speech test.",
+ "Login required — click \"Open Login Page\" to continue": "로그인이 필요합니다 — 계속하려면 \"로그인 페이지 열기\"를 클릭하세요",
+ "Open Funnel Settings": "Funnel 설정 열기",
+ "Open Login Page": "로그인 페이지 열기",
+ "Request failed ({0})": "요청 실패 ({0})",
+ "Starting funnel...": "funnel 시작 중...",
+ "The quick brown fox jumps over the lazy dog": "The quick brown fox jumps over the lazy dog",
+ "Waiting for Tailscale ready...": "Tailscale 준비 대기 중...",
+ "Waiting for tunnel ready...": "터널 준비 대기 중...",
+ "request failed ({0})": "요청 실패 ({0})",
+ "Expired": "만료됨",
+ "Now": "지금"
 }

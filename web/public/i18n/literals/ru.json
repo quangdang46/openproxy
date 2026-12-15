@@ -2876,5 +2876,22 @@
  "in {0}": "через {0}",
  "just now": "только что",
  "not started": "не запущено",
- "usable now": "можно использовать сейчас"
+ "usable now": "можно использовать сейчас",
+ "Click \"Open Funnel Settings\" to enable Funnel...": "Нажмите «Открыть настройки Funnel», чтобы включить Funnel...",
+ "Connecting to Tailscale...": "Подключение к Tailscale...",
+ "Copy failed": "Не удалось скопировать",
+ "Downloading cloudflared... {0}%": "Загрузка cloudflared... {0}%",
+ "Failed to read file": "Не удалось прочитать файл",
+ "Hello, this is a text to speech test.": "Hello, this is a text to speech test.",
+ "Login required — click \"Open Login Page\" to continue": "Требуется вход — нажмите «Открыть страницу входа», чтобы продолжить",
+ "Open Funnel Settings": "Открыть настройки Funnel",
+ "Open Login Page": "Открыть страницу входа",
+ "Request failed ({0})": "Ошибка запроса ({0})",
+ "Starting funnel...": "Запуск funnel...",
+ "The quick brown fox jumps over the lazy dog": "The quick brown fox jumps over the lazy dog",
+ "Waiting for Tailscale ready...": "Ожидание готовности Tailscale...",
+ "Waiting for tunnel ready...": "Ожидание готовности туннеля...",
+ "request failed ({0})": "ошибка запроса ({0})",
+ "Expired": "Истёк",
+ "Now": "Сейчас"
 }

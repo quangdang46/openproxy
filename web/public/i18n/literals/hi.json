@@ -2876,5 +2876,22 @@
  "in {0}": "{0} में",
  "just now": "अभी-अभी",
  "not started": "शुरू नहीं हुआ",
- "usable now": "अभी उपयोग योग्य"
+ "usable now": "अभी उपयोग योग्य",
+ "Click \"Open Funnel Settings\" to enable Funnel...": "Funnel सक्षम करने के लिए \"Funnel सेटिंग्स खोलें\" पर क्लिक करें...",
+ "Connecting to Tailscale...": "Tailscale से कनेक्ट हो रहा है...",
+ "Copy failed": "कॉपी विफल",
+ "Downloading cloudflared... {0}%": "cloudflared डाउनलोड हो रहा है... {0}%",
+ "Failed to read file": "फ़ाइल पढ़ने में विफल",
+ "Hello, this is a text to speech test.": "Hello, this is a text to speech test.",
+ "Login required — click \"Open Login Page\" to continue": "लॉगिन आवश्यक है — जारी रखने के लिए \"लॉगिन पेज खोलें\" पर क्लिक करें",
+ "Open Funnel Settings": "Funnel सेटिंग्स खोलें",
+ "Open Login Page": "लॉगिन पेज खोलें",
+ "Request failed ({0})": "अनुरोध विफल ({0})",
+ "Starting funnel...": "funnel शुरू हो रहा है...",
+ "The quick brown fox jumps over the lazy dog": "The quick brown fox jumps over the lazy dog",
+ "Waiting for Tailscale ready...": "Tailscale के तैयार होने की प्रतीक्षा...",
+ "Waiting for tunnel ready...": "टनल के तैयार होने की प्रतीक्षा...",
+ "request failed ({0})": "अनुरोध विफल ({0})",
+ "Expired": "समाप्त",
+ "Now": "अभी"
 }

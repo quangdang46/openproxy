@@ -319,8 +319,17 @@ const WEB_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."
 // 91 static-baseline entries likewise (static baseline now 0).
 // Round 51 adds the 39 position-baseline entries likewise (35
 // static literals plus 4 placeholder keys for the composed
-// patterns; position baseline now 0).
-export const CORE_KEY_FLOOR = 2878;
+// patterns; position baseline now 0). Round 52 adds the final
+// word/call residual entries: the 2 word literals (Expired,
+// Now) and 15 of the 16 call entries as new core keys (12
+// static literals plus 3 placeholder keys for the composed
+// patterns), translated into all 34 locales; the 16th call
+// pattern (`{…} mock mode`) restructured onto the already-core
+// "enable mock mode"/"disable mock mode" branch literals, so
+// it adds no key. Word/call baselines now 0. The TTS sample
+// sentence and the embedding pangram are identical-by-design
+// in every locale (sample input text, not UI copy).
+export const CORE_KEY_FLOOR = 2895;
 
 /**
  * Ratchet baseline: extended keys each extended locale is still missing

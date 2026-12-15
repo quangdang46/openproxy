@@ -2876,5 +2876,22 @@
  "in {0}": "בעוד {0}",
  "just now": "עכשיו",
  "not started": "לא התחיל",
- "usable now": "ניתן לשימוש עכשיו"
+ "usable now": "ניתן לשימוש עכשיו",
+ "Click \"Open Funnel Settings\" to enable Funnel...": "לחץ על \"פתח הגדרות Funnel\" כדי להפעיל את Funnel...",
+ "Connecting to Tailscale...": "מתחבר ל-Tailscale...",
+ "Copy failed": "ההעתקה נכשלה",
+ "Downloading cloudflared... {0}%": "מוריד את cloudflared... {0}%",
+ "Failed to read file": "קריאת הקובץ נכשלה",
+ "Hello, this is a text to speech test.": "Hello, this is a text to speech test.",
+ "Login required — click \"Open Login Page\" to continue": "נדרשת כניסה — לחץ על \"פתח דף כניסה\" כדי להמשיך",
+ "Open Funnel Settings": "פתח הגדרות Funnel",
+ "Open Login Page": "פתח דף כניסה",
+ "Request failed ({0})": "הבקשה נכשלה ({0})",
+ "Starting funnel...": "מפעיל funnel...",
+ "The quick brown fox jumps over the lazy dog": "The quick brown fox jumps over the lazy dog",
+ "Waiting for Tailscale ready...": "ממתין ל-Tailscale להיות מוכן...",
+ "Waiting for tunnel ready...": "ממתין למנהרה להיות מוכנה...",
+ "request failed ({0})": "הבקשה נכשלה ({0})",
+ "Expired": "פג תוקף",
+ "Now": "עכשיו"
 }

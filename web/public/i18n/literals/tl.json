@@ -2876,5 +2876,22 @@
  "in {0}": "sa loob ng {0}",
  "just now": "ngayon lang",
  "not started": "hindi pa nagsisimula",
- "usable now": "magagamit na ngayon"
+ "usable now": "magagamit na ngayon",
+ "Click \"Open Funnel Settings\" to enable Funnel...": "I-click ang \"Buksan ang Mga Setting ng Funnel\" para paganahin ang Funnel...",
+ "Connecting to Tailscale...": "Kumokonekta sa Tailscale...",
+ "Copy failed": "Nabigo ang pagkopya",
+ "Downloading cloudflared... {0}%": "Dina-download ang cloudflared... {0}%",
+ "Failed to read file": "Nabigong basahin ang file",
+ "Hello, this is a text to speech test.": "Hello, this is a text to speech test.",
+ "Login required — click \"Open Login Page\" to continue": "Kailangan ng login — i-click ang \"Buksan ang Pahina ng Login\" para magpatuloy",
+ "Open Funnel Settings": "Buksan ang Mga Setting ng Funnel",
+ "Open Login Page": "Buksan ang Pahina ng Login",
+ "Request failed ({0})": "Nabigo ang request ({0})",
+ "Starting funnel...": "Sinasimulan ang funnel...",
+ "The quick brown fox jumps over the lazy dog": "The quick brown fox jumps over the lazy dog",
+ "Waiting for Tailscale ready...": "Naghihintay na maging handa ang Tailscale...",
+ "Waiting for tunnel ready...": "Naghihintay na maging handa ang tunnel...",
+ "request failed ({0})": "nabigo ang request ({0})",
+ "Expired": "Nag-expire",
+ "Now": "Ngayon"
 }

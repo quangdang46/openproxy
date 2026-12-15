@@ -2876,5 +2876,22 @@
  "in {0}": "om {0}",
  "just now": "akkurat nå",
  "not started": "ikke startet",
- "usable now": "kan brukes nå"
+ "usable now": "kan brukes nå",
+ "Click \"Open Funnel Settings\" to enable Funnel...": "Klikk på «Åpne Funnel-innstillinger» for å aktivere Funnel...",
+ "Connecting to Tailscale...": "Kobler til Tailscale...",
+ "Copy failed": "Kopiering mislyktes",
+ "Downloading cloudflared... {0}%": "Laster ned cloudflared... {0}%",
+ "Failed to read file": "Kunne ikke lese filen",
+ "Hello, this is a text to speech test.": "Hello, this is a text to speech test.",
+ "Login required — click \"Open Login Page\" to continue": "Innlogging kreves — klikk på «Åpne innloggingssiden» for å fortsette",
+ "Open Funnel Settings": "Åpne Funnel-innstillinger",
+ "Open Login Page": "Åpne innloggingssiden",
+ "Request failed ({0})": "Forespørsel mislyktes ({0})",
+ "Starting funnel...": "Starter funnel...",
+ "The quick brown fox jumps over the lazy dog": "The quick brown fox jumps over the lazy dog",
+ "Waiting for Tailscale ready...": "Venter på at Tailscale er klar...",
+ "Waiting for tunnel ready...": "Venter på at tunnelen er klar...",
+ "request failed ({0})": "forespørsel mislyktes ({0})",
+ "Expired": "Utløpt",
+ "Now": "Nå"
 }

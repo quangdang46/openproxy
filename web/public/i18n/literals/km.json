@@ -2876,5 +2876,22 @@
  "in {0}": "ក្នុង {0}",
  "just now": "ទើបតែឥឡូវនេះ",
  "not started": "មិនទាន់ចាប់ផ្តើម",
- "usable now": "អាចប្រើបានឥឡូវនេះ"
+ "usable now": "អាចប្រើបានឥឡូវនេះ",
+ "Click \"Open Funnel Settings\" to enable Funnel...": "ចុច \"បើកការកំណត់ Funnel\" ដើម្បីបើក Funnel...",
+ "Connecting to Tailscale...": "កំពុងភ្ជាប់ទៅ Tailscale...",
+ "Copy failed": "ចម្លងបរាជ័យ",
+ "Downloading cloudflared... {0}%": "កំពុងទាញយក cloudflared... {0}%",
+ "Failed to read file": "អានឯកសារបរាជ័យ",
+ "Hello, this is a text to speech test.": "Hello, this is a text to speech test.",
+ "Login required — click \"Open Login Page\" to continue": "ត្រូវការចូល — ចុច \"បើកទំព័រចូល\" ដើម្បីបន្ត",
+ "Open Funnel Settings": "បើកការកំណត់ Funnel",
+ "Open Login Page": "បើកទំព័រចូល",
+ "Request failed ({0})": "សំណើបរាជ័យ ({0})",
+ "Starting funnel...": "កំពុងចាប់ផ្តើម funnel...",
+ "The quick brown fox jumps over the lazy dog": "The quick brown fox jumps over the lazy dog",
+ "Waiting for Tailscale ready...": "កំពុងរង់ចាំ Tailscale រួចរាល់...",
+ "Waiting for tunnel ready...": "កំពុងរង់ចាំផ្លូវរូងរួចរាល់...",
+ "request failed ({0})": "សំណើបរាជ័យ ({0})",
+ "Expired": "ផុតកំណត់",
+ "Now": "ឥឡូវនេះ"
 }

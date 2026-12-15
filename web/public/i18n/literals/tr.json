@@ -2876,5 +2876,22 @@
  "in {0}": "{0} içinde",
  "just now": "şimdi",
  "not started": "başlatılmadı",
- "usable now": "şimdi kullanılabilir"
+ "usable now": "şimdi kullanılabilir",
+ "Click \"Open Funnel Settings\" to enable Funnel...": "Funnel'ı etkinleştirmek için \"Funnel Ayarlarını Aç\"a tıklayın...",
+ "Connecting to Tailscale...": "Tailscale'e bağlanılıyor...",
+ "Copy failed": "Kopyalama başarısız",
+ "Downloading cloudflared... {0}%": "cloudflared indiriliyor... {0}%",
+ "Failed to read file": "Dosya okunamadı",
+ "Hello, this is a text to speech test.": "Hello, this is a text to speech test.",
+ "Login required — click \"Open Login Page\" to continue": "Giriş gerekli — devam etmek için \"Giriş Sayfasını Aç\"a tıklayın",
+ "Open Funnel Settings": "Funnel Ayarlarını Aç",
+ "Open Login Page": "Giriş Sayfasını Aç",
+ "Request failed ({0})": "İstek başarısız ({0})",
+ "Starting funnel...": "Funnel başlatılıyor...",
+ "The quick brown fox jumps over the lazy dog": "The quick brown fox jumps over the lazy dog",
+ "Waiting for Tailscale ready...": "Tailscale'in hazır olması bekleniyor...",
+ "Waiting for tunnel ready...": "Tünelin hazır olması bekleniyor...",
+ "request failed ({0})": "istek başarısız ({0})",
+ "Expired": "Süresi doldu",
+ "Now": "Şimdi"
 }

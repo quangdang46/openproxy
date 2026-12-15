@@ -658,7 +658,7 @@ export default function ProvidersPageClient() {
         body: JSON.stringify({ devMockAll: next }),
       });
       if (!res.ok) {
-        notify.error(describeFailure(res, `${next ? "enable" : "disable"} mock mode`));
+        notify.error(describeFailure(res, next ? "enable mock mode" : "disable mock mode"));
         return;
       }
       try {

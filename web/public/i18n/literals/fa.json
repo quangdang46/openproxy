@@ -2876,5 +2876,22 @@
  "in {0}": "در {0}",
  "just now": "همین حالا",
  "not started": "شروع نشده",
- "usable now": "اکنون قابل استفاده"
+ "usable now": "اکنون قابل استفاده",
+ "Click \"Open Funnel Settings\" to enable Funnel...": "برای فعال‌سازی Funnel روی «باز کردن تنظیمات Funnel» کلیک کنید...",
+ "Connecting to Tailscale...": "در حال اتصال به Tailscale...",
+ "Copy failed": "کپی ناموفق بود",
+ "Downloading cloudflared... {0}%": "در حال دانلود cloudflared... {0}%",
+ "Failed to read file": "خواندن فایل ناموفق بود",
+ "Hello, this is a text to speech test.": "Hello, this is a text to speech test.",
+ "Login required — click \"Open Login Page\" to continue": "ورود لازم است — برای ادامه روی «باز کردن صفحه ورود» کلیک کنید",
+ "Open Funnel Settings": "باز کردن تنظیمات Funnel",
+ "Open Login Page": "باز کردن صفحه ورود",
+ "Request failed ({0})": "درخواست ناموفق بود ({0})",
+ "Starting funnel...": "در حال شروع funnel...",
+ "The quick brown fox jumps over the lazy dog": "The quick brown fox jumps over the lazy dog",
+ "Waiting for Tailscale ready...": "در انتظار آماده شدن Tailscale...",
+ "Waiting for tunnel ready...": "در انتظار آماده شدن تونل...",
+ "request failed ({0})": "درخواست ناموفق بود ({0})",
+ "Expired": "منقضی شده",
+ "Now": "اکنون"
 }

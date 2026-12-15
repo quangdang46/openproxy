@@ -2876,5 +2876,22 @@
  "in {0}": "في {0}",
  "just now": "الآن",
  "not started": "لم يبدأ",
- "usable now": "قابل للاستخدام الآن"
+ "usable now": "قابل للاستخدام الآن",
+ "Click \"Open Funnel Settings\" to enable Funnel...": "انقر على \"فتح إعدادات Funnel\" لتمكين Funnel...",
+ "Connecting to Tailscale...": "جارٍ الاتصال بـ Tailscale...",
+ "Copy failed": "فشل النسخ",
+ "Downloading cloudflared... {0}%": "جارٍ تنزيل cloudflared... {0}%",
+ "Failed to read file": "فشل في قراءة الملف",
+ "Hello, this is a text to speech test.": "Hello, this is a text to speech test.",
+ "Login required — click \"Open Login Page\" to continue": "تسجيل الدخول مطلوب — انقر على \"فتح صفحة تسجيل الدخول\" للمتابعة",
+ "Open Funnel Settings": "فتح إعدادات Funnel",
+ "Open Login Page": "فتح صفحة تسجيل الدخول",
+ "Request failed ({0})": "فشل الطلب ({0})",
+ "Starting funnel...": "جارٍ بدء funnel...",
+ "The quick brown fox jumps over the lazy dog": "The quick brown fox jumps over the lazy dog",
+ "Waiting for Tailscale ready...": "في انتظار جاهزية Tailscale...",
+ "Waiting for tunnel ready...": "في انتظار جاهزية النفق...",
+ "request failed ({0})": "فشل الطلب ({0})",
+ "Expired": "منتهي الصلاحية",
+ "Now": "الآن"
 }

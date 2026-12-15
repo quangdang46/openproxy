@@ -2876,5 +2876,22 @@
  "in {0}": "{0} 後",
  "just now": "剛剛",
  "not started": "未開始",
- "usable now": "現在可用"
+ "usable now": "現在可用",
+ "Click \"Open Funnel Settings\" to enable Funnel...": "點擊「開啟 Funnel 設置」以啟用 Funnel...",
+ "Connecting to Tailscale...": "正在連線到 Tailscale...",
+ "Copy failed": "複製失敗",
+ "Downloading cloudflared... {0}%": "正在下載 cloudflared... {0}%",
+ "Failed to read file": "讀取檔案失敗",
+ "Hello, this is a text to speech test.": "Hello, this is a text to speech test.",
+ "Login required — click \"Open Login Page\" to continue": "需要登錄 — 點擊「開啟登錄頁面」繼續",
+ "Open Funnel Settings": "開啟 Funnel 設置",
+ "Open Login Page": "開啟登錄頁面",
+ "Request failed ({0})": "請求失敗 ({0})",
+ "Starting funnel...": "正在啟動 funnel...",
+ "The quick brown fox jumps over the lazy dog": "The quick brown fox jumps over the lazy dog",
+ "Waiting for Tailscale ready...": "正在等待 Tailscale 就緒...",
+ "Waiting for tunnel ready...": "正在等待通道就緒...",
+ "request failed ({0})": "請求失敗 ({0})",
+ "Expired": "已過期",
+ "Now": "現在"
 }

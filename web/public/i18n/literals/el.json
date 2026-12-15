@@ -2876,5 +2876,22 @@
  "in {0}": "σε {0}",
  "just now": "μόλις τώρα",
  "not started": "δεν ξεκίνησε",
- "usable now": "χρησιμοποιήσιμο τώρα"
+ "usable now": "χρησιμοποιήσιμο τώρα",
+ "Click \"Open Funnel Settings\" to enable Funnel...": "Κάντε κλικ στο «Άνοιγμα ρυθμίσεων Funnel» για να ενεργοποιήσετε το Funnel...",
+ "Connecting to Tailscale...": "Σύνδεση στο Tailscale...",
+ "Copy failed": "Η αντιγραφή απέτυχε",
+ "Downloading cloudflared... {0}%": "Λήψη του cloudflared... {0}%",
+ "Failed to read file": "Αποτυχία ανάγνωσης αρχείου",
+ "Hello, this is a text to speech test.": "Hello, this is a text to speech test.",
+ "Login required — click \"Open Login Page\" to continue": "Απαιτείται σύνδεση — κάντε κλικ στο «Άνοιγμα σελίδας σύνδεσης» για να συνεχίσετε",
+ "Open Funnel Settings": "Άνοιγμα ρυθμίσεων Funnel",
+ "Open Login Page": "Άνοιγμα σελίδας σύνδεσης",
+ "Request failed ({0})": "Το αίτημα απέτυχε ({0})",
+ "Starting funnel...": "Εκκίνηση funnel...",
+ "The quick brown fox jumps over the lazy dog": "The quick brown fox jumps over the lazy dog",
+ "Waiting for Tailscale ready...": "Αναμονή για ετοιμότητα του Tailscale...",
+ "Waiting for tunnel ready...": "Αναμονή για ετοιμότητα της σήραγγας...",
+ "request failed ({0})": "το αίτημα απέτυχε ({0})",
+ "Expired": "Έληξε",
+ "Now": "Τώρα"
 }

@@ -784,7 +784,7 @@ export default function BasicChatPageClient() {
 
       if (!response.ok) {
         const errorData = await response.json().catch(() => ({}));
-        throw new Error(textValue(errorData.error || errorData.message || `Request failed (${response.status})`));
+        throw new Error(textValue(errorData.error || errorData.message || translate("Request failed ({0})", response.status)));
       }
 
       const reader = response.body?.getReader();

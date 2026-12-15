@@ -2876,5 +2876,22 @@
  "in {0}": "{0} 后",
  "just now": "刚刚",
  "not started": "未开始",
- "usable now": "现在可用"
+ "usable now": "现在可用",
+ "Click \"Open Funnel Settings\" to enable Funnel...": "点击“打开 Funnel 设置”以启用 Funnel...",
+ "Connecting to Tailscale...": "正在连接到 Tailscale...",
+ "Copy failed": "复制失败",
+ "Downloading cloudflared... {0}%": "正在下载 cloudflared... {0}%",
+ "Failed to read file": "读取文件失败",
+ "Hello, this is a text to speech test.": "Hello, this is a text to speech test.",
+ "Login required — click \"Open Login Page\" to continue": "需要登录 — 点击“打开登录页面”继续",
+ "Open Funnel Settings": "打开 Funnel 设置",
+ "Open Login Page": "打开登录页面",
+ "Request failed ({0})": "请求失败 ({0})",
+ "Starting funnel...": "正在启动 funnel...",
+ "The quick brown fox jumps over the lazy dog": "The quick brown fox jumps over the lazy dog",
+ "Waiting for Tailscale ready...": "正在等待 Tailscale 就绪...",
+ "Waiting for tunnel ready...": "正在等待隧道就绪...",
+ "request failed ({0})": "请求失败 ({0})",
+ "Expired": "已过期",
+ "Now": "现在"
 }

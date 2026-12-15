@@ -2876,5 +2876,22 @@
  "in {0}",
  "just now",
  "not started",
- "usable now"
+ "usable now",
+ "Click \"Open Funnel Settings\" to enable Funnel...",
+ "Connecting to Tailscale...",
+ "Copy failed",
+ "Downloading cloudflared... {0}%",
+ "Failed to read file",
+ "Hello, this is a text to speech test.",
+ "Login required — click \"Open Login Page\" to continue",
+ "Open Funnel Settings",
+ "Open Login Page",
+ "Request failed ({0})",
+ "Starting funnel...",
+ "The quick brown fox jumps over the lazy dog",
+ "Waiting for Tailscale ready...",
+ "Waiting for tunnel ready...",
+ "request failed ({0})",
+ "Expired",
+ "Now"
 ]

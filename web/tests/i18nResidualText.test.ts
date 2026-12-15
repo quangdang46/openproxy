@@ -617,16 +617,17 @@ test("real tree: word/call/classname tiers pass their ratchets", () => {
   assert.deepEqual(classname.errors, []);
   // Count-agnostic like the position tier: baseline file +
   // ceiling are the ratchet (word 9/7/2, call 39/23/16,
-  // classname 0/0/0 at round-51 introduction).
-  assert.equal(RESIDUAL_WORD_BASELINE_MAX, 2);
-  assert.equal(RESIDUAL_CALL_BASELINE_MAX, 16);
+  // classname 0/0/0 at round-51 introduction; round 52
+  // promoted all 18 word/call entries, ceilings now 0).
+  assert.equal(RESIDUAL_WORD_BASELINE_MAX, 0);
+  assert.equal(RESIDUAL_CALL_BASELINE_MAX, 0);
   assert.equal(RESIDUAL_CLASSNAME_BASELINE_MAX, 0);
   assert.equal(word.stats.baseline, word.stats.missing);
   assert.ok(word.stats.missing <= RESIDUAL_WORD_BASELINE_MAX);
   assert.ok(word.stats.literals >= 9, `word eligible: ${word.stats.literals}`);
   assert.equal(call.stats.baseline, call.stats.missing);
   assert.ok(call.stats.missing <= RESIDUAL_CALL_BASELINE_MAX);
-  assert.ok(call.stats.literals >= 39, `call eligible: ${call.stats.literals}`);
+  assert.ok(call.stats.literals >= 36, `call eligible: ${call.stats.literals}`);
   // Every className/cn literal in the tree is pure class tokens.
   assert.equal(classname.stats.literals, 0);
   assert.equal(classname.stats.missing, 0);

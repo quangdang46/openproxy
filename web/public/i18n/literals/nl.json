@@ -2876,5 +2876,22 @@
  "in {0}": "over {0}",
  "just now": "zojuist",
  "not started": "niet gestart",
- "usable now": "nu bruikbaar"
+ "usable now": "nu bruikbaar",
+ "Click \"Open Funnel Settings\" to enable Funnel...": "Klik op \"Funnel-instellingen openen\" om Funnel in te schakelen...",
+ "Connecting to Tailscale...": "Verbinden met Tailscale...",
+ "Copy failed": "Kopiëren mislukt",
+ "Downloading cloudflared... {0}%": "cloudflared downloaden... {0}%",
+ "Failed to read file": "Kan bestand niet lezen",
+ "Hello, this is a text to speech test.": "Hello, this is a text to speech test.",
+ "Login required — click \"Open Login Page\" to continue": "Aanmelden vereist — klik op \"Aanmeldpagina openen\" om door te gaan",
+ "Open Funnel Settings": "Funnel-instellingen openen",
+ "Open Login Page": "Aanmeldpagina openen",
+ "Request failed ({0})": "Verzoek mislukt ({0})",
+ "Starting funnel...": "Funnel starten...",
+ "The quick brown fox jumps over the lazy dog": "The quick brown fox jumps over the lazy dog",
+ "Waiting for Tailscale ready...": "Wachten tot Tailscale klaar is...",
+ "Waiting for tunnel ready...": "Wachten tot de tunnel klaar is...",
+ "request failed ({0})": "verzoek mislukt ({0})",
+ "Expired": "Verlopen",
+ "Now": "Nu"
 }

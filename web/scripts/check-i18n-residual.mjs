@@ -233,7 +233,9 @@
  * literals already in core also appear in the branch/
  * position tiers at other sites, as with earlier tiers.
  * Inventories cross-checked against the TypeScript compiler
- * AST at introduction (identical eligible sets).
+ * AST at introduction (identical eligible sets). Round 52
+ * promoted all 18 word/call entries (see the ceiling
+ * comment), so every residual baseline is now 0.
  *
  * Still documented residuals: lowercase/ALL-CAPS single-word
  * return/arrow tokens, single-word generic call arguments,
@@ -355,10 +357,21 @@ export const RESIDUAL_POSITION_BASELINE_MAX = 0;
  * Round-51 word/call/classname ceilings: the introduction
  * counts of eligible literals missing from core (see the
  * header; classname starts at zero — the audit found only
- * class tokens). Same shrink-only rule thereafter.
+ * class tokens). Same shrink-only rule thereafter. Word/call
+ * lowered 2/16 -> 0 in round 52 when all 18 pinned entries
+ * were promoted: the 2 word and 12 static call literals added
+ * to core and translated into all 34 locales (the TTS sample
+ * sentence and embedding pangram identical-by-design), 3 call
+ * patterns restructured onto placeholder keys
+ * (translate("Downloading cloudflared... {0}%", n),
+ * "Request failed ({0})", "request failed ({0})"), the
+ * `{…} mock mode` pattern restructured onto the already-core
+ * "enable mock mode"/"disable mock mode" branch literals, and
+ * the document.write Tailscale string wrapped in translate()
+ * (a fresh tab has no runtime DOM observer).
  */
-export const RESIDUAL_WORD_BASELINE_MAX = 2;
-export const RESIDUAL_CALL_BASELINE_MAX = 16;
+export const RESIDUAL_WORD_BASELINE_MAX = 0;
+export const RESIDUAL_CALL_BASELINE_MAX = 0;
 export const RESIDUAL_CLASSNAME_BASELINE_MAX = 0;
 
 /**

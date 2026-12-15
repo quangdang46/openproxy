@@ -593,7 +593,7 @@ export default function APIPageClient({ machineId }: APIPageClientProps) {
           if (r.ok) {
             const s = await r.json();
             if (s.download?.downloading) {
-              setTunnelProgress(`Downloading cloudflared... ${s.download.progress}%`);
+              setTunnelProgress(translate("Downloading cloudflared... {0}%", s.download.progress));
             } else if (polling) {
               setTunnelProgress("Creating tunnel...");
             }
@@ -1685,7 +1685,7 @@ export default function APIPageClient({ machineId }: APIPageClientProps) {
                 <Button
                   onClick={() => {
                     const tab = window.open("", "tailscale_auth", "width=600,height=700");
-                    if (tab) tab.document.write("<p style='font-family:sans-serif;text-align:center;margin-top:40px'>Connecting to Tailscale...</p>");
+                    if (tab) tab.document.write(`<p style='font-family:sans-serif;text-align:center;margin-top:40px'>${translate("Connecting to Tailscale...")}</p>`);
                     handleConnectTailscale(tab);
                   }}
                   fullWidth

@@ -2876,5 +2876,22 @@
  "in {0}": "za {0}",
  "just now": "právě teď",
  "not started": "nezahájeno",
- "usable now": "použitelné nyní"
+ "usable now": "použitelné nyní",
+ "Click \"Open Funnel Settings\" to enable Funnel...": "Klikněte na „Otevřít nastavení Funnel“ a povolte Funnel...",
+ "Connecting to Tailscale...": "Připojování k Tailscale...",
+ "Copy failed": "Kopírování selhalo",
+ "Downloading cloudflared... {0}%": "Stahování cloudflared... {0}%",
+ "Failed to read file": "Nepodařilo se přečíst soubor",
+ "Hello, this is a text to speech test.": "Hello, this is a text to speech test.",
+ "Login required — click \"Open Login Page\" to continue": "Je vyžadováno přihlášení — pokračujte kliknutím na „Otevřít přihlašovací stránku“",
+ "Open Funnel Settings": "Otevřít nastavení Funnel",
+ "Open Login Page": "Otevřít přihlašovací stránku",
+ "Request failed ({0})": "Požadavek selhal ({0})",
+ "Starting funnel...": "Spouštění funnel...",
+ "The quick brown fox jumps over the lazy dog": "The quick brown fox jumps over the lazy dog",
+ "Waiting for Tailscale ready...": "Čekání na připravenost Tailscale...",
+ "Waiting for tunnel ready...": "Čekání na připravenost tunelu...",
+ "request failed ({0})": "požadavek selhal ({0})",
+ "Expired": "Vypršelo",
+ "Now": "Nyní"
 }

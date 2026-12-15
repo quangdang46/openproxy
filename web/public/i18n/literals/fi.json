@@ -2876,5 +2876,22 @@
  "in {0}": "{0} kuluttua",
  "just now": "juuri nyt",
  "not started": "ei alkanut",
- "usable now": "käytettävissä nyt"
+ "usable now": "käytettävissä nyt",
+ "Click \"Open Funnel Settings\" to enable Funnel...": "Ota Funnel käyttöön napsauttamalla ”Avaa Funnel-asetukset”...",
+ "Connecting to Tailscale...": "Yhdistetään Tailscaleen...",
+ "Copy failed": "Kopiointi epäonnistui",
+ "Downloading cloudflared... {0}%": "Ladataan cloudflared... {0}%",
+ "Failed to read file": "Tiedoston lukeminen epäonnistui",
+ "Hello, this is a text to speech test.": "Hello, this is a text to speech test.",
+ "Login required — click \"Open Login Page\" to continue": "Kirjautuminen vaaditaan — jatka napsauttamalla ”Avaa kirjautumissivu”",
+ "Open Funnel Settings": "Avaa Funnel-asetukset",
+ "Open Login Page": "Avaa kirjautumissivu",
+ "Request failed ({0})": "Pyyntö epäonnistui ({0})",
+ "Starting funnel...": "Käynnistetään funnel...",
+ "The quick brown fox jumps over the lazy dog": "The quick brown fox jumps over the lazy dog",
+ "Waiting for Tailscale ready...": "Odotetaan Tailscalen valmistumista...",
+ "Waiting for tunnel ready...": "Odotetaan tunnelin valmistumista...",
+ "request failed ({0})": "pyyntö epäonnistui ({0})",
+ "Expired": "Vanhentunut",
+ "Now": "Nyt"
 }

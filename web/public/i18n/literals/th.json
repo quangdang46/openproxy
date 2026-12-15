@@ -2876,5 +2876,22 @@
  "in {0}": "ใน {0}",
  "just now": "เมื่อครู่นี้",
  "not started": "ยังไม่เริ่ม",
- "usable now": "ใช้ได้ตอนนี้"
+ "usable now": "ใช้ได้ตอนนี้",
+ "Click \"Open Funnel Settings\" to enable Funnel...": "คลิก \"เปิดการตั้งค่า Funnel\" เพื่อเปิดใช้งาน Funnel...",
+ "Connecting to Tailscale...": "กำลังเชื่อมต่อกับ Tailscale...",
+ "Copy failed": "คัดลอกไม่สำเร็จ",
+ "Downloading cloudflared... {0}%": "กำลังดาวน์โหลด cloudflared... {0}%",
+ "Failed to read file": "อ่านไฟล์ไม่สำเร็จ",
+ "Hello, this is a text to speech test.": "Hello, this is a text to speech test.",
+ "Login required — click \"Open Login Page\" to continue": "ต้องเข้าสู่ระบบ — คลิก \"เปิดหน้าเข้าสู่ระบบ\" เพื่อดำเนินการต่อ",
+ "Open Funnel Settings": "เปิดการตั้งค่า Funnel",
+ "Open Login Page": "เปิดหน้าเข้าสู่ระบบ",
+ "Request failed ({0})": "คำขอล้มเหลว ({0})",
+ "Starting funnel...": "กำลังเริ่ม funnel...",
+ "The quick brown fox jumps over the lazy dog": "The quick brown fox jumps over the lazy dog",
+ "Waiting for Tailscale ready...": "กำลังรอ Tailscale พร้อม...",
+ "Waiting for tunnel ready...": "กำลังรออุโมงค์พร้อม...",
+ "request failed ({0})": "คำขอล้มเหลว ({0})",
+ "Expired": "หมดอายุ",
+ "Now": "ตอนนี้"
 }

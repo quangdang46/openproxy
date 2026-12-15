@@ -2876,5 +2876,22 @@
  "in {0}": "în {0}",
  "just now": "chiar acum",
  "not started": "neînceput",
- "usable now": "utilizabil acum"
+ "usable now": "utilizabil acum",
+ "Click \"Open Funnel Settings\" to enable Funnel...": "Faceți clic pe „Deschide setările Funnel” pentru a activa Funnel...",
+ "Connecting to Tailscale...": "Se conectează la Tailscale...",
+ "Copy failed": "Copierea a eșuat",
+ "Downloading cloudflared... {0}%": "Se descarcă cloudflared... {0}%",
+ "Failed to read file": "Nu s-a putut citi fișierul",
+ "Hello, this is a text to speech test.": "Hello, this is a text to speech test.",
+ "Login required — click \"Open Login Page\" to continue": "Conectare necesară — faceți clic pe „Deschide pagina de conectare” pentru a continua",
+ "Open Funnel Settings": "Deschide setările Funnel",
+ "Open Login Page": "Deschide pagina de conectare",
+ "Request failed ({0})": "Cerere eșuată ({0})",
+ "Starting funnel...": "Se pornește funnel...",
+ "The quick brown fox jumps over the lazy dog": "The quick brown fox jumps over the lazy dog",
+ "Waiting for Tailscale ready...": "Se așteaptă ca Tailscale să fie gata...",
+ "Waiting for tunnel ready...": "Se așteaptă ca tunelul să fie gata...",
+ "request failed ({0})": "cerere eșuată ({0})",
+ "Expired": "Expirat",
+ "Now": "Acum"
 }

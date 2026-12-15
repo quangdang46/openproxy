@@ -2876,5 +2876,22 @@
  "in {0}": "sau {0}",
  "just now": "vừa xong",
  "not started": "chưa bắt đầu",
- "usable now": "dùng được ngay"
+ "usable now": "dùng được ngay",
+ "Click \"Open Funnel Settings\" to enable Funnel...": "Nhấp vào \"Mở Cài đặt Funnel\" để bật Funnel...",
+ "Connecting to Tailscale...": "Đang kết nối tới Tailscale...",
+ "Copy failed": "Sao chép thất bại",
+ "Downloading cloudflared... {0}%": "Đang tải cloudflared... {0}%",
+ "Failed to read file": "Không đọc được tệp",
+ "Hello, this is a text to speech test.": "Hello, this is a text to speech test.",
+ "Login required — click \"Open Login Page\" to continue": "Cần đăng nhập — nhấp vào \"Mở Trang Đăng nhập\" để tiếp tục",
+ "Open Funnel Settings": "Mở Cài đặt Funnel",
+ "Open Login Page": "Mở Trang Đăng nhập",
+ "Request failed ({0})": "Yêu cầu thất bại ({0})",
+ "Starting funnel...": "Đang khởi động funnel...",
+ "The quick brown fox jumps over the lazy dog": "The quick brown fox jumps over the lazy dog",
+ "Waiting for Tailscale ready...": "Đang chờ Tailscale sẵn sàng...",
+ "Waiting for tunnel ready...": "Đang chờ tunnel sẵn sàng...",
+ "request failed ({0})": "yêu cầu thất bại ({0})",
+ "Expired": "Đã hết hạn",
+ "Now": "Bây giờ"
 }
