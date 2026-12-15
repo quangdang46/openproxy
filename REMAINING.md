@@ -4,7 +4,12 @@
 > (làm đến khi xong goals, commit/push thường xuyên, spawn subagent song song).
 > Vòng 51 hoàn tất 2026-12-15; vòng 52 tiếp nối (i18n call/word -> 0,
 > core 2895; cap upstream body reads; cursor pending cap; run_capture
-> drain pipe; metric 501 = 19 textual).
+> drain pipe; metric 501 = 19 textual). Vòng 53 (2026-12-15): cap SSE
+> line-buffer 32 MiB mọi translator + unbounded reads còn lại; sửa SAML
+> cert serial DER non-minimal (flake vòng 52, bug sản phẩm ~1/512 cert);
+> security sweep SSRF/redirect (grok/fal/veo download pinned, cookie
+> scope), traversal Windows drive/ADS, qoder multipart header injection;
+> xoá dead barrel cli-tools; docs sync số vòng 52.
 > Số vòng-50 bên dưới là bản ghi lịch sử.
 
 ## Bối cảnh ngắn
@@ -49,6 +54,13 @@
   (`CORE_KEY_FLOOR` 2895); mọi residual tier (JSX-text, ternary, Astro
   text/residual, attr-branch, branch, concat, template, imperative, static,
   position, word, call, className) đều baseline **0**.
+- Verify vòng 53 (2026-12-15): `cargo test` **2100 passed / 0 failed /
+  8 ignored**; fmt + clippy `-D warnings` sạch; web test **178/178**; Astro
+  build **249 trang**; E2E **185/185** skip-build (186 gồm build check);
+  live mock **21/21** direct + relay; perf-guard **8/8**; install
+  harness **452/452** `sh` + `bash`; `check-docs-routes` OK (238 route /
+  358 handler, catalog 171/173, dispatch 129/129, 501 = 15 precise +
+  4 raw = 19 textual). (Vòng 52: 2083 test, còn lại như trên.)
 - Bảo mật/dependency: cargo audit **0 vuln / 0 warning / 0 yanked** (kiểm tra
   tươi 2026-12-14), web **0 advisory**; chrono đã gỡ hoàn toàn; SBOM 999
   component (`scripts/generate-sbom.mjs`).
@@ -72,8 +84,8 @@
    buffer; drain stdout/stderr trong `run_capture` tránh deadlock pipe;
    mở rộng metric 501 — **đã làm vòng 52** (15 precise + 4 raw = 19
    textual, xem mục trạng thái ở trên).
-2. Sau vòng 51, residual i18n còn pin là call **16** + word **2** (vẫn fallback
-   tiếng Anh); phần còn được document là chưa quét: lowercase/ALL-CAPS
+2. Vòng 52 đã promote nốt call **16** + word **2** (mọi residual tier về 0,
+   core 2895); phần còn được document là chưa quét: lowercase/ALL-CAPS
    single-word return/arrow token, single-word generic call args, prose lồng
    trong array/object argument của generic call, plain variable, và
    `.astro` frontmatter ngoài các tier của `check-astro-text`; console.*

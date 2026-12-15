@@ -63,6 +63,19 @@ work on `main` toward that first Rust release line.
 
 ### Changed
 
+- Round 53: SSE translator line buffers capped at 32 MiB
+  (`SseLineBuffer`/`SseByteLineBuffer`; oversize surfaces as an
+  error, never silent truncation, no clean `[DONE]` on failure)
+  plus remaining unbounded body reads bounded; SAML SP cert
+  serial DER encoding fixed to minimal form (non-minimal serial
+  in ~1/512 generated certs was rejected by strict parsers;
+  persisted bad/mismatched pairs now regenerate); SSRF/redirect
+  hardening for upstream-supplied download URLs (grok video,
+  fal.ai status/response, veo artifact: https + pinned per-hop
+  resolution, credentials/cookies scoped to origin host);
+  Windows drive-segment/NTFS-ADS traversal spellings rejected;
+  qoder multipart header params sanitized; dead cli-tools barrel
+  removed.
 - Round 52: i18n residual call/word baselines promoted to 0
   (core 2,878 -> 2,895 keys x 34 locales; every residual tier
   now 0); upstream HTTP body reads bounded via shared
@@ -122,16 +135,16 @@ work on `main` toward that first Rust release line.
   web 0 advisories across 659 package versions, SBOM
   unchanged at 999 components. See
   `docs/dependency-audit.md`.
-- Dashboard accessibility/i18n (rounds 23–51): AA contrast sweep
+- Dashboard accessibility/i18n (rounds 23–52): AA contrast sweep
   (all hues >=4.5:1 worst-case light/dark) and i18n complete
   for the current key set: all 34 locale files carry the full
-  2,878-key union (2,878/2,878, core floor pinned at 2,878
-  round 51; 720 round 33, 800 round 34, 880 round 35,
+  2,895-key union (2,895/2,895, core floor pinned at 2,895
+  round 52; 720 round 33, 800 round 34, 880 round 35,
   960 round 36, 1,040 round 37, 1,120 round 38, 1,200
   round 39, 1,317 round 40, 1,543 round 42, 1,648 round 43,
   1,663 round 44, 1,847 round 45, 2,136 round 46,
   2,228 round 47, 2,444 round 48, 2,748 round 49,
-  2,839 round 50, 2,878 round 51).
+  2,839 round 50, 2,878 round 51, 2,895 round 52).
   Round 40 also fixed the pricing count-wait flake at
   the root: the i18n runtime reverted React's in-place text-node updates to
   stale placeholders; it now adopts app-updated nodes
@@ -180,7 +193,9 @@ work on `main` toward that first Rust release line.
   inventoried dev-only, ungated); round 51 promoted all
   39 position strings (baseline 0, core 2,878), expanded
   the Astro frontmatter scan, and added word/call/className
-  residual tiers pinning 2/16/0.
+  residual tiers pinning 2/16/0; round 52 promoted those
+  last call/word literals (baselines 0, core 2,895), so
+  every residual tier is now empty.
 - Dead code removed across rounds (superseded web components,
   unused exports, `web/open-sse` JS copies, dead Node updater;
   round 43 final sweep removed dead anchors and stale seam
@@ -245,17 +260,18 @@ work on `main` toward that first Rust release line.
 
 ### Verification (unreleased, local; CI/CD ignored per owner)
 
-- Latest recorded verify (round 51, 2026-12-15):
-  workspace tests 2073 passed / 0 failed / 8 ignored,
+- Latest recorded verify (round 53, 2026-12-15):
+  workspace tests 2100 passed / 0 failed / 8 ignored
+  (2083 round 52, 2073 round 51),
   web tests 178/178 (162/162 round 50)
   (157 round 49, 156 round 48, 151 round 47, 137 round 46,
   99 round 43, 93 round 42, 80 round 40), Astro build 249 pages,
   E2E 186 checks (185/185 skip-build; 184 through round 43),
   live-mock E2E 21/21 direct + 21/21 relay, i18n
-  2,878/2,878 in all 34 locale files with JSX-text/ternary/
-  Astro/attribute-branch, branch/concat/Astro-residual,
-  template/imperative/static/position/className baselines 0
-  and residual call 16 / word 2 pinned (round 51),
+  2,895/2,895 in all 34 locale files with every residual
+  baseline (JSX-text/ternary/Astro/attribute-branch,
+  branch/concat/Astro-residual, template/imperative/static/
+  position/word/call/className) at 0 (round 52),
   perf-guard 8/8, install harness
   452/452, CSP soak sweep 249/249 pages (round-38 sweep;
   round 39 removed the callback latent), release binary

@@ -202,19 +202,19 @@ Round 50: static 91 -> 0, core 2,839; position tier
 Round 51 (verified 2026-12-15): position
 39 -> 0 promoted, core 2,878; word/call/className tiers
 pin 2/16/0; Astro frontmatter scan expanded.
-Latest recorded verify (round 51, 2026-12-15): workspace
-tests 2073 passed / 0 failed / 8 ignored, web tests
-178/178 (162/162 round 50), Astro build 249 pages, E2E 186 checks (185/185
-skip-build), live-mock E2E 21/21 direct + 21/21 relay,
-i18n 2,839/2,839 all locales, JSX-text/ternary/Astro/
-attribute-branch and template/imperative baselines 0,
-residual baseline static 0 / position 39 (round 50),
-structural
-counts 238 routes / 358 method handlers, catalog 171/173,
-dispatch 129/129, 19 textual 501 sites (15 precise
-server-crate + 4 raw numeric-501, round-52 metric), 13 skills,
-14 crates (perf-guard 8/8 and install harness 452/452 are
-the round-43/42 records).
+Round 52: call 16 + word 2 promoted, core 2,895, every
+residual tier 0; upstream body reads capped; 501 metric
+expanded to 19 textual sites (15 precise + 4 raw).
+Latest recorded verify (round 52, 2026-12-15): workspace
+tests 2083 passed / 0 failed / 8 ignored (2073 round 51),
+web tests 178/178 (162/162 round 50), Astro build 249 pages,
+E2E 186 checks (185/185 skip-build), live-mock E2E 21/21
+direct + 21/21 relay, i18n 2,895/2,895 all locales with
+every residual baseline 0, structural counts 238 routes /
+358 method handlers, catalog 171/173, dispatch 129/129,
+19 textual 501 sites (15 precise server-crate + 4 raw
+numeric-501), 13 skills, 14 crates, perf-guard 8/8,
+install harness 452/452.
 Round 31 also closed the
 yanked-crate check (0 yanked / 326 external crates) and added
 `CONTRIBUTING.md`/`SECURITY.md`. The dated records above

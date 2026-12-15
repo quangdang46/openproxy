@@ -92,21 +92,22 @@
     pre-fix installer failed 50 assertions, including that
     leftover).
 
-## Recorded evidence (round 51 record)
+## Recorded evidence (round 52 record)
 
-Latest recorded evidence is the round-51 record
+Latest recorded evidence is the round-52 record
 (2026-12-15; earlier records superseded where counts
 moved); re-run all of these at tag time and update that
-table to the tagged commit. Round 51 finished the paused
-WIP: i18n core 2,878/2,878, position/className baselines
-0, call 16, word 2, full sequential verify green.
+table to the tagged commit. Round 52 promoted the last
+call/word i18n literals: core 2,895/2,895, every residual
+baseline 0, full sequential verify green (round 51 had
+finished the paused WIP at core 2,878, call 16, word 2).
 
 - [x] fmt + clippy `--workspace --all-targets -D warnings`
-      clean; `cargo test --workspace`: 2073 passed /
-      0 failed / 8 ignored.
+      clean; `cargo test --workspace`: 2083 passed /
+      0 failed / 8 ignored (2073 round 51).
 - [x] Web tests 178/178 (162/162 round 50, 157/157 round 49,
       156/156 round 48, 151/151 round 47); i18n complete for
-      the current key set, 2,878/2,878 keys in all 34
+      the current key set, 2,895/2,895 keys in all 34
       locale files (226 static attribute strings round 42;
       105 object-prop round 43; composed Monaco skip-link
       round 44; all 424 JSX-text literals promoted rounds
@@ -114,7 +115,8 @@ WIP: i18n core 2,878/2,878, position/className baselines
       attribute-branch baselines empty; branch/concat/
       Astro-residual baselines empty round 48; template/
       imperative baselines empty round 49; residual
-      baseline static 0, position 39, core 2,839 round 50);
+      baselines all 0 round 52; static 0 / position 39 /
+      core 2,839 was the round-50 record);
       Monaco skip-past-editor aria link + per-step editor
       labels; TODO/FIXME/UNKNOWN markers 0; Astro build
       249 pages.
