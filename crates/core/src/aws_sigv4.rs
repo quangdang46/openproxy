@@ -762,9 +762,9 @@ pub fn request_from_json(arg: &Value) -> Decoded<SignRequest> {
     // so the typed API carries its error as an explicit signal for the
     // replay harness to emit at the correct precedence point.
     let method = match obj.get("method") {
-        None => " MISSING ".to_string(),
-        Some(v) if is_undefined_marker(v) => " MISSING ".to_string(),
-        Some(Value::Null) => " NULL ".to_string(),
+        None => "\0MISSING\0".to_string(),
+        Some(v) if is_undefined_marker(v) => "\0MISSING\0".to_string(),
+        Some(Value::Null) => "\0NULL\0".to_string(),
         Some(Value::String(s)) => s.clone(),
         Some(_) => {
             return Decoded::Error(SignError::Bare(

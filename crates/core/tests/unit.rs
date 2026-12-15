@@ -1171,9 +1171,10 @@ mod aws_sigv4 {
     // vectors used by `js/9router/tests/unit/aws-sigv4.test.js`.
 
     use openproxy_core::aws_sigv4::{
-        Body, Credentials, HeaderValue, SignError, SignRequest, SignedHeaders, SigningTime,
-        escape_uri, sign_aws_request,
+        Body, Credentials, Decoded, HeaderValue, SignError, SignRequest, SignedHeaders,
+        SigningTime, escape_uri, request_from_json, sign_aws_request,
     };
+    use serde_json::json;
 
     fn aws4_keys() -> Credentials {
         Credentials {
@@ -1347,6 +1348,28 @@ mod aws_sigv4 {
             .collect::<Vec<_>>();
         assert_eq!(keys, vec!["Authorization", "host", "x-amz-date"]);
         assert!(authorization(&signed).starts_with("AWS4-HMAC-SHA256 Credential="));
+    }
+
+    #[test]
+    fn request_from_json_method_sentinels_carry_nul_bytes() {
+        // Missing/undefined/null `method` decode to NUL-wrapped sentinels
+        // (written as `\0` escapes in source, never literal NUL bytes) so
+        // the replay harness can emit the JS error at the right point.
+        let base = json!({
+            "url": "https://h/p",
+            "credentials": {"accessKeyId": "AK", "secretAccessKey": "SK"},
+        });
+        let decoded_method = |arg: serde_json::Value| match request_from_json(&arg) {
+            Decoded::Value(req) => req.method,
+            other => panic!("expected decoded request, got {other:?}"),
+        };
+        assert_eq!(decoded_method(base.clone()), "\0MISSING\0");
+        let mut undefined = base.clone();
+        undefined["method"] = json!({"$undefined": true});
+        assert_eq!(decoded_method(undefined), "\0MISSING\0");
+        let mut null = base;
+        null["method"] = serde_json::Value::Null;
+        assert_eq!(decoded_method(null), "\0NULL\0");
     }
 }
 
