@@ -1660,6 +1660,7 @@ dependencies = [
 name = "openproxy-mcp"
 version = "0.3.0"
 dependencies = [
+ "openproxy-core",
  "regex",
  "reqwest",
  "serde",
@@ -1683,6 +1684,7 @@ dependencies = [
  "base64 0.22.1",
  "bytes",
  "flate2",
+ "futures-util",
  "getrandom 0.4.4",
  "http",
  "http2",
@@ -3249,8 +3251,10 @@ dependencies = [
  "percent-encoding",
  "pin-project-lite",
  "socket2",
+ "sync_wrapper",
  "tokio",
  "tokio-btls",
+ "tokio-util",
  "tower",
  "tower-http",
  "url",

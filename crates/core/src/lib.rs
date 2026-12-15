@@ -64,6 +64,7 @@ pub mod thinking_levels;
 pub mod time_compat;
 pub mod tool_deduper;
 pub mod tz_posix;
+pub mod upstream_body;
 pub mod upstream_headers;
 pub mod web_cookie_auth;
 pub mod web_tools;

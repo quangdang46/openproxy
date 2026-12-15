@@ -6,6 +6,7 @@
 //! tests as a closure over `{method,url,headers,body}` ->
 //! `{status, json, text}`.
 
+use openproxy_core::upstream_body::{MAX_UPSTREAM_BODY_BYTES, read_text_capped};
 use serde_json::{Map, Value, json};
 
 pub use openproxy_db::sqlite_store::SqliteStore;
@@ -104,7 +105,9 @@ pub async fn execute_http(descriptor: &Value) -> Result<Value, String> {
     }
     let resp = req.send().await.map_err(|e| e.to_string())?;
     let status = resp.status().as_u16();
-    let text = resp.text().await.map_err(|e| e.to_string())?;
+    let text = read_text_capped(resp, MAX_UPSTREAM_BODY_BYTES)
+        .await
+        .map_err(|e| e.to_string())?;
     let json_body =
         openproxy_core::json_depth::parse_guarded_json_str(&text).unwrap_or(Value::Null);
     Ok(json!({"status": status, "json": json_body, "text": text}))

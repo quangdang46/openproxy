@@ -1155,22 +1155,12 @@ pub async fn exchange_oidc_code(arg0: serde_json::Value) -> Result<serde_json::V
 /// could OOM/abort the process. Real discovery/JWKS/token
 /// documents are a few KB.
 pub async fn read_response_json_capped(
-    mut res: reqwest::Response,
+    res: reqwest::Response,
     max_bytes: usize,
 ) -> Result<Value, String> {
-    if res
-        .content_length()
-        .is_some_and(|len| len > max_bytes as u64)
-    {
-        return Err(format!("response body larger than {max_bytes} bytes"));
-    }
-    let mut bytes: Vec<u8> = Vec::new();
-    while let Some(chunk) = res.chunk().await.map_err(|e| e.to_string())? {
-        if bytes.len() + chunk.len() > max_bytes {
-            return Err(format!("response body larger than {max_bytes} bytes"));
-        }
-        bytes.extend_from_slice(&chunk);
-    }
+    let bytes = crate::upstream_body::read_body_capped(res, max_bytes)
+        .await
+        .map_err(|e| e.to_string())?;
     crate::json_depth::check_json_depth(&bytes)
         .map_err(|_| "response JSON nesting too deep".to_string())?;
     serde_json::from_slice(&bytes).map_err(|e| e.to_string())
@@ -1264,14 +1254,12 @@ pub async fn verify_oidc_id_token_with(
     let get_str = |k: &str| arg0.get(k).and_then(Value::as_str).map(str::to_string);
     let id_token = get_str("idToken").ok_or_else(|| "Missing idToken".to_string())?;
     let jwks_uri = get_str("jwksUri").ok_or_else(|| "Missing jwksUri".to_string())?;
-    let jwks: Value = client
+    let jwks_res = client
         .get(&jwks_uri)
         .send()
         .await
-        .map_err(|e| e.to_string())?
-        .json()
-        .await
         .map_err(|e| e.to_string())?;
+    let jwks: Value = read_response_json_capped(jwks_res, MAX_OIDC_JSON_BYTES).await?;
     verify_oidc_id_token_with_jwks(
         &jwks,
         &id_token,

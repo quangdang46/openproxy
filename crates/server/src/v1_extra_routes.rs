@@ -58,6 +58,9 @@
 //! multipart validation + OpenAI-like proxy) and `GET /v1/videos/{id}`
 //! (`v1_video_get_handler`: xAI poll with connection resolution).
 
+use openproxy_core::upstream_body::{
+    read_body_capped, read_text_capped, MAX_UPSTREAM_BODY_BYTES, MAX_UPSTREAM_MEDIA_BYTES,
+};
 use std::time::Instant;
 
 use axum::{
@@ -307,7 +310,9 @@ impl openproxy_http_api::v1::UpstreamTransport for ReqwestTransport {
         let resp = self.send_public("POST", url, headers, Some(body)).await?;
         let status = resp.status().as_u16();
         let headers = response_headers(&resp);
-        let text = resp.text().await.map_err(|e| e.to_string())?;
+        let text = read_text_capped(resp, MAX_UPSTREAM_BODY_BYTES)
+            .await
+            .map_err(|e| e.to_string())?;
         Ok(openproxy_http_api::v1::UpstreamResponse {
             status,
             headers,
@@ -323,7 +328,9 @@ impl openproxy_http_api::v1::UpstreamTransport for ReqwestTransport {
         let resp = self.send_public("GET", url, headers, None).await?;
         let status = resp.status().as_u16();
         let headers = response_headers(&resp);
-        let text = resp.text().await.map_err(|e| e.to_string())?;
+        let text = read_text_capped(resp, MAX_UPSTREAM_BODY_BYTES)
+            .await
+            .map_err(|e| e.to_string())?;
         Ok(openproxy_http_api::v1::UpstreamResponse {
             status,
             headers,
@@ -341,7 +348,9 @@ impl openproxy_gateway::v1_messages::UpstreamTransport for ReqwestTransport {
     ) -> Result<openproxy_gateway::v1_messages::UpstreamResponse, String> {
         let resp = self.send_public("POST", url, headers, Some(body)).await?;
         let status = resp.status().as_u16();
-        let text = resp.text().await.map_err(|e| e.to_string())?;
+        let text = read_text_capped(resp, MAX_UPSTREAM_BODY_BYTES)
+            .await
+            .map_err(|e| e.to_string())?;
         Ok(openproxy_gateway::v1_messages::UpstreamResponse { status, body: text })
     }
 }
@@ -1421,8 +1430,7 @@ async fn run_fetch_provider(
         .and_then(|v| v.to_str().ok())
         .unwrap_or("")
         .to_string();
-    let text = resp
-        .text()
+    let text = read_text_capped(resp, MAX_UPSTREAM_BODY_BYTES)
         .await
         .map_err(|e| (StatusCode::BAD_GATEWAY, e.to_string()))?;
     Ok((status, ct, text))
@@ -2209,7 +2217,9 @@ async fn v1beta_native_forward(
                     .and_then(|v| v.to_str().ok())
                     .unwrap_or("application/json")
                     .to_string();
-                let error_text = upstream.text().await.unwrap_or_default();
+                let error_text = read_text_capped(upstream, MAX_UPSTREAM_BODY_BYTES)
+                    .await
+                    .unwrap_or_default();
                 let should_fallback = crate::record_account_outcome_for(
                     &state.store,
                     "gemini",
@@ -2874,7 +2884,7 @@ async fn deployment_audio_post(
     };
     let status_code = upstream.status().as_u16();
     let status = StatusCode::from_u16(status_code).unwrap_or(StatusCode::BAD_GATEWAY);
-    let text = match upstream.text().await {
+    let text = match read_text_capped(upstream, MAX_UPSTREAM_MEDIA_BYTES).await {
         Ok(t) => t,
         Err(e) => {
             let error = e.to_string();
@@ -3005,8 +3015,7 @@ async fn fetch_speech_audio(
         .and_then(|v| v.to_str().ok())
         .unwrap_or("application/octet-stream")
         .to_string();
-    let bytes = upstream
-        .bytes()
+    let bytes = read_body_capped(upstream, MAX_UPSTREAM_MEDIA_BYTES)
         .await
         .map_err(|e| audio_local_error(StatusCode::BAD_GATEWAY, &e.to_string()))?;
     Ok((bytes.to_vec(), content_type))

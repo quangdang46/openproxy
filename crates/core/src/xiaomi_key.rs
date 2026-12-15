@@ -4,6 +4,7 @@
 //! `src/app/api/oauth/xiaomi-mimo/api-key/route.js`; the models
 //! validation fetch and DB read/write stay JS.
 
+use crate::upstream_body::{MAX_UPSTREAM_BODY_BYTES, read_json_capped};
 use serde_json::{Map, Value, json};
 
 fn js_truthy(v: Option<&Value>) -> bool {
@@ -318,7 +319,9 @@ async fn validate_key_models(key: &str, base: &str) -> (bool, i64) {
         .await;
     match resp {
         Ok(r) if r.status().is_success() => {
-            let data: Value = r.json().await.unwrap_or_else(|_| json!({}));
+            let data: Value = read_json_capped(r, MAX_UPSTREAM_BODY_BYTES)
+                .await
+                .unwrap_or_else(|_| json!({}));
             let count = data
                 .get("data")
                 .and_then(Value::as_array)

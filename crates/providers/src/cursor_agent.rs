@@ -58,6 +58,17 @@ use std::time::Duration;
 pub const CURSOR_AGENT_ENDPOINT: &str = "https://agent.api5.cursor.sh";
 pub const CURSOR_AGENT_PATH: &str = "/agent.v1.AgentService/Run";
 
+/// Cap on one raw Connect frame payload buffered by
+/// [`AgentTurnMachine`], so its `pending` buffer never exceeds
+/// `5 + MAX_AGENT_FRAME_BYTES`. Aligned with
+/// [`MAX_DECOMPRESSED_FRAME_BYTES`]: a legitimate frame is a
+/// single chat chunk far below 32 MiB, and a gzip frame whose
+/// decompressed payload could pass that cap is no larger on the
+/// wire in practice. Without this, a header declaring a huge
+/// length (up to 4 GiB) made `pending` accumulate without bound
+/// while waiting for a payload that may never complete.
+const MAX_AGENT_FRAME_BYTES: usize = MAX_DECOMPRESSED_FRAME_BYTES as usize;
+
 fn upstream(message: impl Into<String>) -> TransportError {
     TransportError::new(502, message)
 }
@@ -297,53 +308,104 @@ impl AgentTurnMachine {
     }
 
     /// Feed one chunk of response DATA. Returns (events, replies).
+    ///
+    /// Bytes are consumed frame by frame instead of appending the
+    /// whole chunk to `pending`, so `pending` only ever holds one
+    /// incomplete frame (at most `5 + MAX_AGENT_FRAME_BYTES`)
+    /// even when a chunk carries many complete frames. A header
+    /// declaring a payload over the cap fails the turn as soon as
+    /// the header is complete — before any of that payload is
+    /// buffered — with the same terminal error event a
+    /// decompression failure produces; the rest of the chunk and
+    /// any later feeds are dropped.
     pub fn feed(&mut self, chunk: &[u8]) -> (Vec<AgentEvent>, Vec<Vec<u8>>) {
         let mut events = Vec::new();
         let mut replies = Vec::new();
-        self.pending.extend_from_slice(chunk);
+        if self.finished {
+            // Trailing bytes after the turn ended (or failed) were
+            // previously parsed and ignored; dropping them is the
+            // same observable behavior without buffering them.
+            return (events, replies);
+        }
+        let mut offset = 0usize;
         loop {
-            if self.pending.len() < 5 {
-                break;
-            }
-            let flags = self.pending[0];
-            let len = u32::from_be_bytes([
-                self.pending[1],
-                self.pending[2],
-                self.pending[3],
-                self.pending[4],
-            ]) as usize;
-            if self.pending.len() < 5 + len {
-                break;
-            }
-            let raw: Vec<u8> = self.pending.drain(..5 + len).skip(5).collect();
-            // Oracle decodeAgentFrames: gunzip flag 0x01, skip trailer 0x02.
-            if flags & 0x02 != 0 {
-                continue;
-            }
-            let payload = if flags & 0x01 != 0 {
-                match gunzip(&raw) {
-                    Ok(payload) => payload,
-                    // Oracle gunzipSync would throw and fail the turn;
-                    // surface that instead of decoding garbage.
-                    Err(error) => {
-                        if !self.finished {
-                            self.finished = true;
-                            events.push(AgentEvent::Error(format!(
-                                "Cursor AgentService frame decompression failed: {error}"
-                            )));
-                        }
-                        continue;
-                    }
+            if self.pending.len() >= 5 {
+                let flags = self.pending[0];
+                let len = u32::from_be_bytes([
+                    self.pending[1],
+                    self.pending[2],
+                    self.pending[3],
+                    self.pending[4],
+                ]) as usize;
+                if len > MAX_AGENT_FRAME_BYTES {
+                    self.pending.clear();
+                    self.finished = true;
+                    events.push(AgentEvent::Error(format!(
+                        "Cursor AgentService frame length {len} exceeds {MAX_AGENT_FRAME_BYTES} bytes"
+                    )));
+                    break;
                 }
-            } else {
-                raw
-            };
-            if self.finished {
-                continue;
+                if self.pending.len() == 5 + len {
+                    let raw: Vec<u8> = self.pending.drain(..).skip(5).collect();
+                    self.handle_frame(flags, raw, &mut events, &mut replies);
+                    if self.finished {
+                        break;
+                    }
+                    continue;
+                }
             }
-            self.handle_server_message(&payload, &mut events, &mut replies);
+            if offset >= chunk.len() {
+                break;
+            }
+            // Append only up to the end of the current frame
+            // (header first, then the declared payload).
+            let want = if self.pending.len() < 5 {
+                5 - self.pending.len()
+            } else {
+                let len = u32::from_be_bytes([
+                    self.pending[1],
+                    self.pending[2],
+                    self.pending[3],
+                    self.pending[4],
+                ]) as usize;
+                5 + len - self.pending.len()
+            };
+            let take = want.min(chunk.len() - offset);
+            self.pending
+                .extend_from_slice(&chunk[offset..offset + take]);
+            offset += take;
         }
         (events, replies)
+    }
+
+    fn handle_frame(
+        &mut self,
+        flags: u8,
+        raw: Vec<u8>,
+        events: &mut Vec<AgentEvent>,
+        replies: &mut Vec<Vec<u8>>,
+    ) {
+        // Oracle decodeAgentFrames: gunzip flag 0x01, skip trailer 0x02.
+        if flags & 0x02 != 0 {
+            return;
+        }
+        let payload = if flags & 0x01 != 0 {
+            match gunzip(&raw) {
+                Ok(payload) => payload,
+                // Oracle gunzipSync would throw and fail the turn;
+                // surface that instead of decoding garbage.
+                Err(error) => {
+                    self.finished = true;
+                    events.push(AgentEvent::Error(format!(
+                        "Cursor AgentService frame decompression failed: {error}"
+                    )));
+                    return;
+                }
+            }
+        } else {
+            raw
+        };
+        self.handle_server_message(&payload, events, replies);
     }
 
     fn handle_server_message(
@@ -766,8 +828,17 @@ where
             match chunk {
                 Ok(data) => {
                     let len = data.len();
-                    error_text.push_str(&String::from_utf8_lossy(&data));
+                    // Bound the error body like every other upstream
+                    // read: keep at most one frame's worth of text.
+                    let room = MAX_AGENT_FRAME_BYTES.saturating_sub(error_text.len());
+                    if room > 0 {
+                        let keep = room.min(len);
+                        error_text.push_str(&String::from_utf8_lossy(&data[..keep]));
+                    }
                     let _ = recv_stream.flow_control().release_capacity(len);
+                    if error_text.len() >= MAX_AGENT_FRAME_BYTES {
+                        break;
+                    }
                 }
                 Err(_) => break,
             }
@@ -1178,6 +1249,48 @@ mod tests {
                 }
             ]
         );
+    }
+
+    #[test]
+    fn machine_oversize_declared_frame_fails_before_buffering_payload() {
+        // Header alone (no payload bytes sent) declaring one byte
+        // over the cap: the turn fails immediately instead of
+        // accumulating `pending` toward the declared length, and
+        // text already surfaced in the same chunk is kept.
+        let mut chunk = text_delta("hi");
+        chunk.push(0x00);
+        chunk.extend(((MAX_AGENT_FRAME_BYTES + 1) as u32).to_be_bytes());
+        let mut machine = AgentTurnMachine::new("gpt-5");
+        let (events, replies) = machine.feed(&chunk);
+        assert!(replies.is_empty());
+        assert_eq!(events.len(), 2);
+        assert_eq!(events[0], AgentEvent::Text("hi".into()));
+        assert!(
+            matches!(&events[1], AgentEvent::Error(message) if message.contains("exceeds")),
+            "{events:?}"
+        );
+        assert!(machine.is_finished());
+        assert!(machine.pending.is_empty());
+        // Later bytes are dropped, never buffered.
+        let (events, replies) = machine.feed(&vec![0u8; 1024 * 1024]);
+        assert!(events.is_empty() && replies.is_empty());
+        assert!(machine.pending.is_empty());
+        assert!(machine.finish_eof().is_empty());
+    }
+
+    #[test]
+    fn machine_frame_at_cap_is_buffered_not_rejected() {
+        // Declared length exactly at the cap is accepted: a
+        // partial payload buffers in `pending` (bounded by
+        // 5 + cap) with no error and no finish.
+        let mut chunk = vec![0x00u8];
+        chunk.extend((MAX_AGENT_FRAME_BYTES as u32).to_be_bytes());
+        chunk.extend(vec![0u8; 1024]);
+        let mut machine = AgentTurnMachine::new("gpt-5");
+        let (events, replies) = machine.feed(&chunk);
+        assert!(events.is_empty() && replies.is_empty());
+        assert!(!machine.is_finished());
+        assert_eq!(machine.pending.len(), 5 + 1024);
     }
 
     // --- local h2 mock server ---------------------------------------------

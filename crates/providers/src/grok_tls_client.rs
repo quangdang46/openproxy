@@ -73,6 +73,8 @@
 //! session resumption/PSK tickets and 0-RTT behavior over repeated
 //! grok.com connections are unmeasured.
 
+use futures_util::StreamExt as _;
+use openproxy_core::upstream_body::{CappedBody, MAX_UPSTREAM_MEDIA_BYTES};
 use std::time::Duration;
 
 pub const GROK_TLS_BROWSER: &str = "chrome_146";
@@ -275,6 +277,24 @@ pub struct GrokTlsResponse {
     pub body: Vec<u8>,
 }
 
+/// Bounded wreq body read: wreq's `Response` has no `chunk()`, so
+/// drive `bytes_stream()` into the shared [`CappedBody`]
+/// accumulator (same cap logic as the reqwest helpers).
+pub(crate) async fn read_wreq_body_capped(
+    response: wreq::Response,
+    cap: usize,
+) -> Result<Vec<u8>, String> {
+    let mut body = CappedBody::new(response.content_length(), cap).map_err(|e| e.to_string())?;
+    let mut stream = response.bytes_stream();
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk.map_err(|e| e.to_string())?;
+        if body.push(&chunk).map_err(|e| e.to_string())? {
+            break;
+        }
+    }
+    Ok(body.finish())
+}
+
 /// `grokTlsFetch(url, {method, headers, body, timeoutMs})`
 ///  over the impersonating client above.
 pub async fn grok_tls_fetch(
@@ -306,11 +326,11 @@ pub async fn grok_tls_fetch(
         .iter()
         .map(|(k, v)| (k.as_str().to_string(), v.to_str().unwrap_or("").to_string()))
         .collect();
-    let body = response
-        .bytes()
+    // Generic transport (chat replies and media downloads), so
+    // the media cap; oversize surfaces as the fetch error.
+    let body = read_wreq_body_capped(response, MAX_UPSTREAM_MEDIA_BYTES)
         .await
-        .map_err(|e| GrokTlsUnavailableError(format!("grok TLS fetch failed ({e})")))?
-        .to_vec();
+        .map_err(|e| GrokTlsUnavailableError(format!("grok TLS fetch failed ({e})")))?;
     Ok(GrokTlsResponse {
         status,
         headers,

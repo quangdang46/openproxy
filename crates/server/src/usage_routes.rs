@@ -25,6 +25,9 @@ use axum::{
     http::{HeaderValue, StatusCode},
     response::{IntoResponse, Json, Response},
 };
+use openproxy_core::upstream_body::{
+    read_body_capped, read_json_capped, read_text_capped, MAX_UPSTREAM_BODY_BYTES,
+};
 use serde_json::{json, Value};
 use std::collections::{BTreeSet, HashMap};
 use std::sync::{Mutex, OnceLock};
@@ -1830,7 +1833,9 @@ async fn fetch_minimax_usage(provider: &str, api_key: &str) -> Value {
             }
         };
         let status = resp.status();
-        let text = resp.text().await.unwrap_or_default();
+        let text = read_text_capped(resp, MAX_UPSTREAM_BODY_BYTES)
+            .await
+            .unwrap_or_default();
         let payload: Value = serde_json::from_str(&text).unwrap_or_else(|_| json!({}));
         let base_resp = payload
             .get("base_resp")
@@ -1979,7 +1984,9 @@ async fn fetch_commandcode_usage(api_key: &str) -> Value {
     if !who_status.is_success() {
         return json!({"plan":"Command Code","message":format!("Command Code usage API error ({})", who_status.as_u16())});
     }
-    let who_body: Value = who.json().await.unwrap_or(json!({}));
+    let who_body: Value = read_json_capped::<Value>(who, MAX_UPSTREAM_BODY_BYTES)
+        .await
+        .unwrap_or(json!({}));
     let org_param = who_body
         .get("org")
         .and_then(|o| o.get("id"))
@@ -2009,8 +2016,12 @@ async fn fetch_commandcode_usage(api_key: &str) -> Value {
     if !subs.status().is_success() {
         return json!({"plan":"Command Code","message":format!("Command Code subscriptions API error ({})", subs.status().as_u16())});
     }
-    let credits_body: Value = credits.json().await.unwrap_or(json!({}));
-    let subs_body: Value = subs.json().await.unwrap_or(json!({}));
+    let credits_body: Value = read_json_capped::<Value>(credits, MAX_UPSTREAM_BODY_BYTES)
+        .await
+        .unwrap_or(json!({}));
+    let subs_body: Value = read_json_capped::<Value>(subs, MAX_UPSTREAM_BODY_BYTES)
+        .await
+        .unwrap_or(json!({}));
     let raw_plan = subs_body
         .get("data")
         .and_then(|d| d.get("planId"))
@@ -2251,7 +2262,9 @@ async fn fetch_codebuddy_usage(provider: &str, token: &str) -> Value {
     if !status.is_success() {
         return json!({"plan": plan_fallback, "message": format!("{plan_fallback} quota API error ({}).", status.as_u16())});
     }
-    let data: Value = resp.json().await.unwrap_or(json!({}));
+    let data: Value = read_json_capped::<Value>(resp, MAX_UPSTREAM_BODY_BYTES)
+        .await
+        .unwrap_or(json!({}));
     parse_codebuddy_usage(provider, &data)
 }
 /// Which credential a simple-bearer usage handler sends, mirroring the
@@ -2431,7 +2444,7 @@ async fn resolve_qoder_usage_token(provider: &str, token: &str) -> String {
     if !resp.status().is_success() {
         return token.to_string();
     }
-    let Ok(data) = resp.json::<Value>().await else {
+    let Ok(data) = read_json_capped::<Value>(resp, MAX_UPSTREAM_BODY_BYTES).await else {
         return token.to_string();
     };
     let Some(job) = data
@@ -2545,7 +2558,9 @@ async fn fetch_simple_bearer_usage(
     let status = resp.status();
     // Oracle-specific error shapes (kimi.js / glm.js / xiaomi-mimo.js).
     if !status.is_success() && provider == "kimi" {
-        let text = resp.text().await.unwrap_or_default();
+        let text = read_text_capped(resp, MAX_UPSTREAM_BODY_BYTES)
+            .await
+            .unwrap_or_default();
         let message =
             openproxy_usage::services::format_kimi_usage_error(json!(status.as_u16()), json!(text))
                 .ok()
@@ -2567,7 +2582,9 @@ async fn fetch_simple_bearer_usage(
     }
     if status.as_u16() == 401 || status.as_u16() == 403 {
         if provider == "opencode-go" || provider == "opencode-zen" {
-            let body: Value = resp.json().await.unwrap_or(Value::Null);
+            let body: Value = read_json_capped::<Value>(resp, MAX_UPSTREAM_BODY_BYTES)
+                .await
+                .unwrap_or(Value::Null);
             let subscription_required = body
                 .get("error")
                 .and_then(|e| e.get("type"))
@@ -2602,7 +2619,9 @@ async fn fetch_simple_bearer_usage(
     if !status.is_success() {
         let mut message = format!("{plan} usage API error ({})", status.as_u16());
         if provider == "deepseek" || provider == "groq" {
-            let text = resp.text().await.unwrap_or_default();
+            let text = read_text_capped(resp, MAX_UPSTREAM_BODY_BYTES)
+                .await
+                .unwrap_or_default();
             if !text.is_empty() {
                 let snippet: String = text.chars().take(120).collect();
                 message = format!(
@@ -2622,7 +2641,7 @@ async fn fetch_simple_bearer_usage(
         let headers = resp.headers().clone();
         return groq_usage_from_headers(&headers, now_unix_secs() * 1000);
     }
-    let data: Value = match resp.json().await {
+    let data: Value = match read_json_capped::<Value>(resp, MAX_UPSTREAM_BODY_BYTES).await {
         Ok(v) => v,
         Err(_) => {
             return json!({
@@ -2951,7 +2970,9 @@ async fn fetch_cursor_usage(access_token: &str, psd: &Value) -> Value {
     let mut quotas = serde_json::Map::new();
     let mut period_data: Option<Value> = None;
     if period_resp.status().is_success() {
-        let data: Value = period_resp.json().await.unwrap_or(Value::Null);
+        let data: Value = read_json_capped::<Value>(period_resp, MAX_UPSTREAM_BODY_BYTES)
+            .await
+            .unwrap_or(Value::Null);
         cursor_add_plan_spend_quotas(&mut quotas, &data);
         cursor_add_on_demand_quota(&mut quotas, &data);
         period_data = Some(data);
@@ -2965,7 +2986,9 @@ async fn fetch_cursor_usage(access_token: &str, psd: &Value) -> Value {
             .await;
         if let Ok(resp) = auth_resp {
             if resp.status().is_success() {
-                let data: Value = resp.json().await.unwrap_or(Value::Null);
+                let data: Value = read_json_capped::<Value>(resp, MAX_UPSTREAM_BODY_BYTES)
+                    .await
+                    .unwrap_or(Value::Null);
                 cursor_add_auth_usage_quotas(&mut quotas, &data);
             } else if !(200..300).contains(&period_status) {
                 return json!({"plan":"Cursor","message": format!("Cursor usage API error ({period_status})")});
@@ -2983,7 +3006,9 @@ async fn fetch_cursor_usage(access_token: &str, psd: &Value) -> Value {
     let mut plan = "Cursor".to_string();
     if let Ok(resp) = mk(plan_url).send().await {
         if resp.status().is_success() {
-            let data: Value = resp.json().await.unwrap_or(Value::Null);
+            let data: Value = read_json_capped::<Value>(resp, MAX_UPSTREAM_BODY_BYTES)
+                .await
+                .unwrap_or(Value::Null);
             if let Some(name) = data
                 .get("planInfo")
                 .and_then(|p| p.get("planName"))
@@ -3116,7 +3141,9 @@ async fn minimax_code_account_call(
     };
     let resp = resp.map_err(|e| e.to_string())?;
     let status = resp.status().as_u16();
-    let text = resp.text().await.unwrap_or_default();
+    let text = read_text_capped(resp, MAX_UPSTREAM_BODY_BYTES)
+        .await
+        .unwrap_or_default();
     if status == 401 || status == 403 {
         return Err(format!("auth:{status}"));
     }
@@ -3293,7 +3320,9 @@ async fn fetch_minimax_code_usage(provider: &str, conn: &Value) -> Value {
                 .await;
             if let Ok(r) = resp {
                 let status = r.status().as_u16();
-                let text = r.text().await.unwrap_or_default();
+                let text = read_text_capped(r, MAX_UPSTREAM_BODY_BYTES)
+                    .await
+                    .unwrap_or_default();
                 if (200..300).contains(&status) {
                     if let Ok(body) = serde_json::from_str::<Value>(&text) {
                         if let Ok(windows) =
@@ -3399,7 +3428,9 @@ async fn fetch_kiro_usage(access_token: &str, psd: &Value) -> Value {
     match req.send().await {
         Ok(resp) => {
             let status = resp.status().as_u16();
-            let text = resp.text().await.unwrap_or_default();
+            let text = read_text_capped(resp, MAX_UPSTREAM_BODY_BYTES)
+                .await
+                .unwrap_or_default();
             if (200..300).contains(&status) {
                 if let Ok(v) = serde_json::from_str::<Value>(&text) {
                     return parse_kiro_usage_response(&v);
@@ -3433,7 +3464,9 @@ async fn fetch_kiro_usage(access_token: &str, psd: &Value) -> Value {
     match req.json(&body).send().await {
         Ok(resp) => {
             let status = resp.status().as_u16();
-            let text = resp.text().await.unwrap_or_default();
+            let text = read_text_capped(resp, MAX_UPSTREAM_BODY_BYTES)
+                .await
+                .unwrap_or_default();
             if (200..300).contains(&status) {
                 if let Ok(v) = serde_json::from_str::<Value>(&text) {
                     return parse_kiro_usage_response(&v);
@@ -3465,7 +3498,9 @@ async fn fetch_kiro_usage(access_token: &str, psd: &Value) -> Value {
     match req.send().await {
         Ok(resp) => {
             let status = resp.status().as_u16();
-            let text = resp.text().await.unwrap_or_default();
+            let text = read_text_capped(resp, MAX_UPSTREAM_BODY_BYTES)
+                .await
+                .unwrap_or_default();
             if (200..300).contains(&status) {
                 if let Ok(v) = serde_json::from_str::<Value>(&text) {
                     return parse_kiro_usage_response(&v);
@@ -3552,7 +3587,9 @@ async fn fetch_grok_cli_usage(access_token: &str, psd: &Value) -> Value {
         Err(e) => return json!({"message": format!("Grok CLI usage error: {e}")}),
     };
     let status = resp.status();
-    let text = resp.text().await.unwrap_or_default();
+    let text = read_text_capped(resp, MAX_UPSTREAM_BODY_BYTES)
+        .await
+        .unwrap_or_default();
     if status.as_u16() == 401 || status.as_u16() == 403 {
         return json!({"message":"Grok CLI authentication expired. Please re-authorize."});
     }
@@ -3576,7 +3613,9 @@ async fn fetch_grok_cli_usage(access_token: &str, psd: &Value) -> Value {
         .send()
         .await
     {
-        Ok(r) if r.status().is_success() => r.json().await.ok(),
+        Ok(r) if r.status().is_success() => read_json_capped::<Value>(r, MAX_UPSTREAM_BODY_BYTES)
+            .await
+            .ok(),
         _ => None,
     };
     let mut out = parse_grok_cli_usage(&billing, user.as_ref(), access_token);
@@ -3598,7 +3637,7 @@ async fn fetch_grok_cli_usage(access_token: &str, psd: &Value) -> Value {
             .await;
         if let Ok(r) = grpc {
             if r.status().is_success() {
-                if let Ok(bytes) = r.bytes().await {
+                if let Ok(bytes) = read_body_capped(r, MAX_UPSTREAM_BODY_BYTES).await {
                     let buf =
                         json!({"$buffer": bytes.iter().map(|b| *b as u64).collect::<Vec<u64>>()});
                     if let Ok(Some(decoded)) =
@@ -3790,7 +3829,7 @@ async fn fetch_antigravity_usage(access_token: &str, project_id: &str) -> Value 
     let mut subscription_info: Option<Value> = None;
     if let Ok(resp) = sub {
         if resp.status().is_success() {
-            if let Ok(data) = resp.json::<Value>().await {
+            if let Ok(data) = read_json_capped::<Value>(resp, MAX_UPSTREAM_BODY_BYTES).await {
                 if project.is_empty() {
                     project = data
                         .get("cloudaicompanionProject")
@@ -3831,7 +3870,9 @@ async fn fetch_antigravity_usage(access_token: &str, project_id: &str) -> Value 
         Err(e) => return json!({"message": format!("Antigravity error: {e}")}),
     };
     let status = resp.status();
-    let text = resp.text().await.unwrap_or_default();
+    let text = read_text_capped(resp, MAX_UPSTREAM_BODY_BYTES)
+        .await
+        .unwrap_or_default();
     if status.as_u16() == 403 {
         return json!({"plan": plan, "message":"Antigravity account is not eligible (403 Forbidden). The account may not have access to Antigravity API."});
     }
@@ -3875,7 +3916,7 @@ async fn fetch_antigravity_usage(access_token: &str, project_id: &str) -> Value 
         .await
     {
         if wr.status().is_success() {
-            if let Ok(wd) = wr.json::<Value>().await {
+            if let Ok(wd) = read_json_capped::<Value>(wr, MAX_UPSTREAM_BODY_BYTES).await {
                 if let Ok(mut weekly) =
                     openproxy_usage::services::parse_weekly_quota_summary(Some(wd))
                 {
@@ -3953,7 +3994,9 @@ async fn fetch_gemini_cli_usage(access_token: &str, project_id: &str) -> Value {
             .send().await;
         if let Ok(resp) = load {
             if resp.status().is_success() {
-                let data: Value = resp.json().await.unwrap_or(Value::Null);
+                let data: Value = read_json_capped::<Value>(resp, MAX_UPSTREAM_BODY_BYTES)
+                    .await
+                    .unwrap_or(Value::Null);
                 project = data
                     .get("cloudaicompanionProject")
                     .and_then(Value::as_str)
@@ -3986,7 +4029,9 @@ async fn fetch_gemini_cli_usage(access_token: &str, project_id: &str) -> Value {
         Err(e) => return json!({"plan": plan, "message": format!("Gemini CLI error: {e}")}),
     };
     let status = resp.status();
-    let text = resp.text().await.unwrap_or_default();
+    let text = read_text_capped(resp, MAX_UPSTREAM_BODY_BYTES)
+        .await
+        .unwrap_or_default();
     if !status.is_success() {
         return json!({"plan": plan, "message": format!("Gemini CLI quota error ({}).", status.as_u16())});
     }
@@ -4122,7 +4167,9 @@ async fn fetch_zed_usage(access_token: &str, user_id: &str) -> Value {
         Err(e) => return json!({"message": format!("Zed error: {e}")}),
     };
     let status = resp.status();
-    let text = resp.text().await.unwrap_or_default();
+    let text = read_text_capped(resp, MAX_UPSTREAM_BODY_BYTES)
+        .await
+        .unwrap_or_default();
     if status.as_u16() == 401 || status.as_u16() == 403 {
         return json!({"message":"Zed authentication failed. Sign in again from the dashboard or Zed editor."});
     }
@@ -4216,7 +4263,9 @@ async fn fetch_claude_usage_oauth(access_token: &str) -> Result<Value, (u16, Str
         .await
         .map_err(|e| (0u16, e.to_string()))?;
     let status = resp.status().as_u16();
-    let text = resp.text().await.unwrap_or_default();
+    let text = read_text_capped(resp, MAX_UPSTREAM_BODY_BYTES)
+        .await
+        .unwrap_or_default();
     if !(200..300).contains(&status) {
         return Err((
             status,
@@ -4251,7 +4300,9 @@ async fn fetch_claude_usage_legacy(access_token: &str) -> Value {
     if !settings.status().is_success() {
         return json!({"message":"Claude connected. Usage API requires admin permissions."});
     }
-    let settings: Value = settings.json().await.unwrap_or(Value::Null);
+    let settings: Value = read_json_capped::<Value>(settings, MAX_UPSTREAM_BODY_BYTES)
+        .await
+        .unwrap_or(Value::Null);
     let org_id = settings
         .get("organization_id")
         .and_then(Value::as_str)
@@ -4269,7 +4320,9 @@ async fn fetch_claude_usage_legacy(access_token: &str) -> Value {
         .await;
     match usage {
         Ok(r) if r.status().is_success() => {
-            let usage: Value = r.json().await.unwrap_or(Value::Null);
+            let usage: Value = read_json_capped::<Value>(r, MAX_UPSTREAM_BODY_BYTES)
+                .await
+                .unwrap_or(Value::Null);
             json!({"plan": settings.get("plan").cloned().unwrap_or(json!("Unknown")), "organization": settings.get("organization_name").cloned().unwrap_or(Value::Null), "quotas": usage})
         }
         _ => {
@@ -4509,7 +4562,9 @@ async fn fetch_codex_usage(access_token: &str, account_id: Option<&str>) -> Valu
         Err(e) => return json!({"message": format!("Failed to fetch Codex usage: {e}")}),
     };
     let status = resp.status();
-    let text = resp.text().await.unwrap_or_default();
+    let text = read_text_capped(resp, MAX_UPSTREAM_BODY_BYTES)
+        .await
+        .unwrap_or_default();
     if !status.is_success() {
         return json!({"message": format!("Codex connected. Usage API temporarily unavailable ({}).", status.as_u16())});
     }
@@ -4573,7 +4628,9 @@ async fn fetch_github_usage(access_token: &str) -> Value {
         Err(e) => return json!({"message": format!("GitHub API error: {e}")}),
     };
     let status = resp.status();
-    let text = resp.text().await.unwrap_or_default();
+    let text = read_text_capped(resp, MAX_UPSTREAM_BODY_BYTES)
+        .await
+        .unwrap_or_default();
     if !status.is_success() {
         return json!({"message": format!("GitHub API error: {text}")});
     }
@@ -4607,7 +4664,9 @@ async fn fetch_ollama_usage_full(api_key: &str) -> Value {
     if !(200..300).contains(&status) {
         return json!({"message": format!("Ollama Cloud usage API error ({status}).")});
     }
-    let data: Value = usage_resp.json().await.unwrap_or(Value::Null);
+    let data: Value = read_json_capped::<Value>(usage_resp, MAX_UPSTREAM_BODY_BYTES)
+        .await
+        .unwrap_or(Value::Null);
     // plan label from /api/me best-effort
     let mut plan = "Ollama Cloud".to_string();
     let mut created_at: Option<String> = None;
@@ -4620,7 +4679,7 @@ async fn fetch_ollama_usage_full(api_key: &str) -> Value {
         .await
     {
         if me_resp.status().is_success() {
-            if let Ok(me) = me_resp.json::<Value>().await {
+            if let Ok(me) = read_json_capped::<Value>(me_resp, MAX_UPSTREAM_BODY_BYTES).await {
                 if let Some(p) = me.get("Plan").and_then(Value::as_str) {
                     let mut chars = p.chars();
                     plan = match chars.next() {
@@ -4672,7 +4731,8 @@ async fn fetch_ollama_usage_full(api_key: &str) -> Value {
             .await
         {
             if bal_resp.status().is_success() {
-                if let Ok(bal) = bal_resp.json::<Value>().await {
+                if let Ok(bal) = read_json_capped::<Value>(bal_resp, MAX_UPSTREAM_BODY_BYTES).await
+                {
                     let inc = bal.get("included").cloned().unwrap_or(json!({}));
                     if let Some(s) = inc.get("session") {
                         let rem =
@@ -5212,7 +5272,7 @@ async fn mimo_acquire_service_cookie(
         .await
         .ok()?;
     absorb_set_cookie(&mut jar, p1.headers());
-    let raw = p1.text().await.ok()?;
+    let raw = read_text_capped(p1, MAX_UPSTREAM_BODY_BYTES).await.ok()?;
     let clean = raw.strip_prefix("&&&START&&&").unwrap_or(&raw);
     // Nonce > 2^53 loses precision in JSON — extract the raw literal.
     let raw_nonce = clean
@@ -5358,7 +5418,9 @@ async fn fetch_mimo_account_usage(psd: &Value) -> Option<Value> {
     if !resp.status().is_success() {
         return None;
     }
-    let data: Value = resp.json().await.ok()?;
+    let data: Value = read_json_capped::<Value>(resp, MAX_UPSTREAM_BODY_BYTES)
+        .await
+        .ok()?;
     if data.get("code").and_then(Value::as_i64) != Some(0) {
         return None;
     }
@@ -6040,7 +6102,9 @@ pub(crate) async fn refresh_claude_oauth_connection(
         .await
         .map_err(|e| format!("Credential refresh failed: {e}"))?;
     let status = resp.status();
-    let body: Value = resp.json().await.unwrap_or(Value::Null);
+    let body: Value = read_json_capped::<Value>(resp, MAX_UPSTREAM_BODY_BYTES)
+        .await
+        .unwrap_or(Value::Null);
     if !status.is_success() {
         let err_text = body.to_string();
         let lower = err_text.to_lowercase();
@@ -6128,7 +6192,9 @@ pub(crate) async fn refresh_codex_oauth_connection(
         .await
         .map_err(|e| format!("Credential refresh failed: {e}"))?;
     let status = resp.status();
-    let body: Value = resp.json().await.unwrap_or(Value::Null);
+    let body: Value = read_json_capped::<Value>(resp, MAX_UPSTREAM_BODY_BYTES)
+        .await
+        .unwrap_or(Value::Null);
     if !status.is_success() {
         let err_text = body.to_string();
         let lower = err_text.to_lowercase();
@@ -6228,7 +6294,9 @@ pub(crate) async fn refresh_google_oauth_connection(
         .await
         .map_err(|e| format!("Credential refresh failed: {e}"))?;
     let status = resp.status();
-    let body: Value = resp.json().await.unwrap_or(Value::Null);
+    let body: Value = read_json_capped::<Value>(resp, MAX_UPSTREAM_BODY_BYTES)
+        .await
+        .unwrap_or(Value::Null);
     if !status.is_success() {
         let err_text = body.to_string().to_lowercase();
         if err_text.contains("invalid_grant")
@@ -6317,7 +6385,9 @@ pub(crate) async fn refresh_github_oauth_connection(
         .await
         .map_err(|e| format!("Credential refresh failed: {e}"))?;
     let status = resp.status();
-    let body: Value = resp.json().await.unwrap_or(Value::Null);
+    let body: Value = read_json_capped::<Value>(resp, MAX_UPSTREAM_BODY_BYTES)
+        .await
+        .unwrap_or(Value::Null);
     if !status.is_success() {
         let err_text = body.to_string().to_lowercase();
         if err_text.contains("invalid_grant")
@@ -6468,7 +6538,9 @@ async fn refresh_kiro_oauth_connection_inner(
             .await
             .map_err(|e| format!("Credential refresh failed: {e}"))?;
         let status = resp.status();
-        let body: Value = resp.json().await.unwrap_or(Value::Null);
+        let body: Value = read_json_capped::<Value>(resp, MAX_UPSTREAM_BODY_BYTES)
+            .await
+            .unwrap_or(Value::Null);
         if !status.is_success() {
             let err_text = body.to_string().to_lowercase();
             if err_text.contains("invalid_grant")
@@ -6560,7 +6632,9 @@ async fn refresh_kiro_oauth_connection_inner(
         client.post(&endpoint).header("Content-Type","application/json").json(&json!({"refreshToken":refresh_token})).send().await
     }.map_err(|e| format!("Credential refresh failed: {e}"))?;
     let status = resp.status();
-    let body: Value = resp.json().await.unwrap_or(Value::Null);
+    let body: Value = read_json_capped::<Value>(resp, MAX_UPSTREAM_BODY_BYTES)
+        .await
+        .unwrap_or(Value::Null);
     if !status.is_success() {
         let err_text = body.to_string().to_lowercase();
         if err_text.contains("invalid_grant")
@@ -6658,7 +6732,9 @@ pub(crate) async fn refresh_iflow_oauth_connection(
         .await
         .map_err(|e| format!("Credential refresh failed: {e}"))?;
     let status = resp.status();
-    let body: Value = resp.json().await.unwrap_or(Value::Null);
+    let body: Value = read_json_capped::<Value>(resp, MAX_UPSTREAM_BODY_BYTES)
+        .await
+        .unwrap_or(Value::Null);
     if !status.is_success() {
         let err_text = body.to_string().to_lowercase();
         if err_text.contains("invalid_grant")
@@ -6746,7 +6822,9 @@ pub(crate) async fn refresh_xai_oauth_connection(
         .await
         .map_err(|e| format!("Credential refresh failed: {e}"))?;
     let status = resp.status();
-    let body: Value = resp.json().await.unwrap_or(Value::Null);
+    let body: Value = read_json_capped::<Value>(resp, MAX_UPSTREAM_BODY_BYTES)
+        .await
+        .unwrap_or(Value::Null);
     if !status.is_success() {
         let err_text = body.to_string().to_lowercase();
         if err_text.contains("invalid_grant")
@@ -6843,7 +6921,9 @@ pub(crate) async fn refresh_minimax_code_oauth_connection(
         Err(_) => return Ok(conn.clone()), // oracle soft-fail
     };
     let status = resp.status();
-    let body: Value = resp.json().await.unwrap_or(Value::Null);
+    let body: Value = read_json_capped::<Value>(resp, MAX_UPSTREAM_BODY_BYTES)
+        .await
+        .unwrap_or(Value::Null);
     if !status.is_success() || body.get("error").and_then(Value::as_str).is_some() {
         let err = body.get("error").and_then(Value::as_str).unwrap_or("");
         if status.as_u16() == 400 && err == "invalid_grant" {
@@ -6993,7 +7073,9 @@ pub async fn claude_reset_post(
                 .send()
                 .await;
             let profile: Value = match profile {
-                Ok(r) => r.json().await.unwrap_or(Value::Null),
+                Ok(r) => read_json_capped::<Value>(r, MAX_UPSTREAM_BODY_BYTES)
+                    .await
+                    .unwrap_or(Value::Null),
                 Err(e) => return err(StatusCode::BAD_GATEWAY, &e.to_string()),
             };
             let org_id = profile
@@ -7017,7 +7099,9 @@ pub async fn claude_reset_post(
                 Err(e) => return err(StatusCode::BAD_GATEWAY, &e.to_string()),
             };
             let status = res.status();
-            let data: Value = res.json().await.unwrap_or(Value::Null);
+            let data: Value = read_json_capped::<Value>(res, MAX_UPSTREAM_BODY_BYTES)
+                .await
+                .unwrap_or(Value::Null);
             let ok =
                 status.is_success() && data.get("result").and_then(Value::as_str) == Some("reset");
             let mut out = json!({"ok": ok, "status": status.as_u16(), "result": data.get("result"), "reason": data.get("reason"), "resetsLeft": data.get("resets_left"), "message": data.get("error").and_then(|e| e.get("message")).and_then(Value::as_str)});
@@ -7130,7 +7214,9 @@ pub async fn codex_reset_credits_get(
                         .await
                         .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
                     let status = res.status();
-                    let data: Value = res.json().await.unwrap_or(Value::Null);
+                    let data: Value = read_json_capped::<Value>(res, MAX_UPSTREAM_BODY_BYTES)
+                        .await
+                        .unwrap_or(Value::Null);
                     Ok((status, data))
                 }
             };
@@ -7287,7 +7373,9 @@ pub async fn codex_reset_credits_post(
                         )
                     })?;
                     let status = res.status();
-                    let data: Value = res.json().await.unwrap_or(Value::Null);
+                    let data: Value = read_json_capped::<Value>(res, MAX_UPSTREAM_BODY_BYTES)
+                        .await
+                        .unwrap_or(Value::Null);
                     Ok((status, data))
                 }
             };

@@ -36,6 +36,7 @@
 //! underlying control paths (no fake success); there are no 501 stubs
 //! left in this module.
 
+use openproxy_core::upstream_body::{read_json_capped, read_text_capped, MAX_UPSTREAM_BODY_BYTES};
 use std::path::{Path, PathBuf};
 
 use axum::{
@@ -4181,7 +4182,7 @@ pub async fn cowork_mcp_registry_get(Query(q): Query<CoworkMcpRegistryQuery>) ->
             // list collected so far (200), not a 500.
             break;
         }
-        let body: Value = match resp.json().await {
+        let body: Value = match read_json_capped(resp, MAX_UPSTREAM_BODY_BYTES).await {
             Ok(v) => v,
             Err(e) => {
                 return (
@@ -4473,7 +4474,7 @@ pub async fn cowork_mcp_tools_post(
         .get("mcp-session-id")
         .and_then(|v| v.to_str().ok())
         .map(str::to_string);
-    let _ = init_resp.text().await;
+    let _ = read_text_capped(init_resp, MAX_UPSTREAM_BODY_BYTES).await;
     let _ = mcp_post(
         is_local,
         &url,
@@ -4506,7 +4507,9 @@ pub async fn cowork_mcp_tools_post(
         return Json(json!({"error": format!("tools/list {}", list_resp.status()), "tools": []}))
             .into_response();
     }
-    let text = list_resp.text().await.unwrap_or_default();
+    let text = read_text_capped(list_resp, MAX_UPSTREAM_BODY_BYTES)
+        .await
+        .unwrap_or_default();
     let tools = mcp_parse_tools(&text);
     Json(json!({"tools": tools})).into_response()
 }

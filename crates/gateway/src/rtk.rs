@@ -12,6 +12,7 @@
 //! the pxpipe compressor runs a host-injected transform behind the
 //! `PxpipeTransform` trait.
 
+use openproxy_core::upstream_body::{MAX_UPSTREAM_BODY_BYTES, read_json_capped};
 use serde_json::{Value, json};
 
 fn is_undef(v: &Value) -> bool {
@@ -793,7 +794,7 @@ async fn call_compress(
         );
         return None;
     }
-    let data: Value = match res.json().await {
+    let data: Value = match read_json_capped(res, MAX_UPSTREAM_BODY_BYTES).await {
         Ok(v) => v,
         Err(e) => {
             set_diagnostic(

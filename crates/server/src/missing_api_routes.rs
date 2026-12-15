@@ -37,6 +37,10 @@
 //!   Rust); unknown codes fall back to the code itself, matching the JS
 //!   `Intl.DisplayNames` fallback.
 
+use openproxy_core::upstream_body::{
+    read_body_capped, read_json_capped, read_text_capped, MAX_UPSTREAM_BODY_BYTES,
+    MAX_UPSTREAM_MEDIA_BYTES,
+};
 use std::collections::HashMap;
 
 use axum::{
@@ -1510,7 +1514,9 @@ impl QuotaTransport for ReqwestQuotaTransport {
                 .await;
             match resp {
                 Ok(r) if r.status().is_success() => {
-                    let data: Value = r.json().await.unwrap_or(Value::Null);
+                    let data: Value = read_json_capped(r, MAX_UPSTREAM_BODY_BYTES)
+                        .await
+                        .unwrap_or(Value::Null);
                     parse_claude_quota_usage(&data)
                 }
                 _ => json!({}),
@@ -1525,7 +1531,9 @@ impl QuotaTransport for ReqwestQuotaTransport {
             }
             match req.send().await {
                 Ok(r) if r.status().is_success() => {
-                    let data: Value = r.json().await.unwrap_or(Value::Null);
+                    let data: Value = read_json_capped(r, MAX_UPSTREAM_BODY_BYTES)
+                        .await
+                        .unwrap_or(Value::Null);
                     parse_codex_quota_usage(&data)
                 }
                 _ => json!({}),
@@ -1581,7 +1589,7 @@ impl QuotaTransport for ReqwestQuotaTransport {
                 Ok(r) if r.status().is_success() => {
                     // Codex starts the window only after the stream
                     // completes — drain it (quotaAutoPing.js:200).
-                    let _ = r.text().await;
+                    let _ = read_text_capped(r, MAX_UPSTREAM_BODY_BYTES).await;
                     true
                 }
                 _ => false,
@@ -2078,7 +2086,9 @@ async fn fetch_edge_tts_voices(client: &reqwest::Client) -> Result<Vec<Value>, S
     if !resp.status().is_success() {
         return Err(format!("Edge TTS voice list HTTP {}", resp.status()));
     }
-    let raw: Vec<Value> = resp.json().await.map_err(|e| e.to_string())?;
+    let raw: Vec<Value> = read_json_capped(resp, MAX_UPSTREAM_BODY_BYTES)
+        .await
+        .map_err(|e| e.to_string())?;
     let voices: Vec<Value> = raw
         .iter()
         .map(|v| {
@@ -2224,8 +2234,7 @@ async fn fetch_elevenlabs_voices(key: &str) -> Result<Value, Response> {
             &format!("ElevenLabs API {}", resp.status()),
         ));
     }
-    let data: Value = resp
-        .json()
+    let data: Value = read_json_capped(resp, MAX_UPSTREAM_BODY_BYTES)
         .await
         .map_err(|e| internal_error(&e.to_string()))?;
     let voices: Vec<Value> = data
@@ -2277,7 +2286,7 @@ pub async fn tts_deepgram_voices_get(
             &format!("Deepgram API {}", resp.status()),
         );
     }
-    let data: Value = match resp.json().await {
+    let data: Value = match read_json_capped(resp, MAX_UPSTREAM_BODY_BYTES).await {
         Ok(v) => v,
         Err(e) => return internal_error(&e.to_string()),
     };
@@ -2357,7 +2366,7 @@ pub async fn tts_inworld_voices_get(
             &format!("Inworld API {}", resp.status()),
         );
     }
-    let data: Value = match resp.json().await {
+    let data: Value = match read_json_capped(resp, MAX_UPSTREAM_BODY_BYTES).await {
         Ok(v) => v,
         Err(e) => return internal_error(&e.to_string()),
     };
@@ -2461,7 +2470,7 @@ pub async fn tts_minimax_voices_get(
             &format!("MiniMax API {}", resp.status()),
         );
     }
-    let data: Value = match resp.json().await {
+    let data: Value = match read_json_capped(resp, MAX_UPSTREAM_BODY_BYTES).await {
         Ok(v) => v,
         Err(e) => return internal_error(&e.to_string()),
     };
@@ -2753,7 +2762,7 @@ pub async fn headroom_proxy(
         resp_headers.append(name, value.clone());
     }
     apply_headroom_response_isolation(&mut resp_headers, &content_type);
-    let bytes = match upstream.bytes().await {
+    let bytes = match read_body_capped(upstream, MAX_UPSTREAM_MEDIA_BYTES).await {
         Ok(b) => b,
         Err(e) => return internal_error(&e.to_string()),
     };

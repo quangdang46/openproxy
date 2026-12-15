@@ -23,6 +23,9 @@
 use crate::precise_chat::ChatOutcome;
 use crate::precise_media::{TransportError, TransportResult};
 use base64::Engine as _;
+use openproxy_core::upstream_body::{
+    MAX_UPSTREAM_BODY_BYTES, read_body_capped, read_json_capped, read_text_capped,
+};
 use serde_json::{Value, json};
 use std::time::Duration;
 
@@ -162,7 +165,9 @@ async fn deepseek_json(
     }
     let res = req.send().await.map_err(|e| upstream(e.to_string()))?;
     let status = res.status().as_u16();
-    let text = res.text().await.map_err(|e| upstream(e.to_string()))?;
+    let text = read_text_capped(res, MAX_UPSTREAM_BODY_BYTES)
+        .await
+        .map_err(|e| upstream(e.to_string()))?;
     let parsed: Value =
         openproxy_core::json_depth::parse_guarded_json_str(&text).unwrap_or(Value::Null);
     Ok((status, parsed, text))
@@ -546,7 +551,9 @@ async fn deepseek_completion(
         .await
         .map_err(|e| upstream(e.to_string()))?;
     let status = res.status().as_u16();
-    let text = res.text().await.map_err(|e| upstream(e.to_string()))?;
+    let text = read_text_capped(res, MAX_UPSTREAM_BODY_BYTES)
+        .await
+        .map_err(|e| upstream(e.to_string()))?;
     if status != 200 {
         let message = match status {
             401 | 403 => {
@@ -698,7 +705,9 @@ async fn chatgpt_post_json(
     }
     let res = req.send().await.map_err(|e| upstream(e.to_string()))?;
     let status = res.status().as_u16();
-    let text = res.text().await.map_err(|e| upstream(e.to_string()))?;
+    let text = read_text_capped(res, MAX_UPSTREAM_BODY_BYTES)
+        .await
+        .map_err(|e| upstream(e.to_string()))?;
     if status != 200 {
         let path = url::Url::parse(url)
             .map(|u| u.path().to_string())
@@ -850,7 +859,9 @@ pub async fn chatgpt_fetch_access_token(
             format!("ChatGPT session unavailable (HTTP {status})"),
         ));
     }
-    let body: Value = res.json().await.unwrap_or(Value::Null);
+    let body: Value = read_json_capped(res, MAX_UPSTREAM_BODY_BYTES)
+        .await
+        .unwrap_or(Value::Null);
     body.get("accessToken")
         .and_then(Value::as_str)
         .filter(|s| !s.is_empty())
@@ -1119,7 +1130,9 @@ pub async fn chatgpt_web_chat(
     }
     let res = req.send().await.map_err(|e| upstream(e.to_string()))?;
     let status = res.status().as_u16();
-    let sse_text = res.text().await.map_err(|e| upstream(e.to_string()))?;
+    let sse_text = read_text_capped(res, MAX_UPSTREAM_BODY_BYTES)
+        .await
+        .map_err(|e| upstream(e.to_string()))?;
     if status != 200 {
         return Err(TransportError::new(
             status,
@@ -1141,7 +1154,7 @@ pub async fn chatgpt_web_chat(
         }
         if let Ok(res) = req.send().await
             && res.status().is_success()
-            && let Ok(bytes) = res.bytes().await
+            && let Ok(bytes) = read_body_capped(res, MAX_UPSTREAM_BODY_BYTES).await
             && let Ok(document) = openproxy_core::json_depth::parse_guarded_json_slice(&bytes)
             && let Some((text, error_text)) = chatgpt_finished_text(&document)
         {
@@ -1249,7 +1262,9 @@ pub async fn muse_renew_session(
             jar.push((name.trim().to_string(), value.trim().to_string()));
         }
     }
-    let body: Value = res.json().await.unwrap_or_else(|_| json!({}));
+    let body: Value = read_json_capped(res, MAX_UPSTREAM_BODY_BYTES)
+        .await
+        .unwrap_or_else(|_| json!({}));
     let mut meta = json!({
         "session_status": body.get("status").cloned().unwrap_or(Value::Null),
         "vm_id": body.get("vm_id").cloned().unwrap_or(Value::Null),

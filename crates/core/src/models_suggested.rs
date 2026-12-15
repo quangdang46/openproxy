@@ -7,6 +7,7 @@
 //! `normalizeNousFreeModels` in `open-sse/services/nous.js`); the
 //! upstream `fetch(url)` stays JS.
 
+use crate::upstream_body::{MAX_UPSTREAM_BODY_BYTES, read_json_capped};
 use serde_json::{Map, Value, json};
 
 /// `FILTERS` keys.
@@ -313,7 +314,7 @@ pub async fn get(request: Value, stdout: &mut String) -> Result<Value, String> {
         Ok(r) if r.status().is_success() => r,
         _ => return Ok(empty()),
     };
-    let payload: Value = match res.json().await {
+    let payload: Value = match read_json_capped(res, MAX_UPSTREAM_BODY_BYTES).await {
         Ok(v) => v,
         Err(_) => return Ok(empty()),
     };

@@ -33,6 +33,9 @@
 //! `ChatOutcome`s become OpenAI JSON, or SSE re-emitted from the
 //! ordered deltas when the client asked to stream.
 
+use openproxy_core::upstream_body::{
+    read_body_capped, read_json_capped, read_text_capped, MAX_UPSTREAM_BODY_BYTES,
+};
 use std::collections::HashMap;
 use std::future::Future;
 use std::pin::Pin;
@@ -794,7 +797,9 @@ async fn qoder_resolve_credentials(
         .await
         .map_err(|e| TransportError::new(401, format!("qoder PAT exchange failed: {e}")))?;
     let status = res.status().as_u16();
-    let text = res.text().await.unwrap_or_default();
+    let text = read_text_capped(res, MAX_UPSTREAM_BODY_BYTES)
+        .await
+        .unwrap_or_default();
     if status != 200 {
         return Err(TransportError::new(
             401,
@@ -832,7 +837,9 @@ async fn qoder_resolve_credentials(
         .await
     {
         if res.status().is_success() {
-            let info: Value = res.json().await.unwrap_or(Value::Null);
+            let info: Value = read_json_capped(res, MAX_UPSTREAM_BODY_BYTES)
+                .await
+                .unwrap_or(Value::Null);
             user_id = ["id", "userId", "user_id"]
                 .iter()
                 .find_map(|key| info.get(*key).and_then(Value::as_str))
@@ -931,7 +938,7 @@ async fn qoder_model_config(
     if !res.status().is_success() {
         return None;
     }
-    let body: Value = res.json().await.ok()?;
+    let body: Value = read_json_capped(res, MAX_UPSTREAM_BODY_BYTES).await.ok()?;
     let chat = body.get("chat").and_then(Value::as_array)?;
     let mut configs = HashMap::new();
     for entry in chat {
@@ -2398,7 +2405,9 @@ pub(crate) async fn translator_target_send(
         .get(axum::http::header::CONTENT_TYPE)
         .and_then(|value| value.to_str().ok())
         .map(str::to_string);
-    let bytes = upstream.bytes().await.unwrap_or_default();
+    let bytes = read_body_capped(upstream, MAX_UPSTREAM_BODY_BYTES)
+        .await
+        .unwrap_or_default();
     let text = String::from_utf8_lossy(&bytes).into_owned();
     record_account_outcome(&state.store, &target, status_code, &text);
     let mut resp = Response::new(axum::body::Body::from(bytes));

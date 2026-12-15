@@ -40,6 +40,7 @@
 //!   (mocked upstreams in tests; shape-validated, no credentials in URL),
 //!   `MIMO_LOGIN_PROXY` sets the egress proxy.
 
+use openproxy_core::upstream_body::{read_body_capped, MAX_UPSTREAM_MEDIA_BYTES};
 use std::collections::HashMap;
 use std::sync::OnceLock;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -823,7 +824,9 @@ async fn build_browser_response(
         .and_then(|v| v.to_str().ok())
         .unwrap_or_default()
         .to_lowercase();
-    let bytes = resp.bytes().await.map_err(|_| ())?;
+    let bytes = read_body_capped(resp, MAX_UPSTREAM_MEDIA_BYTES)
+        .await
+        .map_err(|_| ())?;
     let is_text = content_type.contains("text/")
         || content_type.contains("javascript")
         || content_type.contains("json");

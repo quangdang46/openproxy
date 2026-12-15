@@ -45,6 +45,7 @@
 //! `{base}/host/path?query` so unit/E2E tests can run mocked
 //! token/device/userinfo endpoints on loopback. Unset in production.
 
+use openproxy_core::upstream_body::{read_text_capped, MAX_UPSTREAM_BODY_BYTES};
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
@@ -603,7 +604,9 @@ async fn http_request(
     }
     let resp = req.send().await.map_err(|e| e.to_string())?;
     let status = resp.status().as_u16();
-    let text = resp.text().await.unwrap_or_default();
+    let text = read_text_capped(resp, MAX_UPSTREAM_BODY_BYTES)
+        .await
+        .unwrap_or_default();
     Ok(HttpResponse { status, text })
 }
 

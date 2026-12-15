@@ -70,6 +70,7 @@ use openproxy_auth::web_login::{
     get_web_login_config, harvest_supplied, list_web_login_providers, parse_cookie_header,
     sanitize_profile_name, SuppliedCookie,
 };
+use openproxy_core::upstream_body::{read_text_capped, MAX_UPSTREAM_BODY_BYTES};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -307,7 +308,7 @@ pub(crate) async fn probe_identity(provider: &str, credential: &str) -> Identity
         let response = match builder.send().await {
             Ok(resp) => {
                 let status = resp.status().as_u16();
-                match resp.text().await {
+                match read_text_capped(resp, MAX_UPSTREAM_BODY_BYTES).await {
                     Ok(text) => Ok(ProbeResponse { status, text }),
                     Err(e) => Err(e.to_string()),
                 }

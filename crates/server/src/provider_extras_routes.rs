@@ -44,6 +44,7 @@
 //! .route("/api/providers/{id}/test", axum::routing::post(provider_extras_routes::provider_test))
 //! ```
 
+use openproxy_core::upstream_body::{read_json_capped, read_text_capped, MAX_UPSTREAM_BODY_BYTES};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use axum::{
@@ -596,7 +597,9 @@ pub async fn node_validate(
             Ok(r) => {
                 let status = r.status().as_u16();
                 if r.status().is_success() {
-                    let data: Value = r.json().await.unwrap_or(Value::Null);
+                    let data: Value = read_json_capped::<Value>(r, MAX_UPSTREAM_BODY_BYTES)
+                        .await
+                        .unwrap_or(Value::Null);
                     let dims = data
                         .get("data")
                         .and_then(Value::as_array)
@@ -609,7 +612,9 @@ pub async fn node_validate(
                 } else if status == 401 || status == 403 {
                     Json(json!({"valid": false, "error": "API key unauthorized"})).into_response()
                 } else {
-                    let text = r.text().await.unwrap_or_default();
+                    let text = read_text_capped(r, MAX_UPSTREAM_BODY_BYTES)
+                        .await
+                        .unwrap_or_default();
                     let snippet: String = text.chars().take(200).collect();
                     let suffix = if snippet.is_empty() {
                         String::new()
@@ -1284,7 +1289,9 @@ pub async fn provider_models_get(
         }
         return match req.send().await {
             Ok(r) if r.status().is_success() => {
-                let data: Value = r.json().await.unwrap_or_else(|_| json!({}));
+                let data: Value = read_json_capped::<Value>(r, MAX_UPSTREAM_BODY_BYTES)
+                    .await
+                    .unwrap_or_else(|_| json!({}));
                 let models: Vec<Value> = nous_core::normalize_nous_models(&data)
                     .iter()
                     .map(|m| {
@@ -1451,7 +1458,9 @@ async fn fetch_models_json(
     }
     match req.send().await {
         Ok(r) if r.status().is_success() => {
-            let data: Value = r.json().await.unwrap_or_else(|_| json!({}));
+            let data: Value = read_json_capped::<Value>(r, MAX_UPSTREAM_BODY_BYTES)
+                .await
+                .unwrap_or_else(|_| json!({}));
             let models = parse_models_payload(&data, parse);
             Json(json!({"provider": provider, "connectionId": connection_id, "models": models}))
                 .into_response()
@@ -1950,8 +1959,7 @@ pub async fn providers_validate(
                 if error_type == "AccessDeniedException" {
                     return Json(json!({"valid": true, "error": Value::Null})).into_response();
                 }
-                let message = res
-                    .json::<Value>()
+                let message = read_json_capped::<Value>(res, MAX_UPSTREAM_BODY_BYTES)
                     .await
                     .ok()
                     .and_then(|v| v.get("message").and_then(Value::as_str).map(str::to_string));

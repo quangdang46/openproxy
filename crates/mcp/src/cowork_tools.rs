@@ -6,6 +6,7 @@
 //! shaping, SSE data-line extraction); the MCP probe itself
 //! (fetch IO) stays JS.
 
+use openproxy_core::upstream_body::{MAX_UPSTREAM_BODY_BYTES, read_json_capped, read_text_capped};
 use serde_json::{Value, json};
 
 /// `TIMEOUT_MS`.
@@ -156,7 +157,7 @@ pub async fn probe_mcp(url: &str) -> Value {
         .get("mcp-session-id")
         .and_then(|v| v.to_str().ok())
         .map(str::to_string);
-    let _ = init.text().await;
+    let _ = read_text_capped(init, MAX_UPSTREAM_BODY_BYTES).await;
     let _ = send(initialized_payload(), session.clone()).await;
     let list = match send(tools_list_payload(), session).await {
         Ok(r) => r,
@@ -178,10 +179,14 @@ pub async fn probe_mcp(url: &str) -> Value {
         .and_then(|v| v.to_str().ok())
         .is_some_and(|ct| ct.contains("text/event-stream"));
     let parsed: Option<Value> = if is_sse {
-        let text = list.text().await.unwrap_or_default();
+        let text = read_text_capped(list, MAX_UPSTREAM_BODY_BYTES)
+            .await
+            .unwrap_or_default();
         extract_sse_result(&text)
     } else {
-        list.json::<Value>().await.ok()
+        read_json_capped::<Value>(list, MAX_UPSTREAM_BODY_BYTES)
+            .await
+            .ok()
     };
     match parsed {
         Some(p) => map_tools(&p),

@@ -13,6 +13,7 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Json, Response},
 };
+use openproxy_core::upstream_body::{read_body_capped, read_json_capped, MAX_UPSTREAM_BODY_BYTES};
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
 
@@ -555,7 +556,7 @@ pub async fn vercel_deploy(State(state): State<AppState>, Json(body): Json<Value
         Err(e) => return catch500(&e.to_string()),
     };
     let status = res.status().as_u16();
-    let bytes = match res.bytes().await {
+    let bytes = match read_body_capped(res, MAX_UPSTREAM_BODY_BYTES).await {
         Ok(b) => b,
         Err(e) => return catch500(&e.to_string()),
     };
@@ -598,7 +599,7 @@ pub async fn vercel_deploy(State(state): State<AppState>, Json(body): Json<Value
             Ok(r) => r,
             Err(e) => return catch500(&e.to_string()),
         };
-        let data = match r.json::<Value>().await {
+        let data = match read_json_capped::<Value>(r, MAX_UPSTREAM_BODY_BYTES).await {
             Ok(d) => d,
             Err(e) => return catch500(&e.to_string()),
         };
@@ -677,7 +678,7 @@ pub async fn cloudflare_deploy(State(state): State<AppState>, Json(body): Json<V
         Err(e) => return catch500(&e.to_string()),
     };
     let status = res.status().as_u16();
-    let bytes = match res.bytes().await {
+    let bytes = match read_body_capped(res, MAX_UPSTREAM_BODY_BYTES).await {
         Ok(b) => b,
         Err(e) => return catch500(&e.to_string()),
     };
@@ -712,7 +713,7 @@ pub async fn cloudflare_deploy(State(state): State<AppState>, Json(body): Json<V
         .await
     {
         if r.status().is_success() {
-            if let Ok(data) = r.json::<Value>().await {
+            if let Ok(data) = read_json_capped::<Value>(r, MAX_UPSTREAM_BODY_BYTES).await {
                 if let Some(sub) = data
                     .get("result")
                     .and_then(|x| x.get("subdomain"))
@@ -771,7 +772,7 @@ pub async fn deno_deploy(State(state): State<AppState>, Json(body): Json<Value>)
         Err(e) => return catch500(&e.to_string()),
     };
     let status = res.status().as_u16();
-    let bytes = match res.bytes().await {
+    let bytes = match read_body_capped(res, MAX_UPSTREAM_BODY_BYTES).await {
         Ok(b) => b,
         Err(e) => return catch500(&e.to_string()),
     };
@@ -807,7 +808,7 @@ pub async fn deno_deploy(State(state): State<AppState>, Json(body): Json<Value>)
         Err(e) => return catch500(&e.to_string()),
     };
     let status = res.status().as_u16();
-    let bytes = match res.bytes().await {
+    let bytes = match read_body_capped(res, MAX_UPSTREAM_BODY_BYTES).await {
         Ok(b) => b,
         Err(e) => return catch500(&e.to_string()),
     };
@@ -848,16 +849,18 @@ pub async fn deno_deploy(State(state): State<AppState>, Json(body): Json<Value>)
             .send()
             .await
         {
-            Ok(r) if r.status().is_success() => match r.json::<Value>().await {
-                Ok(d) => {
-                    status_str = d
-                        .get("status")
-                        .and_then(Value::as_str)
-                        .unwrap_or_default()
-                        .to_string();
+            Ok(r) if r.status().is_success() => {
+                match read_json_capped::<Value>(r, MAX_UPSTREAM_BODY_BYTES).await {
+                    Ok(d) => {
+                        status_str = d
+                            .get("status")
+                            .and_then(Value::as_str)
+                            .unwrap_or_default()
+                            .to_string();
+                    }
+                    Err(_) => break,
                 }
-                Err(_) => break,
-            },
+            }
             _ => break, // route.js:140 `if (!statusRes.ok) break`
         }
         attempts += 1;
@@ -921,7 +924,7 @@ pub async fn netlify_deploy(State(state): State<AppState>, Json(body): Json<Valu
         Err(e) => return catch500(&e.to_string()),
     };
     let status = res.status().as_u16();
-    let bytes = match res.bytes().await {
+    let bytes = match read_body_capped(res, MAX_UPSTREAM_BODY_BYTES).await {
         Ok(b) => b,
         Err(e) => return catch500(&e.to_string()),
     };
@@ -975,7 +978,7 @@ pub async fn netlify_deploy(State(state): State<AppState>, Json(body): Json<Valu
         Err(e) => return catch500(&e.to_string()),
     };
     let status = res.status().as_u16();
-    let bytes = match res.bytes().await {
+    let bytes = match read_body_capped(res, MAX_UPSTREAM_BODY_BYTES).await {
         Ok(b) => b,
         Err(e) => return catch500(&e.to_string()),
     };
@@ -1019,7 +1022,7 @@ pub async fn netlify_deploy(State(state): State<AppState>, Json(body): Json<Valu
             Err(e) => return catch500(&e.to_string()),
         };
         let status = res.status().as_u16();
-        let bytes = match res.bytes().await {
+        let bytes = match read_body_capped(res, MAX_UPSTREAM_BODY_BYTES).await {
             Ok(b) => b,
             Err(e) => return catch500(&e.to_string()),
         };
@@ -1049,7 +1052,7 @@ pub async fn netlify_deploy(State(state): State<AppState>, Json(body): Json<Valu
             Err(e) => return catch500(&e.to_string()),
         };
         let status = res.status().as_u16();
-        let bytes = match res.bytes().await {
+        let bytes = match read_body_capped(res, MAX_UPSTREAM_BODY_BYTES).await {
             Ok(b) => b,
             Err(e) => return catch500(&e.to_string()),
         };
@@ -1076,7 +1079,7 @@ pub async fn netlify_deploy(State(state): State<AppState>, Json(body): Json<Valu
             Ok(r) => r,
             Err(e) => return catch500(&e.to_string()),
         };
-        let data = match r.json::<Value>().await {
+        let data = match read_json_capped::<Value>(r, MAX_UPSTREAM_BODY_BYTES).await {
             Ok(d) => d,
             Err(_) => json!({}),
         };

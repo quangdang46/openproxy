@@ -23,6 +23,10 @@
 #![forbid(unsafe_code)]
 
 use base64::Engine as _;
+use openproxy_core::upstream_body::{
+    MAX_UPSTREAM_BODY_BYTES, MAX_UPSTREAM_MEDIA_BYTES, read_body_capped, read_json_capped,
+    read_text_capped,
+};
 use serde_json::{Value, json};
 use std::time::Duration;
 
@@ -273,8 +277,7 @@ pub async fn google_tts_synthesize(
             res.status().as_u16()
         )));
     }
-    let html = res
-        .text()
+    let html = read_text_capped(res, MAX_UPSTREAM_BODY_BYTES)
         .await
         .map_err(|e| TransportError::upstream(e.to_string()))?;
     let token = parse_google_tts_token(&html)
@@ -303,8 +306,7 @@ pub async fn google_tts_synthesize(
                 res.status().as_u16()
             )));
         }
-        let data = res
-            .text()
+        let data = read_text_capped(res, MAX_UPSTREAM_BODY_BYTES)
             .await
             .map_err(|e| TransportError::upstream(e.to_string()))?;
         let part = parse_google_tts_response(&data)?;
@@ -393,8 +395,7 @@ async fn edge_tts_fetch_token(http: &reqwest::Client, base: &str) -> TransportRe
         .filter(|c| !c.is_empty())
         .collect::<Vec<_>>()
         .join("; ");
-    let html = res
-        .text()
+    let html = read_text_capped(res, MAX_UPSTREAM_BODY_BYTES)
         .await
         .map_err(|e| TransportError::upstream(e.to_string()))?;
     parse_edge_tts_token(&html, cookie)
@@ -455,7 +456,9 @@ pub async fn edge_tts_synthesize(
     }
     if !res.status().is_success() {
         let status = res.status().as_u16();
-        let body = res.text().await.unwrap_or_default();
+        let body = read_text_capped(res, MAX_UPSTREAM_BODY_BYTES)
+            .await
+            .unwrap_or_default();
         return Err(TransportError::new(
             status,
             if body.is_empty() {
@@ -465,8 +468,7 @@ pub async fn edge_tts_synthesize(
             },
         ));
     }
-    let buf = res
-        .bytes()
+    let buf = read_body_capped(res, MAX_UPSTREAM_MEDIA_BYTES)
         .await
         .map_err(|e| TransportError::upstream(e.to_string()))?;
     if buf.len() < 1024 {
@@ -496,8 +498,7 @@ pub async fn edge_tts_voices(base_url_override: Option<&str>) -> TransportResult
             res.status().as_u16()
         )));
     }
-    let bytes = res
-        .bytes()
+    let bytes = read_body_capped(res, MAX_UPSTREAM_BODY_BYTES)
         .await
         .map_err(|e| TransportError::upstream(e.to_string()))?;
     openproxy_core::json_depth::parse_guarded_json_slice(&bytes).map_err(TransportError::upstream)
@@ -922,8 +923,7 @@ pub async fn comfyui_generate(
             .await
             .map_err(|e| TransportError::upstream(format!("ComfyUI /prompt failed: {e}")))?;
         let status = res.status().as_u16();
-        let body: Value = res
-            .json()
+        let body: Value = read_json_capped(res, MAX_UPSTREAM_BODY_BYTES)
             .await
             .map_err(|e| TransportError::upstream(format!("ComfyUI /prompt parse: {e}")))?;
         if status != 200 {
@@ -954,8 +954,7 @@ pub async fn comfyui_generate(
                 .send()
                 .await
                 .map_err(|e| TransportError::upstream(format!("ComfyUI /history failed: {e}")))?;
-            let history: Value = res
-                .json()
+            let history: Value = read_json_capped(res, MAX_UPSTREAM_BODY_BYTES)
                 .await
                 .map_err(|e| TransportError::upstream(format!("ComfyUI /history parse: {e}")))?;
             if let Some(status_obj) = history
@@ -1018,8 +1017,7 @@ pub async fn comfyui_generate(
                 .next()
                 .unwrap_or("image/png")
                 .to_string();
-            let bytes = res
-                .bytes()
+            let bytes = read_body_capped(res, MAX_UPSTREAM_MEDIA_BYTES)
                 .await
                 .map_err(|e| TransportError::upstream(e.to_string()))?;
             out.push((b64(&bytes), mime));
@@ -1117,7 +1115,7 @@ impl VeoSession {
             .await
             .map_err(|e| TransportError::upstream(e.to_string()))?;
         self.merge_cookies(&res);
-        res.text()
+        read_text_capped(res, MAX_UPSTREAM_BODY_BYTES)
             .await
             .map_err(|e| TransportError::upstream(e.to_string()))
     }
@@ -1142,7 +1140,7 @@ impl VeoSession {
             .await
             .map_err(|e| TransportError::upstream(e.to_string()))?;
         self.merge_cookies(&res);
-        res.text()
+        read_text_capped(res, MAX_UPSTREAM_BODY_BYTES)
             .await
             .map_err(|e| TransportError::upstream(e.to_string()))
     }
@@ -1274,8 +1272,7 @@ impl VeoSession {
                     "artifact returned unsupported content type ({ctype})"
                 )));
             }
-            let buf = res
-                .bytes()
+            let buf = read_body_capped(res, MAX_UPSTREAM_MEDIA_BYTES)
                 .await
                 .map_err(|e| TransportError::upstream(e.to_string()))?;
             if buf.len() > 100 * 1024 * 1024 {

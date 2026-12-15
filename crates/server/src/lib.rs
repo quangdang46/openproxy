@@ -1,3 +1,7 @@
+use openproxy_core::upstream_body::{
+    read_body_capped, read_json_capped, read_text_capped, MAX_UPSTREAM_BODY_BYTES,
+    MAX_UPSTREAM_MEDIA_BYTES,
+};
 use std::path::PathBuf;
 
 use futures_util::Stream;
@@ -4614,7 +4618,7 @@ async fn v1_post_chat_openai_compat(
 
     // Non-streaming, or a streamed error status (materialized so
     // rotation can run on the error text before committing).
-    let text = match upstream.text().await {
+    let text = match read_text_capped(upstream, MAX_UPSTREAM_BODY_BYTES).await {
         Ok(t) => t,
         Err(e) => {
             // Body read failed before any byte was committed:
@@ -4740,7 +4744,7 @@ async fn v1_post_chat_deployment(
         return ChatAttempt::Done(resp);
     }
 
-    let text = match upstream.text().await {
+    let text = match read_text_capped(upstream, MAX_UPSTREAM_BODY_BYTES).await {
         Ok(t) => t,
         Err(e) => {
             // Body read failed before any byte was committed:
@@ -4962,7 +4966,7 @@ async fn v1_post_chat_anthropic_native(
         return ChatAttempt::Done(resp);
     }
 
-    let text = match upstream.text().await {
+    let text = match read_text_capped(upstream, MAX_UPSTREAM_BODY_BYTES).await {
         Ok(t) => t,
         Err(e) => {
             // Body read failed before any byte was committed:
@@ -5305,7 +5309,9 @@ async fn prepare_target_credentials_inner(
             .await
             .map_err(|e| format!("Copilot token exchange failed: {e}"))?;
         let status = resp.status();
-        let payload: Value = resp.json().await.unwrap_or_else(|_| json!({}));
+        let payload: Value = read_json_capped(resp, MAX_UPSTREAM_BODY_BYTES)
+            .await
+            .unwrap_or_else(|_| json!({}));
         let token = payload
             .get("token")
             .and_then(Value::as_str)
@@ -5398,7 +5404,9 @@ async fn mint_vertex_sa_token(sa: &Value, token_url: Option<&str>) -> Result<Str
         .await
         .map_err(|e| format!("Vertex token mint failed: {e}"))?;
     let status = resp.status();
-    let payload: Value = resp.json().await.unwrap_or_else(|_| json!({}));
+    let payload: Value = read_json_capped(resp, MAX_UPSTREAM_BODY_BYTES)
+        .await
+        .unwrap_or_else(|_| json!({}));
     payload
         .get("access_token")
         .and_then(Value::as_str)
@@ -5445,7 +5453,9 @@ async fn refresh_google_adc_token(adc: &Value, token_url: Option<&str>) -> Resul
         .await
         .map_err(|e| format!("Vertex ADC token refresh failed: {e}"))?;
     let status = resp.status();
-    let payload: Value = resp.json().await.unwrap_or_else(|_| json!({}));
+    let payload: Value = read_json_capped(resp, MAX_UPSTREAM_BODY_BYTES)
+        .await
+        .unwrap_or_else(|_| json!({}));
     payload
         .get("access_token")
         .and_then(Value::as_str)
@@ -6772,7 +6782,7 @@ async fn execute_translated_chat(
         return ChatAttempt::Done(resp);
     }
 
-    let bytes = match upstream.bytes().await {
+    let bytes = match read_body_capped(upstream, MAX_UPSTREAM_BODY_BYTES).await {
         Ok(b) => b,
         Err(e) => {
             let error = e.to_string();
@@ -7023,7 +7033,9 @@ async fn v1_post_chat_mimo_free(
         .await;
     let jwt = match bootstrap {
         Ok(resp) if resp.status().is_success() => {
-            let payload: Value = resp.json().await.unwrap_or_else(|_| json!({}));
+            let payload: Value = read_json_capped(resp, MAX_UPSTREAM_BODY_BYTES)
+                .await
+                .unwrap_or_else(|_| json!({}));
             match payload.get("jwt").and_then(Value::as_str) {
                 Some(jwt) if !jwt.is_empty() => jwt.to_string(),
                 _ => {
@@ -7279,7 +7291,7 @@ async fn v1_responses_native_attempt(
         return ChatAttempt::Done(resp);
     }
     // Non-streaming, or streamed error status (materialized).
-    let text = match upstream.text().await {
+    let text = match read_text_capped(upstream, MAX_UPSTREAM_BODY_BYTES).await {
         Ok(t) => t,
         Err(e) => {
             let error = e.to_string();
@@ -7656,7 +7668,7 @@ async fn fetch_compatible_model_ids(connection: &Value) -> Vec<String> {
     if !resp.status().is_success() {
         return Vec::new();
     }
-    let Ok(bytes) = resp.bytes().await else {
+    let Ok(bytes) = read_body_capped(resp, MAX_UPSTREAM_BODY_BYTES).await else {
         return Vec::new();
     };
     let Ok(payload) = openproxy_core::json_depth::parse_guarded_json_slice(&bytes) else {
@@ -8229,7 +8241,7 @@ async fn media_send(
                 .and_then(|value| value.to_str().ok())
                 .unwrap_or("application/json")
                 .to_string();
-            match response.bytes().await {
+            match read_body_capped(response, MAX_UPSTREAM_MEDIA_BYTES).await {
                 Ok(bytes) => Ok((status, bytes.to_vec(), content_type)),
                 Err(error) => {
                     let message = format!("upstream body read failed: {error}");
@@ -10227,7 +10239,11 @@ pub async fn v1_systemone_post(
             Ok(resp) => {
                 let status =
                     StatusCode::from_u16(resp.status().as_u16()).unwrap_or(StatusCode::BAD_GATEWAY);
-                let bytes = resp.bytes().await.unwrap_or_default();
+                let bytes = axum::body::Bytes::from(
+                    read_body_capped(resp, MAX_UPSTREAM_BODY_BYTES)
+                        .await
+                        .unwrap_or_default(),
+                );
                 let error_text = String::from_utf8_lossy(&bytes).into_owned();
                 (status, bytes, error_text)
             }
@@ -10805,7 +10821,9 @@ async fn v1_video_proxy_create(
             .get(reqwest::header::CONTENT_TYPE)
             .and_then(|v| v.to_str().ok())
             .map(str::to_string);
-        let bytes = upstream.bytes().await.unwrap_or_default();
+        let bytes = read_body_capped(upstream, MAX_UPSTREAM_MEDIA_BYTES)
+            .await
+            .unwrap_or_default();
         record_account_outcome_for(
             &state.store,
             &provider,
@@ -10861,7 +10879,7 @@ async fn v1_video_proxy_create(
             );
         }
         return v1_video_response(
-            bytes,
+            bytes.into(),
             status,
             ct.as_deref(),
             conn_id.as_deref(),
@@ -11054,7 +11072,9 @@ async fn v1_video_get_handler(
         .get(reqwest::header::CONTENT_TYPE)
         .and_then(|v| v.to_str().ok())
         .map(|s| s.to_string());
-    let bytes = upstream.bytes().await.unwrap_or_default();
+    let bytes = read_body_capped(upstream, MAX_UPSTREAM_MEDIA_BYTES)
+        .await
+        .unwrap_or_default();
     if !status.is_success() {
         let text = String::from_utf8_lossy(&bytes).to_string();
         let fallback = if text.is_empty() {
@@ -11093,7 +11113,7 @@ async fn v1_video_get_handler(
         );
     }
     v1_video_response(
-        bytes,
+        bytes.into(),
         status,
         ct.as_deref(),
         conn_id.as_deref(),

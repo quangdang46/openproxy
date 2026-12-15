@@ -25,6 +25,7 @@ use crate::precise_chat::ChatOutcome;
 use crate::precise_media::{
     MAX_DECOMPRESSED_FRAME_BYTES, TransportError, TransportResult, read_decompressed_capped,
 };
+use openproxy_core::upstream_body::{MAX_UPSTREAM_BODY_BYTES, read_body_capped, read_text_capped};
 use serde_json::{Value, json};
 use std::time::Duration;
 
@@ -678,7 +679,9 @@ pub async fn cursor_chat(
     }
     let res = req.send().await.map_err(|e| upstream(e.to_string()))?;
     let status = res.status().as_u16();
-    let bytes = res.bytes().await.map_err(|e| upstream(e.to_string()))?;
+    let bytes = read_body_capped(res, MAX_UPSTREAM_BODY_BYTES)
+        .await
+        .map_err(|e| upstream(e.to_string()))?;
     if status != 200 {
         return Err(TransportError::new(
             status,
@@ -1209,7 +1212,9 @@ pub async fn qoder_chat(
         }
         let res = req.send().await.map_err(|e| upstream(e.to_string()))?;
         let status = res.status().as_u16();
-        let text = res.text().await.map_err(|e| upstream(e.to_string()))?;
+        let text = read_text_capped(res, MAX_UPSTREAM_BODY_BYTES)
+            .await
+            .map_err(|e| upstream(e.to_string()))?;
         if status != 200 {
             return Err(TransportError::new(
                 status,

@@ -393,7 +393,7 @@ pub mod sidecar {
             .timeout(std::time::Duration::from_secs(120))
             .build()
             .map_err(|e| e.to_string())?;
-        let mut resp = client
+        let resp = client
             .get(url)
             .send()
             .await
@@ -404,30 +404,14 @@ pub mod sidecar {
                 resp.status()
             ));
         }
-        // Bounded body: stream chunks under a hard cap instead of
+        // Bounded body under the shared download cap instead of
         // buffering an unbounded download into memory.
-        const MAX_DOWNLOAD_BYTES: usize = 256 * 1024 * 1024;
-        if resp
-            .content_length()
-            .is_some_and(|len| len > MAX_DOWNLOAD_BYTES as u64)
-        {
-            return Err(format!(
-                "download pxpipe from {url}: body exceeds {MAX_DOWNLOAD_BYTES} bytes"
-            ));
-        }
-        let mut bytes: Vec<u8> = Vec::new();
-        while let Some(chunk) = resp
-            .chunk()
-            .await
-            .map_err(|e| format!("download pxpipe body: {e}"))?
-        {
-            if bytes.len() + chunk.len() > MAX_DOWNLOAD_BYTES {
-                return Err(format!(
-                    "download pxpipe from {url}: body exceeds {MAX_DOWNLOAD_BYTES} bytes"
-                ));
-            }
-            bytes.extend_from_slice(&chunk);
-        }
+        let bytes = openproxy_core::upstream_body::read_body_capped(
+            resp,
+            openproxy_core::upstream_body::MAX_UPSTREAM_DOWNLOAD_BYTES,
+        )
+        .await
+        .map_err(|e| format!("download pxpipe from {url}: {e}"))?;
         if let Some(expected) = expected_sha256 {
             let actual = sha256_hex(&bytes);
             if !actual.eq_ignore_ascii_case(expected.trim()) {

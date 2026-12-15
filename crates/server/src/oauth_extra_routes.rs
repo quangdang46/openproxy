@@ -21,6 +21,8 @@ use axum::{
 };
 use serde_json::{json, Map, Value};
 
+use openproxy_core::upstream_body::{read_json_capped, read_text_capped, MAX_UPSTREAM_BODY_BYTES};
+
 use crate::AppState;
 
 /// Generic OAuth subsystem (authorize/device-code/exchange/poll for
@@ -990,44 +992,67 @@ fn read_zed_system_id() -> Option<String> {
     None
 }
 
+/// Whether `program` resolves to an existing file the way
+/// `Command::new` would look it up: as a path when it contains a
+/// separator, otherwise searched in `PATH` (with the usual
+/// executable extensions on Windows). Only used to classify a
+/// spawn failure after the fact — see [`run_capture`].
+fn program_resolvable(program: &str) -> bool {
+    let path = Path::new(program);
+    let candidates: Vec<PathBuf> = if program.contains(['/', '\\']) {
+        vec![path.to_path_buf()]
+    } else {
+        std::env::var_os("PATH")
+            .map(|paths| {
+                std::env::split_paths(&paths)
+                    .map(|dir| dir.join(program))
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    candidates.iter().any(|candidate| {
+        candidate.is_file()
+            || (cfg!(windows)
+                && candidate.extension().is_none()
+                && ["exe", "cmd", "bat"]
+                    .iter()
+                    .any(|ext| candidate.with_extension(ext).is_file()))
+    })
+}
+
 /// Run a command with a timeout, returning (stdout, stderr, success).
 /// `Err(NotFound)` when the binary is missing (oracle ENOENT branch).
+///
+/// Delegates to `proc_util::run_capped`, which drains stdout and
+/// stderr concurrently while waiting — the previous wait-then-read
+/// loop deadlocked (until the timeout kill) whenever a child
+/// filled a pipe buffer (~64 KiB) before exiting. Captured output
+/// is capped per stream at `DEFAULT_OUTPUT_CAP` (excess drained
+/// and discarded; credential-helper output is far below it),
+/// stdin is null instead of inherited, and a timeout tree-kills
+/// the child. The historical timeout result
+/// `("", "timeout", false)` is preserved. `run_capped` reports
+/// spawn failure as a string, so the `NotFound` distinction
+/// callers rely on is recovered by checking whether the program
+/// resolves at all; any other failure is `Other`.
 fn run_capture(
     program: &str,
     args: &[&str],
     timeout: std::time::Duration,
 ) -> Result<(String, String, bool), std::io::ErrorKind> {
-    use std::io::Read;
-    let mut child = std::process::Command::new(program)
-        .args(args)
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
-        .spawn()
-        .map_err(|e| e.kind())?;
-    let deadline = std::time::Instant::now() + timeout;
-    loop {
-        match child.try_wait() {
-            Ok(Some(status)) => {
-                let mut stdout = String::new();
-                let mut stderr = String::new();
-                if let Some(mut s) = child.stdout.take() {
-                    let _ = s.read_to_string(&mut stdout);
-                }
-                if let Some(mut s) = child.stderr.take() {
-                    let _ = s.read_to_string(&mut stderr);
-                }
-                return Ok((stdout, stderr, status.success()));
-            }
-            Ok(None) => {
-                if std::time::Instant::now() > deadline {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    return Ok((String::new(), "timeout".to_string(), false));
-                }
-                std::thread::sleep(std::time::Duration::from_millis(25));
-            }
-            Err(e) => return Err(e.kind()),
-        }
+    let argv: Vec<String> = args.iter().map(|arg| arg.to_string()).collect();
+    match openproxy_gateway::proc_util::run_capped(
+        program,
+        &argv,
+        None,
+        timeout,
+        openproxy_gateway::proc_util::DEFAULT_OUTPUT_CAP,
+        None,
+    ) {
+        Ok(out) if out.timed_out => Ok((String::new(), "timeout".to_string(), false)),
+        Ok(out) => Ok((out.stdout, out.stderr, out.success)),
+        Err(_) if !program_resolvable(program) => Err(std::io::ErrorKind::NotFound),
+        Err(_) => Err(std::io::ErrorKind::Other),
     }
 }
 
@@ -1557,14 +1582,16 @@ pub async fn gitlab_pat(State(state): State<AppState>, body: axum::body::Bytes) 
         }
     };
     if !resp.status().is_success() {
-        let err_text = resp.text().await.unwrap_or_default();
+        let err_text = read_text_capped(resp, MAX_UPSTREAM_BODY_BYTES)
+            .await
+            .unwrap_or_default();
         return (
             StatusCode::UNAUTHORIZED,
             Json(json!({ "error": format!("GitLab token verification failed: {err_text}") })),
         )
             .into_response();
     }
-    let user: Value = match resp.json().await {
+    let user: Value = match read_json_capped(resp, MAX_UPSTREAM_BODY_BYTES).await {
         Ok(u) => u,
         Err(e) => {
             return (
@@ -1682,14 +1709,16 @@ pub async fn iflow_cookie(State(state): State<AppState>, body: axum::body::Bytes
     };
     if !get_resp.status().is_success() {
         let status = get_resp.status();
-        let text = get_resp.text().await.unwrap_or_default();
+        let text = read_text_capped(get_resp, MAX_UPSTREAM_BODY_BYTES)
+            .await
+            .unwrap_or_default();
         return (
             status,
             Json(json!({"error": format!("Failed to fetch API key info: {text}")})),
         )
             .into_response();
     }
-    let get_result: Value = match get_resp.json().await {
+    let get_result: Value = match read_json_capped(get_resp, MAX_UPSTREAM_BODY_BYTES).await {
         Ok(v) => v,
         Err(e) => {
             return (
@@ -1740,14 +1769,16 @@ pub async fn iflow_cookie(State(state): State<AppState>, body: axum::body::Bytes
     };
     if !post_resp.status().is_success() {
         let status = post_resp.status();
-        let text = post_resp.text().await.unwrap_or_default();
+        let text = read_text_capped(post_resp, MAX_UPSTREAM_BODY_BYTES)
+            .await
+            .unwrap_or_default();
         return (
             status,
             Json(json!({"error": format!("Failed to refresh API key: {text}")})),
         )
             .into_response();
     }
-    let post_result: Value = match post_resp.json().await {
+    let post_result: Value = match read_json_capped(post_resp, MAX_UPSTREAM_BODY_BYTES).await {
         Ok(v) => v,
         Err(e) => {
             return (
@@ -1874,7 +1905,9 @@ pub async fn kiro_api_key(State(state): State<AppState>, body: axum::body::Bytes
         )
             .into_response();
     }
-    let data: Value = resp.json().await.unwrap_or(Value::Null);
+    let data: Value = read_json_capped(resp, MAX_UPSTREAM_BODY_BYTES)
+        .await
+        .unwrap_or(Value::Null);
     let models = data.get("models").and_then(Value::as_array);
     if models.map(|a| a.is_empty()).unwrap_or(true) {
         return (
@@ -1953,11 +1986,11 @@ pub async fn kiro_import(State(state): State<AppState>, body: axum::body::Bytes)
         if is_idc {
             let endpoint = format!("https://oidc.{region}.amazonaws.com/token");
             let r = http.post(&endpoint).json(&json!({"clientId":client_id,"clientSecret":client_secret,"refreshToken":refresh_token,"grantType":"refresh_token"})).send().await.map_err(|e| e.to_string())?;
-            if !r.status().is_success() { let t = r.text().await.unwrap_or_default(); return Err(format!("Token refresh failed: {t}")); }
+            if !r.status().is_success() { let t = read_text_capped(r, MAX_UPSTREAM_BODY_BYTES).await.unwrap_or_default(); return Err(format!("Token refresh failed: {t}")); }
             r.json::<Value>().await.map_err(|e| e.to_string())
         } else {
             let r = http.post("https://prod.us-east-1.auth.desktop.kiro.dev/refreshToken").json(&json!({"refreshToken":refresh_token})).send().await.map_err(|e| e.to_string())?;
-            if !r.status().is_success() { let t = r.text().await.unwrap_or_default(); return Err(format!("Token refresh failed: {t}")); }
+            if !r.status().is_success() { let t = read_text_capped(r, MAX_UPSTREAM_BODY_BYTES).await.unwrap_or_default(); return Err(format!("Token refresh failed: {t}")); }
             r.json::<Value>().await.map_err(|e| e.to_string())
         }
     }.await;
@@ -2132,14 +2165,16 @@ pub async fn kiro_social_exchange(
         .json(&json!({"code": code, "code_verifier": verifier, "redirect_uri": "kiro://kiro.kiroAgent/authenticate-success"}))
         .send().await { Ok(r)=>r, Err(e)=> return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({"error": e.to_string()}))).into_response() };
     if !resp.status().is_success() {
-        let t = resp.text().await.unwrap_or_default();
+        let t = read_text_capped(resp, MAX_UPSTREAM_BODY_BYTES)
+            .await
+            .unwrap_or_default();
         return (
             StatusCode::INTERNAL_SERVER_ERROR,
             Json(json!({"error": format!("Token exchange failed: {t}")})),
         )
             .into_response();
     }
-    let token_data: Value = match resp.json().await {
+    let token_data: Value = match read_json_capped(resp, MAX_UPSTREAM_BODY_BYTES).await {
         Ok(v) => v,
         Err(e) => {
             return (
@@ -2247,7 +2282,8 @@ pub async fn xiaomi_mimo_api_key(
                 .await
             {
                 if resp.status().is_success() {
-                    if let Ok(data) = resp.json::<Value>().await {
+                    if let Ok(data) = read_json_capped::<Value>(resp, MAX_UPSTREAM_BODY_BYTES).await
+                    {
                         cnt = data
                             .get("data")
                             .and_then(Value::as_array)
@@ -2550,8 +2586,7 @@ pub async fn zed_import(State(state): State<AppState>, body: axum::body::Bytes) 
         }
     };
     if !resp.status().is_success() {
-        let msg = resp
-            .text()
+        let msg = read_text_capped(resp, MAX_UPSTREAM_BODY_BYTES)
             .await
             .unwrap_or_else(|_| "Zed token validation failed".into());
         return (
@@ -2560,7 +2595,9 @@ pub async fn zed_import(State(state): State<AppState>, body: axum::body::Bytes) 
         )
             .into_response();
     }
-    let user_info: Value = resp.json().await.unwrap_or(json!({}));
+    let user_info: Value = read_json_capped(resp, MAX_UPSTREAM_BODY_BYTES)
+        .await
+        .unwrap_or(json!({}));
     let email = user_info
         .get("email")
         .and_then(Value::as_str)
@@ -2733,7 +2770,7 @@ async fn xai_token_url() -> Result<String, String> {
         .await;
     if let Ok(resp) = resp {
         if resp.status().is_success() {
-            if let Ok(data) = resp.json::<Value>().await {
+            if let Ok(data) = read_json_capped::<Value>(resp, MAX_UPSTREAM_BODY_BYTES).await {
                 if let Some(raw) = data.get("token_endpoint").and_then(Value::as_str) {
                     if let Ok(u) =
                         openproxy_auth::oauth::provider_helpers::validate_xai_o_auth_endpoint(
@@ -2764,10 +2801,14 @@ async fn xai_exchange_tokens(token_url: &str, form: &str) -> Result<Value, Strin
         .await
         .map_err(|e| e.to_string())?;
     if !resp.status().is_success() {
-        let text = resp.text().await.unwrap_or_default();
+        let text = read_text_capped(resp, MAX_UPSTREAM_BODY_BYTES)
+            .await
+            .unwrap_or_default();
         return Err(format!("xAI token exchange failed: {text}"));
     }
-    resp.json::<Value>().await.map_err(|e| e.to_string())
+    read_json_capped::<Value>(resp, MAX_UPSTREAM_BODY_BYTES)
+        .await
+        .map_err(|e| e.to_string())
 }
 
 /// Oracle `xai.mapTokens` + route connection shaping
@@ -2914,7 +2955,9 @@ async fn fetch_zed_user(access_token: &str, user_id: &str, system_id: &str) -> O
     if !resp.status().is_success() {
         return None;
     }
-    resp.json::<Value>().await.ok()
+    read_json_capped::<Value>(resp, MAX_UPSTREAM_BODY_BYTES)
+        .await
+        .ok()
 }
 
 fn zed_org_id(_credentials_psd_org: Option<&str>, user_info: Option<&Value>) -> String {
@@ -4528,10 +4571,14 @@ async fn codex_exchange_connection(
         .await
         .map_err(|e| e.to_string())?;
     if !resp.status().is_success() {
-        let text = resp.text().await.unwrap_or_default();
+        let text = read_text_capped(resp, MAX_UPSTREAM_BODY_BYTES)
+            .await
+            .unwrap_or_default();
         return Err(format!("Token exchange failed: {text}"));
     }
-    let tokens: Value = resp.json().await.map_err(|e| e.to_string())?;
+    let tokens: Value = read_json_capped(resp, MAX_UPSTREAM_BODY_BYTES)
+        .await
+        .map_err(|e| e.to_string())?;
     let info = tokens
         .get("id_token")
         .and_then(Value::as_str)
@@ -4651,6 +4698,58 @@ mod tests {
         let (account, password) = parse_security_output(mac);
         assert_eq!(account.as_deref(), Some("67890"));
         assert_eq!(password.as_deref(), Some("tok\"x"));
+    }
+
+    /// Regression: `run_capture` used to wait for exit before
+    /// reading either pipe, so a child emitting more than a pipe
+    /// buffer (~64 KiB) blocked on write while the parent blocked
+    /// on wait, until the timeout kill discarded everything.
+    /// 256 KiB interleaved on EACH stream must now be captured
+    /// in full, with the exit status preserved.
+    #[cfg(unix)]
+    #[test]
+    fn run_capture_drains_both_pipes_past_pipe_buffer() {
+        let script = "i=0; while [ $i -lt 64 ]; do \
+                      head -c 4096 /dev/zero | tr '\\0' a; \
+                      head -c 4096 /dev/zero | tr '\\0' b >&2; \
+                      i=$((i+1)); done; exit 3";
+        let (stdout, stderr, success) = run_capture(
+            "/bin/sh",
+            &["-c", script],
+            std::time::Duration::from_secs(10),
+        )
+        .unwrap();
+        assert!(!success, "exit 3 must surface as success=false");
+        assert_eq!(stdout.len(), 256 * 1024);
+        assert!(stdout.bytes().all(|b| b == b'a'));
+        assert_eq!(stderr.len(), 256 * 1024);
+        assert!(stderr.bytes().all(|b| b == b'b'));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn run_capture_timeout_and_missing_binary_semantics() {
+        // Historical timeout shape is preserved.
+        let (stdout, stderr, success) = run_capture(
+            "/bin/sh",
+            &["-c", "sleep 30"],
+            std::time::Duration::from_millis(150),
+        )
+        .unwrap();
+        assert_eq!(
+            (stdout.as_str(), stderr.as_str(), success),
+            ("", "timeout", false)
+        );
+        // Missing binary still classifies as NotFound (the
+        // secret-tool ENOENT branch depends on it).
+        assert_eq!(
+            run_capture(
+                "openproxy-definitely-missing-binary",
+                &[],
+                std::time::Duration::from_secs(5),
+            ),
+            Err(std::io::ErrorKind::NotFound)
+        );
     }
 
     #[tokio::test]

@@ -718,8 +718,15 @@ impl HttpApiClient {
         if let Err(e) = stream.write_all(req.as_bytes()) {
             return network_error_body(&e.to_string());
         }
+        // Bounded read: the local server is trusted, but a wedged
+        // or wrong process on the port must not stream unbounded
+        // bytes into memory. Over-cap surfaces as a network error.
+        const MAX_CLI_RESPONSE_BYTES: u64 = 32 * 1024 * 1024;
         let mut raw = Vec::new();
-        if let Err(e) = stream.read_to_end(&mut raw) {
+        if let Err(e) = Read::by_ref(&mut stream)
+            .take(MAX_CLI_RESPONSE_BYTES + 1)
+            .read_to_end(&mut raw)
+        {
             return if e.kind() == std::io::ErrorKind::WouldBlock
                 || e.kind() == std::io::ErrorKind::TimedOut
             {
@@ -727,6 +734,9 @@ impl HttpApiClient {
             } else {
                 network_error_body(&e.to_string())
             };
+        }
+        if raw.len() as u64 > MAX_CLI_RESPONSE_BYTES {
+            return network_error_body("response body larger than 33554432 bytes");
         }
         parse_http_response(&raw)
     }

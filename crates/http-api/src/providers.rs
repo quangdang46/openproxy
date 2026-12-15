@@ -5,6 +5,7 @@
 //! (`getProxyPoolById`) is left to the caller: the port splits it
 //! into a pure pre-check and a found/not-found verdict.
 
+use openproxy_core::upstream_body::{MAX_UPSTREAM_BODY_BYTES, read_body_capped};
 use serde_json::{Map, Value, json};
 
 /// `normalizeProxyConfig(body)`. Returns either
@@ -522,11 +523,13 @@ pub async fn get_cli_all_statuses_from_base(base: &str) -> Result<Value, String>
     for id in STATUS_TOOL_IDS {
         let url = format!("{base}/api/cli-tools/{id}-settings");
         let value = match client.get(&url).send().await {
-            Ok(r) if r.status().is_success() => match r.bytes().await {
-                Ok(bytes) => openproxy_core::json_depth::parse_guarded_json_slice(&bytes)
-                    .unwrap_or(Value::Null),
-                Err(_) => Value::Null,
-            },
+            Ok(r) if r.status().is_success() => {
+                match read_body_capped(r, MAX_UPSTREAM_BODY_BYTES).await {
+                    Ok(bytes) => openproxy_core::json_depth::parse_guarded_json_slice(&bytes)
+                        .unwrap_or(Value::Null),
+                    Err(_) => Value::Null,
+                }
+            }
             _ => Value::Null,
         };
         entries.push((id.to_string(), value));

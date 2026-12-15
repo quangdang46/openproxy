@@ -24,6 +24,10 @@ use crate::precise_media::{
     read_decompressed_capped,
 };
 use base64::Engine as _;
+use openproxy_core::upstream_body::{
+    MAX_UPSTREAM_BODY_BYTES, MAX_UPSTREAM_MEDIA_BYTES, read_body_capped, read_json_capped,
+    read_text_capped,
+};
 use serde_json::{Value, json};
 use std::time::Duration;
 
@@ -162,7 +166,9 @@ async fn zed_fetch_json(
     }
     let res = req.send().await.map_err(|e| upstream(e.to_string()))?;
     let status = res.status().as_u16();
-    let text = res.text().await.map_err(|e| upstream(e.to_string()))?;
+    let text = read_text_capped(res, MAX_UPSTREAM_BODY_BYTES)
+        .await
+        .map_err(|e| upstream(e.to_string()))?;
     let data: Value = openproxy_core::json_depth::parse_guarded_json_str(&text)
         .unwrap_or_else(|_| json!({"raw": text}));
     if status != 200 {
@@ -366,7 +372,9 @@ pub async fn zed_completions(
         let status = res.status().as_u16();
         let expired = res.headers().contains_key("x-zed-expired-token")
             || res.headers().contains_key("x-zed-outdated-token");
-        let text = res.text().await.map_err(|e| upstream(e.to_string()))?;
+        let text = read_text_capped(res, MAX_UPSTREAM_BODY_BYTES)
+            .await
+            .map_err(|e| upstream(e.to_string()))?;
         if (status == 401 || expired) && attempt == 0 {
             continue;
         }
@@ -397,7 +405,9 @@ pub async fn zed_models(
         .await
         .map_err(|e| upstream(e.to_string()))?;
     let status = res.status().as_u16();
-    let text = res.text().await.map_err(|e| upstream(e.to_string()))?;
+    let text = read_text_capped(res, MAX_UPSTREAM_BODY_BYTES)
+        .await
+        .map_err(|e| upstream(e.to_string()))?;
     if status != 200 {
         return Err(TransportError::new(
             status,
@@ -599,7 +609,9 @@ pub async fn trae_chat(
         .await
         .map_err(|e| upstream(e.to_string()))?;
     let status = res.status().as_u16();
-    let text = res.text().await.map_err(|e| upstream(e.to_string()))?;
+    let text = read_text_capped(res, MAX_UPSTREAM_BODY_BYTES)
+        .await
+        .map_err(|e| upstream(e.to_string()))?;
     if status != 200 {
         return Err(TransportError::new(status, format!("[{status}] {text}")));
     }
@@ -634,7 +646,9 @@ pub async fn trae_chat(
             format!("[{}] events stream failed", res.status().as_u16()),
         ));
     }
-    let sse = res.text().await.map_err(|e| upstream(e.to_string()))?;
+    let sse = read_text_capped(res, MAX_UPSTREAM_BODY_BYTES)
+        .await
+        .map_err(|e| upstream(e.to_string()))?;
     let mut outcome = trae_parse_events(&sse)?;
     outcome.session_id = Some(session_id);
     Ok(outcome)
@@ -810,7 +824,9 @@ pub async fn windsurf_chat(
     }
     let res = req.send().await.map_err(|e| upstream(e.to_string()))?;
     let status = res.status().as_u16();
-    let body = res.bytes().await.map_err(|e| upstream(e.to_string()))?;
+    let body = read_body_capped(res, MAX_UPSTREAM_BODY_BYTES)
+        .await
+        .map_err(|e| upstream(e.to_string()))?;
     if status != 200 {
         return Err(TransportError::new(
             status,
@@ -1127,7 +1143,9 @@ pub async fn perplexity_chat(
         .await
         .map_err(|e| upstream(format!("Perplexity connection failed: {e}")))?;
     let status = res.status().as_u16();
-    let text = res.text().await.map_err(|e| upstream(e.to_string()))?;
+    let text = read_text_capped(res, MAX_UPSTREAM_BODY_BYTES)
+        .await
+        .map_err(|e| upstream(e.to_string()))?;
     if status != 200 {
         let message = match status {
             401 | 403 => "Perplexity auth failed — session cookie may be expired. Re-paste your __Secure-next-auth.session-token.".to_string(),
@@ -1294,7 +1312,9 @@ async fn grok_post(
         }
         let res = req.send().await.map_err(|e| upstream(e.to_string()))?;
         let status = res.status().as_u16();
-        let text = res.text().await.map_err(|e| upstream(e.to_string()))?;
+        let text = read_text_capped(res, MAX_UPSTREAM_BODY_BYTES)
+            .await
+            .map_err(|e| upstream(e.to_string()))?;
         return Ok((status, text));
     }
     let res = crate::grok_tls_client::grok_tls_fetch(
@@ -1331,10 +1351,8 @@ async fn grok_get_bytes(url: &str, cookie: &str, base_override: bool) -> Transpo
                 res.status().as_u16()
             )));
         }
-        return res
-            .bytes()
+        return read_body_capped(res, MAX_UPSTREAM_MEDIA_BYTES)
             .await
-            .map(|b| b.to_vec())
             .map_err(|e| upstream(e.to_string()));
     }
     let res = crate::grok_tls_client::grok_tls_fetch(
@@ -1766,7 +1784,9 @@ pub async fn uc_mint_session(
                 ));
             }
             rotated = read_set_cookie(&res, "__client");
-            let body: Value = res.json().await.unwrap_or(Value::Null);
+            let body: Value = read_json_capped(res, MAX_UPSTREAM_BODY_BYTES)
+                .await
+                .unwrap_or(Value::Null);
             let payload = body
                 .get("response")
                 .or_else(|| body.get("client"))
@@ -1810,7 +1830,9 @@ pub async fn uc_mint_session(
     if !rotated2.is_empty() {
         rotated = rotated2;
     }
-    let text = res.text().await.map_err(|e| upstream(e.to_string()))?;
+    let text = read_text_capped(res, MAX_UPSTREAM_BODY_BYTES)
+        .await
+        .map_err(|e| upstream(e.to_string()))?;
     if status != 200 {
         return Err(TransportError::new(
             status,
@@ -1981,7 +2003,9 @@ async fn uc_poll_and_download(
         .next()
         .unwrap_or("application/octet-stream")
         .to_string();
-    let bytes = res.bytes().await.map_err(|e| upstream(e.to_string()))?;
+    let bytes = read_body_capped(res, MAX_UPSTREAM_MEDIA_BYTES)
+        .await
+        .map_err(|e| upstream(e.to_string()))?;
     Ok(MediaArtifact::Base64 {
         b64: b64(&bytes),
         mime,
@@ -2068,7 +2092,9 @@ pub async fn uc_web_media(
             .await
             .map_err(|e| upstream(e.to_string()))?;
         let status = res.status().as_u16();
-        let text = res.text().await.map_err(|e| upstream(e.to_string()))?;
+        let text = read_text_capped(res, MAX_UPSTREAM_BODY_BYTES)
+            .await
+            .map_err(|e| upstream(e.to_string()))?;
         if status != 200 {
             return Err(TransportError::new(
                 status,
@@ -2169,7 +2195,9 @@ pub async fn uc_web_media(
             .await
             .map_err(|e| upstream(e.to_string()))?;
         let status = res.status().as_u16();
-        let text = res.text().await.map_err(|e| upstream(e.to_string()))?;
+        let text = read_text_capped(res, MAX_UPSTREAM_BODY_BYTES)
+            .await
+            .map_err(|e| upstream(e.to_string()))?;
         if status != 200 {
             return Err(TransportError::new(
                 status,
@@ -2214,7 +2242,9 @@ pub async fn uc_web_media(
         .await
         .map_err(|e| upstream(e.to_string()))?;
     let status = res.status().as_u16();
-    let text = res.text().await.map_err(|e| upstream(e.to_string()))?;
+    let text = read_text_capped(res, MAX_UPSTREAM_BODY_BYTES)
+        .await
+        .map_err(|e| upstream(e.to_string()))?;
     if status != 200 {
         return Err(TransportError::new(
             status,
@@ -2272,7 +2302,9 @@ async fn resolve_input_image_bytes(
                 res.status().as_u16()
             )));
         }
-        let bytes = res.bytes().await.map_err(|e| upstream(e.to_string()))?;
+        let bytes = read_body_capped(res, MAX_UPSTREAM_BODY_BYTES)
+            .await
+            .map_err(|e| upstream(e.to_string()))?;
         if bytes.len() > 20 * 1024 * 1024 {
             return Err(upstream("input image exceeds 20MB limit"));
         }

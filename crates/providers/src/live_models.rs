@@ -71,6 +71,8 @@
 //! the caller's transport concern; pass a preconfigured client via
 //! [`LiveModelResolver::with_client`].
 
+use crate::grok_tls_client::read_wreq_body_capped;
+use openproxy_core::upstream_body::{MAX_UPSTREAM_BODY_BYTES, read_body_capped};
 use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::Duration;
@@ -553,8 +555,7 @@ impl LiveModelResolver {
             .await
             .map_err(|e| LiveModelsError::Transport(format!("{provider}: {e}")))?;
         let status = resp.status().as_u16();
-        let bytes = resp
-            .bytes()
+        let bytes = read_body_capped(resp, MAX_UPSTREAM_BODY_BYTES)
             .await
             .map_err(|e| LiveModelsError::Transport(format!("{provider}: {e}")))?;
         Ok((status, bytes.to_vec()))
@@ -1516,8 +1517,7 @@ impl LiveModelResolver {
             .await
             .map_err(|e| LiveModelsError::Transport(format!("cursor: {e}")))?;
         let status = resp.status().as_u16();
-        let bytes = resp
-            .bytes()
+        let bytes = read_wreq_body_capped(resp, MAX_UPSTREAM_BODY_BYTES)
             .await
             .map_err(|e| LiveModelsError::Transport(format!("cursor: {e}")))?;
         if status != 200 {

@@ -40,6 +40,7 @@
 //! Mock/simulation status lives in `mock_routes` (gateway
 //! simulation engine); this module no longer serves it.
 
+use openproxy_core::upstream_body::{read_json_capped, MAX_UPSTREAM_BODY_BYTES};
 use std::time::Instant;
 
 use axum::{
@@ -1025,7 +1026,7 @@ pub async fn kilo_free_models_get() -> Response {
                 .into_response();
         }
     };
-    let payload: Value = match resp.json().await {
+    let payload: Value = match read_json_capped(resp, MAX_UPSTREAM_BODY_BYTES).await {
         Ok(v) => v,
         Err(e) => {
             return (

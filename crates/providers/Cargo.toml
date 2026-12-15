@@ -34,7 +34,10 @@ reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"
 # features mirror wreq-js Response decoding (gzip/deflate/br/zstd).
 # Build prerequisite: btls-sys compiles BoringSSL with cmake and
 # needs perl + a C/C++ compiler on the build machine.
-wreq = { version = "0.16.5", features = ["gzip", "brotli", "deflate", "zstd"] }
+# stream: bounded body reads via bytes_stream (upstream_body caps).
+wreq = { version = "0.16.5", features = ["gzip", "brotli", "deflate", "zstd", "stream"] }
+# StreamExt for wreq bytes_stream capped reads (already in Cargo.lock).
+futures-util = "0.3"
 wreq-util = "0.2.1"
 # Connect/gRPC-web gzip frame decompression (cursor/windsurf); already in Cargo.lock transitively.
 flate2 = "1"

@@ -79,6 +79,7 @@
 //!   the timer serialize on one lock; a POST during a sync is a
 //!   409 busy body instead of a second concurrent fetch.
 
+use openproxy_core::upstream_body::{read_json_capped, MAX_UPSTREAM_BODY_BYTES};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -983,12 +984,14 @@ async fn run_catalog_sync_inner(file: &Path) -> Result<Value, (StatusCode, Strin
         .get("etag")
         .and_then(|v| v.to_str().ok())
         .map(str::to_string);
-    let catalog: Value = resp.json().await.map_err(|e| {
-        (
-            StatusCode::SERVICE_UNAVAILABLE,
-            format!("catalog sync parse failed: {e}"),
-        )
-    })?;
+    let catalog: Value = read_json_capped(resp, MAX_UPSTREAM_BODY_BYTES)
+        .await
+        .map_err(|e| {
+            (
+                StatusCode::SERVICE_UNAVAILABLE,
+                format!("catalog sync parse failed: {e}"),
+            )
+        })?;
     let entries: Vec<openproxy_core::models_catalog::CatalogEntry> = collect_catalog_entries()
         .into_iter()
         .filter_map(|v| openproxy_core::models_catalog::CatalogEntry::from_value(&v).ok())

@@ -9,6 +9,7 @@
 //! the product (GOAL DoD clause 5). Only the update gate/body parity
 //! helpers below are kept.
 
+use openproxy_core::upstream_body::{MAX_UPSTREAM_BODY_BYTES, read_json_capped};
 use serde_json::{Map, Value, json};
 
 /// `CORS_HEADERS`.
@@ -100,7 +101,7 @@ pub async fn fetch_latest_version_from_url(client: &reqwest::Client, url: &str) 
         .send()
         .await
         .ok()?;
-    let data: Value = res.json().await.ok()?;
+    let data: Value = read_json_capped(res, MAX_UPSTREAM_BODY_BYTES).await.ok()?;
     data.get("version")
         .and_then(Value::as_str)
         .map(str::to_string)

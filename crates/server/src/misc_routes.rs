@@ -9,6 +9,9 @@
 //! `OPENPROXY_*_DRY_RUN=1` exercises them in
 //! tests without exiting or spawning.
 
+use openproxy_core::upstream_body::{
+    read_body_capped, read_json_capped, MAX_UPSTREAM_BODY_BYTES, MAX_UPSTREAM_DOWNLOAD_BYTES,
+};
 use std::collections::HashMap;
 
 use axum::{
@@ -764,8 +767,7 @@ pub async fn check_for_update_from_url(url: String) -> Result<UpdateInfo, String
     if !resp.status().is_success() {
         return Err(format!("update check {url}: HTTP {}", resp.status()));
     }
-    let body: Value = resp
-        .json()
+    let body: Value = read_json_capped(resp, MAX_UPSTREAM_BODY_BYTES)
         .await
         .map_err(|e| format!("update check payload: {e}"))?;
     Ok(parse_update_payload(current, &body))
@@ -802,8 +804,7 @@ pub async fn apply_update_to(
             resp.status()
         ));
     }
-    let bytes = resp
-        .bytes()
+    let bytes = read_body_capped(resp, MAX_UPSTREAM_DOWNLOAD_BYTES)
         .await
         .map_err(|e| format!("download update body: {e}"))?;
     if bytes.is_empty() {

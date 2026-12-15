@@ -20,6 +20,7 @@
 
 use crate::precise_ide::QoderCredentials;
 use base64::Engine as _;
+use openproxy_core::upstream_body::{MAX_UPSTREAM_BODY_BYTES, read_text_capped};
 use serde_json::{Value, json};
 use sha2::Digest as _;
 use std::collections::HashMap;
@@ -231,7 +232,9 @@ impl Uploader<'_> {
         }
         let res = req.send().await.map_err(|e| e.to_string())?;
         let status = res.status().as_u16();
-        let text = res.text().await.map_err(|e| e.to_string())?;
+        let text = read_text_capped(res, MAX_UPSTREAM_BODY_BYTES)
+            .await
+            .map_err(|e| e.to_string())?;
         if !(200..300).contains(&status) {
             return Err(format!(
                 "HTTP {status}{}",

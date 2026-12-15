@@ -54,6 +54,10 @@ use crate::gemini_web_mode_selection::{
 };
 use crate::precise_chat::ChatOutcome;
 use crate::precise_media::{TransportError, TransportResult};
+use openproxy_core::upstream_body::{
+    MAX_UPSTREAM_BODY_BYTES, MAX_UPSTREAM_MEDIA_BYTES, read_body_capped, read_body_prefix,
+    read_json_capped, read_text_capped,
+};
 use serde_json::{Value, json};
 use std::time::{Duration, Instant};
 
@@ -1648,7 +1652,7 @@ async fn muse_resolve_images(refs: &[String]) -> TransportResult<Vec<(String, St
                 if !mime.starts_with("image/") {
                     return None;
                 }
-                let bytes = response.bytes().await.ok()?;
+                let bytes = read_body_capped(response, MAX_UPSTREAM_BODY_BYTES).await.ok()?;
                 if bytes.len() > 20 * 1024 * 1024 {
                     return None;
                 }
@@ -1943,7 +1947,9 @@ async fn chatgpt_image_download(ctx: &ChatGptImageCtx, url: &str) -> Option<DomM
         })
         .filter(|mime| !mime.is_empty())
         .unwrap_or_else(|| "image/png".to_string());
-    let bytes = response.bytes().await.ok()?;
+    let bytes = read_body_capped(response, MAX_UPSTREAM_MEDIA_BYTES)
+        .await
+        .ok()?;
     if bytes.is_empty() || bytes.len() > 100 * 1024 * 1024 {
         return None;
     }
@@ -2030,7 +2036,9 @@ async fn chatgpt_image_one_inner(
             format!("ChatGPT prepare failed (HTTP {prepare_status})"),
         ));
     }
-    let prepare_json: Value = prepare.json().await.unwrap_or(Value::Null);
+    let prepare_json: Value = read_json_capped(prepare, MAX_UPSTREAM_BODY_BYTES)
+        .await
+        .unwrap_or(Value::Null);
     let conduit_token = prepare_json
         .get("conduit_token")
         .and_then(Value::as_str)
@@ -2099,13 +2107,12 @@ async fn chatgpt_image_one_inner(
             format!("ChatGPT conversation failed (HTTP {conversation_status})"),
         ));
     }
-    // Buffered SSE read with the oracle's 16 MiB cap.
-    let sse_bytes = conversation
-        .bytes()
+    // Buffered SSE read with the oracle's 16 MiB truncation cap:
+    // stop reading at the cap instead of buffering the full body.
+    let sse_bytes = read_body_prefix(conversation, 16 * 1024 * 1024)
         .await
         .map_err(|e| upstream(e.to_string()))?;
-    let sse_text =
-        String::from_utf8_lossy(&sse_bytes[..sse_bytes.len().min(16 * 1024 * 1024)]).into_owned();
+    let sse_text = String::from_utf8_lossy(&sse_bytes).into_owned();
     let conversation_id = regex::Regex::new(r#""conversation_id"\s*:\s*"([0-9a-f-]{36})""#)
         .ok()
         .and_then(|regex| regex.captures(&sse_text))
@@ -2152,12 +2159,15 @@ async fn chatgpt_image_one_inner(
                         "ChatGPT conversation document is unexpectedly large",
                     ));
                 }
-                let text = response.text().await.unwrap_or_default();
-                if text.len() > 32 * 1024 * 1024 {
-                    return Err(upstream(
-                        "ChatGPT conversation document is unexpectedly large",
-                    ));
-                }
+                let text = match read_text_capped(response, MAX_UPSTREAM_BODY_BYTES).await {
+                    Ok(text) => text,
+                    Err(e) if e.is_too_large() => {
+                        return Err(upstream(
+                            "ChatGPT conversation document is unexpectedly large",
+                        ));
+                    }
+                    Err(_) => String::new(),
+                };
                 chatgpt_collect_image_ids(&text, &mut file_ids, &mut sediment_ids);
                 file_ids.retain(|id| id != "file_upload");
                 if !file_ids.is_empty() || !sediment_ids.is_empty() {
@@ -2214,7 +2224,9 @@ async fn chatgpt_image_one_inner(
             if !response.status().is_success() {
                 return None;
             }
-            let body: Value = response.json().await.ok()?;
+            let body: Value = read_json_capped(response, MAX_UPSTREAM_BODY_BYTES)
+                .await
+                .ok()?;
             body.get("download_url")
                 .or_else(|| body.get("url"))
                 .and_then(Value::as_str)
@@ -2494,7 +2506,9 @@ fn chatgpt_fetch_asset_source(
         {
             return None;
         }
-        let bytes = response.bytes().await.ok()?;
+        let bytes = read_body_capped(response, MAX_UPSTREAM_BODY_BYTES)
+            .await
+            .ok()?;
         if bytes.len() > CHATGPT_MAX_ASSET_BYTES {
             return None;
         }
