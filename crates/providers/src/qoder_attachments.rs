@@ -334,8 +334,23 @@ pub fn build_multipart_file(
         _ => "application/octet-stream".to_string(),
     };
 
+    // Header-parameter injection: `mediaType` reaches here from the
+    // client's image block (`source.media_type`) and `fileName` /
+    // `fieldName` are caller-shaped too. Unescaped interpolation
+    // would let CR/LF/quote break out of the part header and forge
+    // extra multipart parts in the signed upstream upload (same
+    // sanitization as the server's `build_multipart`).
+    let sanitize = |value: &str| -> String {
+        value
+            .chars()
+            .filter(|c| !c.is_control() && *c != '"')
+            .collect()
+    };
     let head = format!(
-        "--{boundary}\r\nContent-Disposition: form-data; name=\"{field_name}\"; filename=\"{file_name}\"\r\nContent-Type: {content_type}\r\n\r\n"
+        "--{boundary}\r\nContent-Disposition: form-data; name=\"{}\"; filename=\"{}\"\r\nContent-Type: {}\r\n\r\n",
+        sanitize(&field_name),
+        sanitize(&file_name),
+        sanitize(&content_type)
     );
     let tail = format!("\r\n--{boundary}--\r\n");
 
@@ -436,5 +451,37 @@ pub mod pinned {
                 return r;
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn multipart_header_params_cannot_inject_parts() {
+        // Client-controlled media_type / filename must not break
+        // out of the part header into forged multipart parts.
+        let out = build_multipart_file(
+            json!({"$buffer": [104, 105]}),
+            json!({
+                "fieldName": "file\"\r\nX-Injected: 1",
+                "fileName": "a.png\"\r\nContent-Type: text/html",
+                "mediaType": "image/png\r\n\r\n--forged",
+            }),
+        )
+        .unwrap();
+        let bytes: Vec<u8> = out
+            .pointer("/body/$buffer")
+            .and_then(Value::as_array)
+            .unwrap()
+            .iter()
+            .map(|b| b.as_u64().unwrap() as u8)
+            .collect();
+        let text = String::from_utf8_lossy(&bytes);
+        assert!(!text.contains("\r\nX-Injected:"), "{text}");
+        assert!(!text.contains("\r\nContent-Type: text/html"), "{text}");
+        assert!(!text.contains("\r\n\r\n--forged"), "{text}");
+        assert!(text.contains("Content-Type: image/png--forged"), "{text}");
     }
 }

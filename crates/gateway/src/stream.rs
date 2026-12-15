@@ -4,6 +4,7 @@
 //! frame, stream-mode + timeout constants); the transform-stream
 //! factories (translator/usage IO) stay JS.
 
+use openproxy_core::upstream_body::{BodyReadError, SseLineBuffer};
 use serde_json::{Value, json};
 
 /// `SSE_DONE` (`sseConstants.js:2`).
@@ -45,7 +46,10 @@ pub struct SseStream {
     pub source_format: Option<String>,
     pub provider: Option<String>,
     pub model: Option<String>,
-    buffer: String,
+    buffer: SseLineBuffer,
+    /// Oversize-line error deferred until frames completed
+    /// before it have been returned (see `SseLineBuffer`).
+    pending_error: Option<BodyReadError>,
     pub usage: Option<Value>,
     translate_state: Value,
     finished: bool,
@@ -60,7 +64,8 @@ impl SseStream {
             source_format: s("sourceFormat"),
             provider: s("provider"),
             model: s("model"),
-            buffer: String::new(),
+            buffer: SseLineBuffer::new(),
+            pending_error: None,
             usage: None,
             translate_state: json!({}),
             finished: false,
@@ -111,59 +116,83 @@ impl SseStream {
         }
     }
 
-    /// Feed raw upstream text; returns complete SSE frames to emit.
-    pub fn push(&mut self, text: &str) -> Vec<String> {
-        self.buffer.push_str(text);
+    /// Feed raw upstream text; returns complete SSE frames to
+    /// emit. A line over
+    /// [`openproxy_core::upstream_body::MAX_SSE_LINE_BYTES`] is
+    /// an error (never a truncated frame); frames completed
+    /// before it are returned first and the error surfaces on
+    /// the next `push`/`finish`.
+    pub fn push(&mut self, text: &str) -> Result<Vec<String>, BodyReadError> {
+        if let Some(error) = self.pending_error.take() {
+            return Err(error);
+        }
+        let push = self.buffer.push(text);
         let mut frames = Vec::new();
-        while let Some(idx) = self.buffer.find('\n') {
-            let line: String = self.buffer.drain(..=idx).collect();
-            let line = line.trim_end_matches(['\r', '\n']);
-            let Some(data) = line.strip_prefix("data:") else {
-                continue;
-            };
-            let data = data.trim();
-            if data.is_empty() {
-                continue;
+        for line in &push.lines {
+            self.process_line(line, &mut frames);
+        }
+        match push.error {
+            Some(error) if frames.is_empty() => Err(error),
+            Some(error) => {
+                self.pending_error = Some(error);
+                Ok(frames)
             }
-            if data == "[DONE]" {
-                if !self.finished {
-                    self.finished = true;
-                    frames.push(SSE_DONE.to_string());
-                }
-                continue;
+            None => Ok(frames),
+        }
+    }
+
+    fn process_line(&mut self, line: &str, frames: &mut Vec<String>) {
+        let line = line.trim_end_matches(['\r', '\n']);
+        let Some(data) = line.strip_prefix("data:") else {
+            return;
+        };
+        let data = data.trim();
+        if data.is_empty() {
+            return;
+        }
+        if data == "[DONE]" {
+            if !self.finished {
+                self.finished = true;
+                frames.push(SSE_DONE.to_string());
             }
-            let Ok(chunk) = openproxy_core::json_depth::parse_guarded_json_str(data) else {
-                continue;
-            };
-            if let Some(u) = chunk.get("usage").filter(|u| u.is_object()) {
+            return;
+        }
+        let Ok(chunk) = openproxy_core::json_depth::parse_guarded_json_str(data) else {
+            return;
+        };
+        if let Some(u) = chunk.get("usage").filter(|u| u.is_object()) {
+            self.usage = Some(u.clone());
+        }
+        for out in self.translate_chunk(&chunk) {
+            if let Some(u) = out.get("usage").filter(|u| u.is_object()) {
                 self.usage = Some(u.clone());
             }
-            for out in self.translate_chunk(&chunk) {
-                if let Some(u) = out.get("usage").filter(|u| u.is_object()) {
-                    self.usage = Some(u.clone());
-                }
-                frames.push(format!(
-                    "data: {}\n\n",
-                    serde_json::to_string(&out).unwrap_or_else(|_| "null".to_string())
-                ));
-            }
+            frames.push(format!(
+                "data: {}\n\n",
+                serde_json::to_string(&out).unwrap_or_else(|_| "null".to_string())
+            ));
         }
-        frames
     }
 
     /// Flush: emit `[DONE]` if not already sent (OpenAI targets and
     /// passthrough; Claude targets end on message_stop, no sentinel).
-    pub fn finish(&mut self) -> Vec<String> {
+    /// An oversize line fails the flush instead of emitting
+    /// `[DONE]` as if the stream had ended cleanly.
+    pub fn finish(&mut self) -> Result<Vec<String>, BodyReadError> {
+        if let Some(error) = self.pending_error.take() {
+            return Err(error);
+        }
         let mut frames = Vec::new();
-        if !self.buffer.trim().is_empty() {
-            let rest = std::mem::take(&mut self.buffer);
-            frames.extend(self.push(&format!("{rest}\n")));
+        if let Some(rest) = self.buffer.finish()?
+            && !rest.trim().is_empty()
+        {
+            self.process_line(&rest, &mut frames);
         }
         if !self.finished && self.target_format.as_deref() != Some("claude") {
             self.finished = true;
             frames.push(SSE_DONE.to_string());
         }
-        frames
+        Ok(frames)
     }
 }
 
@@ -227,4 +256,36 @@ pub fn create_passthrough_stream_typed(options: &Value) -> SseStream {
         o.insert("mode".into(), json!(STREAM_MODE_PASSTHROUGH));
     }
     SseStream::new(&opts)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use openproxy_core::upstream_body::MAX_SSE_LINE_BYTES;
+
+    #[test]
+    fn under_cap_frames_unchanged() {
+        let mut stream = SseStream::new(&json!({"mode": "passthrough"}));
+        assert!(stream.push("data: {\"a\":").unwrap().is_empty());
+        let frames = stream.push("1}\n\ndata: [DONE]\n").unwrap();
+        assert_eq!(frames, ["data: {\"a\":1}\n\n", SSE_DONE]);
+        assert!(stream.finish().unwrap().is_empty());
+    }
+
+    #[test]
+    fn oversize_line_errors_without_done_sentinel() {
+        let mut stream = SseStream::new(&json!({"mode": "passthrough"}));
+        let chunk = format!("data: {{\"a\":1}}\n{}", "x".repeat(MAX_SSE_LINE_BYTES + 1));
+        // Frame completed before the oversize line is kept; the
+        // error surfaces on finish instead of a clean [DONE].
+        assert_eq!(stream.push(&chunk).unwrap(), ["data: {\"a\":1}\n\n"]);
+        let err = stream.finish().unwrap_err();
+        assert!(err.is_too_large(), "{err}");
+        // Oversize with nothing before it errors immediately.
+        let mut stream = SseStream::new(&json!({"mode": "passthrough"}));
+        let err = stream
+            .push(&"x".repeat(MAX_SSE_LINE_BYTES + 1))
+            .unwrap_err();
+        assert!(err.is_too_large(), "{err}");
+    }
 }

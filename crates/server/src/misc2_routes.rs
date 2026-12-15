@@ -113,7 +113,7 @@ pub async fn combos_test_model_post(
     .await;
     let latency_ms = started.elapsed().as_millis() as u64;
     let status = resp.status();
-    let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX)
+    let bytes = axum::body::to_bytes(resp.into_body(), MAX_UPSTREAM_BODY_BYTES)
         .await
         .unwrap_or_default();
     if status.is_success() {
@@ -1269,9 +1269,18 @@ pub async fn translator_send_post(
 
 async fn translator_send_finish(resp: Response) -> Response {
     let status = resp.status();
-    let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX)
-        .await
-        .unwrap_or_default();
+    // Buffered whole (status known before committing), so the
+    // buffered-upstream cap applies; over-cap is an error, not
+    // an empty/truncated SSE body.
+    let bytes = match axum::body::to_bytes(resp.into_body(), MAX_UPSTREAM_BODY_BYTES).await {
+        Ok(bytes) => bytes,
+        Err(e) => {
+            return translator_send_error(
+                StatusCode::BAD_GATEWAY,
+                &format!("response body larger than {MAX_UPSTREAM_BODY_BYTES} bytes: {e}"),
+            );
+        }
+    };
     if status.is_success() {
         let mut out = axum::body::Body::from(bytes).into_response();
         out.headers_mut().insert(

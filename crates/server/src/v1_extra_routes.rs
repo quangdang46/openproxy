@@ -59,7 +59,8 @@
 //! (`v1_video_get_handler`: xAI poll with connection resolution).
 
 use openproxy_core::upstream_body::{
-    read_body_capped, read_text_capped, MAX_UPSTREAM_BODY_BYTES, MAX_UPSTREAM_MEDIA_BYTES,
+    read_body_capped, read_text_capped, SseLineBuffer, MAX_UPSTREAM_BODY_BYTES,
+    MAX_UPSTREAM_MEDIA_BYTES,
 };
 use std::time::Instant;
 
@@ -1851,7 +1852,11 @@ pub async fn responses_compact_post(
 
 /// Transform an SSE response body line-by-line without buffering the
 /// whole stream: `on_line` maps each complete line to output text
-/// (possibly empty), `on_finish` runs at stream end.
+/// (possibly empty), `on_finish` runs at stream end. A line over
+/// [`openproxy_core::upstream_body::MAX_SSE_LINE_BYTES`] ends the
+/// body with an error (after any output completed before it)
+/// instead of accumulating without bound or truncating silently;
+/// `on_finish` does not run in that case.
 fn transform_sse_body(
     body: axum::body::Body,
     on_line: impl FnMut(&str) -> String + Send + 'static,
@@ -1862,48 +1867,65 @@ fn transform_sse_body(
         stream: std::pin::Pin<
             Box<dyn futures_util::Stream<Item = Result<axum::body::Bytes, axum::Error>> + Send>,
         >,
-        buf: String,
+        buffer: SseLineBuffer,
         on_line: Box<dyn FnMut(&str) -> String + Send>,
         on_finish: Box<dyn FnMut() -> String + Send>,
+        pending_out: String,
+        pending_error: Option<String>,
         done: bool,
     }
     let state = State {
         stream: Box::pin(body.into_data_stream()),
-        buf: String::new(),
+        buffer: SseLineBuffer::new(),
         on_line: Box::new(on_line),
         on_finish: Box::new(on_finish),
+        pending_out: String::new(),
+        pending_error: None,
         done: false,
     };
     let out = futures_util::stream::unfold(state, |mut st| async move {
-        if st.done {
-            return None;
-        }
         loop {
-            // Emit any complete lines already buffered.
-            if let Some(pos) = st.buf.find('\n') {
-                let line: String = st.buf.drain(..=pos).collect();
-                let text = (st.on_line)(line.trim_end_matches(['\r', '\n']));
-                if !text.is_empty() {
-                    return Some((Ok::<_, std::io::Error>(axum::body::Bytes::from(text)), st));
-                }
-                continue;
+            if !st.pending_out.is_empty() {
+                let text = std::mem::take(&mut st.pending_out);
+                return Some((Ok::<_, std::io::Error>(axum::body::Bytes::from(text)), st));
+            }
+            if let Some(error) = st.pending_error.take() {
+                st.done = true;
+                return Some((
+                    Err(std::io::Error::new(std::io::ErrorKind::InvalidData, error)),
+                    st,
+                ));
+            }
+            if st.done {
+                return None;
             }
             match st.stream.next().await {
                 Some(Ok(bytes)) => {
-                    st.buf.push_str(&String::from_utf8_lossy(&bytes));
+                    let push = st.buffer.push(&String::from_utf8_lossy(&bytes));
+                    for line in &push.lines {
+                        let text = (st.on_line)(line.trim_end_matches(['\r', '\n']));
+                        st.pending_out.push_str(&text);
+                    }
+                    if let Some(error) = push.error {
+                        st.pending_error = Some(error.to_string());
+                    }
                 }
                 Some(Err(_)) | None => {
                     st.done = true;
-                    let mut text = String::new();
-                    if !st.buf.trim().is_empty() {
-                        let rest = std::mem::take(&mut st.buf);
-                        text.push_str(&(st.on_line)(rest.trim()));
+                    match st.buffer.finish() {
+                        Ok(Some(rest)) => {
+                            if !rest.trim().is_empty() {
+                                let text = (st.on_line)(rest.trim());
+                                st.pending_out.push_str(&text);
+                            }
+                        }
+                        Ok(None) => {}
+                        Err(error) => st.pending_error = Some(error.to_string()),
                     }
-                    text.push_str(&(st.on_finish)());
-                    if text.is_empty() {
-                        return None;
+                    if st.pending_error.is_none() {
+                        let text = (st.on_finish)();
+                        st.pending_out.push_str(&text);
                     }
-                    return Some((Ok(axum::body::Bytes::from(text)), st));
                 }
             }
         }
@@ -3267,6 +3289,31 @@ mod tests {
         assert!(assert_public_url("ftp://example.com/").is_err());
         assert!(assert_public_url("not a url").is_err());
         assert!(assert_public_url("https://example.com:8443/a?b=c").is_ok());
+    }
+
+    #[tokio::test]
+    async fn transform_sse_body_caps_oversize_line() {
+        use openproxy_core::upstream_body::MAX_SSE_LINE_BYTES;
+        // Under cap: lines + finish pass through unchanged.
+        let body = transform_sse_body(
+            axum::body::Body::from("data: a\n\ndata: b"),
+            |line| format!("{line}\n"),
+            || "data: [DONE]\n".to_string(),
+        );
+        let bytes = axum::body::to_bytes(body, usize::MAX).await.unwrap();
+        assert_eq!(
+            String::from_utf8_lossy(&bytes),
+            "data: a\n\ndata: b\ndata: [DONE]\n"
+        );
+        // Oversize newline-free line: body errors instead of
+        // accumulating/truncating; on_finish does not run.
+        let body = transform_sse_body(
+            axum::body::Body::from(format!("data: a\n{}", "x".repeat(MAX_SSE_LINE_BYTES + 1))),
+            |line| format!("{line}\n"),
+            || "data: [DONE]\n".to_string(),
+        );
+        let err = axum::body::to_bytes(body, usize::MAX).await.unwrap_err();
+        assert!(err.to_string().contains("stream line larger than"), "{err}");
     }
 
     #[test]

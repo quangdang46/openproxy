@@ -2,6 +2,7 @@
 //! `open-sse/utils/streamHandler.js` (stall-timeout constant +
 //! stream-status line shaping) plus live controllers.
 
+use openproxy_core::upstream_body::BodyReadError;
 use serde_json::{Value, json};
 
 /// `STREAM_STALL_TIMEOUT_MS` default (`runtimeConfig.js:55`,
@@ -155,20 +156,20 @@ impl DisconnectAwareStream {
             inner: crate::stream::SseStream::new(options),
         }
     }
-    pub fn push(&mut self, text: &str) -> Vec<String> {
+    pub fn push(&mut self, text: &str) -> Result<Vec<String>, BodyReadError> {
         if !self.controller.is_connected() {
-            return Vec::new();
+            return Ok(Vec::new());
         }
         self.controller.note_chunk();
         self.inner.push(text)
     }
-    pub fn finish(&mut self) -> Vec<String> {
+    pub fn finish(&mut self) -> Result<Vec<String>, BodyReadError> {
         if !self.controller.is_connected() {
-            return Vec::new();
+            return Ok(Vec::new());
         }
-        let frames = self.inner.finish();
+        let frames = self.inner.finish()?;
         self.controller.handle_complete();
-        frames
+        Ok(frames)
     }
     pub fn disconnect(&self, reason: &str) {
         self.controller.handle_disconnect(reason);

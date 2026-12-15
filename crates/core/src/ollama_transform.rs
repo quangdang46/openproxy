@@ -7,10 +7,15 @@
 
 use serde_json::{Value, json};
 
+use crate::upstream_body::{BodyReadError, SseLineBuffer};
+
 /// Stateful transform mirroring the JS closure
 /// (`buffer`, `pendingToolCalls` keyed by tool-call index).
 pub struct OllamaTransform {
-    buffer: String,
+    buffer: SseLineBuffer,
+    /// Oversize-line error deferred until frames completed
+    /// before it have been returned (see `SseLineBuffer`).
+    pending_error: Option<BodyReadError>,
     pending: Vec<Option<Value>>,
     model: String,
 }
@@ -18,27 +23,46 @@ pub struct OllamaTransform {
 impl OllamaTransform {
     pub fn new(model: &str) -> Self {
         Self {
-            buffer: String::new(),
+            buffer: SseLineBuffer::new(),
+            pending_error: None,
             pending: Vec::new(),
             model: model.to_string(),
         }
     }
 
     /// `transform(chunk)`: appends text, processes complete
-    /// lines, returns the NDJSON output lines produced.
-    pub fn push(&mut self, chunk: &str) -> Vec<String> {
-        self.buffer.push_str(chunk);
-        let mut out = Vec::new();
-        while let Some(nl) = self.buffer.find('\n') {
-            let line: String = self.buffer.drain(..=nl).collect();
-            self.process_line(line.trim_end_matches('\n'), &mut out);
+    /// lines, returns the NDJSON output lines produced. A line
+    /// over [`crate::upstream_body::MAX_SSE_LINE_BYTES`] is an
+    /// error (never a truncated line); output completed before
+    /// it is returned first and the error surfaces on the next
+    /// `push`/`flush`.
+    pub fn push(&mut self, chunk: &str) -> Result<Vec<String>, BodyReadError> {
+        if let Some(error) = self.pending_error.take() {
+            return Err(error);
         }
-        out
+        let push = self.buffer.push(chunk);
+        let mut out = Vec::new();
+        for line in &push.lines {
+            self.process_line(line, &mut out);
+        }
+        match push.error {
+            Some(error) if out.is_empty() => Err(error),
+            Some(error) => {
+                self.pending_error = Some(error);
+                Ok(out)
+            }
+            None => Ok(out),
+        }
     }
 
-    /// `flush(controller)`: always emits the terminal done line.
-    pub fn flush(&mut self) -> String {
-        self.end_line()
+    /// `flush(controller)`: always emits the terminal done line,
+    /// unless an oversize line already failed the stream.
+    pub fn flush(&mut self) -> Result<String, BodyReadError> {
+        if let Some(error) = self.pending_error.take() {
+            return Err(error);
+        }
+        self.buffer.finish()?;
+        Ok(self.end_line())
     }
 
     fn end_line(&self) -> String {
@@ -142,5 +166,30 @@ impl OllamaTransform {
                 out.push(self.end_line());
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::upstream_body::MAX_SSE_LINE_BYTES;
+
+    #[test]
+    fn oversize_line_errors_and_prior_output_is_kept() {
+        let mut t = OllamaTransform::new("m");
+        // Complete line first, then a newline-free oversize line
+        // in the same chunk: output is returned, error deferred.
+        let chunk = format!(
+            "data: {{\"choices\":[{{\"delta\":{{\"content\":\"Hi\"}}}}]}}\n{}",
+            "x".repeat(MAX_SSE_LINE_BYTES + 1)
+        );
+        let out = t.push(&chunk).unwrap();
+        assert_eq!(out.len(), 1);
+        let err = t.flush().unwrap_err();
+        assert!(err.is_too_large(), "{err}");
+        // Under-cap partial line still just buffers.
+        let mut t = OllamaTransform::new("m");
+        assert!(t.push("data: {partial").unwrap().is_empty());
+        assert!(t.flush().unwrap().contains("\"done\":true"));
     }
 }

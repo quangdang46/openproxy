@@ -1,6 +1,6 @@
 use openproxy_core::upstream_body::{
-    read_body_capped, read_json_capped, read_text_capped, MAX_UPSTREAM_BODY_BYTES,
-    MAX_UPSTREAM_MEDIA_BYTES,
+    read_body_capped, read_json_capped, read_text_capped, SseByteLineBuffer, SseLineBuffer,
+    MAX_UPSTREAM_BODY_BYTES, MAX_UPSTREAM_MEDIA_BYTES,
 };
 use std::path::PathBuf;
 
@@ -5059,138 +5059,168 @@ fn anthropic_now_entropy() -> Value {
 /// 9Router oracle `translator/response/claude-to-openai.js`). Each
 /// converter output chunk is emitted as `data: {json}\n\n`; the stream is
 /// terminated with the OpenAI sentinel. Usage is recorded from the final
-/// chunk's `usage` when present.
+/// chunk's `usage` when present. A line over
+/// [`openproxy_core::upstream_body::MAX_SSE_LINE_BYTES`] ends the
+/// body with an error after any frames completed before it,
+/// instead of accumulating without bound.
 fn anthropic_stream_to_openai_sse(
     upstream: impl Stream<Item = Result<bytes::Bytes, reqwest::Error>> + Send + 'static,
     target: ResolvedChatTarget,
     store: std::sync::Arc<openproxy_db::sqlite_store::SqliteStore>,
 ) -> impl Stream<Item = Result<axum::body::Bytes, std::io::Error>> {
     use futures_util::stream::StreamExt as _;
-    let state = (
-        upstream.boxed(),
-        String::new(),
-        json!({}),
-        Option::<Value>::None,
-        false,
+    struct State {
+        src: futures_util::stream::BoxStream<'static, Result<bytes::Bytes, reqwest::Error>>,
+        buffer: SseLineBuffer,
+        conv_state: Value,
+        usage: Option<Value>,
+        pending_out: String,
+        pending_error: Option<String>,
+        done: bool,
+        target: ResolvedChatTarget,
+        store: std::sync::Arc<openproxy_db::sqlite_store::SqliteStore>,
+    }
+    /// One SSE line; returns true on the `[DONE]` sentinel.
+    fn process_line(
+        line: &str,
+        conv_state: &mut Value,
+        usage: &mut Option<Value>,
+        out: &mut String,
+        target: &ResolvedChatTarget,
+        store: &openproxy_db::sqlite_store::SqliteStore,
+    ) -> bool {
+        let line = line.trim();
+        if !line.starts_with("data:") {
+            return false;
+        }
+        let payload_str = line[5..].trim();
+        if payload_str.is_empty() {
+            return false;
+        }
+        if payload_str == "[DONE]" {
+            out.push_str("data: [DONE]\n\n");
+            if let Some(u) = usage.as_ref() {
+                record_v1_usage_synth(store, target, u, StatusCode::OK, "/v1/chat/completions");
+            }
+            return true;
+        }
+        let chunk: Value = match openproxy_core::json_depth::parse_guarded_json_str(payload_str) {
+            Ok(v) => v,
+            Err(_) => return false,
+        };
+        let translated =
+            match openproxy_translate::claude::claude_to_openai_response::claude_to_open_ai_response(
+                &chunk,
+                conv_state,
+                &anthropic_now_entropy(),
+            ) {
+                Ok(v) => v,
+                Err(_) => return false,
+            };
+        *conv_state = translated.get("state").cloned().unwrap_or(Value::Null);
+        let response = translated.get("response").cloned().unwrap_or(Value::Null);
+        let items: Vec<Value> = match response {
+            Value::Array(a) => a,
+            Value::Null => Vec::new(),
+            other => vec![other],
+        };
+        for item in items {
+            if let Some(u) = item.get("usage") {
+                if !u.is_null() {
+                    *usage = Some(u.clone());
+                }
+            }
+            if let Ok(s) = serde_json::to_string(&item) {
+                out.push_str(&format!("data: {s}\n\n"));
+            }
+        }
+        false
+    }
+    let state = State {
+        src: upstream.boxed(),
+        buffer: SseLineBuffer::new(),
+        conv_state: json!({}),
+        usage: None,
+        pending_out: String::new(),
+        pending_error: None,
+        done: false,
         target,
         store,
-    );
-    futures_util::stream::unfold(
-        state,
-        |(mut src, mut buf, mut st, mut usage, finished, target, store)| async move {
-            if finished {
+    };
+    futures_util::stream::unfold(state, |mut st| async move {
+        loop {
+            if !st.pending_out.is_empty() {
+                let out = std::mem::take(&mut st.pending_out);
+                return Some((Ok(axum::body::Bytes::from(out)), st));
+            }
+            if let Some(error) = st.pending_error.take() {
+                st.done = true;
+                return Some((
+                    Err(std::io::Error::new(std::io::ErrorKind::InvalidData, error)),
+                    st,
+                ));
+            }
+            if st.done {
                 return None;
             }
-            loop {
-                let mut out = String::new();
-                while let Some(nl) = buf.find('\n') {
-                    let raw_line = buf[..nl].to_string();
-                    buf.drain(..=nl);
-                    let line = raw_line.trim().to_string();
-                    if !line.starts_with("data:") {
-                        continue;
+            match st.src.next().await {
+                Some(Ok(bytes)) => {
+                    let push = st.buffer.push(&String::from_utf8_lossy(&bytes));
+                    let mut sentinel = false;
+                    for line in &push.lines {
+                        if process_line(
+                            line,
+                            &mut st.conv_state,
+                            &mut st.usage,
+                            &mut st.pending_out,
+                            &st.target,
+                            &st.store,
+                        ) {
+                            sentinel = true;
+                            break;
+                        }
                     }
-                    let payload_str = line[5..].trim().to_string();
-                    if payload_str.is_empty() {
-                        continue;
+                    if sentinel {
+                        // Clean end: anything after [DONE] (even an
+                        // oversize line) is not part of the stream.
+                        st.done = true;
+                    } else if let Some(error) = push.error {
+                        st.pending_error = Some(error.to_string());
                     }
-                    if payload_str == "[DONE]" {
-                        out.push_str("data: [DONE]\n\n");
-                        if let Some(u) = usage.as_ref() {
+                }
+                _ => {
+                    st.done = true;
+                    let mut sentinel = false;
+                    match st.buffer.finish() {
+                        Ok(Some(rest)) => {
+                            sentinel = process_line(
+                                &rest,
+                                &mut st.conv_state,
+                                &mut st.usage,
+                                &mut st.pending_out,
+                                &st.target,
+                                &st.store,
+                            );
+                        }
+                        Ok(None) => {}
+                        Err(error) => st.pending_error = Some(error.to_string()),
+                    }
+                    if !sentinel && st.pending_error.is_none() {
+                        st.pending_out.push_str("data: [DONE]\n\n");
+                        if let Some(u) = st.usage.as_ref() {
                             record_v1_usage_synth(
-                                &store,
-                                &target,
+                                &st.store,
+                                &st.target,
                                 u,
                                 StatusCode::OK,
                                 "/v1/chat/completions",
                             );
                         }
-                        return Some((
-                            Ok(axum::body::Bytes::from(out)),
-                            (src, buf, st, usage, true, target, store),
-                        ));
-                    }
-                    let chunk: Value =
-                        match openproxy_core::json_depth::parse_guarded_json_str(&payload_str) {
-                            Ok(v) => v,
-                            Err(_) => continue,
-                        };
-                    let translated = match openproxy_translate::claude::claude_to_openai_response::claude_to_open_ai_response(&chunk, &st, &anthropic_now_entropy()) {
-                    Ok(v) => v,
-                    Err(_) => continue,
-                };
-                    st = translated.get("state").cloned().unwrap_or(Value::Null);
-                    let response = translated.get("response").cloned().unwrap_or(Value::Null);
-                    let items: Vec<Value> = match response {
-                        Value::Array(a) => a,
-                        Value::Null => Vec::new(),
-                        other => vec![other],
-                    };
-                    for item in items {
-                        if let Some(u) = item.get("usage") {
-                            if !u.is_null() {
-                                usage = Some(u.clone());
-                            }
-                        }
-                        if let Ok(s) = serde_json::to_string(&item) {
-                            out.push_str(&format!("data: {s}\n\n"));
-                        }
                     }
                 }
-                if !out.is_empty() {
-                    return Some((
-                        Ok(axum::body::Bytes::from(out)),
-                        (src, buf, st, usage, false, target, store),
-                    ));
-                }
-                if let Some(Ok(bytes)) = src.next().await {
-                    buf.push_str(&String::from_utf8_lossy(&bytes));
-                    continue;
-                }
-                let mut tail = String::new();
-                let trimmed = buf.trim().to_string();
-                if let Some(stripped) = trimmed.strip_prefix("data:") {
-                    let payload_str = stripped.trim().to_string();
-                    if !payload_str.is_empty() && payload_str != "[DONE]" {
-                        if let Ok(chunk) =
-                            openproxy_core::json_depth::parse_guarded_json_str(&payload_str)
-                        {
-                            if let Ok(translated) = openproxy_translate::claude::claude_to_openai_response::claude_to_open_ai_response(&chunk, &st, &anthropic_now_entropy()) {
-                            let response = translated.get("response").cloned().unwrap_or(Value::Null);
-                            let items: Vec<Value> = match response {
-                                Value::Array(a) => a,
-                                Value::Null => Vec::new(),
-                                other => vec![other],
-                            };
-                            for item in items {
-                                if let Some(u) = item.get("usage") {
-                                    if !u.is_null() { usage = Some(u.clone()); }
-                                }
-                                if let Ok(s) = serde_json::to_string(&item) {
-                                    tail.push_str(&format!("data: {s}\n\n"));
-                                }
-                            }
-                        }
-                        }
-                    }
-                }
-                tail.push_str("data: [DONE]\n\n");
-                if let Some(u) = usage.as_ref() {
-                    record_v1_usage_synth(
-                        &store,
-                        &target,
-                        u,
-                        StatusCode::OK,
-                        "/v1/chat/completions",
-                    );
-                }
-                return Some((
-                    Ok(axum::body::Bytes::from(tail)),
-                    (src, String::new(), st, usage, true, target, store),
-                ));
             }
-        },
-    )
+        }
+    })
 }
 
 /// Usage recorder for the streaming path (final chunk usage only).
@@ -6828,7 +6858,13 @@ async fn execute_translated_chat(
 /// kinds parse `data:`/NDJSON lines; binary kinds (kiro/bedrock)
 /// buffer until EOF then emit converted chunks (EventStream frames
 /// are not safely splittable mid-read without a frame parser state
-/// machine; correctness over latency for those two).
+/// machine; correctness over latency for those two). Both are
+/// bounded: a text line over
+/// [`openproxy_core::upstream_body::MAX_SSE_LINE_BYTES`], or a
+/// binary body over [`MAX_UPSTREAM_BODY_BYTES`] (the buffered-body
+/// cap — it is buffered whole), ends the body with an error after
+/// any frames completed before it instead of accumulating
+/// without bound.
 fn translated_stream_to_openai_sse(
     upstream: impl Stream<Item = Result<bytes::Bytes, reqwest::Error>> + Send + 'static,
     kind: TranslatedKind,
@@ -6840,138 +6876,155 @@ fn translated_stream_to_openai_sse(
         kind,
         TranslatedKind::Kiro | TranslatedKind::BedrockClaude | TranslatedKind::BedrockOpenAi
     );
-    let state = (
-        upstream.boxed(),
-        Vec::<u8>::new(),
-        json!({}),
-        false,
+    struct State {
+        src: futures_util::stream::BoxStream<'static, Result<bytes::Bytes, reqwest::Error>>,
+        line_buffer: SseByteLineBuffer,
+        binary_buf: Vec<u8>,
+        conv_state: Value,
+        pending_out: String,
+        pending_error: Option<String>,
+        done: bool,
+        target: ResolvedChatTarget,
+        store: std::sync::Arc<openproxy_db::sqlite_store::SqliteStore>,
+    }
+    fn process_line(
+        line: &[u8],
+        kind: TranslatedKind,
+        conv_state: &mut Value,
+        model: &str,
+        out: &mut String,
+    ) {
+        let line = String::from_utf8_lossy(line);
+        let line = line.trim();
+        let payload = line.strip_prefix("data:").map(str::trim).unwrap_or(line);
+        if payload.is_empty() || payload == "[DONE]" {
+            return;
+        }
+        if let Ok(event) = openproxy_core::json_depth::parse_guarded_json_str(payload) {
+            for chunk in convert_stream_event(kind, &event, conv_state, model) {
+                if let Ok(s) = serde_json::to_string(&chunk) {
+                    out.push_str(&format!("data: {s}\n\n"));
+                }
+            }
+        }
+    }
+    let state = State {
+        src: upstream.boxed(),
+        line_buffer: SseByteLineBuffer::new(),
+        binary_buf: Vec::new(),
+        conv_state: json!({}),
+        pending_out: String::new(),
+        pending_error: None,
+        done: false,
         target,
         store,
-    );
-    futures_util::stream::unfold(
-        state,
-        move |(mut src, mut buf, mut conv_state, finished, target, store)| async move {
-            if finished {
+    };
+    futures_util::stream::unfold(state, move |mut st| async move {
+        loop {
+            if !st.pending_out.is_empty() {
+                let out = std::mem::take(&mut st.pending_out);
+                return Some((Ok(axum::body::Bytes::from(out)), st));
+            }
+            if let Some(error) = st.pending_error.take() {
+                st.done = true;
+                return Some((
+                    Err(std::io::Error::new(std::io::ErrorKind::InvalidData, error)),
+                    st,
+                ));
+            }
+            if st.done {
                 return None;
             }
-            loop {
-                if !binary {
-                    // Emit every complete line currently buffered.
-                    let mut out = String::new();
-                    while let Some(nl) = buf.iter().position(|b| *b == b'\n') {
-                        let line: Vec<u8> = buf.drain(..=nl).collect();
-                        let line = String::from_utf8_lossy(&line).trim().to_string();
-                        let payload = line
-                            .strip_prefix("data:")
-                            .map(str::trim)
-                            .unwrap_or(line.as_str());
-                        if payload.is_empty() || payload == "[DONE]" {
-                            continue;
+            match st.src.next().await {
+                Some(Ok(bytes)) => {
+                    if binary {
+                        if st.binary_buf.len() + bytes.len() > MAX_UPSTREAM_BODY_BYTES {
+                            st.binary_buf.clear();
+                            st.pending_error = Some(format!(
+                                "response body larger than {MAX_UPSTREAM_BODY_BYTES} bytes"
+                            ));
+                        } else {
+                            st.binary_buf.extend_from_slice(&bytes);
                         }
-                        if let Ok(event) =
-                            openproxy_core::json_depth::parse_guarded_json_str(payload)
-                        {
-                            for chunk in
-                                convert_stream_event(kind, &event, &mut conv_state, &target.model)
-                            {
-                                if let Ok(s) = serde_json::to_string(&chunk) {
-                                    out.push_str(&format!("data: {s}\n\n"));
-                                }
-                            }
+                    } else {
+                        let push = st.line_buffer.push(&bytes);
+                        for line in &push.lines {
+                            process_line(
+                                line,
+                                kind,
+                                &mut st.conv_state,
+                                &st.target.model,
+                                &mut st.pending_out,
+                            );
                         }
-                    }
-                    if !out.is_empty() {
-                        return Some((
-                            Ok(axum::body::Bytes::from(out)),
-                            (src, buf, conv_state, false, target, store),
-                        ));
+                        if let Some(error) = push.error {
+                            st.pending_error = Some(error.to_string());
+                        }
                     }
                 }
-                match src.next().await {
-                    Some(Ok(bytes)) => {
-                        buf.extend_from_slice(&bytes);
-                        continue;
-                    }
-                    _ => {
-                        // EOF (or transport error): flush remainder.
-                        let mut out = String::new();
-                        if binary {
-                            let frames = parse_eventstream_frames(&buf);
-                            let chunks = match kind {
-                                TranslatedKind::Kiro => {
-                                    kiro_frames_to_chunks(&frames, &target.model)
-                                }
-                                TranslatedKind::BedrockOpenAi => bedrock_frames_to_events(&frames),
-                                _ => {
-                                    let events = bedrock_frames_to_events(&frames);
-                                    let mut chunks = Vec::new();
-                                    for event in &events {
-                                        if let Ok(translated) = openproxy_translate::claude::claude_to_openai_response::claude_to_open_ai_response(
-                                            event,
-                                            &conv_state,
-                                            &anthropic_now_entropy(),
-                                        ) {
-                                            conv_state = translated
-                                                .get("state")
-                                                .cloned()
-                                                .unwrap_or_else(|| json!({}));
-                                            match translated
-                                                .get("response")
-                                                .cloned()
-                                                .unwrap_or(Value::Null)
-                                            {
-                                                Value::Array(items) => chunks.extend(items),
-                                                Value::Null => {}
-                                                other => chunks.push(other),
-                                            }
-                                        }
-                                    }
-                                    chunks
-                                }
-                            };
-                            for chunk in chunks {
-                                if let Ok(s) = serde_json::to_string(&chunk) {
-                                    out.push_str(&format!("data: {s}\n\n"));
-                                }
+                _ => {
+                    // EOF (or transport error): flush remainder.
+                    st.done = true;
+                    if binary {
+                        let frames = parse_eventstream_frames(&st.binary_buf);
+                        let chunks = match kind {
+                            TranslatedKind::Kiro => {
+                                kiro_frames_to_chunks(&frames, &st.target.model)
                             }
-                        } else {
-                            let text = String::from_utf8_lossy(&buf).into_owned();
-                            for line in text.lines() {
-                                let payload = line
-                                    .trim()
-                                    .strip_prefix("data:")
-                                    .map(str::trim)
-                                    .unwrap_or(line.trim());
-                                if payload.is_empty() || payload == "[DONE]" {
-                                    continue;
-                                }
-                                if let Ok(event) =
-                                    openproxy_core::json_depth::parse_guarded_json_str(payload)
-                                {
-                                    for chunk in convert_stream_event(
-                                        kind,
-                                        &event,
-                                        &mut conv_state,
-                                        &target.model,
+                            TranslatedKind::BedrockOpenAi => bedrock_frames_to_events(&frames),
+                            _ => {
+                                let events = bedrock_frames_to_events(&frames);
+                                let mut chunks = Vec::new();
+                                for event in &events {
+                                    if let Ok(translated) = openproxy_translate::claude::claude_to_openai_response::claude_to_open_ai_response(
+                                        event,
+                                        &st.conv_state,
+                                        &anthropic_now_entropy(),
                                     ) {
-                                        if let Ok(s) = serde_json::to_string(&chunk) {
-                                            out.push_str(&format!("data: {s}\n\n"));
+                                        st.conv_state = translated
+                                            .get("state")
+                                            .cloned()
+                                            .unwrap_or_else(|| json!({}));
+                                        match translated
+                                            .get("response")
+                                            .cloned()
+                                            .unwrap_or(Value::Null)
+                                        {
+                                            Value::Array(items) => chunks.extend(items),
+                                            Value::Null => {}
+                                            other => chunks.push(other),
                                         }
                                     }
                                 }
+                                chunks
+                            }
+                        };
+                        for chunk in chunks {
+                            if let Ok(s) = serde_json::to_string(&chunk) {
+                                st.pending_out.push_str(&format!("data: {s}\n\n"));
                             }
                         }
-                        out.push_str("data: [DONE]\n\n");
-                        let _ = &store;
-                        return Some((
-                            Ok(axum::body::Bytes::from(out)),
-                            (src, Vec::new(), conv_state, true, target, store),
-                        ));
+                    } else {
+                        match st.line_buffer.finish() {
+                            Ok(Some(rest)) => process_line(
+                                &rest,
+                                kind,
+                                &mut st.conv_state,
+                                &st.target.model,
+                                &mut st.pending_out,
+                            ),
+                            Ok(None) => {}
+                            Err(error) => st.pending_error = Some(error.to_string()),
+                        }
                     }
+                    if st.pending_error.is_none() {
+                        st.pending_out.push_str("data: [DONE]\n\n");
+                    }
+                    let _ = &st.store;
                 }
             }
-        },
-    )
+        }
+    })
 }
 
 /// MiMo free lane (executors/mimo-free.js): bootstrap a JWT with a
@@ -7456,7 +7509,10 @@ fn responses_sse_frame(item: &Value) -> String {
 /// events chunk-wise (`openaiToOpenAIResponsesResponse`, oracle
 /// `open-sse/translator/response/openai-responses.js`), emitting
 /// `event: {type}` frames. `[DONE]` ends the stream (the terminal
-/// `response.completed` event comes from the finish chunk).
+/// `response.completed` event comes from the finish chunk). A
+/// line over [`openproxy_core::upstream_body::MAX_SSE_LINE_BYTES`]
+/// ends the body with an error after any frames completed
+/// before it instead of accumulating without bound.
 fn chat_sse_to_responses_sse(
     body: axum::body::Body,
 ) -> impl Stream<Item = Result<axum::body::Bytes, std::io::Error>> {
@@ -7490,85 +7546,87 @@ fn chat_sse_to_responses_sse(
         "completionPending": false,
         "completedSent": false,
     });
-    let state = (
-        Box::pin(body.into_data_stream()),
-        String::new(),
-        initial_state,
-        false,
-    );
-    futures_util::stream::unfold(state, |(mut src, mut buf, mut st, finished)| async move {
-        if finished {
-            return None;
+    struct State {
+        src: std::pin::Pin<
+            Box<dyn futures_util::Stream<Item = Result<axum::body::Bytes, axum::Error>> + Send>,
+        >,
+        buffer: SseLineBuffer,
+        conv_state: Value,
+        pending_out: String,
+        pending_error: Option<String>,
+        done: bool,
+    }
+    fn process_line(line: &str, conv_state: &mut Value, out: &mut String) {
+        let line = line.trim();
+        let Some(data) = line.strip_prefix("data:") else {
+            return;
+        };
+        let data = data.trim();
+        if data.is_empty() || data == "[DONE]" {
+            return;
         }
+        let Ok(chunk) = openproxy_core::json_depth::parse_guarded_json_str(data) else {
+            return;
+        };
+        let translated = match openproxy_translate::responses::openai_responses_response::openai_to_open_ai_responses_response(&chunk, conv_state) {
+            Ok(v) => v,
+            Err(_) => return,
+        };
+        *conv_state = translated.get("state").cloned().unwrap_or(Value::Null);
+        let response = translated.get("response").cloned().unwrap_or(Value::Null);
+        let items: Vec<Value> = match response {
+            Value::Array(a) => a,
+            Value::Null => Vec::new(),
+            other => vec![other],
+        };
+        for item in items {
+            out.push_str(&responses_sse_frame(&item));
+        }
+    }
+    let state = State {
+        src: Box::pin(body.into_data_stream()),
+        buffer: SseLineBuffer::new(),
+        conv_state: initial_state,
+        pending_out: String::new(),
+        pending_error: None,
+        done: false,
+    };
+    futures_util::stream::unfold(state, |mut st| async move {
         loop {
-            let mut out = String::new();
-            while let Some(nl) = buf.find('\n') {
-                let raw_line = buf[..nl].to_string();
-                buf.drain(..=nl);
-                let line = raw_line.trim().to_string();
-                let Some(data) = line.strip_prefix("data:") else {
-                    continue;
-                };
-                let data = data.trim();
-                if data.is_empty() || data == "[DONE]" {
-                    continue;
-                }
-                let Ok(chunk) = openproxy_core::json_depth::parse_guarded_json_str(data) else {
-                    continue;
-                };
-                let translated = match openproxy_translate::responses::openai_responses_response::openai_to_open_ai_responses_response(&chunk, &st) {
-                    Ok(v) => v,
-                    Err(_) => continue,
-                };
-                st = translated.get("state").cloned().unwrap_or(Value::Null);
-                let response = translated.get("response").cloned().unwrap_or(Value::Null);
-                let items: Vec<Value> = match response {
-                    Value::Array(a) => a,
-                    Value::Null => Vec::new(),
-                    other => vec![other],
-                };
-                for item in items {
-                    out.push_str(&responses_sse_frame(&item));
-                }
+            if !st.pending_out.is_empty() {
+                let out = std::mem::take(&mut st.pending_out);
+                return Some((Ok(axum::body::Bytes::from(out)), st));
             }
-            if !out.is_empty() {
-                return Some((Ok(axum::body::Bytes::from(out)), (src, buf, st, false)));
+            if let Some(error) = st.pending_error.take() {
+                st.done = true;
+                return Some((
+                    Err(std::io::Error::new(std::io::ErrorKind::InvalidData, error)),
+                    st,
+                ));
             }
-            match src.next().await {
+            if st.done {
+                return None;
+            }
+            match st.src.next().await {
                 Some(Ok(bytes)) => {
-                    buf.push_str(&String::from_utf8_lossy(&bytes));
+                    let push = st.buffer.push(&String::from_utf8_lossy(&bytes));
+                    for line in &push.lines {
+                        process_line(line, &mut st.conv_state, &mut st.pending_out);
+                    }
+                    if let Some(error) = push.error {
+                        st.pending_error = Some(error.to_string());
+                    }
                 }
                 _ => {
                     // Flush a trailing unterminated data line.
-                    let mut tail = String::new();
-                    let trimmed = buf.trim().to_string();
-                    if let Some(data) = trimmed.strip_prefix("data:") {
-                        let data = data.trim();
-                        if !data.is_empty() && data != "[DONE]" {
-                            if let Ok(chunk) =
-                                openproxy_core::json_depth::parse_guarded_json_str(data)
-                            {
-                                if let Ok(translated) = openproxy_translate::responses::openai_responses_response::openai_to_open_ai_responses_response(&chunk, &st) {
-                                    let response = translated.get("response").cloned().unwrap_or(Value::Null);
-                                    let items: Vec<Value> = match response {
-                                        Value::Array(a) => a,
-                                        Value::Null => Vec::new(),
-                                        other => vec![other],
-                                    };
-                                    for item in items {
-                                        tail.push_str(&responses_sse_frame(&item));
-                                    }
-                                }
-                            }
+                    st.done = true;
+                    match st.buffer.finish() {
+                        Ok(Some(rest)) => {
+                            process_line(&rest, &mut st.conv_state, &mut st.pending_out)
                         }
+                        Ok(None) => {}
+                        Err(error) => st.pending_error = Some(error.to_string()),
                     }
-                    if tail.is_empty() {
-                        return None;
-                    }
-                    return Some((
-                        Ok(axum::body::Bytes::from(tail)),
-                        (src, String::new(), st, true),
-                    ));
                 }
             }
         }
@@ -8356,22 +8414,199 @@ fn hex_decode(value: &str) -> Option<Vec<u8>> {
         .collect()
 }
 
+/// How an upstream-supplied URL (fal.ai `status_url` /
+/// `response_url` in the submit response) may be fetched. The URL
+/// is chosen by the upstream, not the operator: fetching it with
+/// the provider credential and redirect-following (the previous
+/// behaviour) let a hostile/compromised upstream aim the server
+/// at internal/metadata addresses and collect the response.
+/// Same-origin as the configured target stays allowed (loopback
+/// mocks and private provider bases are operator-configured);
+/// anything else must be public https, resolve-validate-pinned
+/// per redirect hop, with credential headers dropped unless the
+/// hop host is the target host.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum UpstreamUrlClass {
+    SameOrigin,
+    PublicHttps,
+    Blocked,
+}
+
+fn upstream_supplied_url_class(url: &str, target_url: &str) -> UpstreamUrlClass {
+    let (Ok(parsed), Ok(target)) = (reqwest::Url::parse(url), reqwest::Url::parse(target_url))
+    else {
+        return UpstreamUrlClass::Blocked;
+    };
+    let origin = |u: &reqwest::Url| {
+        (
+            u.scheme().to_string(),
+            u.host_str().unwrap_or_default().to_lowercase(),
+            u.port_or_known_default(),
+        )
+    };
+    if parsed.username().is_empty()
+        && parsed.password().is_none()
+        && origin(&parsed) == origin(&target)
+    {
+        return UpstreamUrlClass::SameOrigin;
+    }
+    if parsed.scheme() == "https" && openproxy_core::ssrf_guard::assert_public_url(url).is_ok() {
+        return UpstreamUrlClass::PublicHttps;
+    }
+    UpstreamUrlClass::Blocked
+}
+
+fn media_blocked_url_attempt(
+    state: &AppState,
+    target: &ResolvedChatTarget,
+    message: &str,
+) -> ChatAttempt {
+    let should_fallback = record_account_outcome(&state.store, target, 502, message);
+    ChatAttempt::from_response(
+        v1_chat_error(StatusCode::BAD_GATEWAY, message),
+        should_fallback,
+        message.to_string(),
+    )
+}
+
+/// GET an upstream-supplied URL under [`UpstreamUrlClass`] rules,
+/// following at most 5 redirects, re-classifying every hop (so a
+/// same-origin or public-https URL cannot redirect to a private
+/// address or downgrade to plain http off-origin).
+async fn media_get_upstream_supplied(
+    state: &AppState,
+    target: &ResolvedChatTarget,
+    url: &str,
+    extra_headers: &[(String, String)],
+) -> Result<(u16, Vec<u8>, String), ChatAttempt> {
+    let target_host = reqwest::Url::parse(&target.url)
+        .ok()
+        .and_then(|u| u.host_str().map(str::to_lowercase));
+    let mut current = url.to_string();
+    for _ in 0..=5 {
+        let class = upstream_supplied_url_class(&current, &target.url);
+        if class == UpstreamUrlClass::Blocked {
+            return Err(media_blocked_url_attempt(
+                state,
+                target,
+                "upstream supplied a blocked URL",
+            ));
+        }
+        let hop_host = reqwest::Url::parse(&current)
+            .ok()
+            .and_then(|u| u.host_str().map(str::to_lowercase));
+        let mut headers = target.send_headers(false);
+        headers.extend(extra_headers.iter().cloned());
+        if hop_host != target_host {
+            headers.retain(|(name, _)| {
+                !matches!(
+                    name.to_ascii_lowercase().as_str(),
+                    "authorization" | "cookie" | "x-api-key" | "x-goog-api-key" | "api-key"
+                )
+            });
+        }
+        let response = match class {
+            UpstreamUrlClass::SameOrigin => {
+                let client = reqwest::Client::builder()
+                    .timeout(std::time::Duration::from_secs(180))
+                    .redirect(reqwest::redirect::Policy::none())
+                    .build()
+                    .map_err(|e| media_blocked_url_attempt(state, target, &e.to_string()))?;
+                let mut request = client.get(&current);
+                request = apply_headers(request, &headers);
+                request.send().await.map_err(|e| {
+                    media_blocked_url_attempt(
+                        state,
+                        target,
+                        &format!("upstream request failed: {e}"),
+                    )
+                })?
+            }
+            UpstreamUrlClass::PublicHttps => {
+                let pinned = openproxy_core::ssrf_guard::resolve_pinned_target(&current, true)
+                    .await
+                    .map_err(|e| media_blocked_url_attempt(state, target, &e))?;
+                let header_refs: Vec<(&str, &str)> = headers
+                    .iter()
+                    .map(|(k, v)| (k.as_str(), v.as_str()))
+                    .collect();
+                openproxy_core::ssrf_guard::send_pinned_once(
+                    &pinned,
+                    "GET",
+                    &header_refs,
+                    None,
+                    std::time::Duration::from_secs(180),
+                )
+                .await
+                .map_err(|e| {
+                    media_blocked_url_attempt(
+                        state,
+                        target,
+                        &format!("upstream request failed: {e}"),
+                    )
+                })?
+            }
+            UpstreamUrlClass::Blocked => unreachable!("classified above"),
+        };
+        let status = response.status().as_u16();
+        let location = response
+            .headers()
+            .get(reqwest::header::LOCATION)
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_string);
+        if (300..400).contains(&status) && location.is_some() {
+            let location = location.unwrap_or_default();
+            current = reqwest::Url::parse(&current)
+                .and_then(|base| base.join(&location))
+                .map(|u| u.to_string())
+                .unwrap_or(location);
+            continue;
+        }
+        let content_type = response
+            .headers()
+            .get(axum::http::header::CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .unwrap_or("application/json")
+            .to_string();
+        let bytes = read_body_capped(response, MAX_UPSTREAM_MEDIA_BYTES)
+            .await
+            .map_err(|e| {
+                media_blocked_url_attempt(state, target, &format!("upstream body read failed: {e}"))
+            })?;
+        return Ok((status, bytes.to_vec(), content_type));
+    }
+    Err(media_blocked_url_attempt(
+        state,
+        target,
+        "upstream supplied URL exceeded the redirect limit",
+    ))
+}
+
 /// Poll a JSON GET until `done` returns Some(result) or attempts exhaust.
+/// `upstream_supplied` marks a URL taken from the upstream response
+/// (fal.ai status/response URLs) rather than constructed from the
+/// configured target; those go through
+/// [`media_get_upstream_supplied`].
 async fn media_poll_json(
     state: &AppState,
     target: &ResolvedChatTarget,
     url: &str,
     extra_headers: &[(String, String)],
+    upstream_supplied: bool,
     mut done: impl FnMut(&Value) -> Option<Result<Value, String>>,
 ) -> Result<Value, ChatAttempt> {
     for attempt in 0..90 {
         if attempt > 0 {
             tokio::time::sleep(std::time::Duration::from_secs(2)).await;
         }
-        let mut request = media_client(target).get(url);
-        request = apply_headers(request, &target.send_headers(false));
-        request = apply_headers(request, extra_headers);
-        let (status, bytes, content_type) = media_send(state, target, request).await?;
+        let (status, bytes, content_type) = if upstream_supplied {
+            media_get_upstream_supplied(state, target, url, extra_headers).await?
+        } else {
+            let mut request = media_client(target).get(url);
+            request = apply_headers(request, &target.send_headers(false));
+            request = apply_headers(request, extra_headers);
+            media_send(state, target, request).await?
+        };
         if !(200..300).contains(&(status as i32)) {
             return Err(media_upstream_error(
                 state,
@@ -9448,7 +9683,7 @@ async fn v1_audio_transcriptions_attempt_inner(
                 return media_upstream_error(state, &target, 502, bytes, &response_ct);
             };
             let poll_url = format!("{base}/v2/transcript/{}", escape_path_segment(id));
-            match media_poll_json(state, &target, &poll_url, &[], |value| {
+            match media_poll_json(state, &target, &poll_url, &[], false, |value| {
                 match value.get("status").and_then(Value::as_str) {
                     Some("completed") => Some(Ok(json!({
                         "text": value.get("text").and_then(Value::as_str).unwrap_or_default()
@@ -9767,7 +10002,7 @@ async fn v1_images_attempt_inner(
                     .and_then(Value::as_str)
                     .unwrap_or_default()
                     .to_string();
-                match media_poll_json(state, &target, status_url, &[], |value| {
+                match media_poll_json(state, &target, status_url, &[], true, |value| {
                     match value.get("status").and_then(Value::as_str) {
                         Some("COMPLETED") => Some(Ok(value.clone())),
                         Some("ERROR") | Some("FAILED") => {
@@ -9782,9 +10017,9 @@ async fn v1_images_attempt_inner(
                         if response_url.is_empty() {
                             submit.clone()
                         } else {
-                            let mut request = media_client(&target).get(&response_url);
-                            request = apply_headers(request, &target.send_headers(false));
-                            match media_send(state, &target, request).await {
+                            match media_get_upstream_supplied(state, &target, &response_url, &[])
+                                .await
+                            {
                                 Ok((status, bytes, response_ct)) => {
                                     if !(200..300).contains(&(status as i32)) {
                                         return media_upstream_error(
@@ -9840,7 +10075,7 @@ async fn v1_images_attempt_inner(
                 target.url.trim_end_matches('/'),
                 escape_path_segment(id)
             );
-            match media_poll_json(state, &target, &poll_url, &[], |value| {
+            match media_poll_json(state, &target, &poll_url, &[], false, |value| {
                 match value.get("status").and_then(Value::as_str) {
                     Some("Ready") => Some(Ok(value.clone())),
                     Some("Error") | Some("Failed") => {
@@ -9932,6 +10167,7 @@ async fn v1_images_attempt_inner(
                 &target,
                 &poll_url,
                 &[("X-Runway-Version".to_string(), "2024-11-06".to_string())],
+                false,
                 |value| match value.get("status").and_then(Value::as_str) {
                     Some("SUCCEEDED") => Some(Ok(value.clone())),
                     Some("FAILED") => Some(Err("Runway generation failed".to_string())),
@@ -9992,7 +10228,7 @@ async fn v1_images_attempt_inner(
                 format!("{origin}/api/v1/nanobanana/record-info")
             });
             let poll_url = format!("{}?taskId={}", poll_base, escape_path_segment(task_id));
-            match media_poll_json(state, &target, &poll_url, &[], |value| {
+            match media_poll_json(state, &target, &poll_url, &[], false, |value| {
                 match value.pointer("/data/successFlag").and_then(Value::as_i64) {
                     Some(1) => Some(Ok(value.clone())),
                     Some(2) | Some(3) => Some(Err(value
@@ -11172,6 +11408,14 @@ fn resolve_web_dist_file(dir: &std::path::Path, uri_path: &str) -> Option<PathBu
             || decoded.contains('/')
             || decoded.contains('\\')
             || decoded.contains('\0')
+            // Windows drive segment (`/C:/Windows/win.ini`): a
+            // `C:` component makes the collected relative path
+            // drive-prefixed, and `dir.join(rel)` then discards
+            // `dir` entirely — arbitrary file read on Windows.
+            // A colon is never valid in a Windows filename and no
+            // dist asset carries one, so reject it outright
+            // (also covers NTFS ADS `file:stream` spellings).
+            || decoded.contains(':')
         {
             return None;
         }
@@ -12480,6 +12724,74 @@ mod v1x_tests {
     }
 
     #[test]
+    fn web_dist_resolution_rejects_traversal_spellings() {
+        let dir = std::env::temp_dir().join(format!("op-web-dist-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("assets")).unwrap();
+        std::fs::write(dir.join("index.html"), "index").unwrap();
+        std::fs::write(dir.join("assets/app.js"), "js").unwrap();
+        assert!(resolve_web_dist_file(&dir, "/assets/app.js").is_some());
+        for path in [
+            "/../secret.txt",
+            "/%2e%2e/secret.txt",
+            "/assets/%2e%2e/%2e%2e/secret.txt",
+            "/assets/..%2fsecret.txt",
+            "/assets/..%5csecret.txt",
+            // Windows drive / ADS spellings must not escape dist.
+            "/C:/Windows/win.ini",
+            "/assets/app.js:evil",
+        ] {
+            assert!(
+                resolve_web_dist_file(&dir, path).is_none(),
+                "must refuse {path}"
+            );
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn upstream_supplied_url_classification() {
+        // fal.ai status/response URLs are upstream-chosen: only the
+        // configured origin or public https may be fetched.
+        let target = "https://queue.fal.run/fal-ai/flux";
+        assert_eq!(
+            upstream_supplied_url_class(
+                "https://queue.fal.run/fal-ai/flux/requests/1/status",
+                target
+            ),
+            UpstreamUrlClass::SameOrigin
+        );
+        assert_eq!(
+            upstream_supplied_url_class("https://cdn.example.com/result.json", target),
+            UpstreamUrlClass::PublicHttps
+        );
+        for blocked in [
+            "http://169.254.169.254/latest/meta-data/",
+            "https://169.254.169.254/latest/meta-data/",
+            "https://[::ffff:7f00:1]/status",
+            "https://100.64.0.1/status",
+            "http://queue.fal.run/fal-ai/flux/requests/1/status",
+            "https://user:pass@queue.fal.run/status",
+            "https://metadata.google.internal/computeMetadata/v1/",
+        ] {
+            assert_eq!(
+                upstream_supplied_url_class(blocked, target),
+                UpstreamUrlClass::Blocked,
+                "{blocked}"
+            );
+        }
+        // Operator-configured loopback base (mock/private provider):
+        // same origin stays fetchable.
+        assert_eq!(
+            upstream_supplied_url_class(
+                "http://127.0.0.1:9999/status",
+                "http://127.0.0.1:9999/fal-ai/flux"
+            ),
+            UpstreamUrlClass::SameOrigin
+        );
+    }
+
+    #[test]
     fn models_list_body_shapes_and_dedupes() {
         let rows = vec![
             json!({"provider": "openai", "model": "gpt-4o"}),
@@ -12496,6 +12808,100 @@ mod v1x_tests {
         assert_eq!(data[0]["owned_by"], "deepseek");
         assert_eq!(data[1]["id"], "openai/gpt-4o");
         assert_eq!(data[1]["object"], "model");
+    }
+
+    fn test_chat_target() -> ResolvedChatTarget {
+        ResolvedChatTarget {
+            provider: "test".to_string(),
+            model: "m".to_string(),
+            url: String::new(),
+            api_key: String::new(),
+            access_token: String::new(),
+            api_type: String::new(),
+            native_format: String::new(),
+            headers: Vec::new(),
+            auth: V1Auth::None,
+            force_stream: false,
+            base_override: false,
+            connection: None,
+            deployment: false,
+            combo_member: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn sse_translators_cap_oversize_line_and_binary_body() {
+        use futures_util::StreamExt as _;
+        use openproxy_core::upstream_body::MAX_SSE_LINE_BYTES;
+        let oversize = "x".repeat(MAX_SSE_LINE_BYTES + 1);
+        let store =
+            std::sync::Arc::new(openproxy_db::sqlite_store::SqliteStore::open_in_memory().unwrap());
+        // Anthropic -> OpenAI: frames before the oversize line are
+        // emitted, then the stream errors (no clean [DONE]).
+        let upstream = futures_util::stream::iter(vec![Ok::<_, reqwest::Error>(
+            bytes::Bytes::from(format!(
+                "data: {{\"type\":\"message_start\",\"message\":{{\"id\":\"msg_1\",\"model\":\"claude\",\"usage\":{{\"input_tokens\":1,\"output_tokens\":0}}}}}}\n{oversize}"
+            )),
+        )]);
+        let mut stream = Box::pin(anthropic_stream_to_openai_sse(
+            upstream,
+            test_chat_target(),
+            store.clone(),
+        ));
+        let mut saw_ok = false;
+        let mut saw_err = false;
+        while let Some(item) = stream.next().await {
+            match item {
+                Ok(_) => saw_ok = true,
+                Err(e) => {
+                    saw_err = true;
+                    assert!(e.to_string().contains("stream line larger than"), "{e}");
+                }
+            }
+        }
+        assert!(saw_ok && saw_err);
+        // Translated text kind (ollama NDJSON): oversize line errors.
+        let upstream = futures_util::stream::iter(vec![Ok::<_, reqwest::Error>(
+            bytes::Bytes::from(oversize.clone()),
+        )]);
+        let mut stream = Box::pin(translated_stream_to_openai_sse(
+            upstream,
+            TranslatedKind::Ollama,
+            test_chat_target(),
+            store.clone(),
+        ));
+        let item = stream.next().await.unwrap();
+        assert!(item
+            .unwrap_err()
+            .to_string()
+            .contains("stream line larger than"));
+        // Translated binary kind (kiro): whole-body buffer is capped.
+        let upstream = futures_util::stream::iter(vec![Ok::<_, reqwest::Error>(
+            bytes::Bytes::from(vec![0u8; MAX_UPSTREAM_BODY_BYTES + 1]),
+        )]);
+        let mut stream = Box::pin(translated_stream_to_openai_sse(
+            upstream,
+            TranslatedKind::Kiro,
+            test_chat_target(),
+            store,
+        ));
+        let item = stream.next().await.unwrap();
+        assert!(item
+            .unwrap_err()
+            .to_string()
+            .contains("response body larger than"));
+        // Chat -> Responses: oversize line errors; under-cap [DONE]
+        // stream ends cleanly with no error item.
+        let mut stream = Box::pin(chat_sse_to_responses_sse(axum::body::Body::from(oversize)));
+        let item = stream.next().await.unwrap();
+        assert!(item
+            .unwrap_err()
+            .to_string()
+            .contains("stream line larger than"));
+        let mut stream = Box::pin(chat_sse_to_responses_sse(axum::body::Body::from(
+            "data: [DONE]\n\n",
+        )));
+        assert!(stream.next().await.is_none());
     }
 
     #[test]

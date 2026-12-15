@@ -337,12 +337,73 @@ fn der_oid(bytes: &[u8]) -> Vec<u8> {
 }
 
 fn der_int_positive(bytes: &[u8]) -> Vec<u8> {
+    // DER INTEGERs are minimally encoded (X.690 §8.3.2): strip
+    // leading zero bytes first, then add the 0x00 sign byte only
+    // when the top bit is set. Without the strip, a random cert
+    // serial starting 0x00 followed by a byte < 0x80 (~1/512 of
+    // generated certs) encoded non-minimally and strict parsers
+    // (OpenSSL, Go x509) rejected the whole certificate — the
+    // intermittent SAML SP cert failure. All-zero input is 0.
+    let first_significant = bytes
+        .iter()
+        .position(|b| *b != 0)
+        .unwrap_or(bytes.len().saturating_sub(1));
+    let bytes = &bytes[first_significant.min(bytes.len())..];
     let mut content = Vec::new();
     if bytes.first().is_some_and(|b| b & 0x80 != 0) {
         content.push(0);
     }
-    content.extend_from_slice(bytes);
+    if bytes.is_empty() {
+        content.push(0);
+    } else {
+        content.extend_from_slice(bytes);
+    }
     der_tlv(TAG_INT, &content)
+}
+
+/// Whether DER INTEGER content bytes are the minimal positive
+/// encoding: non-empty, top bit clear (positive), and no redundant
+/// leading 0x00 (a leading 0x00 is required only before a byte
+/// with the top bit set).
+fn der_int_is_minimal_positive(content: &[u8]) -> bool {
+    match content {
+        [] => false,
+        [first, ..] if first & 0x80 != 0 => false,
+        [0, second, ..] => second & 0x80 != 0,
+        _ => true,
+    }
+}
+
+/// Whether a PEM/base64 X.509 cert's serialNumber INTEGER is
+/// minimally encoded. Certs generated before the `der_int_positive`
+/// strip fix could carry a non-minimal serial that strict parsers
+/// reject; the persisted SAML SP identity uses this to regenerate
+/// such a cert instead of serving it forever. Unparseable input is
+/// `false`.
+pub fn cert_serial_is_minimal_der(cert_pem: &str) -> bool {
+    let Ok(der) = pem_or_b64_to_der(cert_pem) else {
+        return false;
+    };
+    let mut top = Der { buf: &der, pos: 0 };
+    let Ok(cert) = top.expect(TAG_SEQ) else {
+        return false;
+    };
+    let mut r = Der { buf: cert, pos: 0 };
+    let Ok(tbs) = r.expect(TAG_SEQ) else {
+        return false;
+    };
+    let mut t = Der { buf: tbs, pos: 0 };
+    // Optional [0] EXPLICIT version, then serialNumber INTEGER.
+    let save = t.pos;
+    match t.read_tlv() {
+        Ok((0xa0, _, _)) => {}
+        Ok(_) => t.pos = save,
+        Err(_) => return false,
+    }
+    match t.expect(TAG_INT) {
+        Ok(serial) => der_int_is_minimal_positive(serial),
+        Err(_) => false,
+    }
 }
 
 /// `YYMMDDHHMMSSZ` for UTCTime (valid 1950–2049; our window is now±10y).
@@ -511,6 +572,33 @@ mod tests {
     }
 
     #[test]
+    fn der_int_positive_is_minimally_encoded() {
+        // Regression: random cert serials starting 0x00 followed by
+        // a byte < 0x80 used to encode non-minimally; OpenSSL
+        // rejects such certs outright (~1/512 of generated SP
+        // certs, the intermittent SAML cert failure).
+        assert_eq!(
+            der_int_positive(&[0x00, 0x12, 0x34]),
+            [0x02, 0x02, 0x12, 0x34]
+        );
+        assert_eq!(der_int_positive(&[0x00, 0x00, 0x12]), [0x02, 0x01, 0x12]);
+        // Sign byte kept when the top bit is set.
+        assert_eq!(
+            der_int_positive(&[0x00, 0x80, 0x01]),
+            [0x02, 0x03, 0x00, 0x80, 0x01]
+        );
+        assert_eq!(der_int_positive(&[0x80]), [0x02, 0x02, 0x00, 0x80]);
+        assert_eq!(der_int_positive(&[0x7f]), [0x02, 0x01, 0x7f]);
+        assert_eq!(der_int_positive(&[0x00, 0x00]), [0x02, 0x01, 0x00]);
+        assert_eq!(der_int_positive(&[]), [0x02, 0x01, 0x00]);
+        assert!(der_int_is_minimal_positive(&[0x12, 0x34]));
+        assert!(der_int_is_minimal_positive(&[0x00, 0x80]));
+        assert!(!der_int_is_minimal_positive(&[0x00, 0x12]));
+        assert!(!der_int_is_minimal_positive(&[0x80]));
+        assert!(!der_int_is_minimal_positive(&[]));
+    }
+
+    #[test]
     fn self_signed_cert_parses_back_to_same_key() {
         let key = generate_rsa2048().unwrap();
         let pem = generate_self_signed_cert_pem(&key, "openproxy-saml-sp").unwrap();
@@ -523,5 +611,14 @@ mod tests {
         let bare = cert_pem_body(&pem);
         let extracted2 = rsa_pubkey_from_cert_or_key(&bare).unwrap();
         verify_sha256(&extracted2, msg, &sig).unwrap();
+        // Every generated cert carries a minimally encoded serial
+        // (strict parsers reject the cert otherwise). Same key:
+        // only the random serial varies between iterations.
+        assert!(cert_serial_is_minimal_der(&pem));
+        for _ in 0..32 {
+            let pem = generate_self_signed_cert_pem(&key, "openproxy-saml-sp").unwrap();
+            assert!(cert_serial_is_minimal_der(&pem), "{pem}");
+        }
+        assert!(!cert_serial_is_minimal_der("not a cert"));
     }
 }

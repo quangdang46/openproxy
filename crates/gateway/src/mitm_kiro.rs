@@ -23,6 +23,7 @@
 //! does. Unmapped models / non-chat requests pass through untouched
 //! (decision layer in [`crate::mitm::mitm_decision`]).
 
+use openproxy_core::upstream_body::{BodyReadError, SseLineBuffer};
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
 
@@ -568,39 +569,61 @@ pub fn convert_openai_to_kiro(chunk: Option<&Value>, state: &mut KiroState) -> V
 #[derive(Debug, Default)]
 pub struct KiroSseDecoder {
     state: KiroState,
-    buffer: String,
+    buffer: SseLineBuffer,
+    /// Oversize-line error deferred until frames completed
+    /// before it have been returned (see `SseLineBuffer`).
+    pending_error: Option<BodyReadError>,
 }
 
 impl KiroSseDecoder {
     pub fn new(mapped_model: &str) -> Self {
         Self {
             state: KiroState::new(Some(mapped_model.to_string())),
-            buffer: String::new(),
+            buffer: SseLineBuffer::new(),
+            pending_error: None,
         }
     }
 
-    /// Feed one network chunk; returns concatenated EventStream frames.
-    pub fn push(&mut self, chunk: &[u8]) -> Vec<u8> {
-        self.buffer.push_str(&String::from_utf8_lossy(chunk));
-        let mut out = Vec::new();
-        while let Some(nl) = self.buffer.find('\n') {
-            let line: String = self.buffer.drain(..=nl).collect();
-            out.extend(self.handle_line(&line));
+    /// Feed one network chunk; returns concatenated EventStream
+    /// frames. A line over
+    /// [`openproxy_core::upstream_body::MAX_SSE_LINE_BYTES`] is
+    /// an error (never a truncated frame); frames completed
+    /// before it are returned first and the error surfaces on
+    /// the next `push`/`finish`.
+    pub fn push(&mut self, chunk: &[u8]) -> Result<Vec<u8>, BodyReadError> {
+        if let Some(error) = self.pending_error.take() {
+            return Err(error);
         }
-        out
+        let push = self.buffer.push(&String::from_utf8_lossy(chunk));
+        let mut out = Vec::new();
+        for line in &push.lines {
+            out.extend(self.handle_line(line));
+        }
+        match push.error {
+            Some(error) if out.is_empty() => Err(error),
+            Some(error) => {
+                self.pending_error = Some(error);
+                Ok(out)
+            }
+            None => Ok(out),
+        }
     }
 
     /// Stream end: oracle flushes `transformFn(null, state)`.
-    pub fn finish(&mut self) -> Vec<u8> {
+    /// An oversize line fails the flush instead of emitting the
+    /// terminal frames as if the stream had ended cleanly.
+    pub fn finish(&mut self) -> Result<Vec<u8>, BodyReadError> {
+        if let Some(error) = self.pending_error.take() {
+            return Err(error);
+        }
         let mut out = Vec::new();
-        if !self.buffer.is_empty() {
-            let rest = std::mem::take(&mut self.buffer);
+        if let Some(rest) = self.buffer.finish()? {
             out.extend(self.handle_line(&rest));
         }
         for frame in convert_openai_to_kiro(None, &mut self.state) {
             out.extend(frame);
         }
-        out
+        Ok(out)
     }
 
     fn handle_line(&mut self, line: &str) -> Vec<u8> {
@@ -813,13 +836,16 @@ mod tests {
         let mut dec = KiroSseDecoder::new("provider/model");
         let mut bytes = Vec::new();
         // Split mid-line to prove incremental buffering.
-        bytes.extend(dec.push(b"data: {\"model\":\"provider/model\",\"choices\":[{\"delta\":{\"role\":\"assistant\"}}]}\n\nda"));
-        bytes.extend(dec.push(
-            b"ta: {\"choices\":[{\"delta\":{\"content\":\"<thinking>plan</thinking>hello\"}}]}\n",
-        ));
-        bytes.extend(dec.push(b"data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":3,\"completion_tokens\":5}}\n"));
-        bytes.extend(dec.push(b"data: [DONE]\n"));
-        bytes.extend(dec.finish());
+        bytes.extend(dec.push(b"data: {\"model\":\"provider/model\",\"choices\":[{\"delta\":{\"role\":\"assistant\"}}]}\n\nda").unwrap());
+        bytes.extend(
+            dec.push(
+                b"ta: {\"choices\":[{\"delta\":{\"content\":\"<thinking>plan</thinking>hello\"}}]}\n",
+            )
+            .unwrap(),
+        );
+        bytes.extend(dec.push(b"data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":3,\"completion_tokens\":5}}\n").unwrap());
+        bytes.extend(dec.push(b"data: [DONE]\n").unwrap());
+        bytes.extend(dec.finish().unwrap());
         let frames = parse_frames(&bytes);
         let events: Vec<&str> = frames.iter().map(|f| f.0.as_str()).collect();
         assert_eq!(
@@ -842,9 +868,9 @@ mod tests {
     fn sse_to_eventstream_tool_calls() {
         let mut dec = KiroSseDecoder::new("m");
         let mut bytes = Vec::new();
-        bytes.extend(dec.push(b"data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"c1\",\"function\":{\"name\":\"read\",\"arguments\":\"{\\\"p\\\":\"}}]}}]}\n"));
-        bytes.extend(dec.push(b"data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"1}\"}}]},\"finish_reason\":\"tool_calls\"}]}\n"));
-        bytes.extend(dec.finish());
+        bytes.extend(dec.push(b"data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"c1\",\"function\":{\"name\":\"read\",\"arguments\":\"{\\\"p\\\":\"}}]}}]}\n").unwrap());
+        bytes.extend(dec.push(b"data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"1}\"}}]},\"finish_reason\":\"tool_calls\"}]}\n").unwrap());
+        bytes.extend(dec.finish().unwrap());
         let frames = parse_frames(&bytes);
         let events: Vec<&str> = frames.iter().map(|f| f.0.as_str()).collect();
         assert_eq!(
@@ -868,8 +894,8 @@ mod tests {
     #[test]
     fn flush_without_finish_emits_stop_once() {
         let mut dec = KiroSseDecoder::new("m");
-        let mut bytes = dec.push(b"not sse\ndata: {bad json}\n");
-        bytes.extend(dec.finish());
+        let mut bytes = dec.push(b"not sse\ndata: {bad json}\n").unwrap();
+        bytes.extend(dec.finish().unwrap());
         let frames = parse_frames(&bytes);
         let events: Vec<&str> = frames.iter().map(|f| f.0.as_str()).collect();
         assert_eq!(events, ["initial-response", "messageStopEvent"]);
@@ -893,5 +919,13 @@ mod tests {
         assert_eq!(frames[0].0, "reasoningContentEvent");
         assert_eq!(frames[0].2["content"], "partial");
         assert_eq!(frames[1].2["content"], "done");
+    }
+    #[test]
+    fn oversize_sse_line_errors() {
+        use openproxy_core::upstream_body::MAX_SSE_LINE_BYTES;
+        let mut dec = KiroSseDecoder::new("m");
+        let err = dec.push(&vec![b'x'; MAX_SSE_LINE_BYTES + 1]).unwrap_err();
+        assert!(err.is_too_large(), "{err}");
+        assert!(dec.finish().is_err());
     }
 }

@@ -1317,10 +1317,12 @@ where
     let mut body_stream = resp.bytes_stream();
     while let Some(chunk) = body_stream.next().await {
         let chunk = chunk.map_err(|e| e.to_string())?;
-        let frames = decoder.push(&chunk);
+        // Oversize SSE line: error surfaces (connection ends
+        // without the terminal chunk) instead of truncating.
+        let frames = decoder.push(&chunk).map_err(|e| e.to_string())?;
         write_chunk(stream, &frames).await?;
     }
-    let frames = decoder.finish();
+    let frames = decoder.finish().map_err(|e| e.to_string())?;
     write_chunk(stream, &frames).await?;
     stream
         .write_all(b"0\r\n\r\n")
@@ -2701,10 +2703,11 @@ pub async fn headroom_proxy(
         target.push_str(&qs.join("&"));
     }
     let method = req.method().clone();
-    let body = match axum::body::to_bytes(req.into_body(), usize::MAX).await {
-        Ok(b) => b,
-        Err(e) => return internal_error(&e.to_string()),
-    };
+    let body =
+        match axum::body::to_bytes(req.into_body(), crate::guard::max_client_body_bytes()).await {
+            Ok(b) => b,
+            Err(e) => return internal_error(&e.to_string()),
+        };
     let client = match http_client(30).await {
         Ok(c) => c,
         Err(r) => return r,
@@ -2883,7 +2886,7 @@ async fn ping_one_model(state: AppState, alias: &str, model: &Value) -> Value {
         Json(json!({"model": format!("{alias}/{model_id}"), "kind": kind})),
     )
     .await;
-    let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX)
+    let bytes = axum::body::to_bytes(resp.into_body(), MAX_UPSTREAM_BODY_BYTES)
         .await
         .unwrap_or_default();
     let ping: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
@@ -2931,7 +2934,7 @@ pub async fn provider_test_models_post(
         )
         .await;
         if resp.status().is_success() {
-            let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX)
+            let bytes = axum::body::to_bytes(resp.into_body(), MAX_UPSTREAM_BODY_BYTES)
                 .await
                 .unwrap_or_default();
             if let Ok(data) = serde_json::from_slice::<Value>(&bytes) {
@@ -3220,10 +3223,11 @@ pub async fn v1_alias_dispatch(
     if method != Method::POST {
         return err(StatusCode::METHOD_NOT_ALLOWED, "method not allowed");
     }
-    let bytes = match axum::body::to_bytes(req.into_body(), usize::MAX).await {
-        Ok(b) => b,
-        Err(_) => return err(StatusCode::BAD_REQUEST, "invalid request body"),
-    };
+    let bytes =
+        match axum::body::to_bytes(req.into_body(), crate::guard::max_client_body_bytes()).await {
+            Ok(b) => b,
+            Err(_) => return err(StatusCode::BAD_REQUEST, "invalid request body"),
+        };
     let body: Value = match serde_json::from_slice(&bytes) {
         Ok(v) => v,
         Err(_) => {

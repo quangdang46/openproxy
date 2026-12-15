@@ -2282,16 +2282,20 @@ mod ollama_transform {
     #[test]
     fn content_and_done_lines() {
         let mut t = OllamaTransform::new("gpt-5");
-        let out = t.push("data: {\"choices\":[{\"delta\":{\"content\":\"Hi\"}}]}\n");
+        let out = t
+            .push("data: {\"choices\":[{\"delta\":{\"content\":\"Hi\"}}]}\n")
+            .unwrap();
         assert_eq!(out.len(), 1);
         assert!(out[0].contains("\"content\":\"Hi\""));
         assert!(out[0].contains("\"done\":false"));
-        let stopped = t.push("data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n");
+        let stopped = t
+            .push("data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n")
+            .unwrap();
         assert_eq!(stopped.len(), 1);
         assert!(stopped[0].contains("\"done\":true"));
-        let done = t.push("data: [DONE]\n");
+        let done = t.push("data: [DONE]\n").unwrap();
         assert_eq!(done.len(), 1);
-        assert!(t.flush().contains("\"done\":true"));
+        assert!(t.flush().unwrap().contains("\"done\":true"));
     }
 
     #[test]
@@ -2299,9 +2303,10 @@ mod ollama_transform {
         let mut t = OllamaTransform::new("m");
         assert!(
             t.push("data: {\"choices\":[{\"delta\":{\"content\":\"A")
+                .unwrap()
                 .is_empty()
         );
-        let out = t.push("B\"}}]}\n");
+        let out = t.push("B\"}}]}\n").unwrap();
         assert_eq!(out.len(), 1);
         assert!(out[0].contains("AB"));
     }
@@ -2309,8 +2314,8 @@ mod ollama_transform {
     #[test]
     fn tool_calls_accumulate_and_flush_on_finish() {
         let mut t = OllamaTransform::new("m");
-        t.push("data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"c1\",\"function\":{\"name\":\"get_\",\"arguments\":\"{\"}}]}}]}\n");
-        let out = t.push("data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"name\":\"weather\",\"arguments\":\"\\\"x\\\":1}\"}}]},\"finish_reason\":\"tool_calls\"}]}\n");
+        t.push("data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"c1\",\"function\":{\"name\":\"get_\",\"arguments\":\"{\"}}]}}]}\n").unwrap();
+        let out = t.push("data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"name\":\"weather\",\"arguments\":\"\\\"x\\\":1}\"}}]},\"finish_reason\":\"tool_calls\"}]}\n").unwrap();
         assert_eq!(out.len(), 1);
         assert!(out[0].contains("get_weather"));
         assert!(out[0].contains("\"tool_calls\""));

@@ -1178,61 +1178,64 @@ impl VeoSession {
         for _ in 0..=3 {
             let parsed = url::Url::parse(&current)
                 .map_err(|e| TransportError::upstream(format!("artifact URL: {e}")))?;
-            if !self.allow_private_artifact {
+            // The artifact URL comes from the upstream poll response,
+            // so every redirect hop is resolve-validate-pinned
+            // (`ssrf_guard`): the previous literal-host + DNS
+            // pre-check missed mapped/NAT64/CGNAT spellings and left
+            // a DNS-rebinding TOCTOU between check and connect, and
+            // the session cookie rode to whatever host the artifact
+            // (or its redirect) named. Cookie now only goes to the
+            // session base host. `allow_private_artifact` is the
+            // loopback-fixture seam (base_url override).
+            let referer = format!("{}/", self.base);
+            let base_host = url::Url::parse(&self.base)
+                .ok()
+                .and_then(|u| u.host_str().map(str::to_lowercase));
+            let same_host = parsed
+                .host_str()
+                .map(str::to_lowercase)
+                .is_some_and(|h| Some(&h) == base_host.as_ref());
+            let mut headers: Vec<(&str, &str)> =
+                vec![("User-Agent", VEO_UA), ("Referer", referer.as_str())];
+            if !self.cookie.is_empty() && (same_host || self.allow_private_artifact) {
+                headers.push(("Cookie", self.cookie.as_str()));
+            }
+            let res = if self.allow_private_artifact {
+                let http = reqwest::Client::builder()
+                    .redirect(reqwest::redirect::Policy::none())
+                    .timeout(Duration::from_secs(120))
+                    .build()
+                    .map_err(|e| TransportError::upstream(e.to_string()))?;
+                let mut req = http.get(&current);
+                for (name, value) in &headers {
+                    req = req.header(*name, *value);
+                }
+                req.send()
+                    .await
+                    .map_err(|e| TransportError::upstream(e.to_string()))?
+            } else {
                 if parsed.scheme() != "https" {
                     return Err(TransportError::upstream("artifact URL must use HTTPS"));
                 }
-                let host = parsed.host_str().unwrap_or_default();
-                if is_private_address(host) {
-                    return Err(TransportError::upstream(
-                        "artifact host is a blocked address",
-                    ));
-                }
-                // DNS resolution guard (oracle assertPublicHost).
-                if host.parse::<std::net::IpAddr>().is_err() {
-                    use std::net::ToSocketAddrs as _;
-                    let port = parsed.port_or_known_default().unwrap_or(443);
-                    match (host, port).to_socket_addrs() {
-                        Ok(addrs) => {
-                            let mut any = false;
-                            for addr in addrs {
-                                any = true;
-                                if is_private_address(&addr.ip().to_string()) {
-                                    return Err(TransportError::upstream(
-                                        "artifact host resolves to a blocked address",
-                                    ));
-                                }
-                            }
-                            if !any {
-                                return Err(TransportError::upstream(
-                                    "artifact host could not be resolved",
-                                ));
-                            }
+                let target = openproxy_core::ssrf_guard::resolve_pinned_target(&current, true)
+                    .await
+                    .map_err(|e| {
+                        if e.contains("non-public") || e.contains("internal host") {
+                            TransportError::upstream("artifact host is a blocked address")
+                        } else {
+                            TransportError::upstream(e)
                         }
-                        Err(_) => {
-                            return Err(TransportError::upstream(
-                                "artifact host could not be resolved",
-                            ));
-                        }
-                    }
-                }
-            }
-            let http = reqwest::Client::builder()
-                .redirect(reqwest::redirect::Policy::none())
-                .timeout(Duration::from_secs(120))
-                .build()
-                .map_err(|e| TransportError::upstream(e.to_string()))?;
-            let mut req = http
-                .get(&current)
-                .header("User-Agent", VEO_UA)
-                .header("Referer", format!("{}/", self.base));
-            if !self.cookie.is_empty() {
-                req = req.header("Cookie", &self.cookie);
-            }
-            let res = req
-                .send()
+                    })?;
+                openproxy_core::ssrf_guard::send_pinned_once(
+                    &target,
+                    "GET",
+                    &headers,
+                    None,
+                    Duration::from_secs(120),
+                )
                 .await
-                .map_err(|e| TransportError::upstream(e.to_string()))?;
+                .map_err(TransportError::upstream)?
+            };
             let status = res.status().as_u16();
             if (300..400).contains(&status) {
                 let location = res
@@ -1788,6 +1791,38 @@ Route::new("/view", vec![0x89u8, b'P', b'N', b'G']).content_type("image/png"),
         assert!(is_private_address("127.0.0.1"));
         assert!(is_private_address("192.168.1.1"));
         assert!(!is_private_address("8.8.8.8"));
+    }
+
+    #[tokio::test]
+    async fn veo_artifact_download_blocks_private_and_downgrade() {
+        // Upstream-supplied artifact URL: mapped-private, metadata
+        // and CGNAT literals (all missed by the old literal check)
+        // plus an https->http downgrade must be refused before any
+        // connection is attempted.
+        let mut session = VeoSession {
+            http: client().unwrap(),
+            base: VEO_FREE_BASE.to_string(),
+            cookie: "session=fixture".to_string(),
+            allow_private_artifact: false,
+        };
+        for url in [
+            "https://[::ffff:7f00:1]/x.mp4",
+            "https://169.254.169.254/latest/meta-data/",
+            "https://100.64.0.1/x.mp4",
+            "https://[64:ff9b::a9fe:a9fe]/x.mp4",
+        ] {
+            let err = session.download_artifact(url).await.unwrap_err();
+            assert!(
+                err.message.contains("blocked address"),
+                "{url}: {}",
+                err.message
+            );
+        }
+        let err = session
+            .download_artifact("http://8.8.8.8/x.mp4")
+            .await
+            .unwrap_err();
+        assert!(err.message.contains("HTTPS"), "{}", err.message);
     }
 
     #[tokio::test]

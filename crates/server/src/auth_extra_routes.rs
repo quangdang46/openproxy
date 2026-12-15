@@ -1205,9 +1205,21 @@ fn persisted_sp_identity(dir: &std::path::Path) -> Result<(String, String), Stri
         std::fs::read_to_string(&key_path),
         std::fs::read_to_string(&cert_path),
     ) {
-        if openproxy_auth::rsa_keys::parse_private_key_pem(&key_pem).is_ok()
-            && openproxy_auth::rsa_keys::rsa_pubkey_from_cert_or_key(&cert_pem).is_ok()
-        {
+        // Reuse only a pair that parses, matches, and carries a
+        // minimally encoded cert serial. A torn/crashed write can
+        // leave a mismatched pair, and certs generated before the
+        // DER serial fix could be rejected by strict IdP parsers;
+        // either way regenerate instead of serving it forever.
+        use rsa::traits::PublicKeyParts as _;
+        let reusable = openproxy_auth::rsa_keys::parse_private_key_pem(&key_pem)
+            .ok()
+            .zip(openproxy_auth::rsa_keys::rsa_pubkey_from_cert_or_key(&cert_pem).ok())
+            .is_some_and(|(key, cert_key)| {
+                let pubkey = rsa::PublicKey::from(&key);
+                pubkey.n() == cert_key.n() && pubkey.e() == cert_key.e()
+            })
+            && openproxy_auth::rsa_keys::cert_serial_is_minimal_der(&cert_pem);
+        if reusable {
             return Ok((key_pem, cert_pem));
         }
     }
@@ -1628,6 +1640,46 @@ mod tests {
         let mut h = HeaderMap::new();
         h.insert("host", HeaderValue::from_str(host).unwrap());
         h
+    }
+
+    #[test]
+    fn persisted_sp_identity_regenerates_mismatched_pair() {
+        // A torn/crashed first write can leave key A next to cert
+        // B; serving that pair makes metadata advertise a cert
+        // that does not match the signing/decryption key.
+        let dir = std::env::temp_dir().join(format!(
+            "openproxy-saml-sp-mismatch-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let key_a = openproxy_auth::rsa_keys::generate_rsa2048().unwrap();
+        let key_b = openproxy_auth::rsa_keys::generate_rsa2048().unwrap();
+        let key_a_pem = openproxy_auth::rsa_keys::private_key_pkcs1_pem(&key_a).unwrap();
+        let cert_b_pem =
+            openproxy_auth::rsa_keys::generate_self_signed_cert_pem(&key_b, "openproxy-saml-sp")
+                .unwrap();
+        std::fs::write(dir.join("saml-sp-key.pem"), &key_a_pem).unwrap();
+        std::fs::write(dir.join("saml-sp-cert.pem"), &cert_b_pem).unwrap();
+
+        let (key_pem, cert_pem) = persisted_sp_identity(&dir).unwrap();
+        assert_ne!(cert_pem, cert_b_pem, "mismatched cert regenerated");
+        use rsa::traits::PublicKeyParts as _;
+        let key = openproxy_auth::rsa_keys::parse_private_key_pem(&key_pem).unwrap();
+        let cert_key = openproxy_auth::rsa_keys::rsa_pubkey_from_cert_or_key(&cert_pem).unwrap();
+        let pubkey = rsa::PublicKey::from(&key);
+        assert_eq!(pubkey.n(), cert_key.n());
+        assert_eq!(pubkey.e(), cert_key.e());
+        assert!(openproxy_auth::rsa_keys::cert_serial_is_minimal_der(
+            &cert_pem
+        ));
+        // Second load reuses the healed pair verbatim.
+        let (key_pem2, cert_pem2) = persisted_sp_identity(&dir).unwrap();
+        assert_eq!((key_pem, cert_pem), (key_pem2, cert_pem2));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

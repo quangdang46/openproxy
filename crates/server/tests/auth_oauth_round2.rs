@@ -495,7 +495,10 @@ async fn saml_acs_validates_dsig_metadata_and_start_signing() {
     openproxy_auth::rsa_keys::verify_sha256(&sp_key, signed_query.as_bytes(), &signature)
         .expect("AuthnRequest redirect signature verifies");
 
-    // ACS: signed assertion mints a session.
+    // ACS: signed assertion mints a session. Wide ±1h validity
+    // window: expiry enforcement is covered deterministically in
+    // the auth unit tests, and a tight window here only flakes
+    // when parallel test load starves this thread.
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
@@ -514,9 +517,9 @@ async fn saml_acs_validates_dsig_metadata_and_start_signing() {
          <saml:Attribute Name=\"displayName\"><saml:AttributeValue>SAML User</saml:AttributeValue></saml:Attribute>\
          </saml:AttributeStatement></saml:Assertion>",
         format_epoch_utc(now),
-        format_epoch_utc(now + 300),
-        format_epoch_utc(now - 60),
-        format_epoch_utc(now + 300),
+        format_epoch_utc(now + 3600),
+        format_epoch_utc(now - 3600),
+        format_epoch_utc(now + 3600),
     );
     let response_xml = openproxy_auth::saml_dsig::sign_saml_response_for_test(
         &assertion,

@@ -238,7 +238,16 @@ fn is_backup_filename(name: &str) -> bool {
     name.starts_with("db_") && name.ends_with(".json")
 }
 fn validate_backup_id(id: &str) -> Result<(), String> {
-    if !is_backup_filename(id) || id.contains('/') || id.contains('\\') || id.contains("..") {
+    // Colon: NTFS alternate-data-stream spelling (`db_x:evil.json`
+    // addresses a stream of `db_x`, not a backup file) — never in a
+    // generated backup name. Controls/NUL likewise.
+    if !is_backup_filename(id)
+        || id.contains('/')
+        || id.contains('\\')
+        || id.contains("..")
+        || id.contains(':')
+        || id.chars().any(char::is_control)
+    {
         return Err("Invalid backup id".into());
     }
     Ok(())
@@ -878,6 +887,9 @@ mod tests {
         assert!(validate_backup_id("../x.json").is_err());
         assert!(validate_backup_id("foo.json").is_err());
         assert!(validate_backup_id("db_ok_manual.json").is_ok());
+        // NTFS ADS / control spellings are not backup filenames.
+        assert!(validate_backup_id("db_x:evil.json").is_err());
+        assert!(validate_backup_id("db_x\u{0}.json").is_err());
     }
 
     fn temp_state(tag: &str) -> (crate::AppState, std::path::PathBuf) {

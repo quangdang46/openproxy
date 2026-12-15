@@ -291,15 +291,48 @@ pub fn handle_mcp_message(message: &Value, tools: &Value, results: &Value) -> Op
     }
 }
 
-/// NDJSON stdio loop (oracle readline script).
+/// Read one NDJSON line under a cap: `Ok(None)` at EOF, an
+/// `InvalidData` error (never a truncated line) when the line
+/// exceeds `cap` bytes. Same bound as the ACP line cap in
+/// `precise_ide` / `MAX_SSE_LINE_BYTES` at the call site.
+fn read_capped_line<R: BufRead>(reader: &mut R, cap: usize) -> std::io::Result<Option<String>> {
+    use std::io::Read as _;
+    let mut line = String::new();
+    // cap + 2 so an exactly-at-cap line plus CRLF is
+    // distinguishable from an over-cap line.
+    let read = reader.by_ref().take(cap as u64 + 2).read_line(&mut line)?;
+    if read == 0 {
+        return Ok(None);
+    }
+    if line.ends_with('\n') {
+        line.pop();
+        if line.ends_with('\r') {
+            line.pop();
+        }
+    }
+    if line.len() > cap {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            format!("stream line larger than {cap} bytes"),
+        ));
+    }
+    Ok(Some(line))
+}
+
+/// NDJSON stdio loop (oracle readline script). Lines are capped
+/// at [`openproxy_core::upstream_body::MAX_SSE_LINE_BYTES`]: the
+/// MCP client is a subprocess, and an unbounded line is an
+/// unbounded allocation.
 pub fn run_client_tools_mcp_stdio<R: BufRead, W: Write>(
-    reader: R,
+    mut reader: R,
     mut writer: W,
     tools: &Value,
     results: &Value,
 ) -> std::io::Result<()> {
-    for line in reader.lines() {
-        let line = line?;
+    while let Some(line) = read_capped_line(
+        &mut reader,
+        openproxy_core::upstream_body::MAX_SSE_LINE_BYTES,
+    )? {
         let Ok(message) = serde_json::from_str::<Value>(&line) else {
             continue;
         };
@@ -635,6 +668,29 @@ mod tests {
         assert_eq!(lines.len(), 2);
         assert_eq!(lines[0]["id"], 1);
         assert_eq!(lines[1]["id"], 2);
+    }
+
+    #[test]
+    fn mcp_stdio_oversize_line_errors() {
+        // Helper-level cap (the loop uses MAX_SSE_LINE_BYTES).
+        let mut reader = std::io::Cursor::new(b"ok\nabcde\n".to_vec());
+        assert_eq!(
+            read_capped_line(&mut reader, 4).unwrap().as_deref(),
+            Some("ok")
+        );
+        let err = read_capped_line(&mut reader, 4).unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::InvalidData);
+        // Exactly at cap (plus newline / CRLF) and EOF residual pass.
+        let mut reader = std::io::Cursor::new(b"abcd\r\nwxyz".to_vec());
+        assert_eq!(
+            read_capped_line(&mut reader, 4).unwrap().as_deref(),
+            Some("abcd")
+        );
+        assert_eq!(
+            read_capped_line(&mut reader, 4).unwrap().as_deref(),
+            Some("wxyz")
+        );
+        assert_eq!(read_capped_line(&mut reader, 4).unwrap(), None);
     }
 
     #[test]

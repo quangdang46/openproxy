@@ -704,9 +704,12 @@ async fn handle_ide_callback(
     )
     .await;
     let status = resp.status();
-    let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX)
-        .await
-        .unwrap_or_default();
+    let bytes = axum::body::to_bytes(
+        resp.into_body(),
+        openproxy_core::upstream_body::MAX_UPSTREAM_BODY_BYTES,
+    )
+    .await
+    .unwrap_or_default();
     let data: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
     if status.is_success() {
         let conn = data.get("connection").cloned().unwrap_or(Value::Null);

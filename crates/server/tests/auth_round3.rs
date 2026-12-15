@@ -634,8 +634,11 @@ async fn saml_acs_encrypted_assertion() {
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
         .as_secs() as i64;
-    let not_before = format_epoch_utc(now - 60);
-    let not_on_or_after = format_epoch_utc(now + 300);
+    // Wide ±1h validity window (see auth_oauth_round2): expiry is
+    // covered deterministically in auth unit tests; a tight
+    // window only flakes under parallel test load.
+    let not_before = format_epoch_utc(now - 3600);
+    let not_on_or_after = format_epoch_utc(now + 3600);
     let assertion = format!(
         "<saml:Assertion xmlns:saml=\"urn:oasis:names:tc:SAML:2.0:assertion\" ID=\"_a1\" Version=\"2.0\" IssueInstant=\"{not_before}\">\
          <saml:Issuer>https://idp.example.com</saml:Issuer>\

@@ -1355,19 +1355,47 @@ async fn grok_get_bytes(url: &str, cookie: &str, base_override: bool) -> Transpo
             .await
             .map_err(|e| upstream(e.to_string()));
     }
-    let res = crate::grok_tls_client::grok_tls_fetch(
-        url,
+    // The video download URL is upstream-supplied (absolute URL in
+    // the streamed response) and its body is returned to the
+    // caller base64-encoded: fetching it with the impersonating
+    // client followed redirects anywhere and sent the grok.com
+    // session cookie to whatever host it named — an SSRF read
+    // (e.g. cloud metadata) plus credential leak if the upstream
+    // response is hostile. Same treatment as the chatgpt-web
+    // image download: https-only, resolve-validate-pin per
+    // redirect hop, cookie only to grok.com hosts (the pinned
+    // loop also drops it on a cross-host redirect).
+    let parsed = url::Url::parse(url).map_err(|e| upstream(format!("download URL: {e}")))?;
+    if parsed.scheme() != "https" {
+        return Err(upstream("download URL must use HTTPS"));
+    }
+    let host = parsed.host_str().unwrap_or_default().to_lowercase();
+    let grok_host = host == "grok.com" || host.ends_with(".grok.com");
+    let mut header_refs: Vec<(&str, &str)> = vec![
+        ("User-Agent", crate::grok_tls_client::GROK_TLS_USER_AGENT),
+        ("Referer", "https://grok.com/"),
+    ];
+    if grok_host {
+        header_refs.push(("Cookie", cookie));
+    }
+    let res = openproxy_core::ssrf_guard::send_pinned_public(
         "GET",
-        &headers,
+        url,
+        &header_refs,
         None,
         Duration::from_secs(120),
     )
     .await
-    .map_err(|e| TransportError::new(503, e.0))?;
-    if res.status != 200 {
-        return Err(upstream(format!("download failed: HTTP {}", res.status)));
+    .map_err(upstream)?;
+    if res.status().as_u16() != 200 {
+        return Err(upstream(format!(
+            "download failed: HTTP {}",
+            res.status().as_u16()
+        )));
     }
-    Ok(res.body)
+    read_body_capped(res, MAX_UPSTREAM_MEDIA_BYTES)
+        .await
+        .map_err(|e| upstream(e.to_string()))
 }
 
 fn grok_status_error(status: u16, text: &str) -> TransportError {
@@ -2339,6 +2367,24 @@ mod tests {
         ] {
             assert!(
                 resolve_input_image_bytes(&http, url).await.is_err(),
+                "must refuse {url}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn grok_download_url_cannot_reach_private_targets() {
+        // Regression: the upstream-supplied video download URL was
+        // fetched with the session cookie and redirect-following,
+        // body returned to the caller — SSRF read + cookie leak.
+        for url in [
+            "http://169.254.169.254/latest/meta-data/",
+            "https://[::ffff:7f00:1]/x.mp4",
+            "https://100.64.0.1/x.mp4",
+            "http://8.8.8.8/x.mp4",
+        ] {
+            assert!(
+                grok_get_bytes(url, "sso=fixture", false).await.is_err(),
                 "must refuse {url}"
             );
         }

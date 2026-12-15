@@ -186,11 +186,11 @@ fn stream_factories_construct() {
 #[test]
 fn sse_stream_passthrough_and_done() {
     let mut s = openproxy_gateway::stream::create_passthrough_stream_typed(&json!({}));
-    let frames = s.push("data: {\"id\":1}\n\ndata: [DONE]\n\n");
+    let frames = s.push("data: {\"id\":1}\n\ndata: [DONE]\n\n").unwrap();
     assert_eq!(frames.len(), 2);
     assert!(frames[0].contains("\"id\":1"));
     assert_eq!(frames[1], "data: [DONE]\n\n");
-    assert!(s.finish().is_empty());
+    assert!(s.finish().unwrap().is_empty());
 }
 
 #[test]
