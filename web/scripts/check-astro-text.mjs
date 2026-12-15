@@ -45,10 +45,17 @@
  * text (browser-tab copy; the runtime only walks document.body,
  * but a hardcoded tab title is still untranslated copy, and Layout
  * title props are already core keys via the round-42 tier),
- * <textarea> default text, and markup nested inside a template
+ * <textarea> default text, markup nested inside a template
  * {expression} (e.g. {cond && <p>Copy</p>}), which is delegated to
  * check-jsx-text.mjs's scanner so both tiers share one markup
- * lexer for embedded elements. Eligibility (isCopyCandidate) and
+ * lexer for embedded elements, and — round 51 finish — string
+ * children of a template {expression} itself ({'Copy'},
+ * {cond ? 'Alpha copy' : 'Bravo copy'}, {'Welcome ' + name} and
+ * interpolated templates pinned as {…} patterns, array children):
+ * the whole expression renders as a text node, so its string
+ * leaves are template copy exactly like raw text. Call arguments
+ * inside an expression ({format('yyyy-MM-dd')}, {cn('flex …')})
+ * stay unscanned — no copy signal. Eligibility (isCopyCandidate) and
  * entity decoding are imported from check-jsx-text.mjs, not
  * reimplemented, so the tiers cannot drift.
  *
@@ -60,10 +67,16 @@
  * unbaselined missing fails, stale fails, growing the file past
  * the ceiling fails, --prune-baseline only drops stale entries):
  *   (a) inline <script> copy: string leaves assigned to a DOM
- *       text sink — .textContent/.innerText/.innerHTML (+= too),
- *       document.title, insertAdjacentHTML's HTML argument,
- *       alert/confirm/prompt arguments, and setAttribute values
- *       for the runtime-tracked attributes. Sink-based on
+ *       text sink — .textContent/.innerText/.innerHTML/.outerHTML
+ *       (+= too), document.title, tracked-attribute properties
+ *       (.title/.placeholder/.ariaLabel/.ariaDescription/.alt),
+ *       insertAdjacentHTML/insertAdjacentText arguments,
+ *       append/prepend/before/after/replaceChildren and
+ *       document.createTextNode string arguments,
+ *       document.write/writeln, alert/confirm/prompt arguments,
+ *       and setAttribute values for the runtime-tracked
+ *       attributes (plus aria-valuetext/aria-roledescription).
+ *       Sink-based on
  *       purpose: every other script string (storage keys, class
  *       names, media queries, origins — Layout.astro's theme
  *       script is all of those) is not copy and needs no
@@ -90,9 +103,14 @@
  *       theme-color, generator, og:image and friends are not
  *       copy), plus static description= props (Layout's Props
  *       surface), set:text/set:html literals (Astro's text
- *       sinks; set:html is tag-split like innerHTML), and
+ *       sinks; set:html is tag-split like innerHTML),
  *       aria-valuetext/aria-roledescription, which the runtime
- *       does not track. The runtime only walks document.body,
+ *       does not track, value= on <input type=submit|button|
+ *       reset> (a button label the runtime never touches; other
+ *       input values are data), and <style> content: "…"
+ *       pseudo-element strings (category "style"; content: "",
+ *       none, url(…), attr(…) and counter(…) are not copy).
+ *       The runtime only walks document.body,
  *       so head copy stays English even once promoted — the
  *       baseline pins the gap honestly, exactly as the static
  *       <title> text tier above already requires core keys the
@@ -111,8 +129,9 @@
  *       which walks .astro files, so they are not double-pinned
  *       here). Arbitrary frontmatter strings (imports, route
  *       params like '_dynamic', path prefixes) carry no copy
- *       signal and stay unscanned, as do template {expression}
- *       string children — the same boundary as the JSX tier.
+ *       signal and stay unscanned. (Template {expression} string
+ *       children were in this unscanned list until the round-51
+ *       finish; they are template copy now, see Scope above.)
  * Round-47 audit: 12 eligible residual literals, 1 already core
  * (callback.astro's 'Copied!'), 11 missing pinned in the
  * residual baseline — 9 callback script strings, Layout's meta
@@ -131,9 +150,17 @@
  * regex cannot see, mixed/nested/branch array elements,
  * bullets/notes/steps/features-style copy arrays (prose
  * elements only), and composed values pinned as {…} patterns.
- * On top of those frontmatter rules, the residual guard's
- * gated tiers (branch/template/concat/static/imperative/
- * position) now run over the frontmatter code itself —
+ * Computed copy keys ({['title']: '...'}) pin too (round 51
+ * finish; check-i18n.mjs's static regex cannot see them). On
+ * top of those frontmatter rules, the residual guard's
+ * zero-ceiling tiers (branch/template/concat/static/imperative/
+ * position — an explicit allowlist, NOT every tier the residual
+ * scanner returns: its word/call tiers carry baselined missing
+ * sets in .ts/.tsx and its classname tier is attribute-shaped,
+ * so frontmatter single-word returns and generic call arguments
+ * stay in the documented-residual list below rather than
+ * hard-failing here against a zero ceiling) now run over the
+ * frontmatter code itself —
  * frontmatter is plain TS, so return/assignment prose, member
  * assignments (props.title = '...'), sink arguments and throw
  * messages feeding a title/description/template prop pin here
@@ -165,18 +192,17 @@
  * localize through the normal runtime walk.
  *
  * Not scanned:
- *   - <style> raw contents (no content: "..." copy exists; a
- *     pseudo-element string would be a new residual);
+ *   - <style> raw contents beyond content: "…" strings (above);
  *   - HTML comments and JSX-style expression comments;
  *   - static attribute values beyond (b). The user-visible ones
  *     (placeholder/title/aria-label/aria-description/alt/label)
  *     are already required to be core keys by check-i18n.mjs,
  *     whose attribute tier walks .astro files too — rescanning
  *     them here would double-pin the same strings in two
- *     baselines. Non-copy attributes (class, href, id,
- *     directives) and input value= (the runtime never touches
- *     value; a submit-button label would be a new residual)
- *     stay outside both tiers.
+ *     baselines (its patterns cover attr="…", attr={'…'} and
+ *     attr={`…`} forms in .astro files). Non-copy attributes
+ *     (class, href, id, directives) and data input value= stay
+ *     outside both tiers.
  *   - frontmatter strings with no copy signal, mirroring the
  *     residual guard's documented residuals: generic call
  *     arguments, single-word return/arrow literals, enum/status
@@ -813,6 +839,23 @@ function scanFrontmatterResidual(code) {
       recordValue(pos);
     }
   }
+  // {['title']: '...'} / {["description"]: desc = '...'} —
+  // computed copy keys (round 51 finish). check-i18n.mjs's
+  // static label:/title: regex cannot see this form, so even a
+  // plain literal pins here (no skipPlainStatic).
+  // The [{,] prefix keeps a ternary arm (cond ? arr['title'] :
+  // 'fallback') from matching as a computed key.
+  for (const m of clean.matchAll(
+    /(?:^|[{,])\s*\[\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')\s*\]\s*:\s*(?:[A-Za-z_$][\w$]*\s*=(?![=>])\s*)?/g,
+  )) {
+    const key = parseJsString(m[1], 0)?.text ?? m[1];
+    const pos = m.index + m[0].length;
+    if (COPY_ARRAY_PROPS.has(key)) {
+      recordValue(pos, { proseOnly: true });
+    } else if (key === "label" || key === "title" || isCopyPropKey(key) || isCopyName(key)) {
+      recordValue(pos);
+    }
+  }
   return found;
 }
 
@@ -878,47 +921,66 @@ function scanScriptResidual(code) {
   const found = [];
   const sinks = [
     // el.textContent = ... / el.innerHTML += ... / document.title = ...
-    { re: /\.(textContent|innerText|innerHTML)\s*\+?=(?!=)\s*/g, html: (m) => m[1] === "innerHTML" },
-    { re: /\bdocument\.title\s*\+?=(?!=)\s*/g, html: () => false },
-    // el.insertAdjacentHTML('beforeend', ...)
+    { re: /\.(textContent|innerText|innerHTML|outerHTML)\s*\+?=(?!=)\s*/g, html: (m) => m[1] === "innerHTML" || m[1] === "outerHTML" },
+    // el.title = ... (document.title included) and the other
+    // tracked-attribute properties (round 51 finish;
+    // .label/.value stay out: both are as often data as copy).
+    { re: /\.(?:title|placeholder|ariaLabel|ariaDescription|alt)\s*\+?=(?!=)\s*/g, html: () => false },
+    // el.insertAdjacentHTML('beforeend', ...) / insertAdjacentText
     { re: /\.insertAdjacentHTML\s*\(\s*(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')\s*,\s*/g, html: () => true },
+    { re: /\.insertAdjacentText\s*\(\s*(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')\s*,\s*/g, html: () => false },
+    // el.append('...') / prepend / before / after /
+    // replaceChildren — string arguments become text nodes.
+    // (appendChild takes a node, so createTextNode is the sink.)
+    { re: /\.(?:append|prepend|before|after|replaceChildren)\s*\(\s*/g, html: () => false, multi: true },
+    { re: /\bdocument\.createTextNode\s*\(\s*/g, html: () => false },
+    { re: /\bdocument\.write(?:ln)?\s*\(\s*/g, html: () => true, multi: true },
     // alert(...) / confirm(...) / prompt(...)
     { re: /(?<![\w$.])(?:alert|confirm|prompt)\s*\(\s*/g, html: () => false },
     // el.setAttribute('aria-label', ...) for tracked attributes
-    { re: /\.setAttribute\s*\(\s*(?:"(?:placeholder|title|aria-label|aria-description|alt|label)"|'(?:placeholder|title|aria-label|aria-description|alt|label)')\s*,\s*/g, html: () => false },
+    { re: /\.setAttribute\s*\(\s*(?:"(?:placeholder|title|aria-label|aria-description|alt|label|aria-valuetext|aria-roledescription)"|'(?:placeholder|title|aria-label|aria-description|alt|label|aria-valuetext|aria-roledescription)')\s*,\s*/g, html: () => false },
   ];
-  for (const { re, html } of sinks) {
+  for (const { re, html, multi } of sinks) {
     for (const m of clean.matchAll(re)) {
-      const exprStart = m.index + m[0].length;
-      const expr = clean.slice(exprStart, expressionExtent(clean, exprStart));
       const isHtml = html(m);
-      const operands = splitConcat(expr);
-      if (operands.length > 1) {
-        const literals = operands.map((op) => {
-          const trimmed = op.text.trim();
-          const parsed = parseJsString(trimmed, 0);
-          return parsed && !parsed.interpolated && parsed.end === trimmed.length
-            ? { text: parsed.text, offset: exprStart + op.offset }
-            : null;
-        });
-        if (literals.every(Boolean)) {
-          // Pure literal concatenation: the joined string is the
-          // value the DOM receives.
-          found.push({
-            text: literals.map((l) => l.text).join(""),
-            offset: literals[0].offset,
-            html: isHtml,
+      // multi sinks (append/write family) take several string
+      // arguments; every argument is a text node.
+      let argStart = m.index + m[0].length;
+      for (;;) {
+        const exprStart = argStart;
+        const exprEnd = expressionExtent(clean, exprStart);
+        const expr = clean.slice(exprStart, exprEnd);
+        const operands = splitConcat(expr);
+        if (operands.length > 1) {
+          const literals = operands.map((op) => {
+            const trimmed = op.text.trim();
+            const parsed = parseJsString(trimmed, 0);
+            return parsed && !parsed.interpolated && parsed.end === trimmed.length
+              ? { text: parsed.text, offset: exprStart + op.offset }
+              : null;
           });
+          if (literals.every(Boolean)) {
+            // Pure literal concatenation: the joined string is the
+            // value the DOM receives.
+            found.push({
+              text: literals.map((l) => l.text).join(""),
+              offset: literals[0].offset,
+              html: isHtml,
+            });
+          } else {
+            // Mixed with dynamic values: pin each literal fragment.
+            for (const lit of literals) {
+              if (lit) found.push({ ...lit, html: isHtml });
+            }
+          }
         } else {
-          // Mixed with dynamic values: pin each literal fragment.
-          for (const lit of literals) {
-            if (lit) found.push({ ...lit, html: isHtml });
+          for (const leaf of jsxExpressionStringLeaves(expr)) {
+            found.push({ text: leaf.text, offset: exprStart + leaf.offset, html: isHtml });
           }
         }
-        continue;
-      }
-      for (const leaf of jsxExpressionStringLeaves(expr)) {
-        found.push({ text: leaf.text, offset: exprStart + leaf.offset, html: isHtml });
+        if (!multi || clean[exprEnd] !== ",") break;
+        argStart = exprEnd + 1;
+        while (argStart < clean.length && /\s/.test(clean[argStart])) argStart++;
       }
     }
   }
@@ -1165,11 +1227,18 @@ function scanAstroSource(src) {
       });
     }
     const baseLine = lineAt(fm[0]);
-    // Every gated residual tier (branch/template/concat/static/
-    // imperative/position today); consoleDev is the one
-    // dev-only inventory and stays ungated.
+    // The residual guard's zero-ceiling tiers only (explicit
+    // allowlist): word/call carry baselined missing sets in
+    // .ts/.tsx, classname is attribute-shaped and consoleDev is
+    // dev-only, so none of those pin here — frontmatter
+    // single-word returns / generic call arguments stay in the
+    // documented-residual list instead of hard-failing against
+    // this guard's zero ceiling.
+    const FRONTMATTER_RESIDUAL_TIERS = new Set([
+      "branch", "template", "concat", "static", "imperative", "position",
+    ]);
     for (const [tier, findings] of Object.entries(scanResidualSource(code))) {
-      if (tier === "consoleDev") continue;
+      if (!FRONTMATTER_RESIDUAL_TIERS.has(tier)) continue;
       for (const { text, line } of findings) {
         recordResidualAtLine(text, baseLine + line - 1, "frontmatter", {
           preFiltered: true,
@@ -1331,6 +1400,19 @@ function scanAstroSource(src) {
             recordResidual(value, a.pos, "meta", COPY_ATTRIBUTES.get(a.name));
           }
         }
+        // <input type="submit|button|reset" value="..."> is a
+        // button label (round 51 finish); other input values
+        // are data and stay unscanned.
+        if (tag === "input") {
+          const typeAttr = attrs.attrs.find((a) => a.name === "type");
+          const type = typeAttr ? attrValue(typeAttr) : null;
+          const valueAttr = attrs.attrs.find((a) => a.name === "value");
+          if (type && /^(submit|button|reset)$/i.test(type.trim()) && valueAttr) {
+            for (const value of attrCopyStrings(valueAttr)) {
+              recordResidual(value, valueAttr.pos, "meta");
+            }
+          }
+        }
       }
       if (attrs.selfClosing || VOID_TAGS.has(tag)) continue;
       if (RAW_TEXT_TAGS.has(tag)) {
@@ -1347,6 +1429,20 @@ function scanAstroSource(src) {
             const code = src.slice(contentStart, closeAt);
             for (const { text, offset, html } of scanScriptResidual(code)) {
               recordResidual(text, contentStart + offset, "script", html);
+            }
+          }
+        }
+        if (tag === "style" && !i18nSkip) {
+          // Pseudo-element copy (round 51 finish):
+          // content: "..." strings render as text the runtime
+          // can never reach. content: ""/none/url()/attr()/
+          // counter() carry no string literal and stay unscanned.
+          const css = src.slice(contentStart, closeAt)
+            .replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, " "));
+          for (const m of css.matchAll(/(?<![\w-])content\s*:\s*([^;}]+)/g)) {
+            for (const s of m[1].matchAll(/"((?:\\.|[^"\\])*)"|'((?:\\.|[^'\\])*)'/g)) {
+              const text = (s[1] ?? s[2]).replace(/\\(.)/g, "$1");
+              recordResidual(text, contentStart + m.index, "style");
             }
           }
         }
@@ -1369,14 +1465,37 @@ function scanAstroSource(src) {
       const end = findExpressionEnd(src, i);
       const inner = src.slice(i + 1, Math.max(i + 1, end - 1));
       // Markup nested in the expression is template copy too;
-      // delegate to the JSX scanner (expression string literals
-      // stay unscanned, as in the JSX tier). An excluded ancestor
+      // delegate to the JSX scanner. An excluded ancestor
       // (data-i18n-skip / aria-hidden / icon) suppresses it all.
       const parent = elements[elements.length - 1];
       const baseLine = lineAt(i);
       if (!parent?.excluded) {
         for (const { text, line } of scanJsxTextSource(inner)) {
           found.push({ text, line: baseLine + line - 1 });
+        }
+        // String children of the expression itself (round 51
+        // finish): {'Copy'}, ternary/logical leaves, concat /
+        // interpolated-template {…} patterns and array children
+        // render as text nodes. frontmatterValueFindings gives
+        // exactly the render-position leaves (call arguments and
+        // markup arms yield none — markup is delegated above);
+        // a direct skipTag parent (<code>{'...'}</code>) mirrors
+        // record()'s runtime exclusion.
+        if (!(parent && SKIP_TAGS.has(parent.tag))) {
+          const cleanInner = blankComments(inner);
+          const trimmed = cleanInner.trim();
+          const findings = trimmed.startsWith("[")
+            ? parseArrayCopyElements(cleanInner, cleanInner.indexOf("["))
+            : frontmatterValueFindings(cleanInner);
+          for (const { text, offset, pattern } of findings) {
+            const normalized = normalizeAstroText(text);
+            if (!normalized) continue;
+            if (!pattern && !isCopyCandidate(normalized)) continue;
+            found.push({
+              text: normalized,
+              line: lineAt(i + 1 + (offset ?? 0)),
+            });
+          }
         }
       }
       // Attribute branches in the nested markup are copy too;
@@ -1542,7 +1661,7 @@ export function checkAstroText({
     );
   }
 
-  // Residual tier (round 47): script/meta/frontmatter copy, with
+  // Residual tier (round 47): script/meta/frontmatter/style copy, with
   // its own shrink-only baseline (see header).
   const residualLiterals = astroResidualLiterals(srcDir);
   const residualMissing = new Map();
@@ -1572,6 +1691,7 @@ export function checkAstroText({
     script: { literals: 0, inCore: 0, missing: 0 },
     meta: { literals: 0, inCore: 0, missing: 0 },
     frontmatter: { literals: 0, inCore: 0, missing: 0 },
+    style: { literals: 0, inCore: 0, missing: 0 },
   };
   for (const [literal, { category }] of residualLiterals) {
     const bucket = residualByCategory[category];
@@ -1618,7 +1738,7 @@ function main() {
       `${stats.attrBranchInCore} in core, ${stats.attrBranchMissing} missing (no baseline)`,
   );
   console.log(
-    `astro-residual: ${stats.residualLiterals} eligible Astro script/meta/frontmatter literals, ` +
+    `astro-residual: ${stats.residualLiterals} eligible Astro script/meta/frontmatter/style literals, ` +
       `${stats.residualInCore} in core, ${stats.residualMissing} missing ` +
       `(baseline ${stats.residualBaseline}/${stats.residualBaselineMax})`,
   );

@@ -24,10 +24,22 @@
  * 'Copied!', was already core). Round 51 expands the
  * frontmatter category (renamed defaults, hint/tooltip-style
  * names and props, quoted/branch/array label:/title: forms,
- * copy arrays, {…} patterns, plus the residual guard's gated
- * tiers run over the frontmatter code) and wires Layout's
- * previously ignored description prop to the meta tag; the
- * baseline stays at ceiling 0. Head copy (<title>/<meta>)
+ * copy arrays, {…} patterns, plus the residual guard's
+ * zero-ceiling tiers run over the frontmatter code) and wires
+ * Layout's previously ignored description prop to the meta tag;
+ * the baseline stays at ceiling 0. The round-51 finish closes
+ * the remaining unscanned forms the audit found: template
+ * {expression} string children, computed frontmatter copy keys,
+ * extra inline-script sinks (append/createTextNode/outerHTML/
+ * tracked-attribute properties/document.write), <style>
+ * content: strings and submit/button/reset input value= — all
+ * with zero eligible literals in the current tree, so every
+ * count and baseline is unchanged. It also pins the frontmatter
+ * residual union to the zero-ceiling tiers: the residual
+ * guard's word/call tiers carry baselined missing sets, so
+ * frontmatter single-word returns and generic call arguments
+ * stay documented residuals instead of hard-failing here.
+ * Head copy (<title>/<meta>)
  * stays English at runtime — the runtime only walks
  * document.body — so core membership pins the source string,
  * not a localized tab/social preview (see guard header).
@@ -133,6 +145,14 @@ test("real tree: no new hardcoded Astro template text, baseline ratchet unchange
   assert.ok(fm.literals >= 2, `frontmatter literals: ${fm.literals}`);
   assert.equal(fm.inCore, fm.literals);
   assert.equal(fm.missing, 0);
+  // Round-51 finish categories: no meta/style copy exists yet
+  // (Layout's description default is frontmatter now), so both
+  // buckets are empty-but-gated.
+  for (const category of ["meta", "style"] as const) {
+    const bucket = stats.residualByCategory[category];
+    assert.equal(bucket.inCore, bucket.literals, `${category} in core`);
+    assert.equal(bucket.missing, 0, `${category} missing`);
+  }
 });
 
 test("Layout description prop is wired to the meta tag with a core default", () => {
@@ -289,8 +309,7 @@ const fallback = 'More frontmatter copy';
   <p>OpenAI</p>
   <p>/dashboard</p>
   <p>snake_case_token</p>
-  <p>{"Expression string copy"}</p>
-  <p>{cond ? "Ternary branch copy" : "Other branch copy"}</p>
+  <p>{format("yyyy-MM-dd")}{cn("flex items-center")}</p>
 </div>
 <script>var s = "Script copy here"; document.title = "More script copy";</script>
 <style>.x::after { content: "Style copy here"; }</style>
@@ -624,10 +643,16 @@ test("frontmatter scanner exclusions: imports, params, enums, console, class lis
     "const cls = 'mb-3 text-xl font-semibold';\n" +
     "const steps = ['install', 'build'];\n" +
     "console.log('Frontmatter debug copy here');\n" +
+    "function status() { return 'Expired'; }\n" +
+    "const note = format('Generic call prose copy');\n" +
     "// const pageTitle = 'Commented title copy';\n" +
     "---\n<Layout><p>Cancel</p></Layout>\n";
   // console.* is dev-only and ungated (residual guard parity);
   // enum/class/path/route-param strings carry no copy signal.
+  // Single-word returns and generic call arguments are the
+  // residual guard's baselined word/call tiers in .ts/.tsx, so
+  // they stay documented residuals in frontmatter too rather
+  // than hard-failing against this guard's zero ceiling.
   assert.deepEqual(scanAstroFrontmatterSource(src), []);
 });
 
@@ -676,5 +701,118 @@ test("residual baseline above the ceiling fails even when every entry is live", 
     },
     undefined,
     [...copy].sort(),
+  );
+});
+
+test("planted template expression string child fails", () => {
+  withTempTree(
+    { "Planted.astro": '<p>{cond ? "Brand new expr copy" : "Cancel"}</p>\n' },
+    [],
+    (opts) => {
+      const { errors } = checkAstroText(opts);
+      assert.ok(
+        errors.some(
+          (e: string) =>
+            e.includes('"Brand new expr copy"') && e.includes("Planted.astro:1"),
+        ),
+        `expected a planted expression-child error, got: ${errors.join("; ")}`,
+      );
+      assert.ok(!errors.some((e: string) => e.includes('"Cancel"')));
+    },
+  );
+});
+
+test("scanner: template expression string children, patterns, arrays, exclusions", () => {
+  const src =
+    '<p>{"Plain expr copy"}</p>\n' +
+    '<p>{cond ? "Alpha expr copy" : "Bravo expr copy"}</p>\n' +
+    '<p>{"Welcome " + name}</p>\n' +
+    "<p>{`Welcome back, ${name}`}</p>\n" +
+    '<p>{["Alpha array copy", cond ? "Bravo array copy" : "Charlie array copy"]}</p>\n' +
+    '<p>{cond ? <span>Markup arm copy</span> : "String arm copy"}</p>\n' +
+    "<title>{'Brand new tab copy'}</title>\n" +
+    '<p>{format("yyyy-MM-dd")}{cn("flex items-center")}{pageTitle}</p>\n' +
+    '<div data-i18n-skip><p>{"Skipped expr copy"}</p></div>\n' +
+    '<code>{"Code expr copy"}</code>\n';
+  assert.deepEqual(
+    scanAstroTextSource(src).map((r: { text: string }) => r.text),
+    [
+      "Plain expr copy",
+      "Alpha expr copy",
+      "Bravo expr copy",
+      "Welcome {…}",
+      "Welcome back, {…}",
+      "Alpha array copy",
+      "Bravo array copy",
+      "Charlie array copy",
+      "Markup arm copy",
+      "String arm copy",
+      "Brand new tab copy",
+    ],
+  );
+});
+
+test("residual scanner: expanded script sinks (round 51 finish)", () => {
+  const src =
+    "<script>\n" +
+    "  el.append('Append copy here', 'Second append copy');\n" +
+    "  el.appendChild(document.createTextNode('Text node copy'));\n" +
+    "  el.replaceChildren('Replace copy here');\n" +
+    "  el.insertAdjacentText('beforeend', 'Adjacent copy here');\n" +
+    "  el.outerHTML = '<p>Outer copy here</p>';\n" +
+    "  document.write('Write copy here');\n" +
+    "  el.title = 'Title prop copy';\n" +
+    "  el.placeholder = 'Placeholder prop copy';\n" +
+    "  el.ariaLabel = 'Aria prop copy';\n" +
+    "  btn.value = 'Button value copy';\n" +
+    "  el.className = 'mb-3 text-xl';\n" +
+    "</script>\n";
+  // .value/.className stay unscanned: as often data as copy.
+  assert.deepEqual(
+    scanAstroResidualSource(src).map((r: { text: string }) => r.text).sort(),
+    [
+      "Adjacent copy here",
+      "Append copy here",
+      "Aria prop copy",
+      "Outer copy here",
+      "Placeholder prop copy",
+      "Replace copy here",
+      "Second append copy",
+      "Text node copy",
+      "Title prop copy",
+      "Write copy here",
+    ],
+  );
+});
+
+test("residual scanner: style content strings and button input value", () => {
+  const src =
+    '<style>.x::after { content: "Style pseudo copy"; }' +
+    '.y::before { content: ""; }' +
+    ".z::after { content: attr(data-label); }" +
+    '/* content: "Commented style copy" */</style>\n' +
+    '<input type="submit" value="Brand new submit copy" />\n' +
+    '<input type="text" value="Data value copy" />\n';
+  assert.deepEqual(
+    scanAstroResidualSource(src).map(
+      (r: { text: string; category: string }) => [r.category, r.text],
+    ),
+    [
+      ["style", "Style pseudo copy"],
+      ["meta", "Brand new submit copy"],
+    ],
+  );
+});
+
+test("frontmatter scanner: computed copy keys pin, ternary index does not", () => {
+  const src =
+    "---\n" +
+    "const card = { ['title']: 'Computed title copy', [\"description\"]: \"Computed desc copy\" };\n" +
+    "const { ['heading']: h = 'Computed heading copy' } = props;\n" +
+    "const picked = cond ? arr['title'] : 'fallback';\n" +
+    "---\n<p>Cancel</p>\n";
+  assert.deepEqual(
+    scanAstroFrontmatterSource(src).map((r: { text: string }) => r.text),
+    ["Computed title copy", "Computed desc copy", "Computed heading copy"],
   );
 });
