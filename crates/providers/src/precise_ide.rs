@@ -22,7 +22,9 @@
 
 use crate::cursor_protobuf::{FieldValue, WireType, encode_field, encode_varint};
 use crate::precise_chat::ChatOutcome;
-use crate::precise_media::{TransportError, TransportResult};
+use crate::precise_media::{
+    MAX_DECOMPRESSED_FRAME_BYTES, TransportError, TransportResult, read_decompressed_capped,
+};
 use serde_json::{Value, json};
 use std::time::Duration;
 
@@ -96,28 +98,29 @@ pub fn cursor_parse_frames(body: &[u8]) -> Vec<ConnectFrame> {
 }
 
 fn decompress_cursor_payload(raw: &[u8]) -> std::io::Result<Vec<u8>> {
-    use std::io::Read as _;
     // JSON error frames are never compressed (oracle byte guard).
     if raw.len() > 10 && raw[0] == b'{' && raw[1] == b'"' {
         return Ok(raw.to_vec());
     }
-    let mut out = Vec::new();
-    if flate2::read::GzDecoder::new(raw)
-        .read_to_end(&mut out)
-        .is_ok()
-    {
+    // Every decoder attempt is capped: an over-cap frame errors
+    // out of all three and the caller falls back to the raw
+    // (input-bounded) bytes, never an unbounded allocation.
+    if let Ok(out) = read_decompressed_capped(
+        flate2::read::GzDecoder::new(raw),
+        MAX_DECOMPRESSED_FRAME_BYTES,
+    ) {
         return Ok(out);
     }
-    out.clear();
-    if flate2::read::ZlibDecoder::new(raw)
-        .read_to_end(&mut out)
-        .is_ok()
-    {
+    if let Ok(out) = read_decompressed_capped(
+        flate2::read::ZlibDecoder::new(raw),
+        MAX_DECOMPRESSED_FRAME_BYTES,
+    ) {
         return Ok(out);
     }
-    out.clear();
-    flate2::read::DeflateDecoder::new(raw).read_to_end(&mut out)?;
-    Ok(out)
+    read_decompressed_capped(
+        flate2::read::DeflateDecoder::new(raw),
+        MAX_DECOMPRESSED_FRAME_BYTES,
+    )
 }
 
 fn format_tool_name(name: &str) -> String {

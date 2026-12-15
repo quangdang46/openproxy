@@ -54,6 +54,34 @@ impl std::error::Error for TransportError {}
 
 pub type TransportResult<T> = Result<T, TransportError>;
 
+/// Cap on one decompressed upstream frame (cursor Connect /
+/// AgentService, windsurf gRPC-web). Frame payloads are single
+/// chat chunks, so 32 MiB — the same bound as the devin ACP line
+/// cap in `precise_ide` — is far above any legitimate frame while
+/// stopping a hostile or compromised upstream from amplifying a
+/// small gzip frame into an unbounded allocation (zip bomb).
+pub(crate) const MAX_DECOMPRESSED_FRAME_BYTES: u64 = 32 * 1024 * 1024;
+
+/// `read_to_end` for a decompression reader, failing with
+/// `InvalidData` once the output exceeds `cap` bytes instead of
+/// allocating without bound. Reads at most `cap + 1` bytes, so
+/// the transient allocation is bounded by the cap too.
+pub(crate) fn read_decompressed_capped<R: std::io::Read>(
+    reader: R,
+    cap: u64,
+) -> std::io::Result<Vec<u8>> {
+    use std::io::Read as _;
+    let mut out = Vec::new();
+    reader.take(cap.saturating_add(1)).read_to_end(&mut out)?;
+    if out.len() as u64 > cap {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            format!("decompressed frame exceeds {cap} bytes"),
+        ));
+    }
+    Ok(out)
+}
+
 /// Oracle `ttsProviders/_base.js` UA.
 pub const TTS_UA: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36";
 
@@ -1588,6 +1616,30 @@ pub(crate) mod mock {
 mod tests {
     use super::mock::{Mock, Route};
     use super::*;
+
+    #[test]
+    fn decompressed_frame_cap_bounds_zip_bomb() {
+        use std::io::Write as _;
+        // Highly compressible payload: tiny on the wire, large
+        // decompressed — the amplification the cap exists for.
+        let payload = vec![0u8; 1_000_000];
+        let mut gz = Vec::new();
+        let mut encoder = flate2::write::GzEncoder::new(&mut gz, flate2::Compression::default());
+        encoder.write_all(&payload).unwrap();
+        drop(encoder);
+        assert!(gz.len() < payload.len() / 100, "fixture must compress");
+        // Under the cap: exact round-trip.
+        let out =
+            read_decompressed_capped(flate2::read::GzDecoder::new(&gz[..]), 1_000_000).unwrap();
+        assert_eq!(out, payload);
+        // Over the cap: InvalidData naming the bound, no output.
+        let err =
+            read_decompressed_capped(flate2::read::GzDecoder::new(&gz[..]), 999_999).unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::InvalidData);
+        assert!(err.to_string().contains("999999"), "{err}");
+        // Production cap is the documented 32 MiB.
+        assert_eq!(MAX_DECOMPRESSED_FRAME_BYTES, 32 * 1024 * 1024);
+    }
 
     #[test]
     fn google_token_and_clean_and_chunks() {

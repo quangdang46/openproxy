@@ -19,7 +19,10 @@
 
 #![forbid(unsafe_code)]
 
-use crate::precise_media::{MediaArtifact, TransportError, TransportResult};
+use crate::precise_media::{
+    MAX_DECOMPRESSED_FRAME_BYTES, MediaArtifact, TransportError, TransportResult,
+    read_decompressed_capped,
+};
 use base64::Engine as _;
 use serde_json::{Value, json};
 use std::time::Duration;
@@ -702,12 +705,11 @@ pub fn windsurf_parse_frames(body: &[u8]) -> TransportResult<ChatOutcome> {
             continue;
         }
         let decoded: Vec<u8> = if flag & 0x01 != 0 {
-            use std::io::Read as _;
-            let mut out = Vec::new();
-            flate2::read::GzDecoder::new(payload)
-                .read_to_end(&mut out)
-                .map_err(|e| upstream(format!("windsurf gzip frame: {e}")))?;
-            out
+            read_decompressed_capped(
+                flate2::read::GzDecoder::new(payload),
+                MAX_DECOMPRESSED_FRAME_BYTES,
+            )
+            .map_err(|e| upstream(format!("windsurf gzip frame: {e}")))?
         } else {
             payload.to_vec()
         };

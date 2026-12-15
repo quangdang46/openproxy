@@ -49,7 +49,9 @@ use crate::cursor_protobuf::{
     FieldValue, MessageFields, WireType, WireValue, decode_message, encode_field,
 };
 use crate::precise_chat::ChatOutcome;
-use crate::precise_media::{TransportError, TransportResult};
+use crate::precise_media::{
+    MAX_DECOMPRESSED_FRAME_BYTES, TransportError, TransportResult, read_decompressed_capped,
+};
 use serde_json::{Value, json};
 use std::time::Duration;
 
@@ -463,10 +465,12 @@ impl AgentTurnMachine {
 }
 
 fn gunzip(raw: &[u8]) -> std::io::Result<Vec<u8>> {
-    use std::io::Read as _;
-    let mut out = Vec::new();
-    flate2::read::GzDecoder::new(raw).read_to_end(&mut out)?;
-    Ok(out)
+    // Capped: an over-cap frame surfaces as the turn error the
+    // caller already emits for decompression failures.
+    read_decompressed_capped(
+        flate2::read::GzDecoder::new(raw),
+        MAX_DECOMPRESSED_FRAME_BYTES,
+    )
 }
 
 /// Fold turn events into the shared buffered [`ChatOutcome`]
