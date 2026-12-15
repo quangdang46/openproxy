@@ -63,6 +63,17 @@ work on `main` toward that first Rust release line.
 
 ### Changed
 
+- Round 54: duplicate embedded JSON removed from the binary
+  (144,040 B of re-embedded provider/pricing tables; single
+  parsed copy per table, +3 identity tests); perf-guard now
+  seeds `enabledModels` so `/v1/models` actually hits the body
+  cache and measures wire bytes (baseline p50 48.36 -> 0.83 ms,
+  15,225 B gzip; wire-bytes regression check added); final
+  Definition-of-Done audit (local parity complete, remaining
+  items are owner/live/Windows/tag); 18 unused web
+  dependencies removed incl. optional `better-sqlite3`
+  (N-API) and eslint, astro `site` placeholder and package
+  description corrected.
 - Round 53: SSE translator line buffers capped at 32 MiB
   (`SseLineBuffer`/`SseByteLineBuffer`; oversize surfaces as an
   error, never silent truncation, no clean `[DONE]` on failure)
@@ -260,9 +271,9 @@ work on `main` toward that first Rust release line.
 
 ### Verification (unreleased, local; CI/CD ignored per owner)
 
-- Latest recorded verify (round 53, 2026-12-15):
-  workspace tests 2100 passed / 0 failed / 8 ignored
-  (2083 round 52, 2073 round 51),
+- Latest recorded verify (round 54, 2026-12-15):
+  workspace tests 2103 passed / 0 failed / 8 ignored
+  (2100 round 53, 2083 round 52, 2073 round 51),
   web tests 178/178 (162/162 round 50)
   (157 round 49, 156 round 48, 151 round 47, 137 round 46,
   99 round 43, 93 round 42, 80 round 40), Astro build 249 pages,

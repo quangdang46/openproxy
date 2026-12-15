@@ -10,7 +10,20 @@
 > security sweep SSRF/redirect (grok/fal/veo download pinned, cookie
 > scope), traversal Windows drive/ADS, qoder multipart header injection;
 > xoá dead barrel cli-tools; docs sync số vòng 52.
-> Số vòng-50 bên dưới là bản ghi lịch sử.
+> **Vòng 54 hoàn tất (2026-12-15)**: dedup embedded JSON trùng
+> 144.040 B khỏi binary; perf-guard sửa seeding để `/v1/models`
+> thật sự hit cache (baseline p50 48,36 -> 0,83 ms, wire gzip
+> 15.225 B, thêm wire-bytes guard); audit DoD cuối (bảng bằng
+> chứng, kết luận: parity local xong, còn lại owner/live/
+> Windows/tag + 4 cleanup local đã xử lý ngay trong vòng:
+> gỡ 18 web dep không dùng gồm better-sqlite3 N-API, sửa
+> astro site placeholder + mô tả package, đồng bộ số vòng 53,
+> scope lại claim `not wired`); verify tuần tự: cargo test
+> **2103/0/8**, fmt/clippy sạch, web **178/178**, Astro 249
+> trang, E2E **185/185** skip-build, live mock **21/21**
+> direct + relay, perf-guard **8/8**, install **452/452**
+> sh+bash, check-docs-routes OK. Số vòng-50 bên dưới là bản
+> ghi lịch sử.
 
 ## Bối cảnh ngắn
 
@@ -35,7 +48,10 @@
 - Parity code với 9Router ở phần implement được local: **238 route / 358 method
   handler**, method gap 0; chat dispatch **129/129 provider**; catalog
   **171/173** (qwen, topaz nằm trong allowlist có chủ đích — xem mục gap);
-  `not wired` trong product path = 0; TODO/FIXME/UNKNOWN = 0;
+  không còn route nào trả stub `not wired` generic (chuỗi lỗi
+  `not wired without an injected transport` còn ở các seam nội bộ khi
+  gọi không qua transport đã inject — hành vi đúng, không phải stub);
+  TODO/FIXME/UNKNOWN = 0;
   precise-501 còn **15 site** (oracle-faithful hoặc phụ thuộc môi trường);
   vòng 52 mở rộng metric thêm **4 site raw-501** (số `501` trần ngoài
   spelling `StatusCode::NOT_IMPLEMENTED`: cursor MITM oracle-faithful,
@@ -91,6 +107,25 @@
    `.astro` frontmatter ngoài các tier của `check-astro-text`; console.*
    (~142 chuỗi) cố ý không gate vì là log dev. Bản dịch hiện là
    machine-authored, chưa native review.
+3. **Vòng 54 hoàn tất (2026-12-15)**: dedup embedded JSON
+   144.040 B; perf-baseline regen với cache thật sự engaged
+   (`/v1/models` p50 0,83 ms / p95 1,31 ms / 15.225 B gzip;
+   lưu ý baseline đo bằng release binary build 2026-12-14,
+   perf-path source không đổi từ đó — nên chạy lại
+   `--update-baseline` sau commit trên host yên để provenance
+   đúng tree); audit DoD cuối kết luận không còn gap parity
+   implement được local, 4 cleanup local từ audit đã làm
+   (gỡ 18 web dep thừa, astro site/description, docs số
+   vòng 53, claim `not wired`); verify 2103/0/8, web 178/178,
+   E2E 185/185, live mock 21/21 x2, perf 8/8, install 452/452.
+   Việc local còn lại chỉ là optional: i18n tier chưa quét
+   (single-word/generic-call/frontmatter), audit/SBOM/perf
+   freshness, NUL bytes trong `aws_sigv4.rs`; 391 pub parity
+   surface giữ nguyên theo quyết định owner.
+   Các mục gợi ý vòng 51 (promote call/word, cap body reads,
+   cap cursor pending, drain `run_capture`, metric 501) đã xong
+   vòng 52; vòng 53 xong cap SSE line-buffer, SAML serial DER,
+   SSRF/traversal/header hardening, xoá dead barrel cli-tools.
 
 ## Quyết định chờ chủ dự án (trả lời một lần là đủ)
 

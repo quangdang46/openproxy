@@ -205,7 +205,7 @@ pin 2/16/0; Astro frontmatter scan expanded.
 Round 52: call 16 + word 2 promoted, core 2,895, every
 residual tier 0; upstream body reads capped; 501 metric
 expanded to 19 textual sites (15 precise + 4 raw).
-Latest recorded verify (round 52, 2026-12-15): workspace
+Recorded verify (round 52, 2026-12-15): workspace
 tests 2083 passed / 0 failed / 8 ignored (2073 round 51),
 web tests 178/178 (162/162 round 50), Astro build 249 pages,
 E2E 186 checks (185/185 skip-build), live-mock E2E 21/21
@@ -214,7 +214,27 @@ every residual baseline 0, structural counts 238 routes /
 358 method handlers, catalog 171/173, dispatch 129/129,
 19 textual 501 sites (15 precise server-crate + 4 raw
 numeric-501), 13 skills, 14 crates, perf-guard 8/8,
-install harness 452/452.
+install harness 452/452. Round 53 (2026-12-15): SSE line buffers capped at 32 MiB
+across translators + remaining unbounded reads bounded; SAML
+cert serial DER minimal-form fix; SSRF/redirect download
+pinning, Windows traversal + qoder multipart header
+hardening; dead cli-tools barrel removed. Latest recorded
+verify (round 53, 2026-12-15): workspace tests 2100 passed /
+0 failed / 8 ignored (2083 round 52), web tests 178/178,
+Astro build 249 pages, E2E 186 checks (185/185 skip-build),
+live-mock E2E 21/21 direct + 21/21 relay, i18n 2,895/2,895
+all locales, every residual baseline 0, structural counts
+238 routes / 358 method handlers, catalog 171/173, dispatch
+129/129, 19 textual 501 sites (15 precise + 4 raw), 13 skills,
+14 crates, perf-guard 8/8, install harness 452/452 sh + bash.
+Round 54 (2026-12-15): embedded-JSON dedup (-144,040 B
+duplicate .rodata), perf-guard cache-engaged baseline
+(/v1/models p50 0.83 ms, 15,225 B gzip wire), final DoD
+audit (local parity complete; remaining owner/live/
+Windows/tag), 18 unused web deps removed (incl.
+better-sqlite3 N-API); verify cargo 2103/0/8, web 178/178,
+Astro 249, E2E 185/185 skip-build, live-mock 21/21 x2,
+perf-guard 8/8, install 452/452 sh+bash.
 Round 31 also closed the
 yanked-crate check (0 yanked / 326 external crates) and added
 `CONTRIBUTING.md`/`SECURITY.md`. The dated records above

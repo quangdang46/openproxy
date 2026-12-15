@@ -92,19 +92,23 @@
     pre-fix installer failed 50 assertions, including that
     leftover).
 
-## Recorded evidence (round 52 record)
+## Recorded evidence (round 53 record)
 
-Latest recorded evidence is the round-52 record
+Latest recorded evidence is the round-53 record
 (2026-12-15; earlier records superseded where counts
 moved); re-run all of these at tag time and update that
-table to the tagged commit. Round 52 promoted the last
+table to the tagged commit. Round 53 capped SSE line
+buffers at 32 MiB, fixed SAML cert serial DER encoding,
+and hardened SSRF/redirect downloads, Windows traversal,
+and qoder multipart headers (workspace tests 2100/0/8).
+Round 52 promoted the last
 call/word i18n literals: core 2,895/2,895, every residual
 baseline 0, full sequential verify green (round 51 had
 finished the paused WIP at core 2,878, call 16, word 2).
 
 - [x] fmt + clippy `--workspace --all-targets -D warnings`
-      clean; `cargo test --workspace`: 2083 passed /
-      0 failed / 8 ignored (2073 round 51).
+      clean; `cargo test --workspace`: 2100 passed /
+      0 failed / 8 ignored (2083 round 52, 2073 round 51).
 - [x] Web tests 178/178 (162/162 round 50, 157/157 round 49,
       156/156 round 48, 151/151 round 47); i18n complete for
       the current key set, 2,895/2,895 keys in all 34
@@ -124,7 +128,7 @@ finished the paused WIP at core 2,878, call 16, word 2).
       under dash + bash (round 42 cleanup traps).
 - [x] E2E Chromium: 185/185 skip-build (186 incl. build
       check; 184 through round 43); live-mock E2E 21/21
-      direct + 21/21 relay; perf-guard 8/8 (round-50 record).
+      direct + 21/21 relay; perf-guard 8/8 (round-53 record).
 - [x] Release binary 38,529,792 B (36.75 MiB) after round-41
       audio-future boxing (−898,560 B vs round 40;
       reproduced after the round-42 clone-candidate revert;

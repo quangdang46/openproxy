@@ -517,7 +517,21 @@ overhead from upstream latency and from concurrency effects.
 Each endpoint is measured in seven interleaved rounds
 (`--rounds`) and the reported percentiles are the medians of
 the per-round values, so a CPU burst from neighbouring work
-on a shared host cannot by itself move the result.
+on a shared host cannot by itself move the result. Measured
+requests use a raw `node:http` client with an explicit
+`Accept-Encoding: gzip` — the wire path real browser/SDK
+clients take — counting wire bytes without decompressing or
+JSON-parsing the body, so client-side decompress+parse cost
+(~11 ms of the ~14 ms fetch-observed median for the ~513 KB
+decoded `/v1/models` body, round-54 probing) does not drown
+the ~1–2 ms cached handler+transfer being guarded. The seeded
+connection is given `providerSpecificData.enabledModels`
+(via `PUT /api/providers/{id}`; create resets psd from the
+node row for compatible nodes) so `/v1/models` is cacheable:
+without it, a compatible-node connection makes every build
+consult the upstream `/models` endpoint, bypassing the
+exact-key body cache in `crates/server/src/v1_models_cache.rs`
+entirely.
 
 ```sh
 cargo build --release --locked -p openproxy-server
@@ -534,12 +548,13 @@ the dashboard API, and measures `GET /api/health`,
 `GET /api/version`, `GET /api/settings`, `GET /api/providers`,
 `GET /v1/models`, `POST /v1/chat/completions` (non-streaming
 and streaming), and `GET /api/usage/stats` — reporting p50/p95/
-p99 and error rate per endpoint. `--base-url <url>` (or
+p99, error rate, and wire bytes per endpoint. `--base-url <url>` (or
 `OPENPROXY_PERF_BASE_URL`) measures an already-running server
 instead; seeding still runs, so point it only at a throwaway
 instance. Exit codes: `0` within tolerance, `1` regression,
-error-rate breach, or baseline drift (an endpoint measured but
-not in the baseline, or vice versa), `2` usage/setup failure.
+error-rate or wire-bytes breach, or baseline drift (an endpoint
+measured but not in the baseline, vice versa, or a baseline
+entry without `wireBytes`), `2` usage/setup failure.
 
 The pass threshold per endpoint is
 `max(baselineP95 * p95Multiplier, baselineP95 + p95FloorMs)`,
@@ -552,6 +567,11 @@ do with handler cost, and the guard must not flake on them;
 it exists to catch order-of-magnitude handler
 regressions (a lost cache, an accidental N+1, a blocking call
 on the request path), which clear a 3x/+40 ms bar easily.
+Wire bytes are guarded separately at
+`max(baselineWireBytes * 4, baselineWireBytes + 64 KiB)` —
+generous enough for catalog growth, tight enough to catch a
+lost precompressed gzip variant (`/v1/models` ~15 KB → ~513 KB
+is 33x) even when loopback latency barely moves.
 `--tolerance-scale <x>` (or `OPENPROXY_PERF_TOLERANCE_SCALE`)
 multiplies every threshold — below `1` tightens it (a scale of
 `0.01` is the quick way to prove the guard can fail), above
@@ -568,35 +588,54 @@ without any regression; re-run on a quiet host, or loosen
 with `--tolerance-scale`, before treating it as a finding. The baseline file records when and how it was
 generated (platform, Node version, binary profile).
 
-Measured 2026-12-14 on the shared-CPU sandbox in a quiet
-window (existing release binary, not rebuilt for the
-measurement; sequential client-observed latency including
-body transfer, so these are upper bounds on handler cost, not
-handler timings). The baseline was regenerated in round 33
-after the `TCP_NODELAY` fix below; these are the checked-in
-baseline values (`scripts/perf-baseline.json`):
+Measured 2026-12-15 (round 54) on the shared-CPU sandbox in
+a quiet window between sibling builds (existing release
+binary built 2026-12-14, not rebuilt for the measurement —
+the perf-path sources `v1_models_cache.rs`,
+`conditional_json.rs`, `models_routes.rs`, and
+`providers_routes.rs` are unchanged since that build, but
+three unrelated crate commits since are not in the binary;
+sequential latency including body transfer, excluding client
+decompress/parse per the methodology above, so these are
+upper bounds on handler cost, not handler timings). The
+baseline was regenerated in round 54 after the harness fix
+below (previously round 33, after the `TCP_NODELAY` fix);
+these are the checked-in baseline values
+(`scripts/perf-baseline.json`), response = wire bytes:
 
 | Endpoint | p50 (ms) | p95 (ms) | Response |
 |----------|---------:|---------:|---------:|
-| `GET /api/health` | 0.54 | 0.73 | 11 B |
-| `GET /api/version` | 0.56 | 0.93 | 65 B |
-| `GET /api/settings` | 0.86 | 1.12 | ~1.7 KB |
-| `GET /api/providers` | 0.86 | 1.10 | ~0.5 KB |
-| `GET /v1/models` | 48.36 | 57.58 | ~513 KB |
-| `POST /v1/chat/completions` | 2.78 | 4.09 | ~0.3 KB |
-| `POST /v1/chat/completions` (stream) | 2.21 | 2.89 | ~0.4 KB |
-| `GET /api/usage/stats` | 1.42 | 1.77 | ~1.9 KB |
+| `GET /api/health` | 0.46 | 0.51 | 11 B |
+| `GET /api/version` | 0.45 | 0.50 | 65 B |
+| `GET /api/settings` | 0.70 | 0.83 | ~1.7 KB |
+| `GET /api/providers` | 0.67 | 0.87 | ~0.6 KB |
+| `GET /v1/models` | 0.83 | 1.31 | ~15 KB gzip (~513 KB decoded) |
+| `POST /v1/chat/completions` | 2.31 | 2.89 | ~0.3 KB |
+| `POST /v1/chat/completions` (stream) | 1.61 | 2.03 | ~0.4 KB |
+| `GET /api/usage/stats` | 1.11 | 1.39 | ~0.4 KB gzip |
 
-Two readings worth knowing. `GET /v1/models` is dominated by
-its ~513 KB catalog body: even with the body cache warm,
-client-observed latency is tens of ms because the whole body
-is transferred (and read by the client) on every call; the
-earlier ~1.7–5 ms figures for this endpoint were server-side
-cache-hit timings, not end-to-end. The perf-guard client does
-not send `Accept-Encoding: gzip`, so the table shows the
-uncompressed body; real gzip clients get the precompressed
-~15 KB variant, and ETag revalidation returns `304` with no
-body (both round 33; rounds 34–35 extended the same
+Two readings worth knowing. The pre-round-54 `/v1/models`
+baseline (p50 48.36 ms) did **not** measure the cached
+catalog: the seeded compatible-node connection had no
+`enabledModels`, so every request bypassed the body cache,
+fetched the mock upstream's `/models`, and rebuilt the list
+(round-54 probing: 10/10 requests hit the upstream; even a
+`304` revalidation cost ~36 ms because the body was rebuilt
+before the conditional check). The earlier explanation here
+— that the perf-guard client sent no `Accept-Encoding:
+gzip` and transferred the ~513 KB identity body — was also
+wrong: Node's `fetch` sends `accept-encoding: gzip, deflate`
+by default and decompresses transparently, so the wire body
+was already the ~15 KB gzip variant and the recorded
+513,249 "responseBytes" was the decoded length. With
+`enabledModels` seeded and the raw gzip client, cached
+`/v1/models` measures p50 0.83 ms end-to-end on loopback,
+consistent with the ~1.7 ms server-side cache-hit figures;
+a fetch client that also decompresses and JSON-parses the
+513 KB body observes ~14 ms median, dominated by its own
+CPU. ETag revalidation returns `304` with no body
+(~1.4 ms median in round-54 probing; both round 33;
+rounds 34–35 extended the same
 ETag/`304` + gzip treatment to the other large JSON
 endpoints — `/api/models` ~399 KB -> ~35 KB,
 `/v1beta/models` ~321 KB -> ~23 KB, `/api/catalog`
