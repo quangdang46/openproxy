@@ -1,9 +1,11 @@
 # REMAINING — Việc còn lại của OpenProxy
 
-> Trạng thái tại thời điểm tạm dừng: **2026-12-14**, `main` ở commit `876034d`
-> (`feat(web): round 51 i18n residual work in progress`), tree sạch, đã push lên
-> `quangdang46/openproxy`. Chủ dự án yêu cầu tạm dừng nghỉ ngơi; **không tự chạy
-> vòng mới** cho đến khi được yêu cầu tiếp tục. File này là điểm bắt đầu khi resume.
+> Trạng thái: công việc đã **resume ngày 2026-12-15** theo yêu cầu của chủ dự án
+> (làm đến khi xong goals, commit/push thường xuyên, spawn subagent song song).
+> Vòng 51 đã hoàn tất + verify đầy đủ ngày 2026-12-15 (test 2073/0/8,
+> web 178/178, E2E 185/185 skip-build, live mock 21/21 direct+relay,
+> perf-guard 8/8, install 452/452, i18n 2878, residual call 16/word 2).
+> Số vòng-50 bên dưới là bản ghi lịch sử.
 
 ## Bối cảnh ngắn
 
@@ -35,9 +37,14 @@
   E2E **185/185** skip-build (186 gồm build check); live mock **21/21** cả
   direct lẫn relay; perf-guard **8/8**; install harness **452/452** cả `sh`
   lẫn `bash`; `check-docs-routes` OK.
-- i18n: core **2839 key × 34 locale**, mọi tier baseline cũ
+- i18n (vòng 50): core **2839 key × 34 locale**, mọi tier baseline cũ
   (JSX/ternary/Astro/attr-branch/branch/template/concat/imperative/static)
-  đều về 0; position tier còn pin **39** (xem việc dở bên dưới).
+  đều về 0; position tier còn pin **39**.
+- i18n (tree hiện tại, vòng 51, chờ verify đầy đủ): core **2878 key ×
+  34 locale** (mỗi locale 2878/2878, `CORE_KEY_FLOOR` 2878); 39 position
+  string đã promote nên position baseline **0**; tier mới word/call/className
+  pin **2/16/0**; mọi baseline còn lại (JSX-text, ternary, Astro text/residual,
+  attr-branch, branch, concat, template, imperative, static) đều **0**.
 - Bảo mật/dependency: cargo audit **0 vuln / 0 warning / 0 yanked** (kiểm tra
   tươi 2026-12-14), web **0 advisory**; chrono đã gỡ hoàn toàn; SBOM 999
   component (`scripts/generate-sbom.mjs`).
@@ -50,20 +57,23 @@
   chứng live vì chưa tag. Release notes `docs/releases/v0.3.0.md` là draft,
   **chưa có tag nào**; checklist ở `docs/releases/rc-checklist.md`.
 
-## Việc dở dang cần làm đầu tiên khi resume
+## Việc đang làm (resume 2026-12-15)
 
-1. **Hoàn tất vòng 51** (commit `876034d` là WIP, chưa verify): coordinator bị
-   dừng giữa chừng, E2E đang chạy bị terminate. Nội dung WIP: promote 39
-   position-tier string, thêm baseline call/className/word, quét Astro
-   frontmatter, đồng bộ docs. Khi resume:
-   - Chạy lại toàn bộ verify tuần tự (tránh chạy song song `cargo test` +
-     astro build — từng gây SIGTERM do tranh CPU ở vòng 44).
-   - Kiểm tra số i18n core mới sau WIP và cập nhật docs/README/CHANGELOG cho khớp.
-   - Nếu WIP có lỗi, sửa tiếp trên nền `876034d`, không revert mù.
-2. Sau vòng 51, các residual i18n còn được document là chưa quét: single-word
-   return (đa số enum), generic call args, className template, `.astro`
-   frontmatter còn lại; console.* (~142 chuỗi) cố ý không gate vì là log dev.
-   Bản dịch hiện là machine-authored, chưa native review.
+1. **Vòng 51 xong 2026-12-15**: WIP `876034d` audit đúng (position 39 -> 0,
+   core 2839 -> 2878, tier word/call/className pin 2/16/0), Astro guard
+   mở rộng (expression children, script sinks, style/input), cap giải nén
+   upstream 32 MiB chống zip-bomb, docs đồng bộ, verify tuần tự xanh hết.
+   Việc tiếp theo gợi ý từ audit vòng 51: promote call 16 + word 2;
+   cap upstream body reads (91 site `.bytes()/.text()`); cap cursor pending
+   buffer; drain stdout/stderr trong `run_capture` tránh deadlock pipe;
+   cân nhắc mở rộng metric 501 (4 site raw-501 ngoài metric 15 hiện tại).
+2. Sau vòng 51, residual i18n còn pin là call **16** + word **2** (vẫn fallback
+   tiếng Anh); phần còn được document là chưa quét: lowercase/ALL-CAPS
+   single-word return/arrow token, single-word generic call args, prose lồng
+   trong array/object argument của generic call, plain variable, và
+   `.astro` frontmatter ngoài các tier của `check-astro-text`; console.*
+   (~142 chuỗi) cố ý không gate vì là log dev. Bản dịch hiện là
+   machine-authored, chưa native review.
 
 ## Quyết định chờ chủ dự án (trả lời một lần là đủ)
 
@@ -84,7 +94,7 @@
    đang enforcing có thể chặn CDN subresource của dashboard thật — chưa verify
    live).
 7. **Native review / asset thật**: 34 logo initials mark và bản dịch i18n
-   (2839+ key) cần người bản xứ duyệt / đầu tư asset thật.
+   (2878 key) cần người bản xứ duyệt / đầu tư asset thật.
 8. **hyper-util 0.1.22**: chấp nhận thay đổi xử lý HTTP/2 preface dở dang, hay
    giữ pin 0.1.21 (test `dribbled_http2_preface_is_cut` fail trên 0.1.22).
 9. **`license = "MIT"`** cho 14 workspace crate (license audit khuyến nghị).
@@ -110,7 +120,7 @@
   chưa xác nhận nguyên nhân) — và theo chỉ thị hiện tại thì bỏ qua CI/CD.
 - Astro head copy (meta/title) vẫn tiếng Anh ở runtime kể cả khi đã promote key.
 
-## Cách verify khi resume (tuần tự)
+## Cách verify (tuần tự)
 
 ```sh
 cargo fmt --check

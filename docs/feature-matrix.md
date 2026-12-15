@@ -199,9 +199,12 @@ Round 49: template 47 -> 0 and imperative 55 -> 0
 guard), static 291 -> 91, core 2,444 -> 2,748.
 Round 50: static 91 -> 0, core 2,839; position tier
 (return/var/assignment) pins 39, console dev-only.
-Latest recorded verify (round 50, 2026-12-14): workspace
-tests 2072 passed / 0 failed / 8 ignored, web tests
-162/162, Astro build 249 pages, E2E 186 checks (185/185
+Round 51 (verified 2026-12-15): position
+39 -> 0 promoted, core 2,878; word/call/className tiers
+pin 2/16/0; Astro frontmatter scan expanded.
+Latest recorded verify (round 51, 2026-12-15): workspace
+tests 2073 passed / 0 failed / 8 ignored, web tests
+178/178 (162/162 round 50), Astro build 249 pages, E2E 186 checks (185/185
 skip-build), live-mock E2E 21/21 direct + 21/21 relay,
 i18n 2,839/2,839 all locales, JSX-text/ternary/Astro/
 attribute-branch and template/imperative baselines 0,

@@ -92,19 +92,21 @@
     pre-fix installer failed 50 assertions, including that
     leftover).
 
-## Recorded evidence (round 50 record)
+## Recorded evidence (round 51 record)
 
-Latest recorded evidence is the round-50 record
-(2026-12-14; earlier records superseded where counts
+Latest recorded evidence is the round-51 record
+(2026-12-15; earlier records superseded where counts
 moved); re-run all of these at tag time and update that
-table to the tagged commit.
+table to the tagged commit. Round 51 finished the paused
+WIP: i18n core 2,878/2,878, position/className baselines
+0, call 16, word 2, full sequential verify green.
 
 - [x] fmt + clippy `--workspace --all-targets -D warnings`
-      clean; `cargo test --workspace`: 2072 passed /
+      clean; `cargo test --workspace`: 2073 passed /
       0 failed / 8 ignored.
-- [x] Web tests 162/162 (157/157 round 49, 156/156 round 48, 151/151
-      round 47); i18n complete for the current key set,
-      2,839/2,839 keys in all 34
+- [x] Web tests 178/178 (162/162 round 50, 157/157 round 49,
+      156/156 round 48, 151/151 round 47); i18n complete for
+      the current key set, 2,878/2,878 keys in all 34
       locale files (226 static attribute strings round 42;
       105 object-prop round 43; composed Monaco skip-link
       round 44; all 424 JSX-text literals promoted rounds
