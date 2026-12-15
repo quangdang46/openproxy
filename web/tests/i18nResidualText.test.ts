@@ -35,6 +35,20 @@
  * lowercase class tokens stay unscanned; see the guard
  * header for the full exclusion list.
  *
+ * Round 55 closes the signal-bearing subsets of those
+ * residuals: lowercase single-word returns inside
+ * label/format helpers (word 9 -> 14 eligible after the
+ * limits restructure, all in core), capitalised single-word
+ * generic call arguments (call 36 -> 38, both already core,
+ * header-name callees excluded), prose nested in
+ * generic-call array/object arguments (new nested tier, 15
+ * eligible / 9 promoted, zero ceiling), class strings in
+ * plain class-named variables (classname stays 0 eligible),
+ * and word/call/classname/nested over .astro frontmatter
+ * (0 eligible). Lowercase/ALL-CAPS enum tokens, lowercase
+ * single-word call arguments and lowercase class-position
+ * prose stay unscanned; see the guard header.
+ *
  * The planted tests build tiny temp src trees (plus temp
  * baselines) and prove the guard fails on new hardcoded copy in
  * each form and on stale/over-ceiling baseline entries, without
@@ -59,14 +73,18 @@ import {
   checkResidualWord,
   checkResidualCall,
   checkResidualClassName,
+  checkResidualNested,
   consoleDevLiterals,
   scanResidualSource,
   isProsePattern,
   isCopyNamedTarget,
   isPositionCopyCandidate,
   isSingleWordLabel,
+  isLowerSingleWordLabel,
+  isLabelHelperName,
   isCallCopyCandidate,
   isClassNameCopyCandidate,
+  isClassNamedTarget,
   isClassToken,
   RESIDUAL_BRANCH_BASELINE_MAX,
   RESIDUAL_TEMPLATE_BASELINE_MAX,
@@ -77,6 +95,7 @@ import {
   RESIDUAL_WORD_BASELINE_MAX,
   RESIDUAL_CALL_BASELINE_MAX,
   RESIDUAL_CLASSNAME_BASELINE_MAX,
+  RESIDUAL_NESTED_BASELINE_MAX,
 } from "../scripts/check-i18n-residual.mjs";
 
 function withTempTree(
@@ -84,7 +103,7 @@ function withTempTree(
   baselines: {
     branch?: string[]; template?: string[]; concat?: string[];
     static?: string[]; imperative?: string[]; position?: string[];
-    word?: string[]; call?: string[]; classname?: string[];
+    word?: string[]; call?: string[]; classname?: string[]; nested?: string[];
   },
   fn: (opts: {
     srcDir: string;
@@ -97,6 +116,7 @@ function withTempTree(
     wordBaselinePath: string;
     callBaselinePath: string;
     classnameBaselinePath: string;
+    nestedBaselinePath: string;
   }) => void,
 ) {
   const dir = mkdtempSync(path.join(tmpdir(), "openproxy-i18n-residual-"));
@@ -115,6 +135,7 @@ function withTempTree(
       wordBaselinePath: path.join(dir, "word-baseline.json"),
       callBaselinePath: path.join(dir, "call-baseline.json"),
       classnameBaselinePath: path.join(dir, "classname-baseline.json"),
+      nestedBaselinePath: path.join(dir, "nested-baseline.json"),
     };
     writeFileSync(paths.branchBaselinePath, JSON.stringify(baselines.branch ?? []));
     writeFileSync(paths.templateBaselinePath, JSON.stringify(baselines.template ?? []));
@@ -125,6 +146,7 @@ function withTempTree(
     writeFileSync(paths.wordBaselinePath, JSON.stringify(baselines.word ?? []));
     writeFileSync(paths.callBaselinePath, JSON.stringify(baselines.call ?? []));
     writeFileSync(paths.classnameBaselinePath, JSON.stringify(baselines.classname ?? []));
+    writeFileSync(paths.nestedBaselinePath, JSON.stringify(baselines.nested ?? []));
     fn(paths);
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -608,27 +630,40 @@ test("position stale and over-ceiling baseline entries fail", () => {
 
 // --- Round 51: single-word return/arrow, generic call args, className ---
 
-test("real tree: word/call/classname tiers pass their ratchets", () => {
+test("real tree: word/call/classname/nested tiers pass their ratchets", () => {
   const word = checkResidualWord();
   const call = checkResidualCall();
   const classname = checkResidualClassName();
+  const nested = checkResidualNested();
   assert.deepEqual(word.errors, []);
   assert.deepEqual(call.errors, []);
   assert.deepEqual(classname.errors, []);
+  assert.deepEqual(nested.errors, []);
   // Count-agnostic like the position tier: baseline file +
   // ceiling are the ratchet (word 9/7/2, call 39/23/16,
   // classname 0/0/0 at round-51 introduction; round 52
   // promoted all 18 word/call entries, ceilings now 0).
+  // Round 55: word 14 eligible (9 capitalised + 5 lowercase
+  // label/format-helper leaves), call 38 (36 prose + 2
+  // capitalised single-word labels), nested 15 eligible /
+  // 9 promoted at introduction, classname still 0 — all
+  // missing 0, ceilings 0. Frontmatter word/call/classname/
+  // nested contribute 0 eligible.
   assert.equal(RESIDUAL_WORD_BASELINE_MAX, 0);
   assert.equal(RESIDUAL_CALL_BASELINE_MAX, 0);
   assert.equal(RESIDUAL_CLASSNAME_BASELINE_MAX, 0);
+  assert.equal(RESIDUAL_NESTED_BASELINE_MAX, 0);
   assert.equal(word.stats.baseline, word.stats.missing);
   assert.ok(word.stats.missing <= RESIDUAL_WORD_BASELINE_MAX);
-  assert.ok(word.stats.literals >= 9, `word eligible: ${word.stats.literals}`);
+  assert.ok(word.stats.literals >= 14, `word eligible: ${word.stats.literals}`);
   assert.equal(call.stats.baseline, call.stats.missing);
   assert.ok(call.stats.missing <= RESIDUAL_CALL_BASELINE_MAX);
-  assert.ok(call.stats.literals >= 36, `call eligible: ${call.stats.literals}`);
-  // Every className/cn literal in the tree is pure class tokens.
+  assert.ok(call.stats.literals >= 38, `call eligible: ${call.stats.literals}`);
+  assert.equal(nested.stats.baseline, nested.stats.missing);
+  assert.ok(nested.stats.missing <= RESIDUAL_NESTED_BASELINE_MAX);
+  assert.ok(nested.stats.literals >= 15, `nested eligible: ${nested.stats.literals}`);
+  // Every className/cn/class-variable literal in the tree is
+  // pure class tokens.
   assert.equal(classname.stats.literals, 0);
   assert.equal(classname.stats.missing, 0);
   assert.equal(classname.stats.baseline, 0);
@@ -729,6 +764,63 @@ test("planted className copy fails", () => {
   );
 });
 
+test("planted round-55 copy fails: lower label helpers, nested, class vars, frontmatter", () => {
+  withTempTree(
+    {
+      "Planted.ts": [
+        `export const getStatusLabel = (ok: boolean) => (ok ? "queuedish" : "testingish");`,
+        `export function formatStamp() { return "stampish"; }`,
+        `export const getLabel: () => string = () => "typedish";`,
+        `export const o = { getLabel: () => "propish" };`,
+        `export class C { formatLabel() { return "methodish"; } }`,
+        `export const a = () => set({ error: "Brand new nested error" });`,
+        `export const b = () => foo(["Brand new nested bullet"]);`,
+        `export const c = (items: any[]) => items.map((n) => ({ name: n.name || "Brand New Fallback" }));`,
+        `export const d = () => JSON.stringify({ name: "Brand New Key" });`,
+        "export const e = (x: string) => foo({ detail: `Brand new ${x} detail` });",
+        `export const f = () => announceCopy("Brandnewish");`,
+        `export const cls = "flex Brandnewvar";`,
+        `export const accentClass: string = ok ? "text-red-500" : "flex Brandnewtyped";`,
+        `export const g = (el: HTMLElement) => { el.className = "flex Brandnewdom"; };`,
+        `export function h(cls = "flex Brandnewparam") { return cls; }`,
+      ].join("\n") + "\n",
+      "Planted.astro":
+        "---\n" +
+        `function getLabel() { return "frontmatterish"; }\n` +
+        `const x = announceCopy("Brand new frontmatter call");\n` +
+        `const y = set({ error: "Brand new frontmatter nested" });\n` +
+        `const cls = "flex Brandnewfront";\n` +
+        "---\n<p>Cancel</p>\n",
+    },
+    {},
+    (opts) => {
+      const cases = [
+        [checkResidualWord, opts.wordBaselinePath,
+          ["queuedish", "testingish", "stampish", "typedish", "propish",
+            "methodish", "frontmatterish"]],
+        [checkResidualNested, opts.nestedBaselinePath,
+          ["Brand new nested error", "Brand new nested bullet",
+            "Brand New Fallback", "Brand New Key", "Brand new {…} detail",
+            "Brand new frontmatter nested"]],
+        [checkResidualCall, opts.callBaselinePath,
+          ["Brandnewish", "Brand new frontmatter call"]],
+        [checkResidualClassName, opts.classnameBaselinePath,
+          ["flex Brandnewvar", "flex Brandnewtyped", "flex Brandnewdom",
+            "flex Brandnewparam", "flex Brandnewfront"]],
+      ] as const;
+      for (const [check, baselinePath, planted] of cases) {
+        const { errors } = check({ srcDir: opts.srcDir, baselinePath });
+        for (const literal of planted) {
+          assert.ok(
+            errors.some((e: string) => e.includes(JSON.stringify(literal))),
+            `expected a planted error for ${literal}, got: ${errors.join("; ")}`,
+          );
+        }
+      }
+    },
+  );
+});
+
 test("word/call/classname exclusions: enum/icon/class/needle stay unscanned", () => {
   const src = [
     // Single-word enum/status/locale/icon/badge tokens.
@@ -746,9 +838,23 @@ test("word/call/classname exclusions: enum/icon/class/needle stay unscanned", ()
     `export const j = () => notify.error("Owned sink copy here");`,
     `export const k = () => setError("Owned setter copy here");`,
     `export const l = () => console.error(format("Console only call copy"));`,
-    `export const m = () => announceCopy("Failed");`,
+    // Lowercase single-word call arguments and header-name
+    // member access stay unscanned (round 55); a capitalised
+    // label argument pins in the call tier instead.
+    `export const m = () => announceCopy("failed");`,
+    `export const m2 = (res: any) => res.headers.get("Retry-After");`,
+    `export const m3 = (h: any) => h.set("Content-Type", "application/json");`,
     `export const n = () => format("flex items-center gap-3");`,
     `export const o = () => { throw new Error("Owned thrown copy here"); };`,
+    // Lowercase returns outside label/format helpers, incl.
+    // Status-suffixed enum helpers, stay unscanned (round 55).
+    `export function getConfigStatus() { return "configured"; }`,
+    `export const getConnectionStatus = () => "none";`,
+    // Nested copy-prop values belong to the static tier, not
+    // the nested tier; pure class variables pin nothing.
+    `export const p = () => setStatus({ message: "Owned static copy here" });`,
+    `export const cls = ok ? "border-red-300 bg-red-50" : "flex items-center gap-3";`,
+    `export const bgClass: string = "bg-red-500/10 border-red-500/30";`,
     // Utility/custom class tokens, incl. important modifiers,
     // arbitrary values and icon-font classes.
     `export const P = ({ ok }: { ok: boolean }) => <div className={\`flex items-center \${ok ? "text-green-800 dark:!text-green-400" : "bg-[#FF5F56] p-4!"} top-[calc(100%+10px)] material-symbols-outlined\`} />;`,
@@ -759,6 +865,10 @@ test("word/call/classname exclusions: enum/icon/class/needle stay unscanned", ()
   assert.deepEqual(found.word, []);
   assert.deepEqual(found.call, []);
   assert.deepEqual(found.classname, []);
+  assert.deepEqual(found.nested, []);
+  // The nested copy-prop value is the static tier's.
+  assert.ok(found.static.some((r: { text: string }) =>
+    r.text === "Owned static copy here"));
 });
 
 test("word/call/classname eligibility rules", () => {
@@ -779,21 +889,39 @@ test("word/call/classname eligibility rules", () => {
   assert.equal(isClassToken("Save"), false);
   assert.equal(isClassNameCopyCandidate("flex items-center"), false);
   assert.equal(isClassNameCopyCandidate("flex Save changes"), true);
+  // Round 55 eligibility: lowercase label words, helper and
+  // class-target name signals.
+  assert.equal(isLowerSingleWordLabel("queued"), true);
+  assert.equal(isLowerSingleWordLabel("sign-in"), true);
+  assert.equal(isLowerSingleWordLabel("Queued"), false);
+  assert.equal(isLowerSingleWordLabel("folder_shared"), false);
+  assert.equal(isLabelHelperName("getOneByOneLabel"), true);
+  assert.equal(isLabelHelperName("formatClaudeResetClears"), true);
+  assert.equal(isLabelHelperName("fmtWhen"), true);
+  assert.equal(isLabelHelperName("getConfigStatus"), false);
+  assert.equal(isLabelHelperName("getEffectiveStatus"), false);
+  assert.equal(isClassNamedTarget("cls"), true);
+  assert.equal(isClassNamedTarget("accentClass"), true);
+  assert.equal(isClassNamedTarget("className"), true);
+  assert.equal(isClassNamedTarget("NAV_ITEM_BASE"), false);
+  assert.equal(isClassNamedTarget("label"), false);
 });
 
-test("word/call/classname stale and over-ceiling baseline entries fail", () => {
+test("word/call/classname/nested stale and over-ceiling baseline entries fail", () => {
   withTempTree(
     { "Planted.ts": `export function a() { return "Save"; }\n` },
     {
       word: ["No longer present word"],
       call: ["No longer present call copy"],
       classname: ["No longer present classname"],
+      nested: ["No longer present nested copy"],
     },
     (opts) => {
       for (const [check, baselinePath] of [
         [checkResidualWord, opts.wordBaselinePath],
         [checkResidualCall, opts.callBaselinePath],
         [checkResidualClassName, opts.classnameBaselinePath],
+        [checkResidualNested, opts.nestedBaselinePath],
       ] as const) {
         const stale = check({ srcDir: opts.srcDir, baselinePath });
         assert.ok(

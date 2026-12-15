@@ -237,12 +237,97 @@
  * promoted all 18 word/call entries (see the ceiling
  * comment), so every residual baseline is now 0.
  *
- * Still documented residuals: lowercase/ALL-CAPS single-word
- * return/arrow tokens, single-word generic call arguments,
- * prose nested in generic-call array/object arguments,
- * lowercase prose in class positions, class strings held in
- * plain variables, and .astro frontmatter beyond
- * check-astro-text.mjs's tiers.
+ * Round 55 audits the tiers rounds 50-51 left documented as
+ * unscanned (cross-checked against the TypeScript compiler
+ * AST: identical word/call/classname sets) and closes every
+ * subset that carries a copy signal, without pinning the
+ * enum-dominated remainder:
+ *
+ *   word       extended to lowercase single-word return/arrow
+ *              leaves inside label/format helpers only
+ *              (isLabelHelperName: Label/Title-suffixed or
+ *              format-/fmt-prefixed — the name proves the
+ *              value renders as copy). Audit: 71 unique
+ *              lowercase returns overall (65 missing, enum/
+ *              locale/icon dominated: configured/other,
+ *              locale codes, status variants) and 7 ALL-CAPS
+ *              badge codes/timezone (AUTH/ERR/MODEL/NET/
+ *              QUOTA/RUNTIME/UTC), both still unscanned in
+ *              general; the helper subset was 6 eligible at
+ *              audit (queued/testing/success/failed from
+ *              getOneByOneLabel, never from fmtWhen, limits
+ *              from formatClaudeResetClears), 1 in core, 5
+ *              promoted (limits then restructured onto
+ *              translate() below, so the tier now pins 14
+ *              eligible, all in core). Status-suffixed names
+ *              are not a label signal
+ *              (getConfigStatus/getConnectionStatus return
+ *              enum tokens); the one genuine status-label
+ *              helper, claudeGrantStatus, was wrapped in
+ *              translate() instead (paused/expired/
+ *              unavailable promoted, pinned by the translate
+ *              tier), and formatClaudeResetClears now
+ *              composes translate("{0} limits", …) over
+ *              translated limit names (session/weekly/Opus
+ *              weekly/Sonnet weekly promoted).
+ *   call       extended to capitalised single-word label
+ *              arguments (setTsProgress("Connecting..."),
+ *              truncate("Unknown", …): the audit's only 2,
+ *              both already core), with Map/Headers/FormData
+ *              member key access excluded (headers.get(
+ *              "Retry-After"), headers.set("Content-Type", …)
+ *              are header names; bare set(…) stays scanned —
+ *              it is the zustand setter). Lowercase
+ *              single-word arguments stay unscanned: 97
+ *              unique / 87 missing, enum/key/format tokens
+ *              (apikey, asc, en, error, …).
+ *   nested     new tier: prose leaves nested in array/object
+ *              generic call arguments, including objects
+ *              returned from callback arguments
+ *              (set({ error: "Failed to fetch settings" }),
+ *              JSON.stringify({ name: "Default Key" }),
+ *              map((node) => ({ name: node.name || "OpenAI
+ *              Compatible" }))). Copy-prop values stay with
+ *              the static tier, copy-array props with its
+ *              prose rule, className with classname — no
+ *              double-pin. Introduction: 15 eligible, 6 in
+ *              core, 9 missing, all promoted (zero ceiling,
+ *              no baseline entry ever needed). The AST audit
+ *              of direct array/object arguments found 79
+ *              unique prose literals (76 in core, mostly
+ *              copy-prop values the static tier already
+ *              owns); the scanner's callback/branch descent
+ *              found the 6 further missing literals the
+ *              direct-argument audit could not see.
+ *   classname  extended to class strings held in plain
+ *              variables/assignments (isClassNamedTarget:
+ *              cls, accentClass, el.className = …, typed
+ *              declarations, parameter/destructuring
+ *              defaults). Audit: 10 unique such literals,
+ *              all pure class tokens; tier stays 0 eligible.
+ *              Lowercase prose in a class position remains
+ *              indistinguishable from a class list (1948
+ *              unique class-position literals, 0 non-class
+ *              tokens) and stays a documented residual, as
+ *              do class strings under names with no class
+ *              signal (NAV_ITEM_BASE).
+ *   frontmatter .astro frontmatter now also scans here for
+ *              the tiers check-astro-text.mjs's frontmatter
+ *              allowlist excludes (word/call/classname, plus
+ *              nested), same zero ceilings, no double-pin
+ *              against the Astro residual baseline. Audit:
+ *              0 eligible in all four tiers across the 32
+ *              .astro files. console.* stays dev-only and
+ *              ungated everywhere (142 unique, unchanged).
+ *
+ * Still documented residuals: lowercase single-word
+ * return/arrow tokens outside label/format helpers, ALL-CAPS
+ * single-word returns (badge codes/timezones), lowercase
+ * single-word generic call arguments, nested single words
+ * under non-copy keys, lowercase prose in class positions,
+ * class strings under names with no class signal, plain
+ * object values under non-copy keys outside a generic call
+ * argument, and .astro frontmatter console.* (dev-only).
  * Round-50 audit: position 83 eligible, 43 in core, 40 missing
  * (pinned); consoleDev 142 unique dev-only literals/patterns
  * inventoried, none gated. The earlier tiers' eligible sets
@@ -373,6 +458,14 @@ export const RESIDUAL_POSITION_BASELINE_MAX = 0;
 export const RESIDUAL_WORD_BASELINE_MAX = 0;
 export const RESIDUAL_CALL_BASELINE_MAX = 0;
 export const RESIDUAL_CLASSNAME_BASELINE_MAX = 0;
+/**
+ * Round-55 nested ceiling: starts at zero — introduction
+ * found 15 eligible non-copy-key nested literals, 6 in core
+ * and 9 missing, all 9 promoted to core in the same round,
+ * so no baseline entry was ever needed. Same shrink-only
+ * rule thereafter.
+ */
+export const RESIDUAL_NESTED_BASELINE_MAX = 0;
 
 /**
  * Exact composed patterns that are not untranslated copy: their
@@ -611,13 +704,57 @@ export function isSingleWordLabel(text) {
 }
 
 /**
+ * Round-55 word eligibility, lowercase half: a lowercase
+ * single-word return/arrow leaf pins only inside a helper
+ * whose name proves the return value is rendered copy — a
+ * Label/Title-suffixed helper (getOneByOneLabel returning
+ * "queued" / "testing" / "success" into a badge) or a
+ * format-/fmt-prefixed
+ * formatter (fmtWhen returning "never"). Everywhere else the
+ * round-55 audit found lowercase returns enum/locale/icon
+ * dominated (71 unique, 65 missing: configured/other x13-15,
+ * locale codes, status variants), so they stay unscanned;
+ * *Status is deliberately not a label signal (getConfigStatus
+ * / getConnectionStatus return enum tokens). ALL-CAPS returns
+ * stay unscanned too (7 unique badge codes/timezone: AUTH,
+ * ERR, MODEL, NET, QUOTA, RUNTIME, UTC).
+ */
+export function isLowerSingleWordLabel(text) {
+  if (/\s/.test(text) || !isCopyCandidate(text)) return false;
+  return /^[a-z][a-z]+(?:[-'][a-z]+)*[.…!?:]?$/.test(text)
+    || /^[a-z][a-z]+\.\.\.$/.test(text);
+}
+export function isLabelHelperName(name) {
+  return /^(?:label|title)$/i.test(name)
+    || /(?:Label|Title)$/.test(name)
+    || /^(?:format|fmt)[A-Z]/.test(name);
+}
+
+/**
+ * Round-55 classname positions, plain-variable half: a
+ * variable/assignment target whose name proves it holds a
+ * class list (accentClass, bgClass, cls, el.className = …).
+ * The round-55 audit found 10 unique such literals, all pure
+ * class tokens. A class string under a name with no class
+ * signal (NAV_ITEM_BASE) stays a documented residual.
+ */
+export function isClassNamedTarget(name) {
+  if (!name) return false;
+  return /^(?:cls|className|classNames)$/.test(name)
+    || /(?:Class|ClassName|Classes)$/.test(name)
+    || /_CLASS(?:NAME)?$/.test(name);
+}
+
+/**
  * Round-51 call eligibility: prose (the isProsePattern rule)
  * in a generic call argument, minus class lists, shell
  * commands, CSS declarations and markup/selector/config
  * shapes. Applies to static/branch leaves and to template/
  * concat patterns ({…} placeholders) alike; single-word
- * arguments are never prose, so enum/key tokens stay out.
- * Static HTML is split into text fragments by the caller
+ * arguments are never prose, so enum/key tokens stay out
+ * (round 55 pins capitalised single-word labels separately
+ * in the call slice, not here). Static HTML is split into
+ * text fragments by the caller
  * before this check, like the imperative tier.
  */
 export function isCallCopyCandidate(text) {
@@ -684,6 +821,15 @@ const NON_COPY_CALL_METHODS = new Set([
   "getItem", "setItem", "removeItem", "writeString", "matchMedia",
   "toLocaleString", "toLocaleDateString", "toLocaleTimeString",
 ]);
+/**
+ * Round-55: Map/Headers/FormData key access, member calls only
+ * (headers.get("Retry-After"), headers.set("Content-Type", …)
+ * are header names, not copy). Bare set(…) is the zustand store
+ * setter, whose nested { error: "…" } argument is copy and
+ * pins in the nested tier, so these names must not exclude a
+ * bare call.
+ */
+const MEMBER_KEY_METHODS = new Set(["get", "has", "set", "delete", "append"]);
 const COPY_PAYLOAD_IDENTS = new Set([
   "copy", "handleCopy", "copyToClipboard",
 ]);
@@ -1129,14 +1275,19 @@ function parseExpression(tokens, start, end, opts, records) {
   function recordString(text, tokenPos, branched) {
     const trimmed = text.trim();
     if (!trimmed) return;
+    // Round 55 nested tier: stamp leaves recorded while the
+    // parser is descended into an array/object argument, so
+    // the caller can keep only those (direct arguments are
+    // the call tier's).
+    const nested = Boolean(opts.nestedProse && opts.nestedDepth > 0);
     if (branched && !opts.noBranch && isCopyCandidate(trimmed)) {
-      records.push({ form: "branch", text: trimmed, pos: tokenPos });
+      records.push({ form: "branch", text: trimmed, pos: tokenPos, nested });
     } else if (!branched) {
       // Static records are speculative (a following || / ?? / as
       // upgrades them to branch); keepStatic marks slices the
       // round-48 static tier owns, proseStatic its prose rule.
       records.push({
-        form: "static", text: trimmed, pos: tokenPos,
+        form: "static", text: trimmed, pos: tokenPos, nested,
         keepStatic: Boolean(opts.collectStatic),
         proseStatic: Boolean(opts.proseStatic),
       });
@@ -1148,7 +1299,12 @@ function parseExpression(tokens, start, end, opts, records) {
     const eligible = opts.proseOnly
       ? isProsePattern(trimmed)
       : isCopyPattern(trimmed, parts);
-    if (eligible) records.push({ form, text: trimmed, pos: tokenPos });
+    if (eligible) {
+      records.push({
+        form, text: trimmed, pos: tokenPos,
+        nested: Boolean(opts.nestedProse && opts.nestedDepth > 0),
+      });
+    }
   }
 
   // Primary: returns a descriptor for concatenation:
@@ -1207,6 +1363,21 @@ function parseExpression(tokens, start, end, opts, records) {
       return { kind: "opaque" };
     }
     if (atPunct("[")) {
+      // Round 55 nested tier: descend into array elements of a
+      // generic call argument (foo(["Save changes"])); every
+      // leaf form is recorded and stamped nested, the caller
+      // keeps prose only.
+      if (opts.nestedProse) {
+        pos++; // [
+        opts.nestedDepth++;
+        while (pos < end && !atPunct("]")) {
+          if (atPunct(",")) { pos++; continue; }
+          parseConditional(false, false);
+        }
+        opts.nestedDepth--;
+        if (atPunct("]")) pos++;
+        return { kind: "opaque" };
+      }
       // Round 48: plain string elements of an array literal in a
       // static-tier position are static copy (description:
       // ["…"]). Branch/template/concat elements stay unscanned
@@ -1229,7 +1400,79 @@ function parseExpression(tokens, start, end, opts, records) {
       }
       return { kind: "opaque" };
     }
-    if (atPunct("{")) { skipBalanced("{", "}"); return { kind: "opaque" }; }
+    if (atPunct("{")) {
+      // Round 55 nested tier: descend into object values of a
+      // generic call argument (set({ error: "Failed to …" })).
+      // Copy-prop values stay with the static tier, copy-array
+      // props with its prose rule, className with the
+      // classname tier — none of those record here, so no
+      // literal is double-pinned. Method bodies are skipped
+      // (their returns are the position/word tiers').
+      if (!opts.nestedProse) {
+        skipBalanced("{", "}");
+        return { kind: "opaque" };
+      }
+      pos++; // {
+      while (pos < end && !atPunct("}")) {
+        if (atPunct(",")) { pos++; continue; }
+        if (atPunct("...")) {
+          pos++;
+          parseConditional(false, false);
+          continue;
+        }
+        // get/set/async modifiers precede the real key.
+        const t0 = peek();
+        if (t0?.type === "ident"
+            && ["get", "set", "async"].includes(t0.value)
+            && (tokens[pos + 1]?.type === "ident"
+              || tokens[pos + 1]?.type === "string"
+              || (tokens[pos + 1]?.type === "punct"
+                && tokens[pos + 1].value === "["))) {
+          pos++;
+        }
+        let keyName = null;
+        const key = peek();
+        if (key?.type === "ident" || key?.type === "string") {
+          keyName = key.value;
+          pos++;
+        } else if (atPunct("[")) {
+          skipBalanced("[", "]"); // computed key: no copy signal
+        } else if (key?.type === "number") {
+          pos++;
+        } else {
+          pos++; // defensive: always make progress
+          continue;
+        }
+        if (atPunct("(")) { // method: skip params, type, body
+          skipBalanced("(", ")");
+          while (pos < end && !atPunct("{") && !atPunct(",") && !atPunct("}")) {
+            if (atPunct("(")) skipBalanced("(", ")");
+            else if (atPunct("[")) skipBalanced("[", "]");
+            else pos++;
+          }
+          if (atPunct("{")) skipBalanced("{", "}");
+          continue;
+        }
+        const owned = keyName !== null
+          && (isStaticCopyProp(keyName) || COPY_ARRAY_PROPS.has(keyName)
+            || keyName === "className");
+        if (atPunct(":") || atPunct("=")) {
+          pos++; // : value, or shorthand default { error = "…" }
+          if (owned) {
+            const mark = records.length;
+            parseConditional(false, false);
+            records.length = mark;
+          } else {
+            opts.nestedDepth++;
+            parseConditional(false, false);
+            opts.nestedDepth--;
+          }
+        }
+        // Shorthand { error } records nothing.
+      }
+      if (atPunct("}")) pos++;
+      return { kind: "opaque" };
+    }
     if (atPunct("<")) {
       skipBalancedAngles();
       return parseOperand(branched);
@@ -1446,7 +1689,7 @@ function sliceEnd(tokens, start, delimiters) {
  * { branch: [{text,line}], template: [...], concat: [...],
  *   static: [...], imperative: [...], position: [...],
  *   consoleDev: [...], word: [...], call: [...],
- *   classname: [...] }
+ *   classname: [...], nested: [...] }
  * eligible literals in copy positions (see header; consoleDev
  * is the dev-only inventory, never gated). Exported for tests.
  */
@@ -1560,14 +1803,20 @@ export function scanResidualSource(src) {
   // static HTML leaf pins its text fragments instead of the
   // markup (document.write("<p>Connecting to …</p>")).
   const parseTierSlice = (toks, start, end, form, eligible,
-    { htmlSplit = false } = {}) => {
+    { htmlSplit = false, nestedProse = false } = {}) => {
     if (start >= end) return;
     const mark = records.length;
     parseExpression(toks, start, end,
-      { noBranch: false, proseOnly: false, collectStatic: true }, records);
+      {
+        noBranch: false, proseOnly: false, collectStatic: true,
+        nestedProse, nestedDepth: 0,
+      }, records);
     const kept = [];
     for (const r of records.splice(mark)) {
       if (r.noUpgrade && form !== "classname") continue;
+      // Round 55 nested tier keeps only leaves the parser
+      // stamped while descended into an array/object argument.
+      if (nestedProse && !r.nested) continue;
       if (htmlSplit && r.form === "static" && r.text.includes("<")) {
         for (const fragment of r.text.split(/<[^>]*>/)) {
           const text = decodeEntities(fragment).trim();
@@ -1582,9 +1831,43 @@ export function scanResidualSource(src) {
   const parseWordSlice = (toks, start, end) =>
     parseTierSlice(toks, start, end, "word",
       (text) => isSingleWordLabel(text));
+  // Round 55: lowercase single-word leaves, only scanned
+  // inside label/format helpers (scanLabelHelperAnchors).
+  const parseLowerWordSlice = (toks, start, end) =>
+    parseTierSlice(toks, start, end, "word",
+      (text) => isLowerSingleWordLabel(text));
+  // Round 55: a generic call argument also pins a capitalised
+  // single-word label (setTsProgress("Connecting..."),
+  // truncate("Unknown", …) — the round-55 audit's only two
+  // such literals, both already core once header-name callees
+  // are excluded). Lowercase single-word arguments stay
+  // unscanned: 97 unique / 87 missing in the audit, dominated
+  // by enum/key/format tokens (apikey, asc, en, error, …).
   const parseCallSlice = (toks, start, end) =>
     parseTierSlice(toks, start, end, "call",
-      (text) => isCallCopyCandidate(text), { htmlSplit: true });
+      (text) => isCallCopyCandidate(text) || isSingleWordLabel(text),
+      { htmlSplit: true });
+  // Round 55 nested tier: prose leaves nested in array/object
+  // generic call arguments, same eligibility as the call tier
+  // minus the single-word extension (a nested single word
+  // under a non-copy key is a value/enum, not a label).
+  const parseNestedSlice = (toks, start, end) => {
+    // Cheap pre-check: no array/object/template token, no
+    // nested literal can exist in this argument.
+    let possible = false;
+    for (let m = start; m < end; m++) {
+      const t = toks[m];
+      if (t.type === "template"
+          || (t.type === "punct" && (t.value === "{" || t.value === "["))) {
+        possible = true;
+        break;
+      }
+    }
+    if (!possible) return;
+    parseTierSlice(toks, start, end, "nested",
+      (text) => isCallCopyCandidate(text),
+      { htmlSplit: true, nestedProse: true });
+  };
   const parseClassNameSlice = (toks, start, end) =>
     parseTierSlice(toks, start, end, "classname",
       (text) => isClassNameCopyCandidate(text));
@@ -1690,6 +1973,204 @@ export function scanResidualSource(src) {
     }
   };
   scanWordAnchors(tokens, inConsole);
+
+  // Round 55 word tier, lowercase half: return/concise-arrow
+  // leaves inside label/format helpers only (isLabelHelperName
+  // — the name proves the value renders as copy; see the
+  // eligibility comment). Helper shapes: function name(…) {},
+  // name = (…) => …, name: (…) => …, name(…) {} methods,
+  // async/function-expression variants, optional type
+  // annotations. Returns of functions nested inside a helper
+  // body scan too (flat token walk, like the other anchors);
+  // a lowercase enum return from a non-helper stays unscanned.
+  const scanLabelHelperAnchors = (toks, skipAt = () => false) => {
+    const punctAt = (k, v) =>
+      toks[k]?.type === "punct" && toks[k].value === v;
+    const identAt = (k, v) =>
+      toks[k]?.type === "ident" && (v === undefined || toks[k].value === v);
+    // Index of the } matching the { just before start, or of
+    // the ) matching the ( just before start (sliceEnd shape).
+    const matchClose = (start) => sliceEnd(toks, start, new Set());
+    // Body brace after a parameter list / return-type
+    // annotation: the first depth-0 {, unless it is an object
+    // return type immediately followed by the real body {.
+    const findBodyBrace = (from) => {
+      let depth = 0;
+      for (let m = from; m < toks.length; m++) {
+        const t = toks[m];
+        if (t.type !== "punct") continue;
+        if (t.value === "(" || t.value === "[") depth++;
+        else if (t.value === ")" || t.value === "]") {
+          if (depth === 0) return -1;
+          depth--;
+        } else if (t.value === "{" && depth === 0) {
+          const close = matchClose(m + 1);
+          return punctAt(close + 1, "{") ? close + 1 : m;
+        } else if (depth === 0
+            && (t.value === ";" || t.value === "," || t.value === "}")) {
+          return -1;
+        }
+      }
+      return -1;
+    };
+    const scanLowerReturns = (start, end) => {
+      for (let m = start; m < end; m++) {
+        const t = toks[m];
+        if (t.type === "template") {
+          for (const sub of t.subs) scanLowerReturnsInSub(sub);
+          continue;
+        }
+        if (identAt(m, "return") && !punctAt(m - 1, ".")
+            && !punctAt(m - 1, "?.")) {
+          parseLowerWordSlice(toks, m + 1,
+            Math.min(sliceEnd(toks, m + 1, new Set([";"])), end));
+        }
+      }
+    };
+    const scanLowerReturnsInSub = (sub) => {
+      for (let m = 0; m < sub.length; m++) {
+        const t = sub[m];
+        if (t.type === "template") {
+          for (const inner of t.subs) scanLowerReturnsInSub(inner);
+        } else if (identAt2(sub, m, "return")) {
+          parseLowerWordSlice(sub, m + 1,
+            sliceEnd(sub, m + 1, new Set([";"])));
+        } else if (t.type === "punct" && t.value === "=>"
+            && !(sub[m + 1]?.type === "punct" && sub[m + 1].value === "{")) {
+          parseLowerWordSlice(sub, m + 1,
+            sliceEnd(sub, m + 1, new Set([",", ";"])));
+        }
+      }
+    };
+    const identAt2 = (arr, k, v) =>
+      arr[k]?.type === "ident" && arr[k].value === v
+      && !(arr[k - 1]?.type === "punct"
+        && (arr[k - 1].value === "." || arr[k - 1].value === "?."));
+    // Scan a helper body starting at index start: a { block
+    // (its return leaves) or a concise arrow expression.
+    const scanBody = (start) => {
+      if (start < 0 || start >= toks.length) return;
+      if (punctAt(start, "{")) {
+        scanLowerReturns(start + 1, matchClose(start + 1));
+      } else {
+        parseLowerWordSlice(toks, start,
+          sliceEnd(toks, start, new Set([",", ";"])));
+      }
+    };
+    // Body index for an arrow/function RHS starting at start
+    // (after = or :), or -1 when the RHS is neither.
+    const rhsBody = (start) => {
+      let m = start;
+      if (identAt(m, "async")) m++;
+      if (identAt(m, "function")) {
+        m++;
+        if (identAt(m)) m++; // optional function name
+        if (punctAt(m, "<")) { // type parameters
+          let depth = 0;
+          while (m < toks.length) {
+            const t = toks[m++];
+            if (t.type !== "punct") continue;
+            if (t.value === "<" || t.value === "<<") depth += t.value.length;
+            else if (/^>+$/.test(t.value)) {
+              depth -= t.value.length;
+              if (depth <= 0) break;
+            }
+          }
+        }
+        if (!punctAt(m, "(")) return -1;
+        return findBodyBrace(matchClose(m + 1) + 1);
+      }
+      if (punctAt(m, "(")) {
+        const afterParams = matchClose(m + 1) + 1;
+        // Optional return-type annotation, then =>.
+        let depth = 0;
+        for (let n = afterParams; n < toks.length; n++) {
+          const t = toks[n];
+          if (t.type !== "punct") continue;
+          if (t.value === "(" || t.value === "[" || t.value === "{") depth++;
+          else if (t.value === ")" || t.value === "]" || t.value === "}") {
+            if (depth === 0) return -1;
+            depth--;
+          } else if (t.value === "=>" && depth === 0) return n + 1;
+          else if (depth === 0 && (t.value === ";" || t.value === ",")) {
+            return -1;
+          }
+        }
+        return -1;
+      }
+      if (identAt(m) && punctAt(m + 1, "=>")) return m + 2;
+      return -1;
+    };
+    for (let k = 0; k < toks.length; k++) {
+      const t = toks[k];
+      if (t.type === "template") {
+        for (const sub of t.subs) {
+          scanLabelHelperAnchors(sub, skipAt(k) ? () => true : undefined);
+        }
+        continue;
+      }
+      if (t.type !== "ident" || skipAt(k) || !isLabelHelperName(t.value)) {
+        continue;
+      }
+      if (identAt(k - 1, "function")) {
+        // function name(…) [: type] { … }
+        let m = k + 1;
+        if (punctAt(m, "<")) {
+          let depth = 0;
+          while (m < toks.length) {
+            const u = toks[m++];
+            if (u.type !== "punct") continue;
+            if (u.value === "<" || u.value === "<<") depth += u.value.length;
+            else if (/^>+$/.test(u.value)) {
+              depth -= u.value.length;
+              if (depth <= 0) break;
+            }
+          }
+        }
+        if (punctAt(m, "(")) scanBody(findBodyBrace(matchClose(m + 1) + 1));
+      } else if (punctAt(k + 1, "=")) {
+        scanBody(rhsBody(k + 2));
+      } else if (punctAt(k + 1, ":")
+          && (identAt(k - 1, "const") || identAt(k - 1, "let")
+            || identAt(k - 1, "var"))) {
+        // Typed declaration: const getLabel: () => string =
+        // () => "queued". Find the depth-0 = before , / ;
+        // (the annotation itself may contain => and string
+        // literal types, which must not pin) and scan its RHS.
+        let depth = 0;
+        for (let m = k + 2; m < toks.length; m++) {
+          const u = toks[m];
+          if (u.type !== "punct") continue;
+          if (u.value === "(" || u.value === "[" || u.value === "{") depth++;
+          else if (u.value === ")" || u.value === "]" || u.value === "}") {
+            if (depth === 0) break;
+            depth--;
+          } else if (depth === 0 && u.value === "=") {
+            scanBody(rhsBody(m + 1));
+            break;
+          } else if (depth === 0 && (u.value === "," || u.value === ";")) {
+            break;
+          }
+        }
+      } else if (punctAt(k + 1, ":")
+          && (punctAt(k - 1, "{") || punctAt(k - 1, ","))) {
+        // Object prop: { getLabel: () => "queued" }. The
+        // predecessor check keeps ternaries/labels out.
+        scanBody(rhsBody(k + 2));
+      } else if (punctAt(k + 1, "(")
+          && (k === 0 || punctAt(k - 1, "{") || punctAt(k - 1, ",")
+            || punctAt(k - 1, ";") || punctAt(k - 1, "}")
+            || (identAt(k - 1)
+              && ["public", "private", "protected", "static", "async",
+                "get", "set", "readonly", "override", "abstract"]
+                .includes(toks[k - 1].value)))) {
+        // Method definition; the predecessor check keeps call
+        // sites (if (formatDate(x)) { … }) out.
+        scanBody(findBodyBrace(matchClose(k + 2) + 1));
+      }
+    }
+  };
+  scanLabelHelperAnchors(tokens, inConsole);
 
   // Round 51 call/classname tiers: every call-shaped '(' in a
   // token array (main stream, then template substitutions,
@@ -1812,6 +2293,9 @@ export function scanResidualSource(src) {
         if (name === "push" || name === "insertAdjacentHTML"
             || name === "setAttribute") continue;
         if (name !== undefined && NON_COPY_CALL_METHODS.has(name)) continue;
+        // Round 55: headers.get/set, params.delete, fd.append
+        // key access (member only; bare set is zustand).
+        if (!bare && name !== undefined && MEMBER_KEY_METHODS.has(name)) continue;
         if (name === "writeText") continue; // clipboard payload
         if (bare && name === "RegExp") continue;
         if (chain[0] === "Intl") continue;
@@ -1824,8 +2308,14 @@ export function scanResidualSource(src) {
       let argStart = k + 1;
       for (;;) {
         const argEnd = sliceEnd(toks, argStart, new Set([","]));
-        if (isClassCall) parseClassNameSlice(toks, argStart, argEnd);
-        else parseCallSlice(toks, argStart, argEnd);
+        if (isClassCall) {
+          parseClassNameSlice(toks, argStart, argEnd);
+        } else {
+          parseCallSlice(toks, argStart, argEnd);
+          // Round 55 nested tier: prose inside array/object
+          // arguments of the same generic call.
+          parseNestedSlice(toks, argStart, argEnd);
+        }
         if (!punctAt(argEnd, ",")) break;
         argStart = argEnd + 1;
       }
@@ -1861,6 +2351,12 @@ export function scanResidualSource(src) {
         && !inConsole(k)) {
       parsePositionSlice(k + 3, sliceEnd(tokens, k + 3, new Set([",", ";"])),
         { targetName: t.value, allowPatterns: true });
+      // Round 55: obj["className"] = "flex Brandnew" is a
+      // class position held in a plain assignment.
+      if (isClassNamedTarget(t.value)) {
+        parseClassNameSlice(tokens, k + 3,
+          sliceEnd(tokens, k + 3, new Set([",", ";"])));
+      }
       continue;
     }
     // Concise arrow body is a return position (round 50):
@@ -2021,6 +2517,14 @@ export function scanResidualSource(src) {
         && !inConsole(k)) {
       parsePositionSlice(k + 2, sliceEnd(tokens, k + 2, new Set([",", ";"])),
         { targetName: t.value, allowPatterns: true });
+      // Round 55: class strings held in plain variables /
+      // assignments (const cls = …, el.className = …,
+      // parameter/destructuring defaults) are class positions;
+      // only a non-class token pins, like className attributes.
+      if (isClassNamedTarget(t.value)) {
+        parseClassNameSlice(tokens, k + 2,
+          sliceEnd(tokens, k + 2, new Set([",", ";"])));
+      }
       continue;
     }
 
@@ -2069,6 +2573,13 @@ export function scanResidualSource(src) {
             sliceEnd(tokens, eq + 1, new Set([",", ";"])),
             { targetName: tokens[k + 1].value, copyNamedPatternOnly: true });
         }
+        // Round 55: typed class-named declaration (const cls:
+        // string = "flex Brandnew") — the untyped form reaches
+        // the classname tier via the assignment anchor above.
+        if (isClassNamedTarget(tokens[k + 1].value)) {
+          parseClassNameSlice(tokens, eq + 1,
+            sliceEnd(tokens, eq + 1, new Set([",", ";"])));
+        }
         // Copy-named array variable (round 48): prose string
         // elements pin in the static tier.
         if (COPY_ARRAY_VAR.test(tokens[k + 1].value)) {
@@ -2083,6 +2594,7 @@ export function scanResidualSource(src) {
   const out = {
     branch: [], template: [], concat: [], static: [], imperative: [],
     position: [], consoleDev: [], word: [], call: [], classname: [],
+    nested: [],
   };
   // Position/console anchors overlap by design (a declarator is
   // also an assignment shape; chained assignments share a leaf),
@@ -2099,7 +2611,7 @@ export function scanResidualSource(src) {
     if (record.form === "imperative" && record.staticOrigin
         && !isStaticCopyCandidate(record.text)) continue;
     const entry = { text: record.text, line: lineAt(record.pos) };
-    if (["position", "consoleDev", "word", "call", "classname"]
+    if (["position", "consoleDev", "word", "call", "classname", "nested"]
         .includes(record.form)) {
       const key = `${record.form}\0${entry.line}\0${entry.text}`;
       if (seenPosition.has(key)) continue;
@@ -2110,12 +2622,56 @@ export function scanResidualSource(src) {
   return out;
 }
 
+function walkAstro(dir, out = []) {
+  for (const entry of readdirSync(dir)) {
+    const p = path.join(dir, entry);
+    if (statSync(p).isDirectory()) walkAstro(p, out);
+    else if (entry.endsWith(".astro")) out.push(p);
+  }
+  return out;
+}
+
+/**
+ * Round 55: .astro frontmatter is plain TS, so the tiers
+ * check-astro-text.mjs deliberately does not run over it
+ * (word/call/classname — its frontmatter allowlist covers
+ * branch/template/concat/static/imperative/position, and
+ * consoleDev is dev-only) plus the new nested tier scan the
+ * frontmatter code here instead, with the same zero ceilings.
+ * No double-pin: the Astro guard's residual baseline never
+ * contains these forms. Round-55 audit: 0 eligible frontmatter
+ * literals in all four tiers across the 32 .astro files.
+ * Extraction mirrors check-astro-text.mjs's frontmatterRange.
+ */
+const FRONTMATTER_TIERS = new Set(["word", "call", "classname", "nested"]);
+function frontmatterCode(src) {
+  const open = /^\uFEFF?---[^\S\n]*\r?\n/.exec(src);
+  if (!open) return null;
+  const start = open[0].length;
+  const close = /\r?\n---[^\S\n]*(\r?\n|$)/.exec(src.slice(start));
+  const code = close ? src.slice(start, start + close.index) : src.slice(start);
+  const baseLine = src.slice(0, start).split("\n").length;
+  return { code, baseLine };
+}
+
 function tierLiterals(srcDir, form) {
   const found = new Map();
   for (const file of walkSrc(srcDir).sort()) {
     const src = readFileSync(file, "utf8");
     for (const { text, line } of scanResidualSource(src)[form]) {
       if (!found.has(text)) found.set(text, `${path.relative(srcDir, file)}:${line}`);
+    }
+  }
+  if (FRONTMATTER_TIERS.has(form)) {
+    for (const file of walkAstro(srcDir).sort()) {
+      const fm = frontmatterCode(readFileSync(file, "utf8"));
+      if (!fm) continue;
+      for (const { text, line } of scanResidualSource(fm.code)[form]) {
+        if (!found.has(text)) {
+          found.set(text,
+            `${path.relative(srcDir, file)}:${fm.baseLine + line - 1}`);
+        }
+      }
     }
   }
   return found;
@@ -2147,6 +2703,9 @@ export function residualCallLiterals(srcDir) {
 }
 export function residualClassNameLiterals(srcDir) {
   return tierLiterals(srcDir, "classname");
+}
+export function residualNestedLiterals(srcDir) {
+  return tierLiterals(srcDir, "nested");
 }
 /** Dev-only console.* inventory (round 50): counted, never gated. */
 export function consoleDevLiterals(srcDir = path.join(WEB_ROOT, "src")) {
@@ -2219,6 +2778,11 @@ export const checkResidualClassName = makeCheck(
   "classname", "i18n-residual-classname-baseline.json",
   RESIDUAL_CLASSNAME_BASELINE_MAX, "residual className string",
 );
+/** Nested generic-call array/object residual guard (round 55). */
+export const checkResidualNested = makeCheck(
+  "nested", "i18n-residual-nested-baseline.json",
+  RESIDUAL_NESTED_BASELINE_MAX, "residual nested string",
+);
 
 function main() {
   const prune = process.argv.includes("--prune-baseline");
@@ -2286,6 +2850,13 @@ function main() {
       newMissingPrefix: "residual className string ",
       ...checkResidualClassName(),
     },
+    {
+      label: "residual-nested",
+      noun: "eligible residual nested call-argument literals",
+      baselineFile: "i18n-residual-nested-baseline.json",
+      newMissingPrefix: "residual nested string ",
+      ...checkResidualNested(),
+    },
   ];
   for (const { label, noun, stats } of tiers) {
     console.log(
@@ -2325,7 +2896,7 @@ function main() {
     for (const e of errors) console.error(`  - ${e}`);
     process.exit(1);
   }
-  console.log("\ncheck-i18n-residual OK: no new hardcoded branch/template/concat/static/imperative/position/word/call/className copy; baseline ratchets unchanged.");
+  console.log("\ncheck-i18n-residual OK: no new hardcoded branch/template/concat/static/imperative/position/word/call/className/nested copy; baseline ratchets unchanged.");
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

@@ -329,7 +329,17 @@ const WEB_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."
 // it adds no key. Word/call baselines now 0. The TTS sample
 // sentence and the embedding pangram are identical-by-design
 // in every locale (sample input text, not UI copy).
-export const CORE_KEY_FLOOR = 2895;
+// Round 55 adds 22 keys from the unscanned-tier audit (see
+// check-i18n-residual.mjs header): 5 lowercase label/format-
+// helper word literals (queued/testing/success/never/limits),
+// the composed "{0} limits" placeholder key plus its 4 limit
+// names (session/weekly/Opus weekly/Sonnet weekly), 3 badge
+// status literals wrapped in translate() (paused/expired/
+// unavailable), and 9 nested generic-call literals (Default
+// Key, Failed to fetch settings/quota, Test request failed,
+// OpenAI/Anthropic Compatible, CommandCode CLI, Custom
+// Embedding, probe failed), translated into all 34 locales.
+export const CORE_KEY_FLOOR = 2917;
 
 /**
  * Ratchet baseline: extended keys each extended locale is still missing

@@ -122,16 +122,26 @@ const CLAUDE_RESET_LIMIT_NAMES: Record<string, string> = {
 
 function formatClaudeResetClears(clears?: string[] | null): string {
   const names = [...new Set((clears || []).map((c) => CLAUDE_RESET_LIMIT_NAMES[c]).filter(Boolean))];
-  return names.length ? `${names.join(" + ")} limits` : "limits";
+  // Round 55: composed label, so translate the placeholder
+  // sentence and each limit name (session/weekly/Opus weekly/
+  // Sonnet weekly are core keys) instead of relying on the
+  // runtime text-node exact match, which the composed string
+  // can never hit.
+  return names.length
+    ? translate("{0} limits", names.map((name) => translate(name)).join(" + "))
+    : translate("limits");
 }
 
 function claudeGrantStatus(grant: any): string {
-  if (grant.resetsLeft <= 0) return "used";
-  if (grant.paused) return "paused";
-  if (grant.endsAt && new Date(grant.endsAt).getTime() <= Date.now()) return "expired";
-  if (grant.usableNow) return "usable now";
-  if (grant.startsAt && new Date(grant.startsAt).getTime() > Date.now()) return "not started";
-  return grant.useRequiresLimit ? "at limit only" : "unavailable";
+  // Round 55: badge label; *Status helpers are not a guard
+  // signal (enum-returning namesakes exist), so wrap in
+  // translate() and let the translate tier pin these keys.
+  if (grant.resetsLeft <= 0) return translate("used");
+  if (grant.paused) return translate("paused");
+  if (grant.endsAt && new Date(grant.endsAt).getTime() <= Date.now()) return translate("expired");
+  if (grant.usableNow) return translate("usable now");
+  if (grant.startsAt && new Date(grant.startsAt).getTime() > Date.now()) return translate("not started");
+  return grant.useRequiresLimit ? translate("at limit only") : translate("unavailable");
 }
 
 interface AutoPingProviderConfig {
