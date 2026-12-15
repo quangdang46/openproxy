@@ -1093,3 +1093,79 @@ required one, and the SBOM was not regenerated (deps unchanged:
 This section only. `Cargo.lock`, `web/pnpm-lock.yaml`, and all
 manifests untouched (`git status` scoped to them is clean);
 SBOM not regenerated because dependencies did not change.
+
+## Round 55 — audit/SBOM freshness re-run — 2026-12-15 (at `d184800`)
+
+Fresh re-run after round 54 removed 18 unused web dependencies
+(incl. `better-sqlite3`). **No lockfile, manifest, or code
+changes** — nothing found required one; `hyper-util` stays held
+at 0.1.21 (round-32 HTTP/2-preface behavior change).
+
+### Rust: 0 vulnerabilities, 0 warnings, 0 yanked (fresh DB)
+
+- `cargo audit --deny yanked` (cargo-audit 0.23.0, fetch mode):
+  the advisory DB advanced from `2aa72f01d` (2026-12-14,
+  1643 advisories) to `08315c0b0` (2026-12-15 17:46 +0100,
+  "Assigned RUSTSEC-2026-0682 to fips204"), loading **1651
+  advisories**. Exit 0. As before, fetch mode emitted repeated
+  `couldn't check if the package is yanked: registry: request
+  could not be completed in the allotted timeframe` errors, so
+  its exit code alone does not prove yanked-clean.
+- `cargo audit --no-fetch --deny yanked --json` against that
+  freshly fetched DB: exit 0, `vulnerabilities.count: 0`,
+  `warnings: {}` (no yanked/unmaintained/unsound/notice),
+  `advisory-count: 1651`, `dependency-count: 340`.
+- Yanked, live sparse-index sweep (round-31/41 method, re-run):
+  301/301 unique external crate names fetched from
+  `index.crates.io`, **326/326 locked versions present,
+  0 yanked, 0 missing, 326/326 index `cksum` values equal the
+  `Cargo.lock` checksums**. Control still detects yanking:
+  index shows `serde 1.0.229` as `yanked: true`.
+
+### Web: 0 advisories (OSV substitute; npm endpoints policy-blocked)
+
+- `npx --yes pnpm@10.33.2 audit` (the `packageManager` pin):
+  still policy-blocked in this sandbox — registry responds 403
+  `POST /-/npm/v1/security/audits/quick not permitted by
+  policy` (fallback `/audits` also 403), exit 1.
+- The round-41 bulk substitute is now blocked too:
+  `POST https://registry.npmjs.org/-/npm/v1/security/advisories/bulk`
+  returns the same policy 403 (it returned HTTP 200 in
+  round 41). Sandbox policy change, not a finding about the
+  deps.
+- Substitute used instead: every name/version parsed from
+  `web/pnpm-lock.yaml`'s `packages:` section (**422 package
+  versions, 404 names**, down from 659/630 after the round-54
+  pruning; `better-sqlite3` no longer present) queried via
+  OSV `POST https://api.osv.dev/v1/querybatch` (ecosystem
+  `npm`, batches of 200) — HTTP 200, **0 advisories** across
+  all 422 versions. Control query proves detection:
+  `dompurify 3.2.7` → 23 advisories, `lodash 4.17.20` → 4
+  (same counts the npm bulk endpoint gave in round 41;
+  neither version is in the lockfile). OSV is not the npm
+  registry advisory feed, so re-run `pnpm audit` in an
+  unblocked environment at tag time.
+
+### SBOM regenerated (not committed)
+
+`dist/sbom.cdx.json` is gitignored, so the SBOM was regenerated
+to scratch only: `node scripts/generate-sbom.mjs --out
+/tmp/sbom-r55.cdx.json` — validation ok, **762 components**
+(cargo 340 incl. 14 workspace, npm 422), **1640 dependency
+edges**, 621,321 bytes, licenses enriched cargo 340/340 and
+npm 343/422 (79 `NOASSERTION` uninstalled platform variants).
+Before (round-30 artifact still in `dist/`): 999 components,
+2024 edges — the drop is the round-54 web pruning (npm
+659 → 422); cargo side unchanged at 340. Root component now
+depends on 14 workspace crates + 20 direct web dependencies.
+Note: the first `--check` run enriched only cargo 14/340
+because `cargo metadata --locked --offline` failed on an
+uncached platform crate (`android_system_properties 0.1.7`);
+`cargo fetch --locked` restored the local registry cache and
+enrichment returned to 340/340. No repo files affected.
+
+### Files changed
+
+This section only. `Cargo.lock`, `web/pnpm-lock.yaml`, and all
+manifests untouched; the regenerated SBOM went to `/tmp`
+because `dist/` output is gitignored by design.

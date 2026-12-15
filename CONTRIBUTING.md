@@ -59,7 +59,8 @@ Notes:
   incl. the ternary/attribute-branch ratchets,
   `check:astro-text` incl. the script/meta/frontmatter
   residual ratchet, `check:i18n-residual` for
-  branch/template/concat patterns, then `node --test`), and
+  branch/template/concat/static/imperative/position/
+  word/call/className patterns, then `node --test`), and
   `check-docs-routes.mjs`; update the docs in the same PR
   when behavior or counts change.
 - The product version's single source of truth is

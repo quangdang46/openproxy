@@ -144,13 +144,21 @@ work on `main` toward that first Rust release line.
   crates): Rust 0 vulnerabilities / 0 warnings / 0 yanked
   (326/326 external crates present in the live index),
   web 0 advisories across 659 package versions, SBOM
-  unchanged at 999 components. See
+  unchanged at 999 components (round-41 record). Round 54
+  removed 18 unused web dependencies; audit re-run fresh
+  round 55 (2026-12-15, advisory DB 1,651 advisories):
+  Rust 0 vulnerabilities / 0 warnings / 0 yanked
+  (326/326 external crates present, checksums match),
+  web 0 advisories via OSV over 422 package versions
+  (npm audit endpoints policy-blocked in sandbox; re-run
+  `pnpm audit` unblocked at tag time), SBOM regenerated
+  at 762 components / 1,640 edges. See
   `docs/dependency-audit.md`.
-- Dashboard accessibility/i18n (rounds 23–52): AA contrast sweep
+- Dashboard accessibility/i18n (rounds 23–55): AA contrast sweep
   (all hues >=4.5:1 worst-case light/dark) and i18n complete
   for the current key set: all 34 locale files carry the full
-  2,895-key union (2,895/2,895, core floor pinned at 2,895
-  round 52; 720 round 33, 800 round 34, 880 round 35,
+  2,917-key union (2,917/2,917, core floor pinned at 2,917
+  round 55; 2,895 round 52; 720 round 33, 800 round 34, 880 round 35,
   960 round 36, 1,040 round 37, 1,120 round 38, 1,200
   round 39, 1,317 round 40, 1,543 round 42, 1,648 round 43,
   1,663 round 44, 1,847 round 45, 2,136 round 46,
@@ -205,8 +213,15 @@ work on `main` toward that first Rust release line.
   39 position strings (baseline 0, core 2,878), expanded
   the Astro frontmatter scan, and added word/call/className
   residual tiers pinning 2/16/0; round 52 promoted those
-  last call/word literals (baselines 0, core 2,895), so
-  every residual tier is now empty.
+  last call/word literals (baselines 0, core 2,895); round
+  55 audited the remaining unscanned positions
+  (single-word/generic-call/nested/frontmatter), extended
+  the word/call/className guards, added a nested
+  call-argument tier and `.astro`-frontmatter scanning,
+  promoted 22 strings (core 2,917), so every scanned
+  residual tier is empty (enum/key-token single words
+  outside label/format helpers deliberately unscanned;
+  console strings inventoried dev-only).
 - Dead code removed across rounds (superseded web components,
   unused exports, `web/open-sse` JS copies, dead Node updater;
   round 43 final sweep removed dead anchors and stale seam
@@ -271,23 +286,31 @@ work on `main` toward that first Rust release line.
 
 ### Verification (unreleased, local; CI/CD ignored per owner)
 
-- Latest recorded verify (round 54, 2026-12-15):
-  workspace tests 2103 passed / 0 failed / 8 ignored
-  (2100 round 53, 2083 round 52, 2073 round 51),
-  web tests 178/178 (162/162 round 50)
+- Latest recorded verify (round 55, 2026-12-15):
+  workspace tests 2104 passed / 0 failed / 8 ignored
+  (2103 round 54, 2100 round 53, 2083 round 52, 2073 round 51),
+  web tests 179/179 (178/178 rounds 51–54, 162/162 round 50)
   (157 round 49, 156 round 48, 151 round 47, 137 round 46,
   99 round 43, 93 round 42, 80 round 40), Astro build 249 pages,
   E2E 186 checks (185/185 skip-build; 184 through round 43),
   live-mock E2E 21/21 direct + 21/21 relay, i18n
-  2,895/2,895 in all 34 locale files with every residual
+  2,917/2,917 in all 34 locale files with every residual
   baseline (JSX-text/ternary/Astro/attribute-branch,
   branch/concat/Astro-residual, template/imperative/static/
-  position/word/call/className) at 0 (round 52),
-  perf-guard 8/8, install harness
+  position/word/call/className/nested) at 0 (round 55),
+  perf-guard 8/8 (baseline unchanged, no drift on
+  re-run), install harness
   452/452, CSP soak sweep 249/249 pages (round-38 sweep;
   round 39 removed the callback latent), release binary
   38,529,792 B (36.75 MiB, round-41 audio-future boxing;
-  round-42 clone candidates measured and reverted).
+  round-42 clone candidates measured and reverted; not
+  re-measured after the round-54 embedded-JSON dedup
+  removed 144,040 B of duplicate tables).
+  Round 55 also replaced 6 literal NUL bytes in
+  `crates/core/src/aws_sigv4.rs` sentinel strings with
+  `\0` escapes (identical runtime values, +1 regression
+  test) and re-ran the dependency audit/SBOM fresh
+  (see Dependencies above).
 - Round 51 also capped upstream decompression at 32 MiB
   (zip-bomb guard, providers crate) and hardened the Astro
   i18n guard (expression children, extra script sinks,

@@ -22,8 +22,23 @@
 > **2103/0/8**, fmt/clippy sạch, web **178/178**, Astro 249
 > trang, E2E **185/185** skip-build, live mock **21/21**
 > direct + relay, perf-guard **8/8**, install **452/452**
-> sh+bash, check-docs-routes OK. Số vòng-50 bên dưới là bản
-> ghi lịch sử.
+> sh+bash, check-docs-routes OK.
+> **Vòng 55 hoàn tất (2026-12-15, optional polish)**: i18n
+> tier chưa quét (single-word/generic-call/nested/frontmatter)
+> đã audit + guard mở rộng + promote 22 chuỗi, core **2917**,
+> mọi baseline 0; audit/SBOM chạy lại tươi (Rust 0/0/0, DB
+> 1651 advisory; web 0 advisory qua OSV trên 422 version;
+> SBOM 762 component/1640 edge); perf-guard chạy lại 8/8,
+> baseline không drift nên không regen; sửa 6 NUL byte literal
+> trong `aws_sigv4.rs` thành escape `\0` (giá trị runtime
+> không đổi, +1 test); verify tuần tự: cargo test
+> **2104/0/8**, fmt/clippy sạch, web **179/179**, Astro 249
+> trang, E2E **185/185** skip-build, live mock **21/21**
+> direct + relay, perf-guard **8/8**, install **452/452**
+> sh+bash, check-docs-routes OK. **Không còn việc local
+> implement được nào được biết — còn lại chỉ là quyết định
+> owner / live credential / Windows-macOS runtime / tag.**
+> Số vòng-50 bên dưới là bản ghi lịch sử.
 
 ## Bối cảnh ngắn
 
@@ -66,10 +81,10 @@
 - i18n (vòng 50): core **2839 key × 34 locale**, mọi tier baseline cũ
   (JSX/ternary/Astro/attr-branch/branch/template/concat/imperative/static)
   đều về 0; position tier còn pin **39**.
-- i18n (tree hiện tại, vòng 52): core **2895 key × 34 locale**
-  (`CORE_KEY_FLOOR` 2895); mọi residual tier (JSX-text, ternary, Astro
+- i18n (tree hiện tại, vòng 55): core **2917 key × 34 locale**
+  (`CORE_KEY_FLOOR` 2917); mọi residual tier (JSX-text, ternary, Astro
   text/residual, attr-branch, branch, concat, template, imperative, static,
-  position, word, call, className) đều baseline **0**.
+  position, word, call, className, nested, frontmatter) đều baseline **0**.
 - Verify vòng 53 (2026-12-15): `cargo test` **2100 passed / 0 failed /
   8 ignored**; fmt + clippy `-D warnings` sạch; web test **178/178**; Astro
   build **249 trang**; E2E **185/185** skip-build (186 gồm build check);
@@ -77,10 +92,14 @@
   harness **452/452** `sh` + `bash`; `check-docs-routes` OK (238 route /
   358 handler, catalog 171/173, dispatch 129/129, 501 = 15 precise +
   4 raw = 19 textual). (Vòng 52: 2083 test, còn lại như trên.)
-- Bảo mật/dependency: cargo audit **0 vuln / 0 warning / 0 yanked** (kiểm tra
-  tươi 2026-12-14), web **0 advisory**; chrono đã gỡ hoàn toàn; SBOM 999
-  component (`scripts/generate-sbom.mjs`).
-- Binary release ~**38,5 MB** (36,75 MiB), startup ~34 ms, RSS idle ~17 MB.
+- Bảo mật/dependency: cargo audit **0 vuln / 0 warning / 0 yanked** (chạy lại
+  tươi vòng 55, 2026-12-15, DB 1651 advisory, yanked sweep 326/326), web
+  **0 advisory** qua OSV trên 422 package version (npm audit bị policy chặn
+  trong sandbox — chạy lại `pnpm audit` khi tag); chrono đã gỡ hoàn toàn;
+  SBOM **762 component / 1640 edge** (`scripts/generate-sbom.mjs`, vòng 55;
+  giảm từ 999 do vòng 54 gỡ 18 web dep).
+- Binary release ~**38,5 MB** (36,75 MiB, đo vòng 41; vòng 54 dedup embedded
+  JSON −144.040 B, chưa đo lại size binary), startup ~34 ms, RSS idle ~17 MB.
 - Live thật đã chứng minh **một** provider OpenAI-compatible (21/21 ngày
   2026-12-13, qua relay local vì sandbox chặn egress trực tiếp — direct Rust
   TLS egress trong sandbox chưa được chứng minh, đây là giới hạn sandbox,
@@ -122,6 +141,13 @@
    (single-word/generic-call/frontmatter), audit/SBOM/perf
    freshness, NUL bytes trong `aws_sigv4.rs`; 391 pub parity
    surface giữ nguyên theo quyết định owner.
+   **Vòng 55 (2026-12-15) đã làm hết các mục optional đó**
+   (xem đầu file): i18n core 2917 mọi baseline 0, audit/SBOM
+   tươi 0/0/0 + 762 component, perf baseline không drift,
+   NUL `aws_sigv4.rs` đã sửa; verify 2104/0/8, web 179/179,
+   E2E 185/185, live mock 21/21 x2, perf 8/8, install
+   452/452. Sau vòng 55 không còn việc local implement được
+   nào được biết — còn lại owner/live/Windows/tag (mục dưới).
    Các mục gợi ý vòng 51 (promote call/word, cap body reads,
    cap cursor pending, drain `run_capture`, metric 501) đã xong
    vòng 52; vòng 53 xong cap SSE line-buffer, SAML serial DER,
@@ -146,7 +172,7 @@
    đang enforcing có thể chặn CDN subresource của dashboard thật — chưa verify
    live).
 7. **Native review / asset thật**: 34 logo initials mark và bản dịch i18n
-   (2895 key) cần người bản xứ duyệt / đầu tư asset thật.
+   (2917 key) cần người bản xứ duyệt / đầu tư asset thật.
 8. **hyper-util 0.1.22**: chấp nhận thay đổi xử lý HTTP/2 preface dở dang, hay
    giữ pin 0.1.21 (test `dribbled_http2_preface_is_cut` fail trên 0.1.22).
 9. **`license = "MIT"`** cho 14 workspace crate (license audit khuyến nghị).

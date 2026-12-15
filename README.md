@@ -140,17 +140,23 @@ See [tests/e2e/README.md](tests/e2e/README.md) for both harnesses.
   Windows release binaries will be unsigned. There is no
   Windows installer.
 - Dashboard i18n: all 34 locale files carry the full
-  2,895-key set (round 52, incl. attribute, object-prop,
+  2,917-key set (round 55, incl. attribute, object-prop,
   composed Monaco skip-link, all JSX-text, ternary/logical,
   Astro, attribute-branch, branch/concat/Astro-residual,
-  template, imperative, static, position, generic-call and
-  single-word strings; every residual baseline is empty,
-  guarded by `check:jsx-text`/`check:astro-text`/
-  `check:i18n-residual`); dynamic strings outside the set
-  still fall back to English, and console strings are
-  inventoried dev-only (see the draft release notes).
+  template, imperative, static, position, generic-call,
+  single-word, nested-call-argument and `.astro`-frontmatter
+  strings; every residual baseline is empty, guarded by
+  `check:jsx-text`/`check:astro-text`/`check:i18n-residual`);
+  dynamic strings outside the set still fall back to
+  English, enum/key-token single words outside label/format
+  helpers remain deliberately unscanned, and console
+  strings are inventoried dev-only (see the draft release
+  notes).
 - Dependency audit residuals are documented in
-  [docs/dependency-audit.md](docs/dependency-audit.md).
+  [docs/dependency-audit.md](docs/dependency-audit.md)
+  (re-run fresh round 55, 2026-12-15: Rust 0
+  vulnerabilities / 0 warnings / 0 yanked, web 0 advisories
+  via OSV over 422 package versions, SBOM 762 components).
 
 ## Version
 

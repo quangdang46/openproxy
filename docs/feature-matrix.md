@@ -234,7 +234,25 @@ audit (local parity complete; remaining owner/live/
 Windows/tag), 18 unused web deps removed (incl.
 better-sqlite3 N-API); verify cargo 2103/0/8, web 178/178,
 Astro 249, E2E 185/185 skip-build, live-mock 21/21 x2,
-perf-guard 8/8, install 452/452 sh+bash.
+perf-guard 8/8, install 452/452 sh+bash; structural counts
+unchanged (238 routes / 358 method handlers, catalog
+171/173, dispatch 129/129, 19 textual 501 sites = 15
+precise + 4 raw, 13 skills, 14 crates).
+Round 55 (2026-12-15, optional polish): i18n unscanned
+tiers audited (single-word/generic-call/nested/frontmatter
+guards extended, +22 keys, core 2,917, every baseline 0);
+dependency audit/SBOM re-run fresh (Rust 0/0/0, DB 1,651
+advisories; web 0 advisories via OSV over 422 versions;
+SBOM 762 components / 1,640 edges); perf-guard re-run 8/8
+with no baseline drift (baseline unchanged); 6 literal
+NUL bytes in `aws_sigv4.rs` sentinels replaced with `\0`
+escapes (+1 regression test); verify cargo 2104/0/8, web
+179/179, Astro 249, E2E 185/185 skip-build, live-mock
+21/21 x2, perf-guard 8/8, install 452/452 sh+bash;
+structural counts unchanged (238/358, 171/173, 129/129,
+19 textual 501, 13 skills, 14 crates). No known locally
+implementable gap remains; remaining items are
+owner/live/Windows/tag.
 Round 31 also closed the
 yanked-crate check (0 yanked / 326 external crates) and added
 `CONTRIBUTING.md`/`SECURITY.md`. The dated records above

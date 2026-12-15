@@ -9,7 +9,7 @@
 >
 > Evidence discipline: items under "Verified this round" were
 > run by the round-41 checklist worker. Items under "Recorded
-> evidence" cite the round-50 verification record in
+> evidence" cite the round-54 verification record in
 > `docs/releases/v0.3.0.md` and were **not** re-run by that
 > worker; re-run them at tag time against the tagged commit.
 
@@ -92,12 +92,20 @@
     pre-fix installer failed 50 assertions, including that
     leftover).
 
-## Recorded evidence (round 53 record)
+## Recorded evidence (round 54 record)
 
-Latest recorded evidence is the round-53 record
+Latest recorded evidence is the round-54 record
 (2026-12-15; earlier records superseded where counts
 moved); re-run all of these at tag time and update that
-table to the tagged commit. Round 53 capped SSE line
+table to the tagged commit. Round 54 removed 144,040 B
+of duplicate embedded JSON from the binary, made the
+perf-guard `/v1/models` baseline cache-engaged
+(p50 0.83 ms, 15,225 B gzip wire bytes), ran the final
+Definition-of-Done audit (local parity complete;
+remaining items are owner/live/Windows/tag), and
+removed 18 unused web dependencies incl. optional
+`better-sqlite3` (N-API) (workspace tests 2103/0/8).
+Round 53 capped SSE line
 buffers at 32 MiB, fixed SAML cert serial DER encoding,
 and hardened SSRF/redirect downloads, Windows traversal,
 and qoder multipart headers (workspace tests 2100/0/8).
@@ -107,11 +115,13 @@ baseline 0, full sequential verify green (round 51 had
 finished the paused WIP at core 2,878, call 16, word 2).
 
 - [x] fmt + clippy `--workspace --all-targets -D warnings`
-      clean; `cargo test --workspace`: 2100 passed /
-      0 failed / 8 ignored (2083 round 52, 2073 round 51).
-- [x] Web tests 178/178 (162/162 round 50, 157/157 round 49,
-      156/156 round 48, 151/151 round 47); i18n complete for
-      the current key set, 2,895/2,895 keys in all 34
+      clean; `cargo test --workspace`: 2104 passed /
+      0 failed / 8 ignored (round 55; 2103 round 54,
+      2100 round 53, 2083 round 52, 2073 round 51).
+- [x] Web tests 179/179 (178/178 rounds 51–54, 162/162 round 50,
+      157/157 round 49, 156/156 round 48, 151/151 round 47);
+      i18n complete for the current key set, 2,917/2,917
+      keys in all 34
       locale files (226 static attribute strings round 42;
       105 object-prop round 43; composed Monaco skip-link
       round 44; all 424 JSX-text literals promoted rounds
@@ -128,10 +138,13 @@ finished the paused WIP at core 2,878, call 16, word 2).
       under dash + bash (round 42 cleanup traps).
 - [x] E2E Chromium: 185/185 skip-build (186 incl. build
       check; 184 through round 43); live-mock E2E 21/21
-      direct + 21/21 relay; perf-guard 8/8 (round-53 record).
+      direct + 21/21 relay; perf-guard 8/8 (round-54 record,
+      cache-engaged baseline).
 - [x] Release binary 38,529,792 B (36.75 MiB) after round-41
       audio-future boxing (−898,560 B vs round 40;
       reproduced after the round-42 clone-candidate revert;
+      not re-measured after the round-54 embedded-JSON
+      dedup removed 144,040 B of duplicate tables;
       not the binary used in the dry-run above).
 - [x] Provider catalog 171/173 (qwen + topaz allowlisted),
       chat dispatch 129/129, 238 routes / 358 method
@@ -140,7 +153,19 @@ finished the paused WIP at core 2,878, call 16, word 2).
       re-run fresh round 41: Rust 0 vulnerabilities /
       0 warnings / 0 yanked (advisory DB refreshed
       2026-12-14), web 0 advisories (live registry bulk
-      query); see `docs/dependency-audit.md`.
+      query; round 54 removed 18 unused web dependencies,
+      so the web/SBOM counts predate that removal);
+      see `docs/dependency-audit.md`.
+      Audit/SBOM re-run fresh round 55 (2026-12-15):
+      Rust 0/0/0 (DB 1,651 advisories, yanked 326/326),
+      web 0 advisories via OSV over 422 versions (npm
+      audit policy-blocked in sandbox — re-run unblocked
+      at tag time), SBOM 762 components / 1,640 edges.
+      Round-55 verify record: cargo 2104/0/8, web
+      179/179, Astro 249 pages, E2E 185/185 skip-build,
+      live-mock 21/21 x2, perf-guard 8/8 (baseline
+      unchanged, no drift), install 452/452 sh+bash,
+      i18n 2,917/2,917 every baseline 0.
 - [x] One live OpenAI-compatible provider verified end-to-end
       21/21 (2026-12-13, owner-supplied key, via local relay;
       caveats in `docs/releases/v0.3.0.md`).
@@ -175,6 +200,20 @@ finished the paused WIP at core 2,878, call 16, word 2).
       partial-HTTP/2-preface behavior breaks the
       dribbled-preface test; `docs/dependency-audit.md`).
       Owner call: accept the hold, or fund the fix.
+- [ ] **CSP enforcing flip**: first-party CSP is still
+      report-only (phase 1 + phase-2 inline-script hashes);
+      owner decides flip order after soak, incl. the
+      headroom confinement-CSP question
+      (`docs/csp-rollout.md`, `docs/headroom-isolation.md`).
+- [ ] **Crate license field**: add `license = "MIT"` to the
+      14 workspace crates (license-audit recommendation),
+      or decline.
+- [ ] **Fat LTO / codegen-units=1**: measure on an idle
+      machine if wanted (thin LTO was measured and
+      rejected: gzip +0.07%).
+- [ ] **GitHub token re-supply**: needed again for pushes
+      if the environment no longer holds a credential
+      (tokens are never stored in the repo).
 - [ ] **Non-Linux platform proof**: Windows runtime and
       macOS (incl. unsigned-binary first run) not verified
       on real machines this round; `install.sh` covers
