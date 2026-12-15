@@ -757,21 +757,14 @@ pub async fn node_validate(
 // `{model: {input,output,cached,reasoning,cache_creation}}`), exactly as
 // `pricingRepo.js`. Defaults are the `PROVIDER_PRICING` table embedded in
 // `crates/usage/pricing-data.json` (Rust port of
-// `open-sse/providers/pricing.js`); the server crate has no
-// `openproxy-usage` dependency and Cargo.toml is outside this slice, so
-// the table is embedded via `include_str!` on the usage data file.
+// `open-sse/providers/pricing.js`), read through the usage crate's
+// single embedded copy — re-embedding the file here duplicated it in
+// the binary (round 54 dedup).
 
 const PRICING_SCOPE: &str = "pricing";
-const PRICING_DATA: &str = include_str!("../../usage/pricing-data.json");
 
 fn default_pricing() -> Value {
-    match serde_json::from_str::<Value>(PRICING_DATA) {
-        Ok(root) => root
-            .get("PROVIDER_PRICING")
-            .cloned()
-            .unwrap_or_else(|| json!({})),
-        Err(_) => json!({}),
-    }
+    openproxy_usage::pricing::table_provider_pricing()
 }
 
 fn user_pricing(state: &AppState) -> Result<Map<String, Value>, String> {
@@ -3164,6 +3157,21 @@ mod tests {
         assert_eq!(err["testStatus"], "error");
         assert_eq!(err["lastError"], "boom");
         assert!(err["lastErrorAt"].as_str().is_some());
+    }
+
+    #[test]
+    fn default_pricing_comes_from_usage_single_copy() {
+        // Round 54 dedup: defaults used to re-embed usage's
+        // pricing-data.json. Output must stay byte-identical to the
+        // usage crate's PROVIDER_PRICING table.
+        let defaults = default_pricing();
+        assert!(defaults.as_object().is_some_and(|o| !o.is_empty()));
+        assert_eq!(
+            serde_json::to_string(&defaults).unwrap(),
+            serde_json::to_string(&openproxy_usage::pricing::table_provider_pricing()).unwrap()
+        );
+        // Merge with no user overrides is the identity on defaults.
+        assert_eq!(merge_pricing(&defaults, &Map::new()), defaults);
     }
 
     #[test]

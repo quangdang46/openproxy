@@ -92,6 +92,15 @@ static PROVIDERS: LazyLock<Value> = LazyLock::new(|| {
     serde_json::from_str(include_str!("../providers.json")).expect("providers.json")
 });
 
+/// The parsed `providers.json` transport catalog — the single embedded
+/// copy. The typed and JS-value lookups below share it, and the server
+/// crate reads it through here instead of `include_str!`-ing the same
+/// file again (round 54 dedup: each re-embed cost its full size in
+/// the binary).
+pub fn providers_table() -> &'static Value {
+    &PROVIDERS
+}
+
 /// `PROVIDERS[key]` — own properties only (see crate docs for the
 /// prototype-member note).
 fn providers_get(key: &str) -> Option<&Value> {
@@ -605,17 +614,22 @@ fn type_error_not_fn_value(recv: &str) -> String {
 }
 
 // ---- embedded PROVIDERS_ENGINE -----------------------------------------------------
-
-static PROVIDERS_ENGINE: LazyLock<Value> = LazyLock::new(|| {
-    js_values::js::from_json(include_str!("../providers.json")).expect("providers.json")
-});
+//
+// Same table as the typed `PROVIDERS` above: `js_values::js::from_json`
+// on this file produced the identical `Value` (it is a plain
+// `serde_json` parse with the recursion limit disabled; the file is
+// neither deeply nested nor the `$undefined` marker), so the JS-value
+// lookups share the one embedded copy instead of embedding and
+// parsing `providers.json` a second time (round 54 dedup). Lookups
+// clone out of the table, so sharing it changes no identity
+// (`strict_eq_val_value` pointer) semantics.
 
 /// `PROVIDERS_ENGINE[key]` — JS semantics: inherited props (`__proto__`, `constructor`,
 /// …) yield the prototype/function, which always has `undefined` `.format` /
 /// `.transports`, coincidentally matching the `PROVIDERS_ENGINE.openai` fallback for
 /// `getTargetFormat` and `null` for `resolveTransport`. Own keys only here.
 fn providers_get_value(key: &str) -> Option<&Value> {
-    PROVIDERS_ENGINE.get(key).filter(|v| !v.is_null())
+    PROVIDERS.get(key).filter(|v| !v.is_null())
 }
 
 fn providers_lookup_value(v: &Value) -> Option<Value> {
@@ -1043,4 +1057,31 @@ pub fn resolve_transport_value(provider: Value, source_format: Value) -> Result<
         }
     }
     Ok(Value::Null)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn typed_and_value_lookups_share_one_embedded_table() {
+        // Round 54 dedup: PROVIDERS and PROVIDERS_ENGINE used to embed
+        // and parse providers.json twice. Both lookup paths (and the
+        // server crate, via providers_table) now share one copy, so
+        // they must resolve to the identical entry object.
+        assert!(std::ptr::eq(providers_table(), &*PROVIDERS));
+        let typed = providers_get("openai").expect("openai entry");
+        let engine = providers_get_value("openai").expect("openai entry");
+        assert!(std::ptr::eq(typed, engine));
+        assert_eq!(
+            providers_table().as_object().map(|o| o.len()),
+            Some(129),
+            "transport catalog size"
+        );
+        for provider in ["openai", "claude", "no-such-provider"] {
+            let typed_fmt = get_target_format(&json!(provider), &Value::Null).unwrap();
+            let engine_fmt = get_target_format_value(json!(provider), Value::Null).unwrap();
+            assert_eq!(json!(typed_fmt), engine_fmt, "format for {provider}");
+        }
+    }
 }

@@ -13,7 +13,9 @@ export default defineConfig({
     enabled: false,
   },
   output: 'static',
-  site: 'https://github.com/yourusername/openproxy-rust',
+  // Static dashboard served by the Rust binary (no canonical origin;
+  // Astro.site is unused). Repo: https://github.com/quangdang46/openproxy
+  site: 'https://github.com/quangdang46/openproxy',
   base: '/',
   compressHTML: true,
   build: {
@@ -77,7 +79,7 @@ export default defineConfig({
               {
                 // zustand + its use-sync-external-store shim (also a
                 // recharts dependency). marked is lazy with
-                // ChangelogModal, lowdb is not imported by the client.
+                // ChangelogModal.
                 name: 'utils-vendor',
                 test: /node_modules\/(zustand|use-sync-external-store)\//,
                 priority: 30,

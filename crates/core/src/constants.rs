@@ -727,6 +727,20 @@ static PROVIDER_MODELS: LazyLock<Value> = LazyLock::new(|| {
     serde_json::from_str(include_str!("../provider-models.json")).expect("provider-models.json")
 });
 
+/// The parsed `provider-data.json` table — the single embedded copy.
+/// Other crates read it through here instead of `include_str!`-ing the
+/// same file again (round 54 dedup: each re-embed cost its full size
+/// in the binary).
+pub fn provider_data_table() -> &'static Value {
+    &PROVIDER_DATA
+}
+
+/// The parsed `provider-models.json` table — the single embedded copy
+/// (see [`provider_data_table`]).
+pub fn provider_models_table() -> &'static Value {
+    &PROVIDER_MODELS
+}
+
 fn provider_entries() -> &'static Vec<Value> {
     PROVIDER_DATA.as_array().expect("provider-data array")
 }

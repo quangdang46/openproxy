@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-14T02:52:04.005Z",
+  "generatedAt": "2026-12-15T16:48:20.394Z",
   "environment": {
     "platform": "linux/x64",
     "node": "v24.22.1",
@@ -8,7 +8,7 @@
     "profile": "release",
     "concurrency": 1,
     "rounds": 7,
-    "note": "Sequential per-request latency vs in-process mock upstream; regenerate on a quiet host and review the diff before committing."
+    "note": "Sequential per-request latency vs in-process mock upstream; raw node:http client, explicit Accept-Encoding: gzip, wire bytes counted, body not decompressed/parsed; seeded connection has enabledModels so /v1/models hits the body cache. Regenerate on a quiet host and review the diff before committing."
   },
   "tolerance": {
     "p95Multiplier": 3,
@@ -17,68 +17,76 @@
   },
   "endpoints": {
     "GET /api/health": {
-      "p50Ms": 0.54,
-      "p95Ms": 0.73,
-      "p99Ms": 0.94,
+      "p50Ms": 0.46,
+      "p95Ms": 0.51,
+      "p99Ms": 0.73,
       "errorRate": 0,
       "samples": 168,
-      "responseBytes": 11
+      "wireBytes": 11,
+      "contentEncoding": "identity"
     },
     "GET /api/version": {
-      "p50Ms": 0.56,
-      "p95Ms": 0.93,
-      "p99Ms": 1.14,
+      "p50Ms": 0.45,
+      "p95Ms": 0.5,
+      "p99Ms": 0.6,
       "errorRate": 0,
       "samples": 168,
-      "responseBytes": 65
+      "wireBytes": 65,
+      "contentEncoding": "identity"
     },
     "GET /api/settings": {
-      "p50Ms": 0.86,
-      "p95Ms": 1.12,
-      "p99Ms": 1.27,
+      "p50Ms": 0.7,
+      "p95Ms": 0.83,
+      "p99Ms": 0.88,
       "errorRate": 0,
       "samples": 168,
-      "responseBytes": 1752
+      "wireBytes": 1752,
+      "contentEncoding": "identity"
     },
     "GET /api/providers": {
-      "p50Ms": 0.86,
-      "p95Ms": 1.1,
-      "p99Ms": 1.27,
+      "p50Ms": 0.67,
+      "p95Ms": 0.87,
+      "p99Ms": 0.98,
       "errorRate": 0,
       "samples": 168,
-      "responseBytes": 541
+      "wireBytes": 572,
+      "contentEncoding": "identity"
     },
     "GET /v1/models": {
-      "p50Ms": 48.36,
-      "p95Ms": 57.58,
-      "p99Ms": 69.83,
+      "p50Ms": 0.83,
+      "p95Ms": 1.31,
+      "p99Ms": 1.35,
       "errorRate": 0,
       "samples": 168,
-      "responseBytes": 513249
+      "wireBytes": 15225,
+      "contentEncoding": "gzip"
     },
     "POST /v1/chat/completions": {
-      "p50Ms": 2.78,
-      "p95Ms": 4.09,
-      "p99Ms": 5.37,
+      "p50Ms": 2.31,
+      "p95Ms": 2.89,
+      "p99Ms": 3.27,
       "errorRate": 0,
       "samples": 168,
-      "responseBytes": 264
+      "wireBytes": 264,
+      "contentEncoding": "identity"
     },
     "POST /v1/chat/completions (stream)": {
-      "p50Ms": 2.21,
-      "p95Ms": 2.89,
-      "p99Ms": 2.89,
+      "p50Ms": 1.61,
+      "p95Ms": 2.03,
+      "p99Ms": 2.03,
       "errorRate": 0,
       "samples": 112,
-      "responseBytes": 384
+      "wireBytes": 384,
+      "contentEncoding": "identity"
     },
     "GET /api/usage/stats": {
-      "p50Ms": 1.42,
-      "p95Ms": 1.77,
-      "p99Ms": 2.88,
+      "p50Ms": 1.11,
+      "p95Ms": 1.39,
+      "p99Ms": 2.81,
       "errorRate": 0,
       "samples": 168,
-      "responseBytes": 1935
+      "wireBytes": 414,
+      "contentEncoding": "gzip"
     }
   }
 }

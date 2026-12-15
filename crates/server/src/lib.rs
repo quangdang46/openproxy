@@ -1714,13 +1714,11 @@ fn resolve_video_connection(
 // the integration tests use, and a supported custom-gateway knob.
 // ---------------------------------------------------------------------------
 
-/// Embedded transport catalog (`crates/providers/providers.json`).
+/// Embedded transport catalog (`crates/providers/providers.json`),
+/// read from the providers crate's single embedded copy — re-embedding
+/// the file here duplicated it in the binary (round 54 dedup).
 fn transport_catalog() -> &'static Value {
-    static CATALOG: std::sync::OnceLock<Value> = std::sync::OnceLock::new();
-    CATALOG.get_or_init(|| {
-        serde_json::from_str(include_str!("../../providers/providers.json"))
-            .expect("providers.json is valid JSON")
-    })
+    openproxy_providers::registry_utils::providers_table()
 }
 
 fn catalog_entry(provider: &str) -> Option<Value> {

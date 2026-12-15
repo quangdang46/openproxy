@@ -180,16 +180,18 @@ pub fn finalize_connection_payload(mut payload: Value) -> Value {
 }
 
 /// Static model catalog (`crates/core/provider-models.json`, the
-/// Rust PROVIDER_MODELS source) embedded at compile time.
+/// Rust PROVIDER_MODELS source). Cloned from core's single embedded
+/// copy — re-embedding the file here duplicated it in the binary
+/// (round 54 dedup). The table is compile-time JSON parsed once by
+/// core, so the old parse-failure fallback (`{}`) was unreachable.
 pub fn static_model_catalog() -> Value {
-    serde_json::from_str(include_str!("../../core/provider-models.json"))
-        .unwrap_or_else(|_| json!({}))
+    openproxy_core::constants::provider_models_table().clone()
 }
 
-/// Provider metadata (`crates/core/provider-data.json`).
+/// Provider metadata (`crates/core/provider-data.json`), cloned from
+/// core's single embedded copy (see [`static_model_catalog`]).
 pub fn provider_data() -> Value {
-    serde_json::from_str(include_str!("../../core/provider-data.json"))
-        .unwrap_or_else(|_| json!([]))
+    openproxy_core::constants::provider_data_table().clone()
 }
 
 /// Alias for a provider id (provider-data `alias`, else the id).
@@ -258,6 +260,24 @@ mod tests {
             Some("x")
         );
         assert_eq!(request_id(&json!({}), &json!("y")).as_deref(), Some("y"));
+    }
+
+    #[test]
+    fn embedded_tables_come_from_core_single_copy() {
+        // Round 54 dedup: these used to re-embed core's JSON files.
+        // Output must stay byte-identical to core's parsed tables.
+        let models = static_model_catalog();
+        assert!(models.as_object().is_some_and(|o| !o.is_empty()));
+        assert_eq!(
+            serde_json::to_string(&models).unwrap(),
+            serde_json::to_string(openproxy_core::constants::provider_models_table()).unwrap()
+        );
+        let data = provider_data();
+        assert!(data.as_array().is_some_and(|a| !a.is_empty()));
+        assert_eq!(
+            serde_json::to_string(&data).unwrap(),
+            serde_json::to_string(openproxy_core::constants::provider_data_table()).unwrap()
+        );
     }
 }
 
