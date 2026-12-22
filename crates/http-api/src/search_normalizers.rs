@@ -759,6 +759,30 @@ fn normalize_exa(data: &Value, _query: &Value, _search_type: &Value) -> Result<V
     Ok(results_total(results, total_n))
 }
 
+fn normalize_keenable(data: &Value, _query: &Value, _search_type: &Value) -> Result<Value, String> {
+    let now = now_iso()?;
+    let items_v = prop(data, "results")?;
+    let Value::Array(items) = &items_v else {
+        return Ok(empty_result());
+    };
+    let mut results = Vec::with_capacity(items.len());
+    for (idx, item) in items.iter().enumerate() {
+        let lit = obj(vec![
+            ("title", prop(item, "title")?),
+            ("url", prop(item, "url")?),
+            (
+                "snippet",
+                js_or(prop(item, "snippet")?, Value::String(String::new())),
+            ),
+            ("published_at", prop(item, "published_at")?),
+            ("text_format", Value::String("markdown".into())),
+        ]);
+        results.push(make_result("keenable", &lit, idx, &now)?);
+    }
+    let total_n = js::number(results.len() as f64);
+    Ok(results_total(results, total_n))
+}
+
 fn normalize_tavily(data: &Value, _query: &Value, _search_type: &Value) -> Result<Value, String> {
     let now = now_iso()?;
     let items_v = prop(data, "results")?;
@@ -1387,6 +1411,7 @@ fn lookup(provider_id: &Value) -> Option<Normalizer> {
         "brave-search" => normalize_brave,
         "perplexity" => normalize_perplexity,
         "exa" => normalize_exa,
+        "keenable" => normalize_keenable,
         "tavily" => normalize_tavily,
         "google-pse" => normalize_google_pse,
         "linkup" => normalize_linkup,
