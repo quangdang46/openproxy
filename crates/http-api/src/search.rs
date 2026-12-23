@@ -2131,7 +2131,12 @@ mod tests {
                 "exclude_domains": ["pinterest.com"]
             })
         );
-        assert!(built.headers.iter().any(|(k, v)| k == "Authorization" && v == "Bearer kn-test"));
+        assert!(
+            built
+                .headers
+                .iter()
+                .any(|(k, v)| k == "Authorization" && v == "Bearer kn-test")
+        );
 
         let out = normalize_search_response(
             json!("keenable"),
