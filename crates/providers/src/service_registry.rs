@@ -182,7 +182,7 @@ mod tests {
     #[test]
     fn registry_covers_media_search_systemone() {
         let ids = service_provider_ids();
-        assert_eq!(ids.len(), 42);
+        assert_eq!(ids.len(), 43);
         for id in ["elevenlabs", "brave-search", "nace", "v1m", "searxng"] {
             assert!(ids.iter().any(|x| x == id), "{id}");
         }

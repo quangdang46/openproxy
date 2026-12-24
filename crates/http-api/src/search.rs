@@ -766,10 +766,12 @@ pub fn build_search_request(
                         body["query"] = json!(format!("{}{}", params.query, extra));
                     }
                 }
-                if let Some(excludes) = df.get("excludes").and_then(Value::as_array) {
-                    if !excludes.is_empty() {
-                        body["exclude_domains"] = Value::Array(excludes.clone());
-                    }
+                if let Some(excludes) = df
+                    .get("excludes")
+                    .and_then(Value::as_array)
+                    .filter(|excludes| !excludes.is_empty())
+                {
+                    body["exclude_domains"] = Value::Array(excludes.clone());
                 }
             }
             let mut headers = vec![
