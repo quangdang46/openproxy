@@ -1197,6 +1197,13 @@
   "passthroughModels": true
  },
  {
+  "id": "keenable",
+  "alias": "keenable",
+  "serviceKinds": [
+   "webSearch"
+  ]
+ },
+ {
   "id": "serpingapi",
   "alias": "sping",
   "serviceKinds": [

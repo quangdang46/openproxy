@@ -686,6 +686,27 @@
     },
     "authType": "apikey"
   },
+  "keenable": {
+    "serviceKinds": [
+      "webSearch"
+    ],
+    "searchConfig": {
+      "baseUrl": "https://api.keenable.ai/v1/search",
+      "path": "/v1/search",
+      "method": "POST",
+      "authType": "apikey",
+      "authHeader": "bearer",
+      "costPerQuery": 0,
+      "searchTypes": [
+        "web"
+      ],
+      "defaultMaxResults": 5,
+      "maxMaxResults": 100,
+      "timeoutMs": 15000,
+      "cacheTTLMs": 300000
+    },
+    "authType": "apikey"
+  },
   "serpingapi": {
     "serviceKinds": [
       "webSearch"

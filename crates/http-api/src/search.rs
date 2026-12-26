@@ -407,6 +407,15 @@ pub fn search_provider_config(provider_id: &str) -> Option<SearchProviderConfig>
         // https://api.serpingapi.com, POST, x-api-key, costPerQuery
         // 0.00245, searchTypes [web], default 5, max 100, timeout
         // 10000}; vendor endpoint is POST {baseUrl}/v1/search.
+        "keenable" => SearchProviderConfig {
+            base_url: "https://api.keenable.ai",
+            auth: SearchAuth::Bearer,
+            cost_per_query: 0.0,
+            search_types: &["web"],
+            default_max_results: 5,
+            max_max_results: 100,
+            timeout_ms: 15_000,
+        },
         "serpingapi" => SearchProviderConfig {
             base_url: "https://api.serpingapi.com",
             auth: SearchAuth::ApiKey,
@@ -731,6 +740,61 @@ pub fn build_search_request(
         // POST {base}/v1/search; a base override already ending in
         // `/v1` or `/v1/search` is not double-suffixed, so a
         // connection baseUrl can point at a loopback mock host.
+        "keenable" => {
+            let mut body = json!({
+                "query": params.query,
+                "max_results": params.max_results,
+            });
+            if let Some(mode) = provider_setting(params, "mode") {
+                body["mode"] = json!(mode);
+            }
+            if let Some(site) = provider_setting(params, "site") {
+                body["site"] = json!(site);
+            }
+            if let Ok(df) = parse_domain_filter(params.domain_filter.clone()) {
+                if let Some(includes) = df.get("includes").and_then(Value::as_array) {
+                    if includes.len() == 1 {
+                        if let Some(s) = includes[0].as_str() {
+                            body["site"] = json!(s);
+                        }
+                    } else if includes.len() > 1 {
+                        let extra: String = includes
+                            .iter()
+                            .filter_map(Value::as_str)
+                            .map(|d| format!(" site:{d}"))
+                            .collect();
+                        body["query"] = json!(format!("{}{}", params.query, extra));
+                    }
+                }
+                if let Some(excludes) = df
+                    .get("excludes")
+                    .and_then(Value::as_array)
+                    .filter(|excludes| !excludes.is_empty())
+                {
+                    body["exclude_domains"] = Value::Array(excludes.clone());
+                }
+            }
+            let mut headers = vec![
+                ("Content-Type".to_string(), "application/json".to_string()),
+                ("Accept".to_string(), "application/json".to_string()),
+            ];
+            if let Some(h) = auth_value(SearchAuth::Bearer) {
+                headers.push(h);
+            }
+            let url = if base.ends_with("/v1/search") {
+                base
+            } else if base.ends_with("/v1") {
+                format!("{base}/search")
+            } else {
+                format!("{base}/v1/search")
+            };
+            Ok(BuiltSearchRequest {
+                url,
+                method: "POST",
+                headers,
+                body: Some(body),
+            })
+        }
         "serper" | "serpingapi" => {
             let mut body = json!({"q": params.query, "num": params.max_results});
             if let Some(c) = &params.country {
@@ -2044,6 +2108,62 @@ mod tests {
     }
 
     #[test]
+    fn keenable_config_builder_and_normalizer() {
+        let cfg = search_provider_config("keenable").unwrap();
+        assert_eq!(cfg.base_url, "https://api.keenable.ai");
+        assert_eq!(cfg.auth, SearchAuth::Bearer);
+        assert_eq!(cfg.search_types, ["web"]);
+        assert_eq!(cfg.default_max_results, 5);
+        assert_eq!(cfg.max_max_results, 100);
+
+        let mut p = params("rust gateway");
+        p.max_results = 8;
+        p.domain_filter = Some(vec!["docs.rs".to_string(), "-pinterest.com".to_string()]);
+        p.provider_options = Some(json!({"mode": "realtime"}));
+        let built = build_search_request("keenable", cfg.base_url, &p, Some("kn-test")).unwrap();
+        assert_eq!(built.method, "POST");
+        assert_eq!(built.url, "https://api.keenable.ai/v1/search");
+        assert_eq!(
+            built.body.as_ref().unwrap(),
+            &json!({
+                "query": "rust gateway",
+                "max_results": 8,
+                "mode": "realtime",
+                "site": "docs.rs",
+                "exclude_domains": ["pinterest.com"]
+            })
+        );
+        assert!(
+            built
+                .headers
+                .iter()
+                .any(|(k, v)| k == "Authorization" && v == "Bearer kn-test")
+        );
+
+        let out = normalize_search_response(
+            json!("keenable"),
+            json!({
+                "query": "rust gateway",
+                "mode": "realtime",
+                "results": [{
+                    "title": "Docs.rs",
+                    "url": "https://docs.rs",
+                    "snippet": "Rust crate docs.",
+                    "published_at": "2026-10-30T00:00:00Z"
+                }]
+            }),
+            json!("rust gateway"),
+            json!("web"),
+        )
+        .unwrap();
+        assert_eq!(out["results"][0]["title"], "Docs.rs");
+        assert_eq!(out["results"][0]["url"], "https://docs.rs");
+        assert_eq!(out["results"][0]["snippet"], "Rust crate docs.");
+        assert_eq!(out["results"][0]["published_at"], "2026-10-30T00:00:00Z");
+        assert_eq!(out["results"][0]["citation"]["provider"], "keenable");
+    }
+
+    #[test]
     fn serpingapi_config_builder_and_normalizer() {
         // Web catalog searchConfig values, verbatim.
         let cfg = search_provider_config("serpingapi").unwrap();
@@ -2277,6 +2397,7 @@ mod tests {
             "searxng",
             "brave-search",
             "serper",
+            "keenable",
             "serpingapi",
             "exa",
             "glm",
